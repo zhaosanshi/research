@@ -75,10 +75,10 @@ setm() {
   KEY=$1
   case $1 in
     llama) NG=llama3.1-8b; ORIG=results_e44_factorial_das/llama3.1-8b_side_E2; SRC=results_qa_das_v1u/llama3.1-8b/full
-           CRUN=Iteration_01/results/relayer_1128/llama3.1-8b/run_E2; CEON=E2;   # old E1 C: results_e44_factorial_das/llama3.1-8b NCARD=1; NEED=20000; EL=16; ES=3.5; CL=19; GCAP=512
+           CRUN=Iteration_01/results/relayer_1128/llama3.1-8b/run_E2; CEON=E2; NCARD=1; NEED=20000; EL=16; ES=3.5; CL=19; GCAP=512   # old E1 C: results_e44_factorial_das/llama3.1-8b
            MMREF=Iteration_01/capability/depthscan/llama3.1-8b_L16.json; MMS=3.5; GMAIN=Iteration_01/capability/gen_main/gsm8k/llama3.1-8b/b8 ;;
     q9)    NG=qwen3.5-9b; ORIG=results_newmodels_ff_20261112/e44/qwen3.5-9b_E2; SRC=results_newmodels_ff_20261112/source/qwen3.5-9b
-           CRUN=Iteration_01/results/relayer_1128/qwen3.5-9b/run_E2; CEON=E2;   # old E1 C: results_newmodels_ff_20261112/e44/qwen3.5-9b NCARD=1; NEED=22000; EL=15; ES=2; CL=16; GCAP=1024
+           CRUN=Iteration_01/results/relayer_1128/qwen3.5-9b/run_E2; CEON=E2; NCARD=1; NEED=22000; EL=15; ES=2; CL=16; GCAP=1024   # old E1 C: results_newmodels_ff_20261112/e44/qwen3.5-9b
            MMREF=Iteration_01/capability/depthscan/qwen3.5-9b_L15.json; MMS=2; GMAIN=Iteration_01/capability/gen_main1024/gsm8k/qwen3.5-9b/b8 ;;
     q27)   NG=qwen3.8-27b; ORIG=results_newmodels_ff_20261112/e44/qwen3.8-27b-dm; SRC=results_newmodels_ff_20261112/source/qwen3.8-27b-dm
            CRUN=$ORIG; CEON=E2; NCARD=2; NEED=34000; EL=28; ES=1.75; CL=33; GCAP=1024
