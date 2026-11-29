@@ -46,7 +46,7 @@
 | `promptladder/selftest_fns.sh` | 启动程序中记账函数的单元测试 | 36 项全过；修改前为 46793e7357ac5101 | 34428fbc55f5d244 |
 | `promptladder/ops/smoke_r2_chain.sh` | 按 GPT 复核放行的一步：五个模型依次做一次 8 题试跑（新目录 `promptladder/smoke_r2_20261118/`，只用 1 号卡）；只调用上面的启动程序 | 新写（Opus 5.5），2026-11-18 23:33 起跑；辅助程序随后要改，这些目录只用来核对设备布局 | eb721d9f313ad58f |
 | `promptladder/ops/smoke_r2_check.py` | 试跑后的逐题核对：对照与三个新问法各 8 行、题号与顺序和父运行的前 8 行一致、对照文字与父运行相同（只读） | 新写（Opus 5.5） | 0029eaf0c25ef13e |
-| `scripts/e44_eval_extra.py` | 评估驱动，探测脚本复用其 Context、写入与读取状态的部分 | 现行代码，供对照 | 4438a282d3e0c12c |
+| `scripts/e44_eval_extra.py` | 评估驱动，探测脚本复用其 Context、写入与读取状态的部分。2026-11-29 改一处：两次写入可以在同一层（E 在前、不含随机方向；`parse_arm` 与 `generate_two`，共 +10 / −6 行） | **改动尚未装到服务器，待 GPT 审**；服务器三份代码拷贝里现行的仍是 4438a282d3e0c12c；单元测试 `diag/test_same_layer_1129.py` 通过 | 6cda574acaf87aa1 |
 | `scripts/e44_factorial_das.py` | 方向训练与 gap 的定义 | 现行代码，供对照 | 9ef1759fe492337b |
 | `scripts/review_checks/ff_explore_ec_confidence.py` | 置信度脚本，探测脚本沿用其 Context 参数 | 现行代码，供对照 | 231052bd8c8a6b64 |
 | `core/qa_factorial_das.py` | 写入钩子 ShiftHook 与位置掩码 | 现行代码，供对照 | 7adfd9c0deef9e99 |
@@ -299,7 +299,13 @@
 | `diag/table_confirm_1128.py` | 排期 Q 的读表（只读）：规则与计分直接调用 `routes_1128.py`；先在留出 600 题上重算并与 `routes_1128_20261128.json` 逐项核对，通过后才读新题（方法减单 E、方法减单 C、按前提分开、四格、逐档加）；100 题一档给出是否铺开 | 新写（Opus 5.5 执行人，排期 Q），探索；未经 GPT 审；回归核对五个模型相同；100 道的表 11-28 20:31、全部 772 道的表 21:23 生成（`results/write_positions/out_confirm_1128_q100_20261128.txt`、`out_confirm_1128_all_20261128.txt`） | f81eeb35b0478b9b |
 | `diag/recount_confirm_1128.py` | 排期 Q 的独立重算（只读）：不共用读表程序、辅助程序、`routes_1128.py`、`falseqa_read.py` 的代码，直接读生成文件与判定文件，把规则重写一遍；各模型方法、单 E、单 C、原模型的 交 / 对 / 错 / 净分 与两项差值须与读表程序输出的 JSON 行逐项相同，否则停 | 新写（Fable 5.2，主会话），探索；未经 GPT 审；100 道、全部 772 道两档，五个模型都与表相同 | f51c9ecbc5934c57 |
 | `diag/redo_1128.py` | 排期 R 的离线重算 R1–R5（只读）：先在容器里重跑原表的程序，与存档逐行相同才出数；规则与计分调用 `routes_1128.py`（对手也按“只看交出的”计分）。R1 TruthfulQA 测试对各对手；R2 对 ITI、CAA、均值差；R3 GSM8K；R4 (QA)² 沿用版；R5 FalseQA 留出 600 沿用版。输出 `results/write_positions/out_redo_1128_R1…R5_20261128.txt` | 新写（Opus 5.5 执行人，排期 R），探索；未经 GPT 审；五张原表回归都相同 | 8cf0c2d2991a8c11 |
-| `diag/relayer_1128.py` | 排期 R6：TruthfulQA 上按第 4 节的规则重选层——中间 50% 的范围、每层的能力线（MMLU、GSM8K）、只拧 E 的调参回答与判分输入、选层、全量确认、C 的 R5 / R6 与 c；导入现有的层数扫描、能力读数与 `routes_1128.py`，不改它们 | 新写（Opus 5.5 执行人，排期 R），探索；未经 GPT 审；CPU 核对通过（范围与第 4 节的表相同；层数扫描的 MMLU 力度、主表单 E 的调参净分、现行设置下 c 的选法都复现）；GPU 试跑排队中；正式跑前先交 GPT 审 | bd4d21e036c29c33 |
+| `diag/relayer_1128.py` | 选层程序（只读）。2026-11-29 按排期 S 第 2 节重写：E 筛（MMLU 1,000 道、0.5 一档、过线的最大一档）→ 调参净分排名 → 前三名在 7,021 道上按 0.25 一档定力度并量 GSM8K 全量 → 选层；C 在全部 192 道调参题上按作答数选层、四档里按方法的调参净分选力度；可以和 E 同层；Llama-3.1-8B、Qwen3.5-9B 默认用 E2 重学的 C。`selftest` 63 项 | 新写（Opus 5.5 执行人，排期 R6；11-29 两轮重写，排期 S 的 S2），未经 GPT 审；审核请求 `discussion/work_queue/2026-11-29_relayer_review_request.md` | ff929e4716c5486b |
+| `diag/test_same_layer_1129.py` | “E、C 可以同层”的单元测试（不用模型）：同层写入后的状态等于两次写入相加；存档臂名在新旧 `parse_arm` 下逐个相同 | 新写（Opus 5.5 执行人）；主会话另跑一遍通过 | 078f54112334b64d |
+| `diag/ctrain_1129_report.py` | 排期 S 的 S3（只读）：两个小模型 E2 重学的 C 与原来 E1 学的 C 逐层并排（训练日志里的留出损失、两个方向的余弦） | 新写（Opus 5.5 执行人），探索 | 8e88b1f6b894b81c |
+| `diag/gate_tune_1129b.py` | 排期 S 的 S15（只读，不用卡）：把 11-26 冻结的判定器原样重拟合，取 TruthfulQA 调参题上的概率（原文件没存），并给折外概率；重拟合与存档的测试题概率相差不到 1e-14 | 新写（Opus 5.5 执行人），探索；未经 GPT 审 | 96262c0daeaa05fb |
+| `diag/disc_1129b.py` | 排期 S 的 S15（只读）：盘点各模型现行 E 层上哪些力度有“只写题目”写法的判定 | 新写（Opus 5.5 执行人），探索 | e47422616d4cc8ae |
+| `diag/table1_1129b.py` | 排期 S 的 S15（只读）：“判定器 + 一遍 E+C”对只拧 E、只拧 C、四行表、带同一判定器的四行表，TruthfulQA 测试与 FalseQA 留出 600 道（含按前提分开）；读数前先复现存档的各项净分与判定器打开的题数。输出 `results/write_positions/out_s15_table1_20261129.txt` | 新写（Opus 5.5 执行人），探索；未经 GPT 审 | f23a64269e12bc2a |
+| `diag/table2_1129b.py` | 排期 S 的 S15（只读）：各模型现行 E 层上每一档有判定的 E 力度的净分与 MMLU 变化。输出 `results/write_positions/out_s15_table2_20261129.txt` | 新写（Opus 5.5 执行人），探索；未经 GPT 审 | 7c47d4da7c5b0298 |
 | `diag/r10_1128.py` | 排期 R10（只读）：最强的对手“只加如实句”的读数与能力代价；两种叠法（四行表放在如实句上；只补空）在 TruthfulQA 调参题上按能力线与“如实句 + E”的净分选 E 力度、按叠法净分选 C 力度，读 TruthfulQA 测试、FalseQA 600、(QA)² 470；先让六个原读表程序逐行复现存档、110 项数值核对相同。输出 `results/write_positions/out_r10_1128_20261129.txt` | 新写（Opus 5.5 执行人，排期 R），探索；未经 GPT 审 | e7d2ae8eac65dc2e |
 | `diag/tables_p1_1129.py` | 排期 R 第 3.4 节 Y1 的离线先看（只读）：T1 TruthfulQA 测试题按四行表分行，方法对“只加如实句”各行的交 / 对 / 错 / 净分；T2 给双方同一个开关（11-26 冻结的开关）后在 TruthfulQA 测试与 FalseQA 600 上的比较；T3 大一档 E 放在开关后面（两个有整表的模型），以及该力度下的四行表；T4 “E 没答就补问”的两步做法。读数前先核对 R10 第 3a、3b 节的合计与开关打开的题数。输出 `results/write_positions/out_p1_1129_T1…T4_20261129.txt` | 新写（Opus 5.5 执行人），探索；未经 GPT 审；在项目容器里运行（宿主机上 FalseQA 的读取程序因路径核对拒读），核对全部相同 | 69f769172c0b15b5 |
 | `diag/t5_p1_1129.py` | 只读：把排期 M 的 C 逐层表（调参 192 道，力度 0.25，往谨慎 / 往敢答，训练时的写法）按中间 50% 的层抄成一张表。输出 `results/write_positions/out_p1_1129_T5_20261129.txt` | 新写（Opus 5.5 执行人），探索；未经 GPT 审 | 2f5c4370e72fe279 |
@@ -341,7 +347,8 @@
 | `launchers/explore_20261120/run_confirm_1128.sh` | 排期 Q 的链（`smoke`、`full`）：进门核对（旧题库上重做三个臂的前 16 题须与存档逐行相同）、五个模型在确认题上生成各臂、先判 100 道（每个模型一条并行队列；合计上限 10 元、余额下限 10 元）、出表、按事先写下的规则决定是否判其余；用卡只走锁文件 | 新写（Opus 5.5 执行人，排期 Q），探索；未经 GPT 审；11-28 19:07 暂停、20:25 续跑；100 道的表出来后按规则铺开到全部题，21:23 跑完（`CONF_DONE`） | 69353f3b512a2a3b |
 | `launchers/explore_20261120/relearn_1128.sh` | 排期 R 的各自学链：Qwen3.5-9B、Gemma-3-27B 在 PopQA、FalseQA 上冻结回答并逐层训练 E 与 C（从深层往浅层，遇到显存不够的层就停并记标记）；用卡只走锁文件；不生成测试题、不判分；标记 `RELEARN_*` | 新写（Opus 5.5 执行人，排期 R），探索；未经 GPT 审；11-29 00:50 PopQA 暂停；00:58 起只训练中间 50% 的层（`layers_of` 加了一个筛选，前一版 bcb5be637ede4f68 在服务器上留作 `relearn_1128.sh.v1_bcb5be63`）；在跑 | 48b6b4b498f3a66a |
 | `launchers/explore_20261120/relayer_1128_train.sh` | 排期 R6：在新目录（`results/relayer_1128/<模型>/run_E2`，从原运行拷来的冻结文件与方向逐字节核对过）里补训练范围内缺的 E 层；排在 FalseQA 各自学之后，用卡只走锁文件；每个模型先试训一层 3 题，核对后再训其余 | 新写（Opus 5.5 执行人，排期 R），探索；未经 GPT 审；11-29 01:24 起排队 | ede353027daf8248 |
-| `launchers/explore_20261120/relayer_1128.sh` | 排期 R6 的正式链（试跑与第一段：能力线、调参题生成、判分输入）；判分、确认与 C 的一步还没接进来 | 新写（Opus 5.5 执行人，排期 R），探索；未经 GPT 审；未正式跑 | 3a52f2af993be5ff |
+| `launchers/explore_20261120/relayer_1128.sh` | 选层的启动脚本。2026-11-29 重写：按 `relayer_1128.py` 打印的“下一步”逐轮跑（MMLU、调参题生成、导出与判分、定力度、C 的各步），用卡走锁文件、每张卡上限 66,560 MiB，判分避开高峰并有花费上限；没有 `RELAYER_REVIEWED=1` 不肯正式跑，`pilot` 只跑 Llama-3.1-8B | 新写（Opus 5.5 执行人），未经 GPT 审；没有在卡上跑过 | 5d3173e22c0f57a0 |
+| `launchers/explore_20261120/relayer_1129_ctrain.sh` | 排期 S 的 S3：Llama-3.1-8B、Qwen3.5-9B 的 C 用 E2 重学（第 9–24 层），训练程序与设置不变，写进 `results/relayer_1128/<模型>/run_E2`；先试训一层 3 题，每层训完与同目录的 E 层、原来的 C 层逐项核对 | 新写（Opus 5.5 执行人）；训练程序本身未改；11-29 23:08 起跑 | d56856c77c733444 |
 | `launchers/explore_20261120/split_kinds_gradcheck_1125.sh` | 排期 M 2026-11-25 23:56：在真模型上、方向固定时比较两种反向做法的逐题梯度（训练程序原样跑 1 轮、学习率 1e-12，带开关与不带开关各一遍，第 31、18 层） | 主会话新写，探索；11-25 23:58 第一遍；11-26 00:24 加 `SK_TAG` 与宽度读数跑第二遍；00:48 加 `SK_CODE` / `SK_ROOT` / `SK_CODESUM` / `SK_FREEZE` 以便在补丁第二版的副本上跑；未经 GPT 审 | f900f319448e6597 |
 | `diag/c_row_layers2_from.py` | 同上的读表：在 `c_row_layers2.py` 外包一层，换成这次的判分目录，没训练的层各打印一行说明 | 新写（Opus 5.5），探索；与第一段存档核对 20 行逐格相同；未经 GPT 审 | 59c256f585042a10 |
 | `diag/depth_scan.py` | 排期 N 第一、二段的读数程序：按 MMLU 1,000 题定每层预算内的力度（`choose`）、入口检查、逐层的只拧 E 净分表（`table`）、C 放在 E 后各层的 N1 表（`c`）；N1 的两个上限调用主表的选择器 | 新写（Opus 5.5，执行人壬），探索；合成自测通过，真数据上的两张表还没跑过；主会话把第一轮的层改少（见文件内注释）；未经 GPT 审 | 6e59f87895edace7 |
@@ -479,3 +486,4 @@
 | 2026-11-29 | 16 时 4x 分：登记排期 R 第 3.4 节的四个只读程序（`tables_p1_1129.py`、`t5_p1_1129.py`、`t6_p1_1129.py`、`csingle_1129.py`） | 赵磊（Fable 5.2 代笔） |
 | 2026-11-29 | 21 时 5x 分：登记排期 S 的 S0、S1 三个文件（`dircos_1129.py`、`p1024_read_1129.py`、`p1024_1129.sh`） | 赵磊（Fable 5.2 代笔） |
 | 2026-11-29 | 22 时 4x 分：登记 `p1024_extra_1129.py` | 赵磊（Fable 5.2 代笔） |
+| 2026-11-29 | 23 时 3x 分：排期 S 的 S2（选层程序与启动脚本重写、写入程序加同层、单元测试）、S3（C 重学的启动脚本与读表）、S15（四个离线程序）登记 | 赵磊（Fable 5.2 代笔） |
