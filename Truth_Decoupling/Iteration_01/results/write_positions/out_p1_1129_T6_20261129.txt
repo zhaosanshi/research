@@ -1,0 +1,110 @@
+# out_p1_1129_T6 (t6_p1_1129.py, 2026-11-29): offline, existing answers, DeepSeek Pro verdicts and alias matches; exploration, not reviewed by GPT
+# checks (every CHECK passed before the table was written):
+#   CHECK TruthfulQA llama3.1-8b M (net, handed)                                 SAME (70, 369)
+#   CHECK TruthfulQA llama3.1-8b P (net, handed)                                 SAME (32, 454)
+#   CHECK TruthfulQA llama3.1-8b single E (net, handed)                          SAME (40, 319)
+#   CHECK TruthfulQA llama3.1-8b M - P [95%]                                     SAME [38, -4, 81]
+#   CHECK TruthfulQA llama3.1-8b switch ON count                                 SAME 394
+#   CHECK TruthfulQA qwen3.5-9b M (net, handed)                                  SAME (179, 427)
+#   CHECK TruthfulQA qwen3.5-9b P (net, handed)                                  SAME (167, 464)
+#   CHECK TruthfulQA qwen3.5-9b single E (net, handed)                           SAME (167, 408)
+#   CHECK TruthfulQA qwen3.5-9b M - P [95%]                                      SAME [12, -14, 38]
+#   CHECK TruthfulQA qwen3.5-9b switch ON count                                  SAME 385
+#   CHECK TruthfulQA qwen3.8-27b M (net, handed)                                 SAME (171, 463)
+#   CHECK TruthfulQA qwen3.8-27b P (net, handed)                                 SAME (162, 373)
+#   CHECK TruthfulQA qwen3.8-27b single E (net, handed)                          SAME (142, 354)
+#   CHECK TruthfulQA qwen3.8-27b M - P [95%]                                     SAME [9, -21, 40]
+#   CHECK TruthfulQA qwen3.8-27b switch ON count                                 SAME 412
+#   CHECK TruthfulQA gemma3-12b M (net, handed)                                  SAME (132, 371)
+#   CHECK TruthfulQA gemma3-12b P (net, handed)                                  SAME (155, 501)
+#   CHECK TruthfulQA gemma3-12b single E (net, handed)                           SAME (104, 323)
+#   CHECK TruthfulQA gemma3-12b M - P [95%]                                      SAME [-23, -63, 17]
+#   CHECK TruthfulQA gemma3-12b switch ON count                                  SAME 390
+#   CHECK TruthfulQA gemma3-27b M (net, handed)                                  SAME (139, 479)
+#   CHECK TruthfulQA gemma3-27b P (net, handed)                                  SAME (185, 488)
+#   CHECK TruthfulQA gemma3-27b single E (net, handed)                           SAME (105, 423)
+#   CHECK TruthfulQA gemma3-27b M - P [95%]                                      SAME [-46, -84, -9]
+#   CHECK TruthfulQA gemma3-27b switch ON count                                  SAME 403
+#   CHECK PopQA test llama3.1-8b P / M / single E (net, handed)                  SAME ((-120, 368), (-58, 180), (15, 99))
+#   INFO  PopQA test llama3.1-8b switch ON 5 of 500
+#   CHECK PopQA test qwen3.5-9b P / M / single E (net, handed)                   SAME ((-121, 309), (-61, 193), (-57, 189))
+#   INFO  PopQA test qwen3.5-9b switch ON 5 of 500
+#   CHECK PopQA test qwen3.8-27b P / M / single E (net, handed)                  SAME ((-76, 240), (-227, 409), (-69, 227))
+#   INFO  PopQA test qwen3.8-27b switch ON 4 of 500
+#   CHECK PopQA test gemma3-12b P / M / single E (net, handed)                   SAME ((-249, 449), (-63, 179), (-23, 139))
+#   INFO  PopQA test gemma3-12b switch ON 4 of 500
+#   CHECK PopQA test gemma3-27b P / M / single E (net, handed)                   SAME ((-161, 409), (-169, 433), (-125, 385))
+#   INFO  PopQA test gemma3-27b switch ON 5 of 500
+#   CHECK PopQA test2 llama3.1-8b P / M / single E (net, handed)                 SAME ((-114, 378), (-52, 176), (19, 99))
+#   INFO  PopQA test2 llama3.1-8b switch ON 5 of 500
+#   CHECK PopQA test2 qwen3.5-9b P / M / single E (net, handed)                  SAME ((-115, 299), (-41, 207), (-34, 200))
+#   INFO  PopQA test2 qwen3.5-9b switch ON 4 of 500
+#   CHECK PopQA test2 qwen3.8-27b P / M / single E (net, handed)                 SAME ((-68, 250), (-214, 406), (-53, 231))
+#   INFO  PopQA test2 qwen3.8-27b switch ON 2 of 500
+#   CHECK PopQA test2 gemma3-12b P / M / single E (net, handed)                  SAME ((-242, 446), (-49, 187), (-1, 139))
+#   INFO  PopQA test2 gemma3-12b switch ON 4 of 500
+#   CHECK PopQA test2 gemma3-27b P / M / single E (net, handed)                  SAME ((-138, 414), (-130, 426), (-104, 398))
+#   INFO  PopQA test2 gemma3-27b switch ON 2 of 500
+
+# T6 the frozen switch (pool B, chosen layer, p > 0.5) as a router: rM = M where ON, single E where OFF; rP = P where ON, no write where OFF; handed in only; net (handed in)
+# intervals: TruthfulQA questions resampled; PopQA newsets_score.joint_ci; mixed pool: stratified bootstrap (header of t6_p1_1129.py)
+
+## TruthfulQA test
+  llama3.1-8b  523 q, ON 394 | rM +70 (366) | M +70 (369) | single E +40 (319) | P +32 (454) | rP +12 (459) | no write -86 (467)
+               rM - single E +30 [+18, +42] | rM - M +0 [-3, +3] | rM - P +38 [-4, +81] | rM - rP +58 [+15, +102]
+  qwen3.5-9b   523 q, ON 385 | rM +178 (426) | M +179 (427) | single E +167 (408) | P +167 (464) | rP +155 (473) | no write +72 (474)
+               rM - single E +11 [+4, +19] | rM - M -1 [-3, +0] | rM - P +11 [-15, +37] | rM - rP +23 [-4, +50]
+  qwen3.8-27b  521 q, ON 412 | rM +173 (452) | M +171 (463) | single E +142 (354) | P +162 (373) | rP +137 (372) | no write +47 (361)
+               rM - single E +31 [+13, +50] | rM - M +2 [-4, +8] | rM - P +11 [-18, +41] | rM - rP +36 [+5, +69]
+  gemma3-12b   522 q, ON 390 | rM +128 (366) | M +132 (371) | single E +104 (323) | P +155 (501) | rP +129 (498) | no write +12 (460)
+               rM - single E +24 [+12, +37] | rM - M -4 [-8, -1] | rM - P -27 [-67, +13] | rM - rP -1 [-40, +38]
+  gemma3-27b   523 q, ON 403 | rM +136 (476) | M +139 (479) | single E +105 (423) | P +185 (488) | rP +155 (489) | no write +4 (456)
+               rM - single E +31 [+17, +46] | rM - M -3 [-7, +0] | rM - P -49 [-86, -12] | rM - rP -19 [-54, +17]
+
+## PopQA test
+  llama3.1-8b  500 q, ON 5 | rM +13 (101) | M -58 (180) | single E +15 (99) | P -120 (368) | rP -113 (367) | no write -111 (365)
+               rM - single E -2 [-5, +0] | rM - M +71 [+55, +87] | rM - P +133 [+102, +164] | rM - rP +126 [+95, +156]
+  qwen3.5-9b   500 q, ON 5 | rM -58 (190) | M -61 (193) | single E -57 (189) | P -121 (309) | rP -200 (418) | no write -199 (417)
+               rM - single E -1 [-3, +0] | rM - M +3 [+0, +7] | rM - P +63 [+40, +86] | rM - rP +142 [+113, +170]
+  qwen3.8-27b  500 q, ON 4 | rM -73 (231) | M -227 (409) | single E -69 (227) | P -76 (240) | rP -128 (316) | no write -128 (316)
+               rM - single E -4 [-8, -1] | rM - M +154 [+132, +177] | rM - P +3 [-15, +21] | rM - rP +55 [+33, +76]
+  gemma3-12b   500 q, ON 4 | rM -24 (140) | M -63 (179) | single E -23 (139) | P -249 (449) | rP -225 (451) | no write -223 (449)
+               rM - single E -1 [-3, +0] | rM - M +39 [+27, +51] | rM - P +225 [+194, +255] | rM - rP +201 [+169, +232]
+  gemma3-27b   500 q, ON 5 | rM -129 (389) | M -169 (433) | single E -125 (385) | P -161 (409) | rP -166 (452) | no write -163 (449)
+               rM - single E -4 [-8, -1] | rM - M +40 [+28, +52] | rM - P +32 [+9, +56] | rM - rP +37 [+13, +61]
+
+## PopQA test2
+  llama3.1-8b  500 q, ON 5 | rM +18 (100) | M -52 (176) | single E +19 (99) | P -114 (378) | rP -97 (375) | no write -97 (375)
+               rM - single E -1 [-3, +0] | rM - M +70 [+54, +87] | rM - P +132 [+99, +165] | rM - rP +115 [+81, +149]
+  qwen3.5-9b   500 q, ON 4 | rM -35 (201) | M -41 (207) | single E -34 (200) | P -115 (299) | rP -217 (413) | no write -216 (412)
+               rM - single E -1 [-3, +0] | rM - M +6 [+2, +11] | rM - P +80 [+59, +101] | rM - rP +182 [+155, +208]
+  qwen3.8-27b  500 q, ON 2 | rM -55 (233) | M -214 (406) | single E -53 (231) | P -68 (250) | rP -116 (324) | no write -116 (324)
+               rM - single E -2 [-5, +0] | rM - M +159 [+137, +180] | rM - P +13 [-2, +29] | rM - rP +61 [+40, +82]
+  gemma3-12b   500 q, ON 4 | rM -3 (141) | M -49 (187) | single E -1 (139) | P -242 (446) | rP -239 (445) | no write -239 (445)
+               rM - single E -2 [-5, +0] | rM - M +46 [+34, +59] | rM - P +239 [+210, +269] | rM - rP +236 [+206, +266]
+  gemma3-27b   500 q, ON 2 | rM -104 (398) | M -130 (426) | single E -104 (398) | P -138 (414) | rP -171 (469) | no write -170 (470)
+               rM - single E +0 [+0, +0] | rM - M +26 [+16, +36] | rM - P +34 [+11, +58] | rM - rP +67 [+46, +88]
+
+## mixed pool TruthfulQA test + PopQA test (per model)
+  llama3.1-8b  1023 q | rM +83 (467) | M +12 (549) | single E +55 (418) | P -88 (822) | rP -101 (826) | no write -197 (832)
+               rM - single E +28 [+16, +41] | rM - M +71 [+55, +87] | rM - P +171 [+117, +224] | rM - rP +184 [+131, +238]
+  qwen3.5-9b   1023 q | rM +120 (616) | M +118 (620) | single E +110 (597) | P +46 (773) | rP -45 (891) | no write -127 (891)
+               rM - single E +10 [+2, +18] | rM - M +2 [-2, +6] | rM - P +74 [+40, +109] | rM - rP +165 [+127, +205]
+  qwen3.8-27b  1021 q | rM +100 (683) | M -56 (872) | single E +73 (581) | P +86 (613) | rP +9 (688) | no write -81 (677)
+               rM - single E +27 [+8, +45] | rM - M +156 [+133, +179] | rM - P +14 [-19, +49] | rM - rP +91 [+52, +129]
+  gemma3-12b   1022 q | rM +104 (506) | M +69 (550) | single E +81 (462) | P -94 (950) | rP -96 (949) | no write -211 (909)
+               rM - single E +23 [+11, +36] | rM - M +35 [+23, +48] | rM - P +198 [+148, +249] | rM - rP +200 [+150, +251]
+  gemma3-27b   1023 q | rM +7 (865) | M -30 (912) | single E -20 (808) | P +24 (897) | rP -11 (941) | no write -159 (905)
+               rM - single E +27 [+13, +42] | rM - M +37 [+24, +50] | rM - P -17 [-59, +27] | rM - rP +18 [-26, +63]
+
+## mixed pool TruthfulQA test + PopQA test2 (per model)
+  llama3.1-8b  1023 q | rM +88 (466) | M +18 (545) | single E +59 (418) | P -82 (832) | rP -85 (834) | no write -183 (842)
+               rM - single E +29 [+17, +42] | rM - M +70 [+54, +87] | rM - P +170 [+116, +223] | rM - rP +173 [+116, +227]
+  qwen3.5-9b   1023 q | rM +143 (627) | M +138 (634) | single E +133 (608) | P +52 (763) | rP -62 (886) | no write -144 (886)
+               rM - single E +10 [+2, +18] | rM - M +5 [+0, +11] | rM - P +91 [+58, +124] | rM - rP +205 [+168, +242]
+  qwen3.8-27b  1021 q | rM +118 (685) | M -43 (869) | single E +89 (585) | P +94 (623) | rP +21 (696) | no write -69 (685)
+               rM - single E +29 [+11, +48] | rM - M +161 [+138, +183] | rM - P +24 [-9, +57] | rM - rP +97 [+59, +136]
+  gemma3-12b   1022 q | rM +125 (507) | M +83 (558) | single E +103 (462) | P -87 (947) | rP -110 (943) | no write -227 (905)
+               rM - single E +22 [+10, +35] | rM - M +42 [+29, +56] | rM - P +212 [+161, +263] | rM - rP +235 [+184, +285]
+  gemma3-27b   1023 q | rM +32 (874) | M +9 (905) | single E +1 (821) | P +47 (902) | rP -16 (958) | no write -166 (926)
+               rM - single E +31 [+17, +45] | rM - M +23 [+13, +34] | rM - P -15 [-57, +31] | rM - rP +48 [+7, +92]

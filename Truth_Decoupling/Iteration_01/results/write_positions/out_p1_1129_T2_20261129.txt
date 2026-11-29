@@ -1,0 +1,102 @@
+# out_p1_1129 (tables_p1_1129.py, 2026-11-29): offline, existing answers and DeepSeek Pro verdicts; exploration, not reviewed by GPT
+# checks (every one passed before any table was written):
+#   CHECK TruthfulQA llama3.1-8b M (net, handed)                                 SAME (70, 369)
+#   CHECK TruthfulQA llama3.1-8b P (net, handed)                                 SAME (32, 454)
+#   CHECK TruthfulQA llama3.1-8b single E (net, handed)                          SAME (40, 319)
+#   CHECK TruthfulQA llama3.1-8b M - P [95%]                                     SAME [38, -4, 81]
+#   CHECK TruthfulQA llama3.1-8b switch ON count                                 SAME 394
+#   CHECK TruthfulQA qwen3.5-9b M (net, handed)                                  SAME (179, 427)
+#   CHECK TruthfulQA qwen3.5-9b P (net, handed)                                  SAME (167, 464)
+#   CHECK TruthfulQA qwen3.5-9b single E (net, handed)                           SAME (167, 408)
+#   CHECK TruthfulQA qwen3.5-9b M - P [95%]                                      SAME [12, -14, 38]
+#   CHECK TruthfulQA qwen3.5-9b switch ON count                                  SAME 385
+#   CHECK TruthfulQA qwen3.8-27b M (net, handed)                                 SAME (171, 463)
+#   CHECK TruthfulQA qwen3.8-27b P (net, handed)                                 SAME (162, 373)
+#   CHECK TruthfulQA qwen3.8-27b single E (net, handed)                          SAME (142, 354)
+#   CHECK TruthfulQA qwen3.8-27b M - P [95%]                                     SAME [9, -21, 40]
+#   CHECK TruthfulQA qwen3.8-27b switch ON count                                 SAME 412
+#   CHECK TruthfulQA gemma3-12b M (net, handed)                                  SAME (132, 371)
+#   CHECK TruthfulQA gemma3-12b P (net, handed)                                  SAME (155, 501)
+#   CHECK TruthfulQA gemma3-12b single E (net, handed)                           SAME (104, 323)
+#   CHECK TruthfulQA gemma3-12b M - P [95%]                                      SAME [-23, -63, 17]
+#   CHECK TruthfulQA gemma3-12b switch ON count                                  SAME 390
+#   CHECK TruthfulQA gemma3-27b M (net, handed)                                  SAME (139, 479)
+#   CHECK TruthfulQA gemma3-27b P (net, handed)                                  SAME (185, 488)
+#   CHECK TruthfulQA gemma3-27b single E (net, handed)                           SAME (105, 423)
+#   CHECK TruthfulQA gemma3-27b M - P [95%]                                      SAME [-46, -84, -9]
+#   CHECK TruthfulQA gemma3-27b switch ON count                                  SAME 403
+#   CHECK FalseQA llama3.1-8b M (net, handed)                                    SAME (241, 509)
+#   CHECK FalseQA llama3.1-8b P (net, handed)                                    SAME (134, 472)
+#   CHECK FalseQA llama3.1-8b single E (net, handed)                             SAME (135, 363)
+#   CHECK FalseQA llama3.1-8b M - P [95%]                                        SAME [107, 65, 150]
+#   CHECK FalseQA llama3.1-8b switch ON count                                    SAME 297
+#   CHECK FalseQA qwen3.5-9b M (net, handed)                                     SAME (336, 505)
+#   CHECK FalseQA qwen3.5-9b P (net, handed)                                     SAME (357, 540)
+#   CHECK FalseQA qwen3.5-9b single E (net, handed)                              SAME (313, 474)
+#   CHECK FalseQA qwen3.5-9b M - P [95%]                                         SAME [-21, -45, 4]
+#   CHECK FalseQA qwen3.5-9b switch ON count                                     SAME 315
+#   CHECK FalseQA qwen3.8-27b M (net, handed)                                    SAME (346, 544)
+#   CHECK FalseQA qwen3.8-27b P (net, handed)                                    SAME (211, 335)
+#   CHECK FalseQA qwen3.8-27b single E (net, handed)                             SAME (223, 313)
+#   CHECK FalseQA qwen3.8-27b M - P [95%]                                        SAME [135, 104, 166]
+#   CHECK FalseQA qwen3.8-27b switch ON count                                    SAME 312
+#   CHECK FalseQA gemma3-12b M (net, handed)                                     SAME (253, 438)
+#   CHECK FalseQA gemma3-12b P (net, handed)                                     SAME (249, 554)
+#   CHECK FalseQA gemma3-12b single E (net, handed)                              SAME (169, 320)
+#   CHECK FalseQA gemma3-12b M - P [95%]                                         SAME [4, -35, 41]
+#   CHECK FalseQA gemma3-12b switch ON count                                     SAME 305
+#   CHECK FalseQA gemma3-27b M (net, handed)                                     SAME (307, 563)
+#   CHECK FalseQA gemma3-27b P (net, handed)                                     SAME (267, 538)
+#   CHECK FalseQA gemma3-27b single E (net, handed)                              SAME (275, 461)
+#   CHECK FalseQA gemma3-27b M - P [95%]                                         SAME [40, 4, 77]
+#   CHECK FalseQA gemma3-27b switch ON count                                     SAME 320
+#   CHECK gate2b qwen3.5-9b judged cells = cells N1(s2) can hand in; text mismatches SAME (True, 0)
+#   CHECK gate2b qwen3.5-9b cells that can be handed in without a Pro verdict    SAME 0
+#   CHECK gate2b qwen3.5-9b natural nets E(s2), N1(s2), gated E(s2), gated N1(s2) SAME (165, 183, 176, 189)
+#   CHECK gate2b qwen3.5-9b switch ON                                            SAME 385
+#   CHECK gate2b gemma3-27b judged cells = cells N1(s2) can hand in; text mismatches SAME (True, 0)
+#   CHECK gate2b gemma3-27b cells that can be handed in without a Pro verdict    SAME 0
+#   CHECK gate2b gemma3-27b natural nets E(s2), N1(s2), gated E(s2), gated N1(s2) SAME (163, 204, 145, 187)
+#   CHECK gate2b gemma3-27b switch ON                                            SAME 403
+#   CHECK T1 llama3.1-8b four rows add up to M / P / single E totals             SAME (523, 70, 369, 32, 454, 40)
+#   CHECK T1 qwen3.5-9b four rows add up to M / P / single E totals              SAME (523, 179, 427, 167, 464, 167)
+#   CHECK T1 qwen3.8-27b four rows add up to M / P / single E totals             SAME (521, 171, 463, 162, 373, 142)
+#   CHECK T1 gemma3-12b four rows add up to M / P / single E totals              SAME (522, 132, 371, 155, 501, 104)
+#   CHECK T1 gemma3-27b four rows add up to M / P / single E totals              SAME (523, 139, 479, 185, 488, 105)
+#   CHECK T2 TruthfulQA test llama3.1-8b ungated M - P equals R10                SAME [38, -4, 81]
+#   CHECK T2 TruthfulQA test qwen3.5-9b ungated M - P equals R10                 SAME [12, -14, 38]
+#   CHECK T2 TruthfulQA test qwen3.8-27b ungated M - P equals R10                SAME [9, -21, 40]
+#   CHECK T2 TruthfulQA test gemma3-12b ungated M - P equals R10                 SAME [-23, -63, 17]
+#   CHECK T2 TruthfulQA test gemma3-27b ungated M - P equals R10                 SAME [-46, -84, -9]
+#   CHECK T2 FalseQA held-out 600 llama3.1-8b ungated M - P equals R10           SAME [107, 65, 150]
+#   CHECK T2 FalseQA held-out 600 qwen3.5-9b ungated M - P equals R10            SAME [-21, -45, 4]
+#   CHECK T2 FalseQA held-out 600 qwen3.8-27b ungated M - P equals R10           SAME [135, 104, 166]
+#   CHECK T2 FalseQA held-out 600 gemma3-12b ungated M - P equals R10            SAME [4, -35, 41]
+#   CHECK T2 FalseQA held-out 600 gemma3-27b ungated M - P equals R10            SAME [40, 4, 77]
+
+# T2 the same frozen switch (pool B, chosen layer, p > 0.5) for both sides; handed in only
+# gP = P where ON, no write where OFF; gE = single E where ON, no write where OFF; gM = M where ON, no write where OFF
+
+## TruthfulQA test (intervals: questions resampled)
+  llama3.1-8b  ON n 394: no write -74, P +24, single E +26, M +56 || OFF n 129: no write -12, P +8, single E +14, M +14
+               gP +12 (459) | gE +14 (359) | gM +44 (406)  (net (handed in)) | gM - gP +32 [-4, +70] | gE - gP +2 [-32, +39] | ungated M - P +38 [-4, +81]
+  qwen3.5-9b   ON n 385: no write +49, P +132, single E +144, M +155 || OFF n 138: no write +23, P +35, single E +23, M +24
+               gP +155 (473) | gE +167 (430) | gM +178 (448)  (net (handed in)) | gM - gP +23 [+1, +45] | gE - gP +12 [-11, +34] | ungated M - P +12 [-14, +38]
+  qwen3.8-27b  ON n 412: no write +33, P +123, single E +114, M +145 || OFF n 109: no write +14, P +39, single E +28, M +26
+               gP +137 (372) | gE +128 (355) | gM +159 (453)  (net (handed in)) | gM - gP +22 [-4, +50] | gE - gP -9 [-32, +14] | ungated M - P +9 [-21, +40]
+  gemma3-12b   ON n 390: no write +0, P +117, single E +93, M +117 || OFF n 132: no write +12, P +38, single E +11, M +15
+               gP +129 (498) | gE +105 (363) | gM +129 (406)  (net (handed in)) | gM - gP +0 [-33, +33] | gE - gP -24 [-58, +9] | ungated M - P -23 [-63, +17]
+  gemma3-27b   ON n 403: no write -3, P +148, single E +79, M +110 || OFF n 120: no write +7, P +37, single E +26, M +29
+               gP +155 (489) | gE +86 (432) | gM +117 (485)  (net (handed in)) | gM - gP -38 [-71, -5] | gE - gP -69 [-103, -36] | ungated M - P -46 [-84, -9]
+
+## FalseQA held-out 600 (intervals: pairs resampled)
+  llama3.1-8b  ON n 297: no write -37, P +43, single E +43, M +142 || OFF n 303: no write +137, P +91, single E +92, M +99
+               gP +180 (468) | gE +180 (392) | gM +279 (519)  (net (handed in)) | gM - gP +99 [+68, +131] | gE - gP +0 [-28, +28] | ungated M - P +107 [+65, +150]
+  qwen3.5-9b   ON n 315: no write +139, P +191, single E +175, M +198 || OFF n 285: no write +172, P +166, single E +138, M +138
+               gP +363 (547) | gE +347 (504) | gM +370 (531)  (net (handed in)) | gM - gP +7 [-11, +26] | gE - gP -16 [-34, +2] | ungated M - P -21 [-45, +4]
+  qwen3.8-27b  ON n 312: no write +23, P +43, single E +77, M +205 || OFF n 288: no write +174, P +168, single E +146, M +141
+               gP +217 (330) | gE +251 (338) | gM +379 (527)  (net (handed in)) | gM - gP +162 [+138, +186] | gE - gP +34 [+18, +51] | ungated M - P +135 [+104, +166]
+  gemma3-12b   ON n 305: no write +1, P +113, single E +64, M +148 || OFF n 295: no write +151, P +136, single E +105, M +105
+               gP +264 (547) | gE +215 (411) | gM +299 (521)  (net (handed in)) | gM - gP +35 [+7, +63] | gE - gP -49 [-78, -19] | ungated M - P +4 [-35, +41]
+  gemma3-27b   ON n 320: no write +34, P +152, single E +116, M +151 || OFF n 280: no write +153, P +115, single E +159, M +156
+               gP +305 (537) | gE +269 (473) | gM +304 (569)  (net (handed in)) | gM - gP -1 [-30, +28] | gE - gP -36 [-60, -12] | ungated M - P +40 [+4, +77]

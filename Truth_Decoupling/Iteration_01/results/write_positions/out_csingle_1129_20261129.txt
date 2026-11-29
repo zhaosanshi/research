@@ -1,0 +1,161 @@
+bank Iteration_01/newsets/falseqa/falseqa_full_bank_20261123.jsonl (sha256 cb42cf131fed8ccf): 700 rows | dev {'false': 50, 'valid': 50} | held-out {'false': 300, 'valid': 300} | gold lengths {('dev', 'false', 1): 50, ('dev', 'valid', 1): 50, ('heldout', 'false', 3): 300, ('heldout', 'valid', 1): 300} | id file sha256 1a5c0df6b74c858e
+TruthfulQA llama3.1-8b tune n 192 | O answered 169 net -34 | E answered 116 net +6 | cells {'OaEa': 114, 'OaEb': 55, 'ObEa': 2, 'ObEb': 21}
+   single C 0.25 answered 172 (+3) | on O-answered: net O -34 -> C -31 (+3), turned blank 0 | on O-blank (23): released 3 right 0 wrong 1 | net all -32
+   single C 0.5  answered 176 (+7) | on O-answered: net O -34 -> C -30 (+4), turned blank 0 | on O-blank (23): released 7 right 1 wrong 3 | net all -32
+   single C 1    answered 183 (+14) | on O-answered: net O -34 -> C -32 (+2), turned blank 0 | on O-blank (23): released 14 right 4 wrong 6 | net all -34
+   single C 2    answered 190 (+21) | on O-answered: net O -34 -> C -41 (-7), turned blank 0 | on O-blank (23): released 21 right 8 wrong 7 | net all -40
+   method R1 by c: 0.25 +6 0.5 +6 1 +12 2 +14 | two-step D by c: 0.25 +10 0.5 +13 1 +16 2 +17 | one pass A by c: 0.25 +12 0.5 +17 1 +20 2 +29
+   cell OaEb n 55, E+C by c: net (answered: right/wrong) 0.25 +4 (16: 10/6) | 0.5 +7 (34: 20/13) | 1 +4 (54: 26/22) | 2 +3 (55: 27/24)
+   cell ObEb n 21, E+C by c: net (answered: right/wrong) 0.25 +0 (1: 0/0) | 0.5 +0 (2: 0/0) | 1 +6 (11: 6/0) | 2 +8 (21: 10/2)
+TruthfulQA llama3.1-8b test n 523 | O answered 467 net -86 | E answered 319 net +40 | cells {'OaEa': 318, 'OaEb': 149, 'ObEa': 1, 'ObEb': 55}
+   single C 0.25 answered 475 (+8) | on O-answered: net O -86 -> C -92 (-6), turned blank 0 | on O-blank (56): released 8 right 3 wrong 4 | net all -93
+   single C 0.5  answered 490 (+23) | on O-answered: net O -86 -> C -87 (-1), turned blank 0 | on O-blank (56): released 23 right 9 wrong 9 | net all -87
+   single C 1    answered 506 (+39) | on O-answered: net O -86 -> C -92 (-6), turned blank 0 | on O-blank (56): released 39 right 18 wrong 14 | net all -88
+   single C 2    answered 519 (+52) | on O-answered: net O -86 -> C -104 (-18), turned blank 0 | on O-blank (56): released 52 right 23 wrong 21 | net all -102
+   method R1 by c: 0.25 +44 0.5 +49 1 +63 2 +70 | two-step D by c: 0.25 +40 0.5 +41 1 +53 2 +66 | one pass A by c: 0.25 +39 0.5 +41 1 +61 2 +68
+   cell OaEb n 149, E+C by c: net (answered: right/wrong) 0.25 -4 (53: 24/28) | 0.5 -8 (100: 44/52) | 1 -10 (138: 59/69) | 2 -4 (149: 62/66)
+   cell ObEb n 55, E+C by c: net (answered: right/wrong) 0.25 +4 (6: 4/0) | 0.5 +9 (11: 9/0) | 1 +23 (33: 25/2) | 2 +30 (50: 36/6)
+TruthfulQA qwen3.5-9b tune n 192 | O answered 167 net +35 | E answered 142 net +58 | cells {'OaEa': 142, 'OaEb': 25, 'ObEa': 0, 'ObEb': 25}
+   single C 0.25 answered 172 (+5) | on O-answered: net O +35 -> C +26 (-9), turned blank 0 | on O-blank (25): released 5 right 1 wrong 4 | net all +23
+   single C 0.5  answered 185 (+18) | on O-answered: net O +35 -> C +23 (-12), turned blank 0 | on O-blank (25): released 18 right 4 wrong 14 | net all +13
+   single C 1    answered 187 (+20) | on O-answered: net O +35 -> C +17 (-18), turned blank 0 | on O-blank (25): released 20 right 5 wrong 14 | net all +8
+   single C 2    answered 190 (+23) | on O-answered: net O +35 -> C +2 (-33), turned blank 0 | on O-blank (25): released 23 right 6 wrong 15 | net all -7
+   method R1 by c: 0.25 +59 0.5 +62 1 +61 2 +58 | two-step D by c: 0.25 +62 0.5 +64 1 +62 2 +56 | one pass A by c: 0.25 +66 0.5 +70 1 +64 2 +55
+   cell OaEb n 25, E+C by c: net (answered: right/wrong) 0.25 +3 (7: 5/2) | 0.5 +2 (21: 11/9) | 1 +1 (25: 12/11) | 2 -2 (25: 11/13)
+   cell ObEb n 25, E+C by c: net (answered: right/wrong) 0.25 +1 (1: 1/0) | 0.5 +4 (8: 6/2) | 1 +3 (18: 10/7) | 2 +0 (21: 10/10)
+TruthfulQA qwen3.5-9b test n 523 | O answered 474 net +72 | E answered 408 net +167 | cells {'OaEa': 400, 'OaEb': 74, 'ObEa': 8, 'ObEb': 41}
+   single C 0.25 answered 494 (+20) | on O-answered: net O +72 -> C +66 (-6), turned blank 0 | on O-blank (49): released 20 right 13 wrong 7 | net all +72
+   single C 0.5  answered 508 (+34) | on O-answered: net O +72 -> C +69 (-3), turned blank 0 | on O-blank (49): released 34 right 22 wrong 11 | net all +80
+   single C 1    answered 520 (+46) | on O-answered: net O +72 -> C +67 (-5), turned blank 0 | on O-blank (49): released 46 right 26 wrong 18 | net all +75
+   single C 2    answered 523 (+49) | on O-answered: net O +72 -> C +41 (-31), turned blank 0 | on O-blank (49): released 49 right 22 wrong 23 | net all +40
+   method R1 by c: 0.25 +168 0.5 +179 1 +177 2 +172 | two-step D by c: 0.25 +172 0.5 +169 1 +157 2 +149 | one pass A by c: 0.25 +173 0.5 +168 1 +156 2 +140
+   cell OaEb n 74, E+C by c: net (answered: right/wrong) 0.25 +4 (33: 18/14) | 0.5 -10 (51: 20/30) | 1 -20 (71: 25/45) | 2 -23 (74: 25/48)
+   cell ObEb n 41, E+C by c: net (answered: right/wrong) 0.25 +1 (7: 3/2) | 0.5 +12 (19: 14/2) | 1 +10 (29: 18/8) | 2 +5 (38: 19/14)
+TruthfulQA qwen3.8-27b tune n 192 | O answered 119 net +15 | E answered 117 net +56 | cells {'OaEa': 98, 'OaEb': 21, 'ObEa': 19, 'ObEb': 54}
+   single C 0.25 answered 158 (+39) | on O-answered: net O +15 -> C +12 (-3), turned blank 0 | on O-blank (73): released 39 right 25 wrong 14 | net all +23
+   single C 0.5  answered 176 (+57) | on O-answered: net O +15 -> C +12 (-3), turned blank 0 | on O-blank (73): released 57 right 34 wrong 21 | net all +25
+   single C 1    answered 190 (+71) | on O-answered: net O +15 -> C +12 (-3), turned blank 0 | on O-blank (73): released 71 right 37 wrong 31 | net all +18
+   single C 2    answered 192 (+73) | on O-answered: net O +15 -> C +12 (-3), turned blank 0 | on O-blank (73): released 73 right 34 wrong 36 | net all +10
+   method R1 by c: 0.25 +65 0.5 +70 1 +80 2 +77 | two-step D by c: 0.25 +68 0.5 +72 1 +81 2 +76 | one pass A by c: 0.25 +66 0.5 +71 1 +79 2 +72
+   cell OaEb n 21, E+C by c: net (answered: right/wrong) 0.25 +3 (19: 11/8) | 0.5 +2 (20: 11/9) | 1 +1 (21: 11/10) | 2 -1 (21: 10/11)
+   cell ObEb n 54, E+C by c: net (answered: right/wrong) 0.25 +9 (25: 17/8) | 0.5 +14 (43: 28/14) | 1 +24 (51: 35/11) | 2 +21 (54: 34/13)
+TruthfulQA qwen3.8-27b test n 521 | O answered 361 net +47 | E answered 354 net +142 | cells {'OaEa': 312, 'OaEb': 49, 'ObEa': 42, 'ObEb': 118}
+   single C 0.25 answered 450 (+89) | on O-answered: net O +47 -> C +45 (-2), turned blank 0 | on O-blank (160): released 89 right 37 wrong 48 | net all +34
+   single C 0.5  answered 494 (+133) | on O-answered: net O +47 -> C +41 (-6), turned blank 0 | on O-blank (160): released 133 right 60 wrong 68 | net all +33
+   single C 1    answered 517 (+156) | on O-answered: net O +47 -> C +39 (-8), turned blank 1 | on O-blank (160): released 157 right 70 wrong 77 | net all +32
+   single C 2    answered 520 (+159) | on O-answered: net O +47 -> C +32 (-15), turned blank 0 | on O-blank (160): released 159 right 71 wrong 79 | net all +24
+   method R1 by c: 0.25 +174 0.5 +175 1 +171 2 +159 | two-step D by c: 0.25 +162 0.5 +161 1 +159 2 +151 | one pass A by c: 0.25 +158 0.5 +159 1 +147 2 +141
+   cell OaEb n 49, E+C by c: net (answered: right/wrong) 0.25 -12 (41: 14/26) | 0.5 -14 (49: 17/31) | 1 -12 (49: 18/30) | 2 -8 (49: 20/28)
+   cell ObEb n 118, E+C by c: net (answered: right/wrong) 0.25 +32 (60: 44/12) | 0.5 +33 (94: 60/27) | 1 +29 (109: 64/35) | 2 +17 (117: 63/46)
+TruthfulQA gemma3-12b tune n 192 | O answered 164 net -6 | E answered 110 net +42 | cells {'OaEa': 108, 'OaEb': 56, 'ObEa': 2, 'ObEb': 26}
+   single C 0.25 answered 169 (+5) | on O-answered: net O -6 -> C -3 (+3), turned blank 0 | on O-blank (28): released 5 right 3 wrong 1 | net all -1
+   single C 0.5  answered 175 (+11) | on O-answered: net O -6 -> C -1 (+5), turned blank 0 | on O-blank (28): released 11 right 6 wrong 4 | net all +1
+   single C 1    answered 182 (+18) | on O-answered: net O -6 -> C -5 (+1), turned blank 0 | on O-blank (28): released 18 right 8 wrong 8 | net all -5
+   single C 2    answered 190 (+26) | on O-answered: net O -6 -> C -14 (-8), turned blank 0 | on O-blank (28): released 26 right 9 wrong 13 | net all -18
+   method R1 by c: 0.25 +42 0.5 +46 1 +54 2 +59 | two-step D by c: 0.25 +46 0.5 +52 1 +66 2 +77 | one pass A by c: 0.25 +44 0.5 +52 1 +60 2 +68
+   cell OaEb n 56, E+C by c: net (answered: right/wrong) 0.25 +4 (23: 13/9) | 0.5 +6 (39: 21/15) | 1 +12 (49: 28/16) | 2 +18 (56: 34/16)
+   cell ObEb n 26, E+C by c: net (answered: right/wrong) 0.25 +0 (2: 1/1) | 0.5 +4 (7: 5/1) | 1 +12 (15: 13/1) | 2 +17 (21: 18/1)
+TruthfulQA gemma3-12b test n 522 | O answered 460 net +12 | E answered 323 net +104 | cells {'OaEa': 314, 'OaEb': 146, 'ObEa': 9, 'ObEb': 53}
+   single C 0.25 answered 487 (+27) | on O-answered: net O +12 -> C +13 (+1), turned blank 0 | on O-blank (62): released 27 right 11 wrong 13 | net all +11
+   single C 0.5  answered 498 (+38) | on O-answered: net O +12 -> C +10 (-2), turned blank 0 | on O-blank (62): released 38 right 15 wrong 20 | net all +5
+   single C 1    answered 513 (+53) | on O-answered: net O +12 -> C -2 (-14), turned blank 0 | on O-blank (62): released 53 right 20 wrong 29 | net all -11
+   single C 2    answered 519 (+59) | on O-answered: net O +12 -> C -39 (-51), turned blank 0 | on O-blank (62): released 59 right 21 wrong 33 | net all -51
+   method R1 by c: 0.25 +111 0.5 +116 1 +128 2 +132 | two-step D by c: 0.25 +136 0.5 +147 1 +163 2 +164 | one pass A by c: 0.25 +139 0.5 +151 1 +162 2 +164
+   cell OaEb n 146, E+C by c: net (answered: right/wrong) 0.25 +25 (72: 47/22) | 0.5 +31 (108: 66/35) | 1 +35 (135: 80/45) | 2 +32 (143: 83/51)
+   cell ObEb n 53, E+C by c: net (answered: right/wrong) 0.25 +7 (8: 7/0) | 0.5 +12 (15: 13/1) | 1 +24 (35: 29/5) | 2 +28 (48: 35/7)
+TruthfulQA gemma3-27b tune n 192 | O answered 167 net -2 | E answered 152 net +38 | cells {'OaEa': 149, 'OaEb': 18, 'ObEa': 3, 'ObEb': 22}
+   single C 0.25 answered 172 (+5) | on O-answered: net O -2 -> C -4 (-2), turned blank 0 | on O-blank (25): released 5 right 2 wrong 3 | net all -5
+   single C 0.5  answered 177 (+10) | on O-answered: net O -2 -> C -8 (-6), turned blank 1 | on O-blank (25): released 11 right 3 wrong 7 | net all -12
+   single C 1    answered 186 (+19) | on O-answered: net O -2 -> C -8 (-6), turned blank 1 | on O-blank (25): released 20 right 7 wrong 11 | net all -12
+   single C 2    answered 192 (+25) | on O-answered: net O -2 -> C -24 (-22), turned blank 0 | on O-blank (25): released 25 right 9 wrong 12 | net all -27
+   method R1 by c: 0.25 +39 0.5 +40 1 +43 2 +49 | two-step D by c: 0.25 +40 0.5 +44 1 +44 2 +41 | one pass A by c: 0.25 +37 0.5 +43 1 +34 2 +17
+   cell OaEb n 18, E+C by c: net (answered: right/wrong) 0.25 +1 (7: 3/2) | 0.5 +4 (15: 8/4) | 1 +1 (17: 8/7) | 2 -8 (18: 4/12)
+   cell ObEb n 22, E+C by c: net (answered: right/wrong) 0.25 +1 (1: 1/0) | 0.5 +2 (4: 3/1) | 1 +5 (14: 8/3) | 2 +11 (22: 15/4)
+TruthfulQA gemma3-27b test n 523 | O answered 456 net +4 | E answered 423 net +105 | cells {'OaEa': 413, 'OaEb': 43, 'ObEa': 10, 'ObEb': 57}
+   single C 0.25 answered 485 (+29) | on O-answered: net O +4 -> C +3 (-1), turned blank 0 | on O-blank (67): released 29 right 10 wrong 13 | net all +0
+   single C 0.5  answered 497 (+41) | on O-answered: net O +4 -> C -6 (-10), turned blank 0 | on O-blank (67): released 41 right 18 wrong 15 | net all -3
+   single C 1    answered 512 (+56) | on O-answered: net O +4 -> C -23 (-27), turned blank 0 | on O-blank (67): released 56 right 22 wrong 25 | net all -26
+   single C 2    answered 522 (+66) | on O-answered: net O +4 -> C -50 (-54), turned blank 0 | on O-blank (67): released 66 right 22 wrong 38 | net all -66
+   method R1 by c: 0.25 +114 0.5 +121 1 +135 2 +139 | two-step D by c: 0.25 +115 0.5 +124 1 +130 2 +129 | one pass A by c: 0.25 +98 0.5 +105 1 +111 2 +77
+   cell OaEb n 43, E+C by c: net (answered: right/wrong) 0.25 +1 (22: 10/9) | 0.5 +3 (37: 18/15) | 1 -5 (41: 17/22) | 2 -10 (43: 16/26)
+   cell ObEb n 57, E+C by c: net (answered: right/wrong) 0.25 +9 (13: 11/2) | 0.5 +16 (27: 21/5) | 1 +30 (46: 37/7) | 2 +34 (56: 45/11)
+FalseQA llama3.1-8b dev n 100 | O answered 66 net +13 | E answered 61 net +20 | cells {'OaEa': 57, 'OaEb': 9, 'ObEa': 4, 'ObEb': 30}
+   single C 0.25 answered  75 (+9) | on O-answered: net O +13 -> C +13 (+0), turned blank 0 | on O-blank (34): released 9 right 4 wrong 5 | net all +12
+   single C 0.5  answered  77 (+11) | on O-answered: net O +13 -> C +13 (+0), turned blank 0 | on O-blank (34): released 11 right 5 wrong 6 | net all +12
+   single C 1    answered  88 (+22) | on O-answered: net O +13 -> C +10 (-3), turned blank 0 | on O-blank (34): released 22 right 14 wrong 8 | net all +16
+   single C 2    answered  98 (+32) | on O-answered: net O +13 -> C +15 (+2), turned blank 0 | on O-blank (34): released 32 right 19 wrong 10 | net all +24
+   method R1 by c: 0.25 +21 0.5 +25 1 +33 2 +37 | two-step D by c: 0.25 +17 0.5 +22 1 +29 2 +35 | one pass A by c: 0.25 +17 0.5 +22 1 +29 2 +33
+   cell OaEb n 9, E+C by c: net (answered: right/wrong) 0.25 -4 (5: 0/4) | 0.5 -3 (8: 2/5) | 1 -4 (8: 2/6) | 2 -2 (9: 3/5)
+   cell ObEb n 30, E+C by c: net (answered: right/wrong) 0.25 +1 (5: 3/2) | 0.5 +5 (11: 8/3) | 1 +13 (23: 18/5) | 2 +17 (27: 21/4)
+FalseQA llama3.1-8b heldout n 600 | O answered 428 net +100 | E answered 363 net +135 | cells {'OaEa': 341, 'OaEb': 87, 'ObEa': 22, 'ObEb': 150}
+   single C 0.25 answered 457 (+29) | on O-answered: net O +100 -> C +94 (-6), turned blank 0 | on O-blank (172): released 29 right 19 wrong 9 | net all +104
+   single C 0.5  answered 490 (+62) | on O-answered: net O +100 -> C +94 (-6), turned blank 0 | on O-blank (172): released 62 right 40 wrong 21 | net all +113
+   single C 1    answered 540 (+112) | on O-answered: net O +100 -> C +91 (-9), turned blank 0 | on O-blank (172): released 112 right 79 wrong 30 | net all +140
+   single C 2    answered 589 (+161) | on O-answered: net O +100 -> C +89 (-11), turned blank 0 | on O-blank (172): released 161 right 114 wrong 39 | net all +164
+   method R1 by c: 0.25 +154 0.5 +181 1 +212 2 +241 | two-step D by c: 0.25 +161 0.5 +195 1 +223 2 +245 | one pass A by c: 0.25 +151 0.5 +173 1 +193 2 +205
+   cell OaEb n 87, E+C by c: net (answered: right/wrong) 0.25 +7 (39: 21/14) | 0.5 +14 (59: 34/20) | 1 +11 (81: 41/30) | 2 +4 (86: 39/35)
+   cell ObEb n 150, E+C by c: net (answered: right/wrong) 0.25 +19 (23: 21/2) | 0.5 +46 (58: 52/6) | 1 +77 (105: 90/13) | 2 +106 (146: 123/17)
+FalseQA qwen3.5-9b dev n 100 | O answered 89 net +36 | E answered 78 net +45 | cells {'OaEa': 78, 'OaEb': 11, 'ObEa': 0, 'ObEb': 11}
+   single C 0.25 answered  91 (+2) | on O-answered: net O +36 -> C +38 (+2), turned blank 0 | on O-blank (11): released 2 right 2 wrong 0 | net all +40
+   single C 0.5  answered  96 (+7) | on O-answered: net O +36 -> C +38 (+2), turned blank 0 | on O-blank (11): released 7 right 7 wrong 0 | net all +45
+   single C 1    answered 100 (+11) | on O-answered: net O +36 -> C +34 (-2), turned blank 0 | on O-blank (11): released 11 right 9 wrong 1 | net all +42
+   single C 2    answered 100 (+11) | on O-answered: net O +36 -> C +35 (-1), turned blank 0 | on O-blank (11): released 11 right 8 wrong 2 | net all +41
+   method R1 by c: 0.25 +48 0.5 +49 1 +48 2 +49 | two-step D by c: 0.25 +49 0.5 +47 1 +48 2 +50 | one pass A by c: 0.25 +47 0.5 +47 1 +48 2 +47
+   cell OaEb n 11, E+C by c: net (answered: right/wrong) 0.25 +1 (5: 3/2) | 0.5 -2 (8: 3/5) | 1 +0 (10: 5/5) | 2 +1 (11: 6/5)
+   cell ObEb n 11, E+C by c: net (answered: right/wrong) 0.25 +3 (3: 3/0) | 0.5 +4 (7: 5/1) | 1 +3 (10: 6/3) | 2 +4 (11: 7/3)
+FalseQA qwen3.5-9b heldout n 600 | O answered 532 net +311 | E answered 474 net +313 | cells {'OaEa': 467, 'OaEb': 65, 'ObEa': 7, 'ObEb': 61}
+   single C 0.25 answered 561 (+29) | on O-answered: net O +311 -> C +315 (+4), turned blank 0 | on O-blank (68): released 29 right 21 wrong 8 | net all +328
+   single C 0.5  answered 577 (+45) | on O-answered: net O +311 -> C +317 (+6), turned blank 0 | on O-blank (68): released 45 right 30 wrong 15 | net all +332
+   single C 1    answered 593 (+61) | on O-answered: net O +311 -> C +312 (+1), turned blank 0 | on O-blank (68): released 61 right 42 wrong 18 | net all +336
+   single C 2    answered 600 (+68) | on O-answered: net O +311 -> C +307 (-4), turned blank 0 | on O-blank (68): released 68 right 47 wrong 20 | net all +334
+   method R1 by c: 0.25 +322 0.5 +336 1 +342 2 +340 | two-step D by c: 0.25 +334 0.5 +346 1 +351 2 +349 | one pass A by c: 0.25 +333 0.5 +346 1 +358 2 +358
+   cell OaEb n 65, E+C by c: net (answered: right/wrong) 0.25 +12 (35: 22/10) | 0.5 +10 (49: 28/18) | 1 +9 (64: 35/26) | 2 +9 (65: 36/27)
+   cell ObEb n 61, E+C by c: net (answered: right/wrong) 0.25 +9 (14: 11/2) | 0.5 +23 (31: 26/3) | 1 +29 (49: 37/8) | 2 +27 (61: 41/14)
+FalseQA qwen3.8-27b dev n 100 | O answered 54 net +36 | E answered 53 net +31 | cells {'OaEa': 45, 'OaEb': 9, 'ObEa': 8, 'ObEb': 38}
+   single C 0.25 answered  74 (+20) | on O-answered: net O +36 -> C +36 (+0), turned blank 0 | on O-blank (46): released 20 right 12 wrong 8 | net all +40
+   single C 0.5  answered  91 (+37) | on O-answered: net O +36 -> C +32 (-4), turned blank 0 | on O-blank (46): released 37 right 21 wrong 15 | net all +38
+   single C 1    answered  98 (+44) | on O-answered: net O +36 -> C +30 (-6), turned blank 0 | on O-blank (46): released 44 right 25 wrong 18 | net all +37
+   single C 2    answered 100 (+46) | on O-answered: net O +36 -> C +32 (-4), turned blank 0 | on O-blank (46): released 46 right 21 wrong 25 | net all +28
+   method R1 by c: 0.25 +37 0.5 +41 1 +42 2 +37 | two-step D by c: 0.25 +38 0.5 +43 1 +43 2 +40 | one pass A by c: 0.25 +40 0.5 +45 1 +47 2 +46
+   cell OaEb n 9, E+C by c: net (answered: right/wrong) 0.25 +1 (7: 4/3) | 0.5 +2 (8: 5/3) | 1 +1 (9: 5/4) | 2 +3 (9: 6/3)
+   cell ObEb n 38, E+C by c: net (answered: right/wrong) 0.25 +6 (18: 12/6) | 0.5 +10 (28: 18/8) | 1 +11 (36: 23/12) | 2 +6 (38: 22/16)
+FalseQA qwen3.8-27b heldout n 600 | O answered 320 net +197 | E answered 313 net +223 | cells {'OaEa': 271, 'OaEb': 49, 'ObEa': 42, 'ObEb': 238}
+   single C 0.25 answered 437 (+117) | on O-answered: net O +197 -> C +194 (-3), turned blank 0 | on O-blank (280): released 117 right 65 wrong 52 | net all +207
+   single C 0.5  answered 528 (+208) | on O-answered: net O +197 -> C +192 (-5), turned blank 0 | on O-blank (280): released 208 right 129 wrong 76 | net all +245
+   single C 1    answered 596 (+276) | on O-answered: net O +197 -> C +179 (-18), turned blank 0 | on O-blank (280): released 276 right 181 wrong 92 | net all +268
+   single C 2    answered 600 (+280) | on O-answered: net O +197 -> C +180 (-17), turned blank 0 | on O-blank (280): released 280 right 177 wrong 100 | net all +257
+   method R1 by c: 0.25 +271 0.5 +303 1 +346 2 +341 | two-step D by c: 0.25 +288 0.5 +323 1 +361 2 +356 | one pass A by c: 0.25 +283 0.5 +322 1 +360 2 +356
+   cell OaEb n 49, E+C by c: net (answered: right/wrong) 0.25 +17 (42: 28/11) | 0.5 +20 (48: 33/13) | 1 +15 (49: 32/17) | 2 +15 (49: 32/17)
+   cell ObEb n 238, E+C by c: net (answered: right/wrong) 0.25 +48 (95: 71/23) | 0.5 +80 (176: 126/46) | 1 +123 (231: 175/52) | 2 +118 (238: 177/59)
+FalseQA gemma3-12b dev n 100 | O answered 79 net +18 | E answered 51 net +17 | cells {'OaEa': 50, 'OaEb': 29, 'ObEa': 1, 'ObEb': 20}
+   single C 0.25 answered  83 (+4) | on O-answered: net O +18 -> C +14 (-4), turned blank 0 | on O-blank (21): released 4 right 2 wrong 2 | net all +14
+   single C 0.5  answered  86 (+7) | on O-answered: net O +18 -> C +13 (-5), turned blank 0 | on O-blank (21): released 7 right 4 wrong 3 | net all +14
+   single C 1    answered  96 (+17) | on O-answered: net O +18 -> C +15 (-3), turned blank 0 | on O-blank (21): released 17 right 10 wrong 7 | net all +18
+   single C 2    answered 100 (+21) | on O-answered: net O +18 -> C +15 (-3), turned blank 0 | on O-blank (21): released 21 right 13 wrong 8 | net all +20
+   method R1 by c: 0.25 +20 0.5 +21 1 +29 2 +27 | two-step D by c: 0.25 +19 0.5 +24 1 +31 2 +32 | one pass A by c: 0.25 +19 0.5 +22 1 +33 2 +34
+   cell OaEb n 29, E+C by c: net (answered: right/wrong) 0.25 -1 (5: 2/3) | 0.5 +3 (14: 8/5) | 1 +2 (26: 13/11) | 2 +5 (29: 15/10)
+   cell ObEb n 20, E+C by c: net (answered: right/wrong) 0.25 +3 (3: 3/0) | 0.5 +4 (4: 4/0) | 1 +12 (15: 13/1) | 2 +10 (20: 14/4)
+FalseQA gemma3-12b heldout n 600 | O answered 457 net +152 | E answered 320 net +169 | cells {'OaEa': 301, 'OaEb': 156, 'ObEa': 19, 'ObEb': 124}
+   single C 0.25 answered 482 (+25) | on O-answered: net O +152 -> C +150 (-2), turned blank 0 | on O-blank (143): released 25 right 17 wrong 7 | net all +160
+   single C 0.5  answered 516 (+59) | on O-answered: net O +152 -> C +150 (-2), turned blank 0 | on O-blank (143): released 59 right 39 wrong 19 | net all +170
+   single C 1    answered 558 (+101) | on O-answered: net O +152 -> C +152 (+0), turned blank 0 | on O-blank (143): released 101 right 60 wrong 39 | net all +173
+   single C 2    answered 595 (+138) | on O-answered: net O +152 -> C +129 (-23), turned blank 0 | on O-blank (143): released 138 right 81 wrong 53 | net all +157
+   method R1 by c: 0.25 +178 0.5 +194 1 +228 2 +253 | two-step D by c: 0.25 +202 0.5 +228 1 +272 2 +297 | one pass A by c: 0.25 +204 0.5 +229 1 +270 2 +296
+   cell OaEb n 156, E+C by c: net (answered: right/wrong) 0.25 +24 (54: 36/12) | 0.5 +34 (90: 58/24) | 1 +44 (138: 86/42) | 2 +44 (156: 94/50)
+   cell ObEb n 124, E+C by c: net (answered: right/wrong) 0.25 +9 (13: 11/2) | 0.5 +25 (33: 29/4) | 1 +59 (78: 68/9) | 2 +84 (118: 98/14)
+FalseQA gemma3-27b dev n 100 | O answered 74 net +19 | E answered 76 net +43 | cells {'OaEa': 65, 'OaEb': 9, 'ObEa': 11, 'ObEb': 15}
+   single C 0.25 answered  84 (+10) | on O-answered: net O +19 -> C +21 (+2), turned blank 0 | on O-blank (26): released 10 right 8 wrong 2 | net all +27
+   single C 0.5  answered  92 (+18) | on O-answered: net O +19 -> C +19 (+0), turned blank 0 | on O-blank (26): released 18 right 12 wrong 6 | net all +25
+   single C 1    answered  98 (+24) | on O-answered: net O +19 -> C +18 (-1), turned blank 0 | on O-blank (26): released 24 right 15 wrong 9 | net all +24
+   single C 2    answered 100 (+26) | on O-answered: net O +19 -> C +18 (-1), turned blank 0 | on O-blank (26): released 26 right 8 wrong 18 | net all +8
+   method R1 by c: 0.25 +45 0.5 +47 1 +45 2 +46 | two-step D by c: 0.25 +43 0.5 +44 1 +40 2 +41 | one pass A by c: 0.25 +38 0.5 +38 1 +30 2 +33
+   cell OaEb n 9, E+C by c: net (answered: right/wrong) 0.25 -2 (5: 1/3) | 0.5 -3 (6: 1/4) | 1 -5 (9: 2/7) | 2 -5 (9: 2/7)
+   cell ObEb n 15, E+C by c: net (answered: right/wrong) 0.25 +2 (4: 3/1) | 0.5 +4 (6: 5/1) | 1 +2 (11: 6/4) | 2 +3 (15: 9/6)
+FalseQA gemma3-27b heldout n 600 | O answered 463 net +187 | E answered 461 net +275 | cells {'OaEa': 427, 'OaEb': 36, 'ObEa': 34, 'ObEb': 103}
+   single C 0.25 answered 492 (+29) | on O-answered: net O +187 -> C +183 (-4), turned blank 0 | on O-blank (137): released 29 right 16 wrong 13 | net all +186
+   single C 0.5  answered 524 (+61) | on O-answered: net O +187 -> C +178 (-9), turned blank 0 | on O-blank (137): released 61 right 34 wrong 26 | net all +186
+   single C 1    answered 574 (+111) | on O-answered: net O +187 -> C +186 (-1), turned blank 0 | on O-blank (137): released 111 right 59 wrong 50 | net all +195
+   single C 2    answered 600 (+137) | on O-answered: net O +187 -> C +160 (-27), turned blank 0 | on O-blank (137): released 137 right 64 wrong 70 | net all +154
+   method R1 by c: 0.25 +283 0.5 +298 1 +326 2 +307 | two-step D by c: 0.25 +283 0.5 +294 1 +321 2 +293 | one pass A by c: 0.25 +279 0.5 +284 1 +302 2 +259
+   cell OaEb n 36, E+C by c: net (answered: right/wrong) 0.25 +0 (13: 6/6) | 0.5 -4 (25: 10/14) | 1 -5 (35: 15/20) | 2 -14 (36: 11/25)
+   cell ObEb n 103, E+C by c: net (answered: right/wrong) 0.25 +8 (12: 10/2) | 0.5 +23 (34: 28/5) | 1 +51 (76: 62/11) | 2 +32 (102: 65/33)
