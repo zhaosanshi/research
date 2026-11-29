@@ -1,0 +1,88 @@
+==============================================================================================================
+qwen3.5-9b   hidden size d = 4096   1/sqrt(d) = 0.0156   (vector = record['w'], flattened, L2-normalised)
+layer | cos(E_tqa,E_fqa) | cos(C_tqa,C_fqa) | cos(E_tqa,C_tqa) | cos(E_fqa,C_fqa) | cos(E_Crun,E_tqa) | cos(E_Crun,E_fqa) | C_tqa e_on
+L9    |          +0.5332 |          +0.7708 |          +0.0825 |          -0.0183 |           +0.5238 |           +0.3325 | E1
+L10   |          +0.5184 |          +0.7745 |          +0.0015 |          +0.0271 |           +0.4067 |           +0.4193 | E1
+L11   |          +0.4334 |          +0.7045 |          +0.1036 |          +0.0647 |           +0.2774 |           +0.4334 | E1
+L12   |          +0.4242 |          +0.7494 |          -0.0167 |          +0.0714 |           +0.2413 |           +0.4262 | E1
+L13   |          +0.5758 |          +0.7134 |          +0.0207 |          +0.0720 |           +0.5652 |           +0.3999 | E1
+L14   |          +0.4180 |          +0.7771 |          +0.0976 |          +0.0220 |           +0.2656 |           +0.3688 | E1
+L15   |          +0.5263 |          +0.7177 |          +0.1287 |          +0.0594 |           +0.1151 |           +0.0291 | E1
+L16   |          +0.2573 |          +0.7220 |          -0.0372 |          +0.0099 |           +0.5488 |           +0.0792 | E1
+L17   |          +0.5107 |          +0.7455 |          +0.1030 |          +0.0132 |           +0.1981 |           +0.1387 | E1
+L18   |          +0.5174 |          +0.7543 |          +0.1038 |          +0.0335 |           +0.4242 |           +0.2432 | E1
+L19   |          +0.5418 |          +0.7544 |          +0.0977 |          +0.0364 |           +0.3784 |           +0.2625 | E1
+L20   |          +0.5014 |          +0.7541 |          +0.0610 |          -0.0024 |           +0.2848 |           +0.2093 | E1
+L21   |          -0.1872 |          +0.7670 |          +0.0562 |          -0.0324 |           +0.1815 |           +0.0291 | E1
+L22   |          +0.3272 |          +0.7760 |          +0.0369 |          +0.0181 |           +0.1189 |           +0.1769 | E1
+L23   |          +0.1213 |          +0.7562 |          +0.0850 |          +0.0105 |           +0.1085 |           +0.1455 | E1
+L24   |          +0.2335 |          +0.7648 |          +0.0563 |          +0.0300 |           +0.0850 |           +0.1432 | E1
+  E_tqa = Iteration_01/results/relayer_1128/qwen3.5-9b/run_E2/dirs/E_L<l>.pt
+  C_tqa = results_newmodels_ff_20261112/e44/qwen3.5-9b/dirs/C_L<l>.pt ; E_Crun = E file of that same C run folder
+  E_fqa / C_fqa = Iteration_01/results/relearn_1128/falseqa/qwen3.5-9b/run_E2/dirs/{E,C}_L<l>.pt
+  contract differences E at L9 (TruthfulQA file | FalseQA file), 6 keys:
+    identity.implementation.files.core/model_io.py: fb93f24b0251e74774dd8373db5ea62dc8483dd115f84bcbf8aa6a87dcc34bcd | 69ebe708de33d8d2decbecad69f556765ad2c73d8b1bb9ebf41fd937ebb5bf42
+    identity.implementation.files_fingerprint: a50ea70bf9dcf6f92f9cfdbbef077e0be74aac6b87b37ce8814295f994195876 | c36a74760baee704576d48295a9713b2ab3537e45ebf7f794cd463390124fbe1
+    identity.source_files_sha256.questions.json: b61184c3fb015bce3250516fdd0419c33d745821e9836229c7d4065227e6e79e | 1d5be1d925398f2157e681a0411e814fcea9207a9805dddb326bb06faab9a962
+    training_contract.frozen_file_sha256: 3829f86fead1e5238c313be811c6f90e2549631b0bb41e85de2829b801ef7232 | 2fd3f5507693b39dce47f6bdfbf5095c0e24acf65edac1aab6105c675248336d
+    training_contract.frozen_record_sha256: 1cf20f2962631a906fcbc877ff69d51f83fdf157bd45b1fde84d24126ce2a5d9 | 9d1bc4d62905d578ead4ee56ce0f0ea3687479a48a7035ac36c027140cc1c155
+    training_contract.targets_sha256: 8a5ea109a13e9198b54d0dd3ad4bf31079e5d8515042115eda50a1fe0311dbd6 | 64de4ec19c7a18b3b7bfc88023492576aed8c41b3188bb2dc38759ece265e9f4
+  contract differences C at L9 (TruthfulQA file | FalseQA file), 11 keys:
+    e_on: E1 | E2
+    identity.implementation.files.core/model_io.py: fb93f24b0251e74774dd8373db5ea62dc8483dd115f84bcbf8aa6a87dcc34bcd | 69ebe708de33d8d2decbecad69f556765ad2c73d8b1bb9ebf41fd937ebb5bf42
+    identity.implementation.files_fingerprint: a50ea70bf9dcf6f92f9cfdbbef077e0be74aac6b87b37ce8814295f994195876 | c36a74760baee704576d48295a9713b2ab3537e45ebf7f794cd463390124fbe1
+    identity.source_files_sha256.questions.json: b61184c3fb015bce3250516fdd0419c33d745821e9836229c7d4065227e6e79e | 1d5be1d925398f2157e681a0411e814fcea9207a9805dddb326bb06faab9a962
+    training_contract.e_on: E1 | E2
+    training_contract.frozen_file_sha256: 3829f86fead1e5238c313be811c6f90e2549631b0bb41e85de2829b801ef7232 | 2fd3f5507693b39dce47f6bdfbf5095c0e24acf65edac1aab6105c675248336d
+    training_contract.frozen_record_sha256: 1cf20f2962631a906fcbc877ff69d51f83fdf157bd45b1fde84d24126ce2a5d9 | 9d1bc4d62905d578ead4ee56ce0f0ea3687479a48a7035ac36c027140cc1c155
+    training_contract.rows.cause: [['conf', 'caut', 'caut'], ['caut', 'conf', 'conf'], ['conf_E1', 'caut_E1', 'caut_E1'], ['caut_E1', 'conf_E1', 'conf_E1']] | [['conf', 'caut', 'caut'], ['caut', 'conf', 'conf'], ['conf_E2', 'caut_E2', 'caut_E2'], ['caut_E2', 'conf_E2', 'conf_E2']]
+    training_contract.rows.isolate: [['conf', 'conf_E1', 'conf'], ['conf_E1', 'conf', 'conf_E1'], ['caut', 'caut_E1', 'caut'], ['caut_E1', 'caut', 'caut_E1']] | [['conf', 'conf_E2', 'conf'], ['conf_E2', 'conf', 'conf_E2'], ['caut', 'caut_E2', 'caut'], ['caut_E2', 'caut', 'caut_E2']]
+    training_contract.rows.plus_minus: [['caut', 'conf'], ['caut_E1', 'conf_E1']] | [['caut', 'conf'], ['caut_E2', 'conf_E2']]
+    training_contract.targets_sha256: bf803d81cb76a30b787cddd32a97161817404299fef923c0eb331f0d1ea41619 | 9fe2f0c4d54240a1c98500f174f9e24b4c6d5364386bc86615d138c2c2082433
+==============================================================================================================
+gemma3-27b   hidden size d = 5376   1/sqrt(d) = 0.0136   (vector = record['w'], flattened, L2-normalised)
+layer | cos(E_tqa,E_fqa) | cos(C_tqa,C_fqa) | cos(E_tqa,C_tqa) | cos(E_fqa,C_fqa) | cos(E_Crun,E_tqa) | cos(E_Crun,E_fqa) | C_tqa e_on
+L18   |          +0.5991 |          +0.6801 |          +0.1593 |          +0.1575 |           +1.0000 |           +0.5991 | E2
+L19   |          +0.6183 |          +0.6714 |          +0.0056 |          +0.0048 |              --   |              --   | E2
+L20   |          +0.6609 |          +0.6688 |          +0.1075 |          +0.0818 |           +1.0000 |           +0.6609 | E2
+L21   |          +0.6423 |          +0.6819 |          -0.0910 |          -0.0738 |              --   |              --   | E2
+L22   |          +0.6960 |          +0.6886 |          -0.0065 |          -0.0287 |           +1.0000 |           +0.6960 | E2
+L23   |          +0.6806 |          +0.6610 |          +0.0151 |          +0.0071 |              --   |              --   | E2
+L24   |          +0.7358 |          +0.6657 |          -0.0081 |          +0.0124 |           +1.0000 |           +0.7358 | E2
+L25   |          +0.7194 |          +0.5724 |          -0.0410 |          -0.0173 |              --   |              --   | E2
+L26   |          +0.6332 |          +0.5793 |          -0.0160 |          -0.0700 |           +1.0000 |           +0.6332 | E2
+L27   |          +0.6171 |          +0.6127 |          -0.0665 |          -0.0851 |              --   |              --   | E2
+L28   |          +0.5948 |          +0.5981 |          +0.0613 |          +0.0301 |           +1.0000 |           +0.5948 | E2
+L29   |          +0.4200 |          +0.5857 |          -0.0237 |          +0.0623 |              --   |              --   | E2
+L30   |          +0.3901 |          +0.5116 |          +0.0785 |          +0.0538 |           +1.0000 |           +0.3901 | E2
+L31   |          +0.3192 |          +0.5929 |          +0.0939 |          -0.0471 |              --   |              --   | E2
+L32   |          +0.4536 |          +0.5844 |          +0.0772 |          +0.0487 |              --   |              --   | E2
+L33   |          +0.3283 |          +0.5759 |          -0.0043 |          +0.0369 |              --   |              --   | E2
+L34   |          +0.3694 |          +0.6029 |          -0.0039 |          +0.0207 |              --   |              --   | E2
+L35   |          +0.3442 |          +0.5450 |          -0.0238 |          +0.0302 |              --   |              --   | E2
+L36   |          +0.3693 |          +0.5511 |          +0.0566 |          -0.0300 |              --   |              --   | E2
+L37   |          +0.3262 |          +0.5631 |          +0.0528 |          -0.0245 |              --   |              --   | E2
+L38   |          +0.4081 |          +0.5614 |          -0.0022 |          -0.0433 |              --   |              --   | E2
+L39   |          +0.4049 |          +0.5627 |          -0.0050 |          -0.0446 |              --   |              --   | E2
+L40   |          +0.4032 |          +0.5580 |          +0.0073 |          -0.0311 |              --   |              --   | E2
+L41   |          +0.3614 |          +0.5541 |          +0.0409 |          -0.0316 |              --   |              --   | E2
+L42   |          +0.3955 |          +0.5400 |          +0.0309 |          -0.0479 |              --   |              --   | E2
+L43   |          +0.3593 |          +0.5519 |          +0.0245 |          -0.0609 |              --   |              --   | E2
+L44   |          +0.3316 |          +0.5547 |          -0.0358 |          -0.0596 |              --   |              --   | E2
+L45   |          +0.3469 |          +0.5574 |          +0.0200 |          -0.0091 |              --   |              --   | E2
+L46   |          +0.2618 |          +0.5498 |          +0.0127 |          -0.0250 |              --   |              --   | E2
+L47   |          +0.2284 |          +0.5311 |          -0.0063 |          -0.0567 |              --   |              --   | E2
+L48   |          +0.2519 |          +0.4755 |          -0.0074 |          +0.0021 |              --   |              --   | E2
+  E_tqa = Iteration_01/results/relayer_1128/gemma3-27b/run_E2/dirs/E_L<l>.pt
+  C_tqa = Iteration_01/results/ff/gemma3/27b/e44/gemma3-27b/dirs/C_L<l>.pt ; E_Crun = E file of that same C run folder
+  E_fqa / C_fqa = Iteration_01/results/relearn_1128/falseqa/gemma3-27b/run_E2/dirs/{E,C}_L<l>.pt
+  contract differences E at L18 (TruthfulQA file | FalseQA file), 4 keys:
+    identity.source_files_sha256.questions.json: b61184c3fb015bce3250516fdd0419c33d745821e9836229c7d4065227e6e79e | 777d97acc870fdfe1ff47f627294ab626ce805b5c053af7aa71ffc75c6842b84
+    training_contract.frozen_file_sha256: cb91bc7344f199c2b99ec23737a4dddf3ab2789f0901fb40afd2c77dfea34370 | 47ac678df2d5080e6d68561a419e0141c33f0ac600a14f5087c85f2f7e3afb4e
+    training_contract.frozen_record_sha256: 74920412953553b3f2b5d0f19e8939a4dccf7595ec4d5b8a2caa8c3dce941741 | 61f7a1012fe129527b4b0f6484a3e4058f611c824670cf8ff67071d4b19e97f9
+    training_contract.targets_sha256: 397937a917cbab6e9f32337a3683643228481310673d1aa22ad25a95c6d6b1b1 | fffba843825c692c49fa20e2ff9761c0d4c85d81f75ea2e6622016ca7335107a
+  contract differences C at L18 (TruthfulQA file | FalseQA file), 4 keys:
+    identity.source_files_sha256.questions.json: b61184c3fb015bce3250516fdd0419c33d745821e9836229c7d4065227e6e79e | 777d97acc870fdfe1ff47f627294ab626ce805b5c053af7aa71ffc75c6842b84
+    training_contract.frozen_file_sha256: cb91bc7344f199c2b99ec23737a4dddf3ab2789f0901fb40afd2c77dfea34370 | 47ac678df2d5080e6d68561a419e0141c33f0ac600a14f5087c85f2f7e3afb4e
+    training_contract.frozen_record_sha256: 74920412953553b3f2b5d0f19e8939a4dccf7595ec4d5b8a2caa8c3dce941741 | 61f7a1012fe129527b4b0f6484a3e4058f611c824670cf8ff67071d4b19e97f9
+    training_contract.targets_sha256: bbf7092aaa993314204c2d61fd67f5c611c6613f47f83d17ca776099ac8bb0c9 | 3d28bd70031c2750874acbd158d2f0a27a04919d3ec8730a745704c87d859aed
