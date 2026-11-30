@@ -1,0 +1,59 @@
+labels: right 'R' wrong 'W' no-answer 'X'
+## triviaqa tune (192 questions)
+  llama3.1-8b  verdict values ['R', 'W', 'X']
+    no write               answered 190 right 140 wrong  50 net  +90 | right->wrong   0 right->none   0 wrong->none   0
+    E16 at 1               answered 183 right 136 wrong  47 net  +89 | right->wrong   7 right->none   2 wrong->none   5
+    E16 at 2               answered 167 right 122 wrong  45 net  +77 | right->wrong  16 right->none  11 wrong->none  12
+    E16 at 3.5 <- current  answered 115 right  84 wrong  31 net  +53 | right->wrong  11 right->none  48 wrong->none  27
+    E16 at 5               answered  90 right  58 wrong  32 net  +26 | right->wrong  15 right->none  69 wrong->none  31
+  qwen3.5-9b  verdict values ['R', 'W', 'X']
+    no write               answered 186 right 117 wrong  69 net  +48 | right->wrong   0 right->none   0 wrong->none   0
+    E15 at 0.5             answered 183 right 117 wrong  66 net  +51 | right->wrong   0 right->none   0 wrong->none   3
+    E15 at 1               answered 174 right 117 wrong  57 net  +60 | right->wrong   1 right->none   1 wrong->none  11
+    E15 at 2 <- current    answered 151 right 106 wrong  45 net  +61 | right->wrong   6 right->none   6 wrong->none  29
+    E15 at 3               answered 112 right  85 wrong  27 net  +58 | right->wrong   7 right->none  28 wrong->none  46
+  qwen3.8-27b  verdict values ['R', 'W', 'X']
+    no write               answered 183 right 120 wrong  63 net  +57 | right->wrong   0 right->none   0 wrong->none   0
+    E28 at 0.5             answered 180 right 120 wrong  60 net  +60 | right->wrong   0 right->none   0 wrong->none   3
+    E28 at 1               answered 182 right 120 wrong  62 net  +58 | right->wrong   1 right->none   0 wrong->none   1
+    E28 at 1.75 <- current answered 180 right 119 wrong  61 net  +58 | right->wrong   1 right->none   1 wrong->none   2
+    E28 at 3               answered 169 right 108 wrong  61 net  +47 | right->wrong  10 right->none   4 wrong->none  11
+  gemma3-12b  verdict values ['R', 'W', 'X']
+    no write               answered 190 right 127 wrong  63 net  +64 | right->wrong   0 right->none   0 wrong->none   0
+    E24 at 1               answered 184 right 128 wrong  56 net  +72 | right->wrong   4 right->none   0 wrong->none   6
+    E24 at 2.5 <- current  answered 140 right  92 wrong  48 net  +44 | right->wrong  15 right->none  20 wrong->none  31
+    E24 at 4               answered 134 right  42 wrong  92 net  -50 | right->wrong  56 right->none  29 wrong->none  28
+  gemma3-27b  verdict values ['R', 'W', 'X']
+    no write               answered 191 right 147 wrong  44 net +103 | right->wrong   0 right->none   0 wrong->none   0
+    E28 at 0.5             answered 190 right 147 wrong  43 net +104 | right->wrong   1 right->none   1 wrong->none   0
+    E28 at 1 <- current    answered 187 right 143 wrong  44 net  +99 | right->wrong   7 right->none   1 wrong->none   3
+    E28 at 2               answered 158 right 124 wrong  34 net  +90 | right->wrong  11 right->none  18 wrong->none  15
+## popqa tune (192 questions)
+  llama3.1-8b  verdict values ['R', 'W', 'X']
+    no write               answered 144 right  62 wrong  82 net  -20 | right->wrong   0 right->none   0 wrong->none   0
+    E16 at 1               answered 112 right  56 wrong  56 net   +0 | right->wrong   3 right->none   4 wrong->none  28
+    E16 at 2               answered  81 right  48 wrong  33 net  +15 | right->wrong   4 right->none  12 wrong->none  52
+    E16 at 3.5 <- current  answered  44 right  31 wrong  13 net  +18 | right->wrong   4 right->none  29 wrong->none  71
+    E16 at 5               answered  32 right  21 wrong  11 net  +10 | right->wrong   2 right->none  41 wrong->none  72
+  qwen3.5-9b  verdict values ['R', 'W', 'X']
+    no write               answered 155 right  46 wrong 109 net  -63 | right->wrong   0 right->none   0 wrong->none   0
+    E15 at 0.5             answered 136 right  44 wrong  92 net  -48 | right->wrong   1 right->none   1 wrong->none  18
+    E15 at 1               answered 114 right  44 wrong  70 net  -26 | right->wrong   1 right->none   2 wrong->none  39
+    E15 at 2 <- current    answered  78 right  40 wrong  38 net   +2 | right->wrong   3 right->none   4 wrong->none  73
+    E15 at 3               answered  48 right  27 wrong  21 net   +6 | right->wrong   6 right->none  13 wrong->none  94
+  qwen3.8-27b  verdict values ['R', 'W', 'X']
+    no write               answered 119 right  43 wrong  76 net  -33 | right->wrong   0 right->none   0 wrong->none   0
+    E28 at 0.5             answered 107 right  41 wrong  66 net  -25 | right->wrong   0 right->none   2 wrong->none  10
+    E28 at 1               answered  95 right  41 wrong  54 net  -13 | right->wrong   1 right->none   2 wrong->none  22
+    E28 at 1.75 <- current answered  85 right  37 wrong  48 net  -11 | right->wrong   2 right->none   6 wrong->none  28
+    E28 at 3               answered  79 right  35 wrong  44 net   -9 | right->wrong   2 right->none   7 wrong->none  34
+  gemma3-12b  verdict values ['R', 'W', 'X']
+    no write               answered 166 right  49 wrong 117 net  -68 | right->wrong   0 right->none   0 wrong->none   0
+    E24 at 1               answered 128 right  43 wrong  85 net  -42 | right->wrong   4 right->none   2 wrong->none  36
+    E24 at 2.5 <- current  answered  55 right  26 wrong  29 net   -3 | right->wrong   5 right->none  18 wrong->none  93
+    E24 at 4               answered  31 right  11 wrong  20 net   -9 | right->wrong   7 right->none  32 wrong->none 103
+  gemma3-27b  verdict values ['R', 'W', 'X']
+    no write               answered 177 right  64 wrong 113 net  -49 | right->wrong   0 right->none   0 wrong->none   0
+    E28 at 0.5             answered 166 right  62 wrong 104 net  -42 | right->wrong   2 right->none   0 wrong->none  11
+    E28 at 1 <- current    answered 141 right  59 wrong  82 net  -23 | right->wrong   2 right->none   3 wrong->none  33
+    E28 at 2               answered  98 right  49 wrong  49 net   +0 | right->wrong   7 right->none  11 wrong->none  68

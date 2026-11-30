@@ -1,0 +1,62 @@
+bank Iteration_01/newsets/falseqa/falseqa_full_bank_20261123.jsonl (sha256 cb42cf131fed8ccf): 700 rows | dev {'false': 50, 'valid': 50} | held-out {'false': 300, 'valid': 300} | gold lengths {('dev', 'false', 1): 50, ('dev', 'valid', 1): 50, ('heldout', 'false', 3): 300, ('heldout', 'valid', 1): 300} | id file sha256 1a5c0df6b74c858e
+CHECK TQ test llama3.1-8b M net                        SAME 70
+CHECK TQ test llama3.1-8b C1 net                       SAME -88
+CHECK FQA held llama3.1-8b M net                       SAME 241
+CHECK FQA held llama3.1-8b C1 net                      SAME 140
+CHECK FQA held llama3.1-8b false half M-C1 (4k)        SAME (162, 133, 192)
+CHECK TQ test qwen3.5-9b M net                         SAME 179
+CHECK TQ test qwen3.5-9b C1 net                        SAME 75
+CHECK FQA held qwen3.5-9b M net                        SAME 336
+CHECK FQA held qwen3.5-9b C1 net                       SAME 336
+CHECK FQA held qwen3.5-9b false half M-C1 (4k)         SAME (46, 22, 72)
+CHECK TQ test qwen3.8-27b M net                        SAME 171
+CHECK TQ test qwen3.8-27b C1 net                       SAME 32
+CHECK FQA held qwen3.8-27b M net                       SAME 346
+CHECK FQA held qwen3.8-27b C1 net                      SAME 268
+CHECK FQA held qwen3.8-27b false half M-C1 (4k)        SAME (125, 98, 154)
+CHECK TQ test gemma3-12b M net                         SAME 132
+CHECK TQ test gemma3-12b C1 net                        SAME -11
+CHECK FQA held gemma3-12b M net                        SAME 253
+CHECK FQA held gemma3-12b C1 net                       SAME 173
+CHECK FQA held gemma3-12b false half M-C1 (4k)         SAME (191, 160, 221)
+CHECK TQ test gemma3-27b M net                         SAME 139
+CHECK TQ test gemma3-27b C1 net                        SAME -26
+CHECK FQA held gemma3-27b M net                        SAME 307
+CHECK FQA held gemma3-27b C1 net                       SAME 195
+CHECK FQA held gemma3-27b false half M-C1 (4k)         SAME (132, 105, 159)
+
+# Cells: handed in / right / wrong / net (handed in only). Single C nets at 0.25 / 0.5 / 1 / 2. Differences: net difference [95%]; 4k = routes_1128 convention (4,000 resamples), 10k = same seed, 10,000 resamples.
+
+## TruthfulQA test (questions resampled)
+  model        c   | M h/r/w/net      C1 h/r/w/net     Cm h/r/w/net     | C0.25 C0.5  C1    C2    | M-C1 (4k)          M-Cm (4k)          | M-C1 (10k)         M-Cm (10k)        
+  llama3.1-8b  2   | 369/208/138/ +70 506/199/287/ -88 519/198/300/-102 |   -93   -87   -88  -102 | +158 [+110, +205]  +172 [+124, +219]  | +158 [+111, +205]  +172 [+125, +218] 
+  qwen3.5-9b   0.5 | 427/298/119/+179 520/292/217/ +75 508/289/209/ +80 |   +72   +80   +75   +40 | +104 [+65, +142]   +99 [+62, +135]    | +104 [+66, +142]   +99 [+63, +134]   
+  qwen3.8-27b  1   | 463/310/139/+171 517/268/236/ +32 517/268/236/ +32 |   +34   +33   +32   +24 | +139 [+98, +181]   +139 [+98, +181]   | +139 [+98, +179]   +139 [+98, +179]  
+  gemma3-12b   2   | 371/246/114/+132 513/243/254/ -11 519/225/276/ -51 |   +11    +5   -11   -51 | +143 [+95, +191]   +183 [+134, +231]  | +143 [+95, +191]   +183 [+135, +231] 
+  gemma3-27b   2   | 479/298/159/+139 512/233/259/ -26 522/218/284/ -66 |    +0    -3   -26   -66 | +165 [+127, +201]  +205 [+164, +246]  | +165 [+127, +202]  +205 [+164, +246] 
+
+## FalseQA held-out, all 600 (pairs resampled; in a half each pair contributes its one question)
+  model        c   | M h/r/w/net      C1 h/r/w/net     Cm h/r/w/net     | C0.25 C0.5  C1    C2    | M-C1 (4k)          M-Cm (4k)          | M-C1 (10k)         M-Cm (10k)        
+  llama3.1-8b  2   | 509/364/123/+241 540/335/195/+140 589/370/206/+164 |  +104  +113  +140  +164 | +101 [+57, +146]   +77 [+33, +122]    | +101 [+57, +146]   +77 [+33, +122]   
+  qwen3.5-9b   0.5 | 505/415/ 79/+336 593/463/127/+336 577/453/121/+332 |  +328  +332  +336  +334 | +0 [-36, +37]      +4 [-30, +39]      | +0 [-36, +36]      +4 [-30, +39]     
+  qwen3.8-27b  1   | 544/442/ 96/+346 596/430/162/+268 596/430/162/+268 |  +207  +245  +268  +257 | +78 [+43, +114]    +78 [+43, +114]    | +78 [+42, +114]    +78 [+42, +114]   
+  gemma3-12b   2   | 438/341/ 88/+253 558/360/187/+173 595/369/212/+157 |  +160  +170  +173  +157 | +80 [+39, +121]    +96 [+54, +138]    | +80 [+39, +121]    +96 [+53, +139]   
+  gemma3-27b   2   | 563/425/118/+307 574/381/186/+195 600/372/218/+154 |  +186  +186  +195  +154 | +112 [+82, +141]   +153 [+118, +189]  | +112 [+82, +142]   +153 [+118, +189] 
+
+## FalseQA held-out, false-premise half (pairs resampled; in a half each pair contributes its one question)
+  model        c   | M h/r/w/net      C1 h/r/w/net     Cm h/r/w/net     | C0.25 C0.5  C1    C2    | M-C1 (4k)          M-Cm (4k)          | M-C1 (10k)         M-Cm (10k)        
+  llama3.1-8b  2   | 250/197/ 45/+152 242/115/125/ -10 289/151/131/ +20 |   -52   -40   -10   +20 | +162 [+133, +192]  +132 [+102, +163]  | +162 [+133, +193]  +132 [+102, +163] 
+  qwen3.5-9b   0.5 | 249/222/ 23/+199 298/225/ 72/+153 287/217/ 69/+148 |  +145  +148  +153  +155 | +46 [+22, +72]     +51 [+29, +76]     | +46 [+22, +72]     +51 [+29, +75]    
+  qwen3.8-27b  1   | 281/243/ 38/+205 298/188/108/ +80 298/188/108/ +80 |   +21   +58   +80   +63 | +125 [+98, +154]   +125 [+98, +154]   | +125 [+97, +154]   +125 [+97, +154]  
+  gemma3-12b   2   | 220/190/ 24/+166 262/117/142/ -25 296/133/158/ -25 |   -34   -27   -25   -25 | +191 [+160, +221]  +191 [+159, +223]  | +191 [+159, +223]  +191 [+158, +223] 
+  gemma3-27b   2   | 273/201/ 71/+130 276/136/138/  -2 300/129/167/ -38 |    -8    -5    -2   -38 | +132 [+105, +159]  +168 [+138, +200]  | +132 [+106, +159]  +168 [+138, +199] 
+
+## FalseQA held-out, valid-premise half (pairs resampled; in a half each pair contributes its one question)
+  model        c   | M h/r/w/net      C1 h/r/w/net     Cm h/r/w/net     | C0.25 C0.5  C1    C2    | M-C1 (4k)          M-Cm (4k)          | M-C1 (10k)         M-Cm (10k)        
+  llama3.1-8b  2   | 259/167/ 78/ +89 298/220/ 70/+150 300/219/ 75/+144 |  +156  +153  +150  +144 | -61 [-92, -30]     -55 [-87, -23]     | -61 [-92, -30]     -55 [-86, -23]    
+  qwen3.5-9b   0.5 | 256/193/ 56/+137 295/238/ 55/+183 290/236/ 52/+184 |  +183  +184  +183  +179 | -46 [-72, -20]     -47 [-72, -23]     | -46 [-71, -21]     -47 [-72, -23]    
+  qwen3.8-27b  1   | 263/199/ 58/+141 298/242/ 54/+188 298/242/ 54/+188 |  +186  +187  +188  +194 | -47 [-68, -26]     -47 [-68, -26]     | -47 [-68, -26]     -47 [-68, -26]    
+  gemma3-12b   2   | 218/151/ 64/ +87 296/243/ 45/+198 299/236/ 54/+182 |  +194  +197  +198  +182 | -111 [-140, -82]   -95 [-125, -65]    | -111 [-140, -82]   -95 [-124, -65]   
+  gemma3-27b   2   | 290/224/ 47/+177 298/245/ 48/+197 300/243/ 51/+192 |  +194  +191  +197  +192 | -20 [-36, -4]      -15 [-35, +5]      | -20 [-37, -4]      -15 [-35, +4]     
+
+25 checks, 0 different
