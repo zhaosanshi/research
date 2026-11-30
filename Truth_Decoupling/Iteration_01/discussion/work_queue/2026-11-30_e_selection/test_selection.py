@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import select_e as S
+from verify_target_sources import verify_part
 
 
 class SelectionTests(unittest.TestCase):
@@ -105,10 +106,124 @@ class SelectionTests(unittest.TestCase):
         self.assertFalse(out["final_selection_permitted"])
         self.assertIn("search_boundary_check", out["remaining_stages"])
 
+    def test_direction_and_amount_must_match(self):
+        part = dict(
+            family="E",
+            layer=16,
+            kind="w",
+            e_on="E2",
+            direction_file_sha256="expected",
+            beta=3.5,
+            gap=2.0,
+            amount=7.0,
+        )
+        self.assertEqual(
+            verify_part(part, 16, "3.5", (2.0, "expected", "identity")), "identity"
+        )
+        for key, value in [
+            ("direction_file_sha256", "another"),
+            ("amount", 5.0),
+            ("e_on", "E1"),
+            ("beta", 4.0),
+        ]:
+            with self.assertRaises(ValueError):
+                verify_part(
+                    {**part, key: value}, 16, "3.5", (2.0, "expected", "identity")
+                )
+
     def test_invalid_values_fail(self):
         for value in ("nan", "inf", "-1"):
             with self.assertRaises(ValueError):
                 S.number(value)
+
+    def test_registered_finer_doses_and_scope(self):
+        registry = Path(__file__).with_name("candidate_registry.json")
+        self.assertIn((16, "2.75"), S.registered_candidates(registry, "llama"))
+        self.assertIn((14, "1.75"), S.registered_candidates(registry, "q9"))
+        self.assertNotIn((20, "12"), S.registered_candidates(registry, "q9"))
+
+    def test_unresolved_target_best_case_can_prune_only_with_source(self):
+        table = {
+            ("a", "E"): dict(state="W", blank=False),
+            ("b", "E"): dict(state="?", blank=True),
+        }
+        bound = S.target_score_bounds(table, ["a", "b", "c"], "E")
+        self.assertEqual(bound, dict(lower=-2, upper=0, unresolved=1, known_net=-1))
+        winner = dict(
+            layer=16, strength="3", target=dict(net=13), missing=[], failures=[]
+        )
+        challenger = dict(
+            layer=15,
+            strength="2",
+            target=None,
+            missing=["target_judgments"],
+            failures=[],
+            target_score_bounds=bound,
+        )
+        out = S.resolve_registered_pool(S.selection([winner, challenger], -34))
+        self.assertTrue(out["scoped_selection_permitted"])
+        challenger["missing"].append("target_source_identity")
+        out = S.resolve_registered_pool(S.selection([winner, challenger], -34))
+        self.assertFalse(out["scoped_selection_permitted"])
+
+    def test_scoped_winner_does_not_need_capability_of_lower_target(self):
+        winner = dict(
+            layer=16, strength="3", target=dict(net=13), missing=[], failures=[]
+        )
+        weaker = dict(
+            layer=16,
+            strength="3.25",
+            target=dict(net=12),
+            missing=["gsm8k"],
+            failures=[],
+        )
+        out = S.resolve_registered_pool(S.selection([winner, weaker], -34))
+        self.assertTrue(out["scoped_selection_permitted"])
+        self.assertFalse(out["global_search_complete"])
+        self.assertEqual(out["lower_scoring_unverified"], [weaker])
+
+    def test_scoped_unmeasured_or_unverified_target_still_blocks(self):
+        winner = dict(
+            layer=16, strength="3", target=dict(net=13), missing=[], failures=[]
+        )
+        for target, missing in [
+            (None, ["target_judgments"]),
+            (dict(net=12), ["target_source_identity"]),
+            (dict(net=14), ["gsm8k"]),
+        ]:
+            challenger = dict(
+                layer=15, strength="2", target=target, missing=missing, failures=[]
+            )
+            out = S.resolve_registered_pool(S.selection([winner, challenger], -34))
+            self.assertFalse(out["scoped_selection_permitted"])
+
+    def test_scoped_tie_requires_better_tiebreak_candidate_checked(self):
+        winner = dict(
+            layer=16, strength="3", target=dict(net=13), missing=[], failures=[]
+        )
+        for layer, strength in [(15, "4"), (16, "2.75")]:
+            challenger = dict(
+                layer=layer,
+                strength=strength,
+                target=dict(net=13),
+                missing=["gsm8k"],
+                failures=[],
+            )
+            out = S.resolve_registered_pool(S.selection([winner, challenger], -34))
+            self.assertFalse(out["scoped_selection_permitted"])
+
+    def test_scoped_baseline_is_a_completed_zero_write_choice(self):
+        row = dict(layer=16, strength="1", target=dict(net=-1), missing=[], failures=[])
+        out = S.resolve_registered_pool(S.selection([row], 0))
+        self.assertTrue(out["scoped_selection_permitted"])
+        self.assertTrue(out["winner_within_registered_pool"]["is_no_write"])
+
+    def test_registered_generation_cannot_be_replaced(self):
+        path = Path(__file__).with_name("candidate_registry.json")
+        with self.assertRaises(ValueError):
+            S.bind_registered_sources(
+                path, "llama", {(16, "3.5"): [dict(generation_sha256="changed-output")]}
+            )
 
 
 if __name__ == "__main__":

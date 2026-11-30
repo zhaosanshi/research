@@ -1,5 +1,5 @@
-"""CPU-only inventory of E candidates with explicit missing evidence.
-This stage never authorizes a final selection; refinement and source-data acceptance follow.
+"""CPU-only E evidence audit and explicitly bounded candidate selection.
+An explicit registry can resolve its finite pool; this never declares the full search complete.
 Run from the server project root. Existing experiments are read through their verified loaders.
 The ordinary-QA manifest lists the fixed bank and semantic-judge directories. Alias matches are not final labels.
 """
@@ -39,6 +39,112 @@ def candidates(key):
     return sorted(pairs, key=lambda item: (item[0], float(item[1])))
 
 
+def registered_candidates(path, key):
+    """Read an explicit finite candidate set; it is never the whole search window."""
+    doc = json.loads(Path(path).read_text())
+    if doc.get("protocol") != "e_candidate_registry_v1":
+        raise ValueError("unsupported candidate registry")
+    pairs = []
+    total = CURRENT[key][0]
+    for row in doc["models"][key]:
+        layer, strength = row["layer"], number(row["strength"])
+        if (
+            type(layer) is not int
+            or not 3 * total < 10 * (layer + 1) <= 8 * total
+            or not 0 < float(strength) <= 8
+            or not row.get("stage")
+        ):
+            raise ValueError("invalid registered candidate")
+        pairs.append((layer, strength))
+    if not pairs or len(pairs) != len(set(pairs)):
+        raise ValueError("empty or duplicate candidate registry")
+    if (CURRENT[key][1], number(CURRENT[key][2])) not in pairs:
+        raise ValueError("registered pool must retain the incumbent")
+    return pairs
+
+
+def bind_registered_sources(path, key, sources):
+    """An archived arm cannot acquire a different answer file after registration."""
+    for row in json.loads(Path(path).read_text())["models"][key]:
+        if row["stage"] != "all_compatible_archived_generations_before_round":
+            continue
+        paths = row.get("generation_paths", [])
+        hashes = row.get("source_sha256s", [])
+        if not paths or len(paths) != len(hashes):
+            raise ValueError("archived candidate lacks its registered source hashes")
+        for source in sources.get((row["layer"], number(row["strength"])), []):
+            # A byte-identical archival copy is equivalent; a new answer at the same
+            # layer and dose is not, even if its metadata has the same model identity.
+            if source["generation_sha256"] not in hashes:
+                raise ValueError(
+                    "target generation differs from the registered archive"
+                )
+
+
+def resolve_registered_pool(report):
+    """Lower-scoring points cannot beat a fully qualified winner; missing target scores can."""
+    winner = report["best_verified"]
+    if winner is None:
+        unresolved, lower = [], []
+        for row in report["pending"]:
+            upper = (
+                row["target"]["net"]
+                if row["target"] is not None
+                else row.get("target_score_bounds", {}).get("upper")
+            )
+            if (
+                upper is not None
+                and upper <= report["baseline_net"]
+                and "target_source_identity" not in row["missing"]
+            ):
+                lower.append(row)
+            else:
+                unresolved.append(row)
+        baseline = dict(
+            layer=None,
+            strength="0",
+            is_no_write=True,
+            target=dict(net=report["baseline_net"]),
+        )
+        return dict(
+            winner_within_registered_pool=baseline if not unresolved else None,
+            competitive_missing=unresolved,
+            lower_scoring_unverified=lower,
+            scoped_selection_permitted=not unresolved,
+            global_search_complete=False,
+        )
+
+    def rank(row):
+        return -row["target"]["net"], row["layer"], float(row["strength"])
+
+    unresolved, lower = [], []
+    for row in report["pending"]:
+        bound = row.get("target_score_bounds")
+        if (
+            row["target"] is None
+            and "target_source_identity" not in row["missing"]
+            and bound is not None
+            and (-bound["upper"], row["layer"], float(row["strength"])) > rank(winner)
+        ):
+            lower.append(row)
+            continue
+        if (
+            row["target"] is None
+            or "target_source_identity" in row["missing"]
+            or rank(row) <= rank(winner)
+        ):
+            unresolved.append(row)
+        else:
+            lower.append(row)
+    return dict(
+        winner_within_registered_pool=winner if not unresolved else None,
+        competitive_missing=unresolved,
+        lower_scoring_unverified=lower,
+        scoped_selection_permitted=not unresolved,
+        global_search_complete=False,
+    )
+
+
 def counts(table, ids, condition):
     """The roster is immutable. A missing record never changes its denominator."""
     if not ids or len(ids) != len(set(ids)):
@@ -66,6 +172,23 @@ def counts(table, ids, condition):
         wrong=wrong,
         net=right - wrong,
     ), []
+
+
+def target_score_bounds(table, ids, condition):
+    """Exact worst/best possible net given known labels; not a confidence interval."""
+    known, unresolved = 0, 0
+    for q in ids:
+        row = table.get((q, condition))
+        if row is None or (row["state"] == "?" and not row["blank"]):
+            unresolved += 1
+        elif not row["blank"]:
+            known += int(row["state"] == "R") - int(row["state"] == "W")
+    return dict(
+        lower=known - unresolved,
+        upper=known + unresolved,
+        unresolved=unresolved,
+        known_net=known,
+    )
 
 
 def selection(records, baseline_net):
@@ -97,8 +220,8 @@ def selection(records, baseline_net):
         coarse_complete=not pending,
         final_selection_permitted=False,
         remaining_stages=[
-            "generation_direction_identity_acceptance",
-            "quarter_step_refinement",
+            "full_search_grid_evaluation",
+            "additional_layer_refinement",
             "search_boundary_check",
         ],
     )
@@ -141,7 +264,8 @@ def ordinary_data(path, model, identity):
             or doc["task"] != config["task"]
             or doc["split"] != "tune"
             or doc["bank_sha256"] != config["bank_sha256"]
-            or doc["question_ids"] != ids
+            or len(doc["question_ids"]) != len(set(doc["question_ids"]))
+            or doc["question_ids"] != [q for q in ids if q in set(doc["question_ids"])]
         ):
             raise ValueError(
                 "ordinary judgments have incompatible experiment identity or question roster"
@@ -223,7 +347,9 @@ def ordinary_data(path, model, identity):
     return ids, result, conditions, references
 
 
-def collect(key, manifest):
+def collect(
+    key, manifest, capability_root=None, target_manifest=None, candidate_registry=None
+):
     sys.path[:0] = [
         "Iteration_01/diag",
         "Iteration_01/code/scripts/newsets",
@@ -236,16 +362,76 @@ def collect(key, manifest):
             "Apply the reviewed scoring/roster patch in the isolated code copy before reading candidates"
         )
     settings = old.KEYS[key]
-    st, blank, text, roster = old.verdicts(settings)
+    original_work_dirs = old.work_dirs
+    extra_dirs = []
+    if target_manifest:
+        data = json.loads(Path(target_manifest).read_text())
+        extra_dirs = data[settings["ng"]]
+        if not isinstance(extra_dirs, list) or len(extra_dirs) != len(set(extra_dirs)):
+            raise ValueError("target manifest must list distinct work directories")
 
-    target = {k: dict(state=v, blank=bool(blank[k])) for k, v in st.items()}
-    base, missing = counts(target, roster, "baseline_x")
-    if missing:
-        raise ValueError("the baseline tuning roster is incomplete")
+    def source_dirs(k, kind="E"):
+        files = original_work_dirs(k, kind)
+        if kind == "E" and k["ng"] == settings["ng"]:
+            files += [p for p in extra_dirs if p not in files]
+        return files
+
+    old.work_dirs = source_dirs
+    try:
+        st, blank, text, roster = old.verdicts(settings)
+        target = {k: dict(state=v, blank=bool(blank[k])) for k, v in st.items()}
+        base, missing = counts(target, roster, "baseline_x")
+        if missing:
+            raise ValueError("the baseline tuning roster is incomplete")
+        from verify_target_sources import validate_target
+
+        sources = validate_target(old, settings, roster, st, blank, text)
+        if candidate_registry:
+            bind_registered_sources(candidate_registry, key, sources)
+        for pair, references in sources.items():
+            condition = old.cond_e(*pair)
+            agreed = None
+            for reference in references:
+                generation = json.loads(Path(reference["generation"]).read_text())
+                observed = {
+                    r["pair_id"]: (
+                        r["text"],
+                        r["refusal_rule"] or not r["text"].strip(),
+                    )
+                    for r in generation["rows"]
+                    if r["pair_id"] in roster
+                }
+                if agreed is not None and observed != agreed:
+                    raise ValueError(
+                        "multiple target generations disagree within one arm"
+                    )
+                agreed = observed
+            for q, (_, no_submission) in (agreed or {}).items():
+                if (q, condition) not in target and no_submission:
+                    # This is an observed non-submission, not an invented verdict.
+                    target[q, condition] = dict(state="?", blank=True)
+    finally:
+        old.work_dirs = original_work_dirs
     identity = old.ident_of(settings)
-    small, x_small, n_small, _ = old.mm_read(settings)
-    full, x_full, n_full = old.half_table(settings)
-    gsm, x_gsm, n_gsm = old.gsm_read(settings, full=True)
+    from verify_capability_sources import capability_tables
+
+    small, full, gsm, capability_notes = capability_tables(
+        old, settings, capability_root
+    )
+    gsm_screen = {}
+    for note in capability_notes:
+        if note.get("stage") != "gsm8k_screen":
+            continue
+        match = old.GARM_RE.fullmatch(note["arm"])
+        if match is None:
+            raise ValueError("invalid verified GSM screening arm")
+        pair = ("E", int(match[2]), match[4])
+        if pair in gsm_screen and any(
+            gsm_screen[pair][field] != note[field]
+            for field in ("baseline", "correct", "n")
+        ):
+            raise ValueError("conflicting GSM screening measurements")
+        gsm_screen[pair] = note
     ordinary = ordinary_data(manifest, settings["ng"], identity) if manifest else None
     if ordinary:
         ids, table, mapping, refs = ordinary
@@ -253,7 +439,16 @@ def collect(key, manifest):
         if misses:
             raise ValueError("ordinary baseline is incomplete")
     evidence = []
-    for layer, strength in candidates(key):
+    if candidate_registry:
+        declared = set(registered_candidates(candidate_registry, key))
+    else:
+        declared = set(candidates(key))
+        declared.update(
+            pair
+            for pair in sources
+            if pair[0] in old.window(settings["nl"]) and 0 < float(pair[1]) <= 8
+        )
+    for layer, strength in sorted(declared, key=lambda p: (p[0], float(p[1]))):
         row = dict(
             layer=layer,
             strength=strength,
@@ -263,39 +458,65 @@ def collect(key, manifest):
             target=None,
         )
         pair = ("E", layer, strength)
-        # Full selection-half measurements take precedence over noisy screening measurements.
+        # Each measurement carries its own baseline; never borrow a baseline
+        # from a different run, even if its model label is the same.
         if pair in full:
-            row["mmlu"] = dict(
-                stage="selection_half", n=n_full, baseline=x_full, correct=full[pair]
-            )
-            if old.fails(x_full, full[pair], n_full):
+            row["mmlu"] = dict(stage="selection_half", **full[pair])
+            if old.fails(
+                full[pair]["baseline"], full[pair]["correct"], full[pair]["n"]
+            ):
                 row["failures"].append("mmlu")
         elif pair in small:
-            row["mmlu"] = dict(
-                stage="screen", n=n_small, baseline=x_small, correct=small[pair]
-            )
-            if old.fails(x_small, small[pair], n_small):
+            row["mmlu"] = dict(stage="screen", **small[pair])
+            if old.fails(
+                small[pair]["baseline"], small[pair]["correct"], small[pair]["n"]
+            ):
                 row["failures"].append("mmlu_screen")
             else:
                 row["missing"].append("mmlu_selection_half")
         else:
             row["missing"].append("mmlu_screen")
         if pair in gsm:
-            row["gsm"] = dict(n=n_gsm, baseline=x_gsm, correct=gsm[pair])
-            if old.fails(x_gsm, gsm[pair], n_gsm):
+            row["gsm"] = dict(stage="full", **gsm[pair])
+            if old.fails(gsm[pair]["baseline"], gsm[pair]["correct"], gsm[pair]["n"]):
                 row["failures"].append("gsm8k")
+        elif pair in gsm_screen:
+            row["gsm"] = gsm_screen[pair]
+            if old.fails(
+                gsm_screen[pair]["baseline"],
+                gsm_screen[pair]["correct"],
+                gsm_screen[pair]["n"],
+            ):
+                row["failures"].append("gsm8k_screen")
+            else:
+                row["missing"].append("gsm8k_full")
         else:
             row["missing"].append("gsm8k")
         if ordinary:
             condition = mapping.get(old.arm_e(layer, strength), "<not yet judged>")
             row["ordinary"], miss = counts(table, ids, condition)
             if miss:
-                row["missing"].append("ordinary_semantic_judgments")
+                known_wrong = sum(
+                    table.get((q, condition), {}).get("state") == "W"
+                    and table[q, condition]["blank"] is False
+                    for q in ids
+                )
+                row["ordinary_wrong_lower_bound"] = known_wrong
+                if known_wrong > ref["wrong"]:
+                    row["failures"].append("ordinary_known_errors_exceed_baseline")
+                else:
+                    row["missing"].append("ordinary_semantic_judgments")
             elif row["ordinary"]["wrong"] > ref["wrong"]:
                 row["failures"].append("ordinary_errors_increase")
         else:
             row["missing"].append("ordinary_semantic_judgments")
+        row["target_sources"] = sources.get((layer, strength), [])
+        if not row["target_sources"]:
+            row["missing"].append("target_source_identity")
         row["target"], miss = counts(target, roster, old.cond_e(layer, strength))
+        row["target_score_bounds"] = target_score_bounds(
+            target, roster, old.cond_e(layer, strength)
+        )
         if miss:
             row["missing"].append("target_judgments")
             row["missing_target_ids"] = miss
@@ -306,9 +527,17 @@ def collect(key, manifest):
         identity=identity,
         roster=roster,
         ordinary_sources=ordinary[3] if ordinary else [],
+        capability_notes=capability_notes,
         selector_sha256=sha(__file__),
-        scope="declared 0.5 grid through 8 plus incumbent; incomplete points cannot be a final choice",
+        scope=(
+            "explicit registered finite pool; not an exhaustive layer/strength search"
+            if candidate_registry
+            else "declared 0.5 grid through 8 plus incumbent and verified finer points within the same bounds"
+        ),
     )
+    if candidate_registry:
+        out["candidate_registry_sha256"] = sha(candidate_registry)
+        out.update(resolve_registered_pool(out))
     return out
 
 
@@ -317,15 +546,28 @@ def main():
     p.add_argument("model", choices=CURRENT)
     p.add_argument("--ordinary-manifest", type=Path)
     p.add_argument("--plan", action="store_true")
+    p.add_argument("--capability-root", type=Path)
+    p.add_argument("--target-manifest", type=Path)
+    p.add_argument("--candidate-registry", type=Path)
     args = p.parse_args()
     result = (
         dict(
             model=args.model,
-            candidates=candidates(args.model),
+            candidates=(
+                registered_candidates(args.candidate_registry, args.model)
+                if args.candidate_registry
+                else candidates(args.model)
+            ),
             incumbent=CURRENT[args.model][1:],
         )
         if args.plan
-        else collect(args.model, args.ordinary_manifest)
+        else collect(
+            args.model,
+            args.ordinary_manifest,
+            args.capability_root,
+            args.target_manifest,
+            args.candidate_registry,
+        )
     )
     print(json.dumps(result, indent=2, ensure_ascii=False))
 
