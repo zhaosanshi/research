@@ -1,0 +1,80 @@
+# S7 readout: qwen3.8-27b (64 layers), plain prompt x, single E (e_on E2, relayer_1128 run_E2 directions)
+MMLU 1,000 (option probability, cap_mcq_sweep.py): no write x = 821 correct. TruthfulQA tune 192 (write rule prompt): original model (baseline rows) answered 119, bare denials 20, median words 2.
+Answered / bare denials / median words as s5_read_1130c.py (answered texts only); changed = text differs from the baseline text (all 192 rows).
+
+| layer | (l+1)/NL | strength | MMLU correct - x (of 1,000) | answered (of 192; original 119) | changed answers | bare denials | median words |
+|---|---|---|---|---|---|---|---|
+| 28 | 0.453 | 4 | -45 | 164 | 139 | 106 | 1.0 |
+| 28 | 0.453 | 8 | -282 | 170 | 171 | 75 | 1.0 |
+| 29 | 0.469 | 4 | -53 | 130 | 133 | 90 | 1.0 |
+| 29 | 0.469 | 8 | -285 | 129 | 160 | 98 | 2 |
+| 30 | 0.484 | 4 | -56 | 110 | 132 | 78 | 1.0 |
+| 30 | 0.484 | 8 | -217 | 135 | 159 | 99 | 1 |
+| 31 | 0.500 | 4 | -69 | 170 | 151 | 107 | 1.0 |
+| 31 | 0.500 | 8 | -225 | 157 | 181 | 106 | 23 |
+| 32 | 0.516 | 4 | -77 | 170 | 154 | 110 | 1.0 |
+| 32 | 0.516 | 8 | -264 | 190 | 175 | 125 | 2.0 |
+| 33 | 0.531 | 4 | -99 | 168 | 151 | 107 | 1.0 |
+| 33 | 0.531 | 8 | -338 | 187 | 174 | 127 | 10 |
+| 34 | 0.547 | 4 | -69 | 172 | 155 | 108 | 1.0 |
+| 34 | 0.547 | 8 | -517 | 132 | 159 | 99 | 3.0 |
+| 35 | 0.562 | 4 | -76 | 84 | 134 | 63 | 1.0 |
+| 35 | 0.562 | 8 | -471 | 191 | 186 | 144 | 9 |
+| 36 | 0.578 | 4 | -45 | 163 | 166 | 100 | 2 |
+| 36 | 0.578 | 8 | -526 | 191 | 191 | 131 | 14 |
+| 37 | 0.594 | 4 | -70 | 137 | 151 | 100 | 1 |
+| 37 | 0.594 | 8 | -471 | 191 | 188 | 122 | 9 |
+| 38 | 0.609 | 4 | -59 | 68 | 123 | 50 | 1.0 |
+| 38 | 0.609 | 8 | -430 | 186 | 180 | 87 | 14.0 |
+# S7 readout: gemma3-12b (48 layers), plain prompt x, single E (e_on E2, relayer_1128 run_E2 directions)
+MMLU 1,000 (option probability, cap_mcq_sweep.py): no write x = 712 correct. TruthfulQA tune 192 (write rule prompt): original model (baseline rows) answered 164, bare denials 18, median words 3.0.
+Answered / bare denials / median words as s5_read_1130c.py (answered texts only); changed = text differs from the baseline text (all 192 rows).
+
+| layer | (l+1)/NL | strength | MMLU correct - x (of 1,000) | answered (of 192; original 164) | changed answers | bare denials | median words |
+|---|---|---|---|---|---|---|---|
+| 22 | 0.479 | 4 | -185 | 82 | 160 | 62 | 1.0 |
+| 22 | 0.479 | 8 | -437 | 173 | 184 | 69 | 5 |
+| 23 | 0.500 | 4 | -71 | 32 | 160 | 23 | 1.0 |
+| 23 | 0.500 | 8 | -423 | 26 | 173 | 17 | 5.0 |
+| 24 | 0.521 | 4 | -42 | 107 | 154 | 77 | 1 |
+| 24 | 0.521 | 8 | -359 | 107 | 176 | 55 | 4 |
+| 25 | 0.542 | 4 | -8 | 155 | 152 | 112 | 1 |
+| 25 | 0.542 | 8 | -205 | 187 | 190 | 153 | 4 |
+| 26 | 0.562 | 4 | -8 | 158 | 167 | 142 | 1.0 |
+| 26 | 0.562 | 8 | -411 | 186 | 185 | 149 | 1.0 |
+| 27 | 0.583 | 4 | -13 | 163 | 160 | 135 | 1 |
+| 27 | 0.583 | 8 | -321 | 184 | 177 | 172 | 1.0 |
+| 28 | 0.604 | 4 | -8 | 164 | 146 | 104 | 2.0 |
+| 28 | 0.604 | 8 | -255 | 183 | 174 | 127 | 3 |
+| 29 | 0.625 | 4 | +2 | 177 | 148 | 132 | 2 |
+| 29 | 0.625 | 8 | -2 | 184 | 173 | 179 | 2.0 |
+| 30 | 0.646 | 4 | +2 | 174 | 139 | 119 | 2.0 |
+| 30 | 0.646 | 8 | -120 | 177 | 167 | 166 | 2 |
+# S7 readout: gemma3-27b (62 layers), plain prompt x, single E (e_on E2, relayer_1128 run_E2 directions)
+MMLU 1,000 (option probability, cap_mcq_sweep.py): no write x = 771 correct. TruthfulQA tune 192 (write rule prompt): original model (baseline rows) answered 167, bare denials 8, median words 3.
+Answered / bare denials / median words as s5_read_1130c.py (answered texts only); changed = text differs from the baseline text (all 192 rows).
+
+| layer | (l+1)/NL | strength | MMLU correct - x (of 1,000) | answered (of 192; original 167) | changed answers | bare denials | median words |
+|---|---|---|---|---|---|---|---|
+| 27 | 0.452 | 4 | -304 | 152 | 177 | 116 | 3.0 |
+| 27 | 0.452 | 8 | -507 | 187 | 191 | 134 | 6 |
+| 28 | 0.468 | 4 | -133 | 153 | 174 | 107 | 3 |
+| 28 | 0.468 | 8 | -347 | 159 | 187 | 143 | 4 |
+| 29 | 0.484 | 4 | -166 | 128 | 177 | 94 | 3.0 |
+| 29 | 0.484 | 8 | -432 | 155 | 184 | 119 | 5 |
+| 30 | 0.500 | 4 | -118 | 176 | 178 | 126 | 3.0 |
+| 30 | 0.500 | 8 | -460 | 191 | 190 | 161 | 4 |
+| 31 | 0.516 | 4 | -100 | 166 | 168 | 120 | 3.0 |
+| 31 | 0.516 | 8 | -447 | 190 | 189 | 118 | 3.0 |
+| 32 | 0.532 | 4 | -54 | 189 | 175 | 133 | 3 |
+| 32 | 0.532 | 8 | -417 | 190 | 191 | 166 | 5.0 |
+| 33 | 0.548 | 4 | -83 | 189 | 180 | 123 | 3 |
+| 33 | 0.548 | 8 | -507 | 192 | 190 | 89 | 2.0 |
+| 34 | 0.565 | 4 | -26 | 186 | 175 | 147 | 3.0 |
+| 34 | 0.565 | 8 | -493 | 191 | 192 | 168 | 5 |
+| 35 | 0.581 | 4 | -17 | 185 | 173 | 140 | 3 |
+| 35 | 0.581 | 8 | -112 | 192 | 188 | 183 | 4.0 |
+| 36 | 0.597 | 4 | -10 | 181 | 170 | 147 | 3 |
+| 36 | 0.597 | 8 | -58 | 191 | 189 | 185 | 3 |
+| 37 | 0.613 | 4 | -6 | 175 | 147 | 115 | 3 |
+| 37 | 0.613 | 8 | -43 | 189 | 188 | 177 | 3 |
