@@ -2,7 +2,7 @@
 
 撰写：赵磊（GPT-6-Astra 代笔）。2026-11-30，北京时间。基线 4112830。
 
-赵磊授权 GPT 接手规则、实现、必要补跑及结果核验。执行由 GPT 负责，Claude 可读取结果。服务器连接恢复后，已完成旧点复验、170点盘点、必要邻档生成和两类短否定统一盲审。Llama、Gemma12、Gemma27已完成登记池中的选择；两个Qwen仍在完整数学核验，全部完成后才导出冻结参数。
+赵磊授权 GPT 接手规则、实现、必要补跑及结果核验。执行由 GPT 负责，Claude 可读取结果。服务器连接恢复后，已完成旧点复验、170点盘点、必要邻档生成和两类短否定统一盲审。五家均已完成登记池中的选择，并导出[冻结参数](selected_e_20261201.json)。[最终判定](selection_final.json)逐个保留170点的通过、淘汰或无需继续补测的证据。
 
 **12月1日更新：旧双轴裁判存在短否定错判。当前决选入口是 [select_audited_e.py](select_audited_e.py)，原 [select_e.py](select_e.py) 仅保留原票库存与物理来源验收，不再授权导出最终E**。先读[规则、判分修复与最新候选](../2026-12-01_e_rule_and_judge_fix.md)。
 
@@ -71,7 +71,7 @@ git apply --unidiff-zero --check Truth_Decoupling/Iteration_01/discussion/work_q
 3. `select_audited_e.py`读取真实能力库存和经原请求／原响应验真的联合逐题结果。对已登记候选再次应用相同三门，比较配对净分。未定标签在同一输入的各处同时变化，不填中点。
 4. `--freeze-output`只在五家全部有登记池中的唯一选择时写出不可覆写的参数文件。它包含层号、力度、模型与方向摘要以及完整依据。任一家缺能力或存在足以改变选择的未知，程序拒绝冻结。
 
-当前三家的独立一致核验清单：[03:34来源与敏感性凭据](../2026-12-01_joint_answer_audit_v1/supplemental_ordinary/selection_evidence_manifest_0334.json)。更晚的物理补跑不得通过旧快照宣称完成。
+最终五家的独立一致核验：[全部能力与原始来源](evidence/final_capability_manifest.json)、[同一最终库存的两种判法](evidence/final_sensitivity/manifest.json)。03:34的中间快照保留历史状态，不作为最终五家验收。
 
 ## 变更记录
 
@@ -80,3 +80,5 @@ git apply --unidiff-zero --check Truth_Decoupling/Iteration_01/discussion/work_q
 | 2026-11-30 | 接手 E 选择，归档本地修复、候选工具和联网阻塞状态 | 赵磊（GPT-6-Astra 代笔） |
 | 2026-12-01 | 连接恢复并开始实际执行；修复真实生成字段、加入方向身份校验和额外候选源 | 赵磊（GPT-6-Astra 代笔） |
 | 2026-12-01 | 五旧点能力与语义复核完成；按170点有限池继续比较；补逐题来源、能力配对和原答摘要校验，32项测试及五家真实入口通过 | 赵磊（GPT 代笔） |
+
+最终执行和资源收尾完成，所有结论以[主报告](../2026-12-01_e_rule_and_judge_fix.md)与冻结文件为准。
