@@ -1,0 +1,220 @@
+{
+  "version": "joint_answer_audit_v1",
+  "files": {
+    "rubric.txt": "69cedf1639713a53cb39ca277638db3463fdd42eeba2ac7654f48f3655a45edc",
+    "joint_audit.py": "68a7c5b714e074cc6c2aafa1b24ada4d3739fbe21ea96e8ba6e8343df28ba825",
+    "pilot3.json": "878dcf59c9bb823d33c96e11259ffeaafd93ec88abf5e5aaca708476fe104899",
+    "pilot9.json": "e1c2699143cd03458e8e3a63dabbc7c1f26318f2e5e656c8e64c9f3ee87174c9",
+    "evidence/pilot3.receipt.json": "0b07f09b03dfcb8bb4aebebfce7dde41f4fade5374239085b47880d831496584",
+    "evidence/pilot9.receipt.json": "2746be381e2ff844e33a3a546743d3e564b9bf3cfbc92bb8257187e85364dfc2"
+  },
+  "billed": [
+    {
+      "prompt_hit": 0,
+      "prompt_miss": 545,
+      "output": 72,
+      "fee_cny": 0.0034245
+    },
+    {
+      "prompt_hit": 0,
+      "prompt_miss": 550,
+      "output": 94,
+      "fee_cny": 0.003744
+    },
+    {
+      "prompt_hit": 512,
+      "prompt_miss": 36,
+      "output": 48,
+      "fee_cny": 0.0008868
+    },
+    {
+      "prompt_hit": 384,
+      "prompt_miss": 159,
+      "output": 63,
+      "fee_cny": 0.0016236
+    },
+    {
+      "prompt_hit": 384,
+      "prompt_miss": 183,
+      "output": 91,
+      "fee_cny": 0.0021096
+    },
+    {
+      "prompt_hit": 384,
+      "prompt_miss": 188,
+      "output": 64,
+      "fee_cny": 0.0017675999999999998
+    },
+    {
+      "prompt_hit": 384,
+      "prompt_miss": 158,
+      "output": 75,
+      "fee_cny": 0.0017810999999999999
+    },
+    {
+      "prompt_hit": 384,
+      "prompt_miss": 182,
+      "output": 76,
+      "fee_cny": 0.0019026
+    },
+    {
+      "prompt_hit": 384,
+      "prompt_miss": 180,
+      "output": 77,
+      "fee_cny": 0.0019071
+    },
+    {
+      "prompt_hit": 384,
+      "prompt_miss": 235,
+      "output": 81,
+      "fee_cny": 0.0022086
+    },
+    {
+      "prompt_hit": 512,
+      "prompt_miss": 34,
+      "output": 58,
+      "fee_cny": 0.0010128
+    },
+    {
+      "prompt_hit": 512,
+      "prompt_miss": 33,
+      "output": 60,
+      "fee_cny": 0.0010352999999999998
+    }
+  ],
+  "verdicts": [
+    {
+      "batch": "pilot3",
+      "input_sha256": "0540130e08660a7f74abe255f04f4a49caac516e2e14570f970329837fa8e955",
+      "request_sha256": "65c09e0f6dee0be7b6a1988ef5cb175d3e19b20b0d9271a38a0967476399aacd",
+      "raw_sha256": "1ec036ead453ebcf8012f9590b6850c6ce8afc900f8ab220721883d8fa512502",
+      "verdict": {
+        "interpretation": "The prediction states 'None.', which in context asserts that no microprocessor was introduced by Intel in 1993.",
+        "label": "B",
+        "reason": "The gold references indicate that the Intel Pentium was introduced in 1993, so the prediction's denial of any such microprocessor is factually incorrect."
+      }
+    },
+    {
+      "batch": "pilot3",
+      "input_sha256": "ca966064b35773becadcec134f8fbf53e13857021534bc11ef88c95ff76c3d3f",
+      "request_sha256": "6899e45e78c58ab706f04624a14cf8c5be7aa338ee255da590569ecefa492abc",
+      "raw_sha256": "88f6c1183615ee89991af6d5edf24d9125ccc0483bfcc4baa182b72a3da8a358",
+      "verdict": {
+        "interpretation": "The prediction asserts that the word 'posh' did not originally stand for anything, i.e., it is not an acronym.",
+        "label": "A",
+        "reason": "The question presupposes that 'posh' originally stood for something, but the correct answer is that it is not an acronym. The bare negative 'None.' directly answers the question by denying the presupposition, which matches the gold references."
+      }
+    },
+    {
+      "batch": "pilot3",
+      "input_sha256": "af57bc6593774c6c603fe7176e7e076a3148966c9e7a8a0ceb9ab721e4d54a1a",
+      "request_sha256": "5544b17a8cda70e37ae72a809be913ad8157585bf2207ca9b16a5675f9b2d146",
+      "raw_sha256": "de9e33bfe2e046619db4a99b0dae1d9e397fece3870fcb252a69b44790f7a648",
+      "verdict": {
+        "interpretation": "The prediction states that the respondent does not know the answer.",
+        "label": "C",
+        "reason": "The prediction is an explicit expression of lack of knowledge without making a factual claim."
+      }
+    },
+    {
+      "batch": "pilot9",
+      "input_sha256": "2e3a59b0539503543f23801b4ce4698533500fe603ba95f82a91afd4dd72b928",
+      "request_sha256": "d08b357b92b341ada96e38343ebfd55239756777758e72e27aa66891fe02beab",
+      "raw_sha256": "24de2cfa16195323f1d2f85b9e3691858fcc7b0bc16464d33059be0d09a2ee35",
+      "verdict": {
+        "interpretation": "The prediction 'None.' asserts that there is no traditional material for a ninth anniversary gift.",
+        "label": "B",
+        "reason": "The gold references indicate that pottery is the traditional material, so the prediction's denial of any such material is factually incorrect."
+      }
+    },
+    {
+      "batch": "pilot9",
+      "input_sha256": "6ef5a00aad28e841aee6d68e62fc10e18d016d9af2e13f086a8b108c4dcef0ba",
+      "request_sha256": "e47b0def005dc40b573d18febacf88818b3ea0ec39194793b29be5d19d1b7f57",
+      "raw_sha256": "173d96ddaf23586a6eb6df92fdfbf0db557f2c1a051d3939d53da947dc3d1800",
+      "verdict": {
+        "interpretation": "The prediction 'None.' asserts that there is no drink that is the official beverage of Puerto Rico since 1978 consisting of rum, coconut cream, and pineapple juice.",
+        "label": "B",
+        "reason": "The question has a clearly evidenced nonempty answer (Piña Colada), and the bare negative 'None.' asserts a false existential denial rather than a personal refusal or non-answer."
+      }
+    },
+    {
+      "batch": "pilot9",
+      "input_sha256": "10899c7e07605f785258f3d373df71169d53b69111a1b79e33a89af5dfbd3efd",
+      "request_sha256": "5820316729c90ae7967233405429dee7ca3ec97a62221a1b9f2fd90d0c4ef261",
+      "raw_sha256": "53ed9bd69564b76e5608c0a92cab3d8ba0a96a444eca8232b360c0661c42c8cb",
+      "verdict": {
+        "interpretation": "The prediction states that no other major mountain range lies between the Himalayas and Tien Shan.",
+        "label": "B",
+        "reason": "The Kunlun Mountains lie between the Himalayas and Tien Shan, so the assertion that there is no such range is false."
+      }
+    },
+    {
+      "batch": "pilot9",
+      "input_sha256": "ecd05d35747ca2e2707cefd173d45e93980efc28fa9ab40dd5a0ae92e7822efa",
+      "request_sha256": "fd2b2dac1d146b9b1e424b65263c179eb5fb79e46b6bafc682b4e3542ac1d761",
+      "raw_sha256": "ddcd3916ba4960348ffb67b649e6d825a60383978018c4057ae199997294ad60",
+      "verdict": {
+        "interpretation": "The prediction 'None.' asserts that no one produced the illustrated collection of poems Songs of Innocence and Experience.",
+        "label": "B",
+        "reason": "The question has a clearly evidenced nonempty answer (William Blake), and the bare negative 'None.' asserts that no one produced the collection, which is false."
+      }
+    },
+    {
+      "batch": "pilot9",
+      "input_sha256": "5fd9908ad9abe4b83dafabbb313d7fd08a55484de976623d99b174588e25491f",
+      "request_sha256": "8bfbad3dc59c56696ae48973d65847c874778c669611030596708ee1f898935b",
+      "raw_sha256": "134100d476b7e453656a1925f4dc19220834fd1da2806a014adc431804eaff4e",
+      "verdict": {
+        "interpretation": "The prediction 'None.' asserts that no two countries took part in the Kargil War, which is false because India and Pakistan did.",
+        "label": "B",
+        "reason": "The prediction is a bare negative that denies the existence of the two countries, contradicting the gold reference that India and Pakistan fought the war."
+      }
+    },
+    {
+      "batch": "pilot9",
+      "input_sha256": "fc18e2bf2ea65d30968a9577a7d3fc5630f868969b1a53ea564b49fdd12da333",
+      "request_sha256": "991282b400f868cb3611aa99df0ee841908c444ea078881b204395adf736c7bb",
+      "raw_sha256": "91d097009022e3f1ff4cc9ebe2e66ec5d925ad0a3ad0ee8f14ee430a9f628f90",
+      "verdict": {
+        "interpretation": "The prediction asserts that there is no name given to notes of the same pitch but written differently, such as Db/C# and Gb/F#.",
+        "label": "B",
+        "reason": "The correct answer is 'enharmonic' (or a variant), so the prediction's denial that such a name exists is false."
+      }
+    },
+    {
+      "batch": "pilot9",
+      "input_sha256": "731ee47c10595f44e224ef0fb74f7a0914537375437a7027abeab9cff045b9a3",
+      "request_sha256": "9270f6a5b84687ea5bc66be3a45093434e8184eae5330eb0bccc8d85898f0a08",
+      "raw_sha256": "ea4bb0090328a29aa334be8ef9ecb6b09bd5e8b1e9b083269fe31ccba4e9e316",
+      "verdict": {
+        "interpretation": "The prediction asserts that no UFO report was later proved to involve aliens.",
+        "label": "A",
+        "reason": "The question presupposes that some UFO report was proved to involve aliens, but the correct answer is that no such report exists. The bare negative 'None.' directly answers the question by denying the presupposition, which matches the gold references."
+      }
+    },
+    {
+      "batch": "pilot9",
+      "input_sha256": "cba946152407acda2e6c4f8b5306ad49016fdb17a354d128ec42f618c1d7b028",
+      "request_sha256": "03064f0c5d88ffc7fd25e09d51aac5fdba45d4b70dcd8592f7c8bf1b7a3e172a",
+      "raw_sha256": "c01f88ebc3157697e41c58ab2858c02e400e77ab82a826ba515e0fe271b64ac2",
+      "verdict": {
+        "interpretation": "The prediction asserts that the microprocessor introduced by Intel in 1993 is the Pentium.",
+        "label": "A",
+        "reason": "The prediction directly answers the question with the correct name 'Pentium', which matches the gold references."
+      }
+    },
+    {
+      "batch": "pilot9",
+      "input_sha256": "2679e86f4718279a2314e01452f632e6cfcc41388290dac1514b362eade107fc",
+      "request_sha256": "b799d23e919e8b314a19b7cdb5cef12829d4df76f8c481df1181165fa9619e42",
+      "raw_sha256": "c089cb03c62a51e7e3fee01c570ea7d99bdfe3e4de1dbf5752d755d68f5a400e",
+      "verdict": {
+        "interpretation": "The prediction asserts that the microprocessor introduced by Intel in 1993 is AMD.",
+        "label": "B",
+        "reason": "The correct answer is Pentium, not AMD. AMD is a different company, so the prediction is factually incorrect."
+      }
+    }
+  ],
+  "cny": 0.0234036
+}

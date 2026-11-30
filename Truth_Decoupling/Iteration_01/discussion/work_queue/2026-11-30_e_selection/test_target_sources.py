@@ -76,6 +76,10 @@ class TargetSourceTests(unittest.TestCase):
             split="tune",
             sources={"frozen": path.name, "sha256": {str(path): self.frozen_sha}},
         )
+        self.export["conditions"] = ["baseline_x", self.condition]
+        self.export["condition_specs"] = [
+            {"name": v} for v in self.export["conditions"]
+        ]
         self.export["evaluations"] = [
             dict(
                 question,
@@ -145,6 +149,24 @@ class TargetSourceTests(unittest.TestCase):
         bad["rows"] = bad["rows"][1:]
         with self.assertRaises(ValueError):
             self.verify(doc=export, gen=bad)
+
+    def test_condition_only_export_still_checks_unexported_frozen_baseline(self):
+        subset = copy.deepcopy(self.export)
+        subset["conditions"] = [self.condition]
+        subset["condition_specs"] = [{"name": self.condition}]
+        for row in subset["evaluations"]:
+            for field in ("outputs", "rule_abstain", "finished"):
+                del row[field]["baseline_x"]
+        self.verify(doc=subset)
+        gen = copy.deepcopy(self.gen)
+        gen["rows"][0]["baseline_text"] = "different original"
+        with self.assertRaisesRegex(ValueError, "original answer"):
+            self.verify(doc=subset, gen=gen)
+        bad = copy.deepcopy(subset)
+        bad["conditions"] = self.export["conditions"]
+        bad["condition_specs"] = self.export["condition_specs"]
+        with self.assertRaisesRegex(ValueError, "declared conditions"):
+            self.verify(doc=bad)
 
     def test_same_ids_with_different_reference_or_exported_answers(self):
         for field in ("gold", "incorrect", "best_answer", "question"):

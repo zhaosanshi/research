@@ -225,6 +225,15 @@ class SelectionTests(unittest.TestCase):
                 path, "llama", {(16, "3.5"): [dict(generation_sha256="changed-output")]}
             )
 
+    def test_target_certificates_intersect_without_assigning_unknown_votes(self):
+        old = dict(lower=3, upper=7)
+        new = dict(lower=5, upper=9, unknown_ids=["q"])
+        got = S.intersect_score_bounds(old, new)
+        self.assertEqual((got["lower"], got["upper"]), (5, 7))
+        self.assertEqual(got["cached_certificate"]["unknown_ids"], ["q"])
+        with self.assertRaises(ValueError):
+            S.intersect_score_bounds(old, dict(lower=8, upper=10))
+
 
 if __name__ == "__main__":
     unittest.main()

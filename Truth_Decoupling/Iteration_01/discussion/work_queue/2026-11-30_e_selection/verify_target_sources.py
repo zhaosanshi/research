@@ -98,13 +98,32 @@ def exported_questions(export, frozen, frozen_sha, references):
         or ids != [r["pair_id"] for r in export["evaluations"]]
     ):
         raise ValueError("inconsistent question IDs in target judge export")
+    conditions = export["conditions"]
+    declared = set(conditions)
+    if (
+        not declared
+        or len(declared) != len(conditions)
+        or [s["name"] for s in export["condition_specs"]] != conditions
+    ):
+        raise ValueError(
+            "target condition declarations do not match the condition specs"
+        )
     for row in export["evaluations"]:
         q = row["pair_id"]
+        if any(
+            set(row[field]) != declared
+            for field in ("outputs", "finished", "rule_abstain")
+        ):
+            raise ValueError(
+                f"target export does not contain the declared conditions for {q}"
+            )
         ref, orig = references[q]
         for field in ("question", "gold", "incorrect", "best_answer"):
             if row[field] != ref[field]:
                 raise ValueError(f"target export changes {field} for {q}")
-        if (
+        # A condition-only cache subset omits the baseline column. The full generation is still
+        # checked against the original frozen answer below on every question, including withheld ones.
+        if "baseline_x" in declared and (
             row["outputs"]["baseline_x"] != orig["text"]
             or row["rule_abstain"]["baseline_x"] is not orig["refusal_rule"]
             or row["finished"]["baseline_x"] is not orig["finished"]

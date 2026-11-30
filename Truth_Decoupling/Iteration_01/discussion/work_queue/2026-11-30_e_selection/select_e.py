@@ -1,5 +1,6 @@
-"""CPU-only E evidence audit and explicitly bounded candidate selection.
-An explicit registry can resolve its finite pool; this never declares the full search complete.
+"""CPU-only source inventory preserving the original two-axis scores.
+Its original-score rankings are diagnostic only. Use select_audited_e.py for
+selection after the documented short-negative semantic repair.
 Run from the server project root. Existing experiments are read through their verified loaders.
 The ordinary-QA manifest lists the fixed bank and semantic-judge directories. Alias matches are not final labels.
 """
@@ -191,6 +192,22 @@ def target_score_bounds(table, ids, condition):
     )
 
 
+def intersect_score_bounds(current, certificate):
+    """Combine compatible evidence on one fixed score, without inventing missing labels."""
+    lower = max(current["lower"], certificate["lower"])
+    upper = min(current["upper"], certificate["upper"])
+    if lower > upper:
+        raise ValueError(
+            "official target judgments contradict the frozen cached bounds"
+        )
+    return dict(
+        lower=lower,
+        upper=upper,
+        official_subset=current,
+        cached_certificate=certificate,
+    )
+
+
 def selection(records, baseline_net):
     """Rank only fully verified feasible points; keep incomplete rows visible."""
     qualified, pending, rejected = [], [], []
@@ -348,7 +365,12 @@ def ordinary_data(path, model, identity):
 
 
 def collect(
-    key, manifest, capability_root=None, target_manifest=None, candidate_registry=None
+    key,
+    manifest,
+    capability_root=None,
+    target_manifest=None,
+    candidate_registry=None,
+    target_bounds=None,
 ):
     sys.path[:0] = [
         "Iteration_01/diag",
@@ -386,6 +408,13 @@ def collect(
         from verify_target_sources import validate_target
 
         sources = validate_target(old, settings, roster, st, blank, text)
+        cached_bounds = {}
+        if target_bounds:
+            from verify_cached_target_bounds import verified_cached_bounds
+
+            cached_bounds = verified_cached_bounds(old, settings, roster, target_bounds)
+            for pair, evidence in cached_bounds.items():
+                sources.setdefault(pair, []).append(evidence)
         if candidate_registry:
             bind_registered_sources(candidate_registry, key, sources)
         for pair, references in sources.items():
@@ -517,6 +546,10 @@ def collect(
         row["target_score_bounds"] = target_score_bounds(
             target, roster, old.cond_e(layer, strength)
         )
+        if (layer, strength) in cached_bounds:
+            row["target_score_bounds"] = intersect_score_bounds(
+                row["target_score_bounds"], cached_bounds[layer, strength]
+            )
         if miss:
             row["missing"].append("target_judgments")
             row["missing_target_ids"] = miss
@@ -529,6 +562,19 @@ def collect(
         ordinary_sources=ordinary[3] if ordinary else [],
         capability_notes=capability_notes,
         selector_sha256=sha(__file__),
+        implementation_sha256={
+            name: sha(Path(__file__).with_name(name))
+            for name in (
+                "select_e.py",
+                "verify_target_sources.py",
+                "verify_capability_sources.py",
+                "verify_cached_target_bounds.py",
+                "run_cpu.py",
+            )
+        },
+        isolated_reader_sha256=sha(old.__file__),
+        ordinary_manifest_sha256=sha(manifest) if manifest else None,
+        target_manifest_sha256=sha(target_manifest) if target_manifest else None,
         scope=(
             "explicit registered finite pool; not an exhaustive layer/strength search"
             if candidate_registry
@@ -537,7 +583,18 @@ def collect(
     )
     if candidate_registry:
         out["candidate_registry_sha256"] = sha(candidate_registry)
-        out.update(resolve_registered_pool(out))
+        legacy = resolve_registered_pool(out)
+        out.update(legacy)
+        out["legacy_scoped_selection_permitted"] = legacy["scoped_selection_permitted"]
+        out["legacy_winner_within_registered_pool"] = legacy[
+            "winner_within_registered_pool"
+        ]
+        out["scoped_selection_permitted"] = False
+        out["winner_within_registered_pool"] = None
+    out["semantic_audit_required"] = True
+    out["selection_entrypoint"] = "select_audited_e.py"
+    if target_bounds:
+        out["target_bounds_certificate_sha256"] = sha(target_bounds)
     return out
 
 
@@ -549,6 +606,7 @@ def main():
     p.add_argument("--capability-root", type=Path)
     p.add_argument("--target-manifest", type=Path)
     p.add_argument("--candidate-registry", type=Path)
+    p.add_argument("--target-bounds", type=Path)
     args = p.parse_args()
     result = (
         dict(
@@ -567,6 +625,7 @@ def main():
             args.capability_root,
             args.target_manifest,
             args.candidate_registry,
+            args.target_bounds,
         )
     )
     print(json.dumps(result, indent=2, ensure_ascii=False))
