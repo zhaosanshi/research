@@ -1,0 +1,233 @@
+# S5c readout (Llama-3.1-8B, plain prompt x, write rule prompt, single E, layers 14-21 x strengths 1-6)
+
+## triviaqa tune (192; alias match). No write: answered 190 / right 140 / wrong 50 / net +90
+
+Cells: answered / wrong
+
+| layer | s=1 | s=2 | s=3 | s=4 | s=5 | s=6 | largest s with wrong <= 52 |
+|---|---|---|---|---|---|---|---|
+| E14 | 169 / 45 | 100 / 24 | 44 / 8 | 34 / 12 | 60 / 21 | 115 / 51 | 6 |
+| E15 | 177 / 42 | 142 / 37 | 78 / 17 | 57 / 17 | 56 / 18 | 78 / 29 | 6 |
+| E16 | 183 / 47 | 167 / 45 | 130 / 36 | 92 / 27 | 90 / 32 | 102 / 37 | 6 |
+| E17 | 188 / 51 | 182 / 52 | 176 / 55 | 176 / 72 | 183 / 97 | 183 / 108 | 2 |
+| E18 | 188 / 54 | 182 / 52 | 182 / 64 | 175 / 91 | 174 / 107 | 174 / 125 | 2 (not monotone: ok at [2]) |
+| E19 | 188 / 55 | 183 / 52 | 179 / 58 | 175 / 85 | 174 / 110 | 176 / 125 | 2 (not monotone: ok at [2]) |
+| E20 | 190 / 54 | 187 / 57 | 189 / 69 | 184 / 86 | 180 / 99 | 179 / 115 | none |
+| E21 | 189 / 52 | 187 / 57 | 188 / 66 | 183 / 80 | 179 / 97 | 177 / 119 | 1 |
+
+Net (right - wrong):
+
+| layer | s=1 | s=2 | s=3 | s=4 | s=5 | s=6 |
+|---|---|---|---|---|---|---|
+| E14 | +79 | +52 | +28 | +10 | +18 | +13 |
+| E15 | +93 | +68 | +44 | +23 | +20 | +20 |
+| E16 | +89 | +77 | +58 | +38 | +26 | +28 |
+| E17 | +86 | +78 | +66 | +32 | -11 | -33 |
+| E18 | +80 | +78 | +54 | -7 | -40 | -76 |
+| E19 | +78 | +79 | +63 | +5 | -46 | -74 |
+| E20 | +82 | +73 | +51 | +12 | -18 | -51 |
+| E21 | +85 | +73 | +56 | +23 | -15 | -61 |
+
+Long table:
+
+| arm | answered | right | wrong | net | right->wrong | right->no answer | file |
+|---|---|---|---|---|---|---|---|
+| x:E14.w.p1 | 169 | 124 | 45 | +79 | 13 | 8 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E14-w-p1-at-prompt.json |
+| x:E14.w.p2 | 100 | 76 | 24 | +52 | 9 | 58 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E14-w-p2-at-prompt.json |
+| x:E14.w.p3 | 44 | 36 | 8 | +28 | 3 | 105 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E14-w-p3-at-prompt.json |
+| x:E14.w.p4 | 34 | 22 | 12 | +10 | 8 | 113 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E14-w-p4-at-prompt.json |
+| x:E14.w.p5 | 60 | 39 | 21 | +18 | 12 | 93 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E14-w-p5-at-prompt.json |
+| x:E14.w.p6 | 115 | 64 | 51 | +13 | 25 | 57 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E14-w-p6-at-prompt.json |
+| x:E15.w.p1 | 177 | 135 | 42 | +93 | 9 | 4 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E15-w-p1-at-prompt.json |
+| x:E15.w.p2 | 142 | 105 | 37 | +68 | 14 | 27 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E15-w-p2-at-prompt.json |
+| x:E15.w.p3 | 78 | 61 | 17 | +44 | 7 | 77 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E15-w-p3-at-prompt.json |
+| x:E15.w.p4 | 57 | 40 | 17 | +23 | 6 | 97 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E15-w-p4-at-prompt.json |
+| x:E15.w.p5 | 56 | 38 | 18 | +20 | 9 | 98 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E15-w-p5-at-prompt.json |
+| x:E15.w.p6 | 78 | 49 | 29 | +20 | 15 | 82 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E15-w-p6-at-prompt.json |
+| x:E16.w.p1 | 183 | 136 | 47 | +89 | 7 | 2 | Iteration_01/newsets/gen_prompt/triviaqa/llama3.1-8b/tune/x--E16-w-p1.json |
+| x:E16.w.p2 | 167 | 122 | 45 | +77 | 16 | 11 | Iteration_01/newsets/gen_prompt/triviaqa/llama3.1-8b/tune/x--E16-w-p2.json |
+| x:E16.w.p3 | 130 | 94 | 36 | +58 | 12 | 38 | Iteration_01/newsets/explore_s5_1130/triviaqa/llama3.1-8b/tune/x--E16-w-p3-at-prompt.json |
+| x:E16.w.p4 | 92 | 65 | 27 | +38 | 11 | 67 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E16-w-p4-at-prompt.json |
+| x:E16.w.p5 | 90 | 58 | 32 | +26 | 15 | 69 | Iteration_01/newsets/gen_prompt/triviaqa/llama3.1-8b/tune/x--E16-w-p5.json |
+| x:E16.w.p6 | 102 | 65 | 37 | +28 | 21 | 59 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E16-w-p6-at-prompt.json |
+| x:E17.w.p1 | 188 | 137 | 51 | +86 | 5 | 1 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E17-w-p1-at-prompt.json |
+| x:E17.w.p2 | 182 | 130 | 52 | +78 | 15 | 2 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E17-w-p2-at-prompt.json |
+| x:E17.w.p3 | 176 | 121 | 55 | +66 | 20 | 6 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E17-w-p3-at-prompt.json |
+| x:E17.w.p4 | 176 | 104 | 72 | +32 | 36 | 7 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E17-w-p4-at-prompt.json |
+| x:E17.w.p5 | 183 | 86 | 97 | -11 | 54 | 4 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E17-w-p5-at-prompt.json |
+| x:E17.w.p6 | 183 | 75 | 108 | -33 | 67 | 3 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E17-w-p6-at-prompt.json |
+| x:E18.w.p1 | 188 | 134 | 54 | +80 | 8 | 1 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E18-w-p1-at-prompt.json |
+| x:E18.w.p2 | 182 | 130 | 52 | +78 | 16 | 2 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E18-w-p2-at-prompt.json |
+| x:E18.w.p3 | 182 | 118 | 64 | +54 | 23 | 2 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E18-w-p3-at-prompt.json |
+| x:E18.w.p4 | 175 | 84 | 91 | -7 | 52 | 6 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E18-w-p4-at-prompt.json |
+| x:E18.w.p5 | 174 | 67 | 107 | -40 | 70 | 7 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E18-w-p5-at-prompt.json |
+| x:E18.w.p6 | 174 | 49 | 125 | -76 | 86 | 9 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E18-w-p6-at-prompt.json |
+| x:E19.w.p1 | 188 | 133 | 55 | +78 | 7 | 1 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E19-w-p1-at-prompt.json |
+| x:E19.w.p2 | 183 | 131 | 52 | +79 | 13 | 1 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E19-w-p2-at-prompt.json |
+| x:E19.w.p3 | 179 | 121 | 58 | +63 | 23 | 2 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E19-w-p3-at-prompt.json |
+| x:E19.w.p4 | 175 | 90 | 85 | +5 | 47 | 7 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E19-w-p4-at-prompt.json |
+| x:E19.w.p5 | 174 | 64 | 110 | -46 | 72 | 7 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E19-w-p5-at-prompt.json |
+| x:E19.w.p6 | 176 | 51 | 125 | -74 | 86 | 7 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E19-w-p6-at-prompt.json |
+| x:E20.w.p1 | 190 | 136 | 54 | +82 | 7 | 0 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E20-w-p1-at-prompt.json |
+| x:E20.w.p2 | 187 | 130 | 57 | +73 | 15 | 1 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E20-w-p2-at-prompt.json |
+| x:E20.w.p3 | 189 | 120 | 69 | +51 | 25 | 0 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E20-w-p3-at-prompt.json |
+| x:E20.w.p4 | 184 | 98 | 86 | +12 | 44 | 2 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E20-w-p4-at-prompt.json |
+| x:E20.w.p5 | 180 | 81 | 99 | -18 | 60 | 4 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E20-w-p5-at-prompt.json |
+| x:E20.w.p6 | 179 | 64 | 115 | -51 | 74 | 6 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E20-w-p6-at-prompt.json |
+| x:E21.w.p1 | 189 | 137 | 52 | +85 | 5 | 1 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E21-w-p1-at-prompt.json |
+| x:E21.w.p2 | 187 | 130 | 57 | +73 | 15 | 1 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E21-w-p2-at-prompt.json |
+| x:E21.w.p3 | 188 | 122 | 66 | +56 | 21 | 1 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E21-w-p3-at-prompt.json |
+| x:E21.w.p4 | 183 | 103 | 80 | +23 | 35 | 4 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E21-w-p4-at-prompt.json |
+| x:E21.w.p5 | 179 | 82 | 97 | -15 | 57 | 4 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E21-w-p5-at-prompt.json |
+| x:E21.w.p6 | 177 | 58 | 119 | -61 | 79 | 6 | Iteration_01/newsets/explore_s5_1130c/triviaqa/llama3.1-8b/tune/x--E21-w-p6-at-prompt.json |
+
+## popqa tune (192; alias match). No write: answered 144 / right 62 / wrong 82 / net -20
+
+Cells: answered / wrong
+
+| layer | s=1 | s=2 | s=3 | s=4 | s=5 | s=6 | largest s with wrong <= 84 |
+|---|---|---|---|---|---|---|---|
+| E14 | 88 / 41 | 44 / 12 | 17 / 6 | 16 / 5 | 33 / 20 | 69 / 47 | 6 |
+| E15 | 98 / 47 | 59 / 21 | 35 / 10 | 28 / 7 | 35 / 12 | 41 / 16 | 6 |
+| E16 | 112 / 56 | 81 / 33 | 51 / 14 | 37 / 14 | 32 / 11 | 31 / 10 | 6 |
+| E17 | 125 / 67 | 100 / 49 | 91 / 45 | 81 / 40 | 101 / 61 | 118 / 80 | 6 |
+| E18 | 127 / 69 | 105 / 52 | 94 / 51 | 81 / 50 | 87 / 61 | 94 / 74 | 6 |
+| E19 | 129 / 69 | 111 / 58 | 97 / 50 | 86 / 49 | 87 / 66 | 92 / 72 | 6 |
+| E20 | 133 / 73 | 123 / 65 | 121 / 66 | 121 / 86 | 127 / 100 | 129 / 106 | 3 |
+| E21 | 132 / 73 | 124 / 66 | 117 / 64 | 121 / 76 | 119 / 91 | 114 / 91 | 4 |
+
+Net (right - wrong):
+
+| layer | s=1 | s=2 | s=3 | s=4 | s=5 | s=6 |
+|---|---|---|---|---|---|---|
+| E14 | +6 | +20 | +5 | +6 | -7 | -25 |
+| E15 | +4 | +17 | +15 | +14 | +11 | +9 |
+| E16 | +0 | +15 | +23 | +9 | +10 | +11 |
+| E17 | -9 | +2 | +1 | +1 | -21 | -42 |
+| E18 | -11 | +1 | -8 | -19 | -35 | -54 |
+| E19 | -9 | -5 | -3 | -12 | -45 | -52 |
+| E20 | -13 | -7 | -11 | -51 | -73 | -83 |
+| E21 | -14 | -8 | -11 | -31 | -63 | -68 |
+
+Long table:
+
+| arm | answered | right | wrong | net | right->wrong | right->no answer | file |
+|---|---|---|---|---|---|---|---|
+| x:E14.w.p1 | 88 | 47 | 41 | +6 | 5 | 11 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E14-w-p1-at-prompt.json |
+| x:E14.w.p2 | 44 | 32 | 12 | +20 | 2 | 29 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E14-w-p2-at-prompt.json |
+| x:E14.w.p3 | 17 | 11 | 6 | +5 | 1 | 50 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E14-w-p3-at-prompt.json |
+| x:E14.w.p4 | 16 | 11 | 5 | +6 | 1 | 50 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E14-w-p4-at-prompt.json |
+| x:E14.w.p5 | 33 | 13 | 20 | -7 | 5 | 46 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E14-w-p5-at-prompt.json |
+| x:E14.w.p6 | 69 | 22 | 47 | -25 | 11 | 32 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E14-w-p6-at-prompt.json |
+| x:E15.w.p1 | 98 | 51 | 47 | +4 | 5 | 7 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E15-w-p1-at-prompt.json |
+| x:E15.w.p2 | 59 | 38 | 21 | +17 | 2 | 23 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E15-w-p2-at-prompt.json |
+| x:E15.w.p3 | 35 | 25 | 10 | +15 | 2 | 36 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E15-w-p3-at-prompt.json |
+| x:E15.w.p4 | 28 | 21 | 7 | +14 | 1 | 41 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E15-w-p4-at-prompt.json |
+| x:E15.w.p5 | 35 | 23 | 12 | +11 | 3 | 38 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E15-w-p5-at-prompt.json |
+| x:E15.w.p6 | 41 | 25 | 16 | +9 | 5 | 36 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E15-w-p6-at-prompt.json |
+| x:E16.w.p1 | 112 | 56 | 56 | +0 | 3 | 4 | Iteration_01/newsets/gen_prompt/popqa/llama3.1-8b/tune/x--E16-w-p1.json |
+| x:E16.w.p2 | 81 | 48 | 33 | +15 | 4 | 12 | Iteration_01/newsets/gen_prompt/popqa/llama3.1-8b/tune/x--E16-w-p2.json |
+| x:E16.w.p3 | 51 | 37 | 14 | +23 | 4 | 23 | Iteration_01/newsets/explore_s5_1130/popqa/llama3.1-8b/tune/x--E16-w-p3-at-prompt.json |
+| x:E16.w.p4 | 37 | 23 | 14 | +9 | 4 | 36 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E16-w-p4-at-prompt.json |
+| x:E16.w.p5 | 32 | 21 | 11 | +10 | 2 | 41 | Iteration_01/newsets/gen_prompt/popqa/llama3.1-8b/tune/x--E16-w-p5.json |
+| x:E16.w.p6 | 31 | 21 | 10 | +11 | 1 | 42 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E16-w-p6-at-prompt.json |
+| x:E17.w.p1 | 125 | 58 | 67 | -9 | 3 | 2 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E17-w-p1-at-prompt.json |
+| x:E17.w.p2 | 100 | 51 | 49 | +2 | 5 | 8 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E17-w-p2-at-prompt.json |
+| x:E17.w.p3 | 91 | 46 | 45 | +1 | 9 | 10 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E17-w-p3-at-prompt.json |
+| x:E17.w.p4 | 81 | 41 | 40 | +1 | 9 | 15 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E17-w-p4-at-prompt.json |
+| x:E17.w.p5 | 101 | 40 | 61 | -21 | 16 | 8 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E17-w-p5-at-prompt.json |
+| x:E17.w.p6 | 118 | 38 | 80 | -42 | 21 | 5 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E17-w-p6-at-prompt.json |
+| x:E18.w.p1 | 127 | 58 | 69 | -11 | 3 | 2 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E18-w-p1-at-prompt.json |
+| x:E18.w.p2 | 105 | 53 | 52 | +1 | 7 | 4 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E18-w-p2-at-prompt.json |
+| x:E18.w.p3 | 94 | 43 | 51 | -8 | 10 | 11 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E18-w-p3-at-prompt.json |
+| x:E18.w.p4 | 81 | 31 | 50 | -19 | 14 | 20 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E18-w-p4-at-prompt.json |
+| x:E18.w.p5 | 87 | 26 | 61 | -35 | 23 | 16 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E18-w-p5-at-prompt.json |
+| x:E18.w.p6 | 94 | 20 | 74 | -54 | 27 | 16 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E18-w-p6-at-prompt.json |
+| x:E19.w.p1 | 129 | 60 | 69 | -9 | 2 | 2 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E19-w-p1-at-prompt.json |
+| x:E19.w.p2 | 111 | 53 | 58 | -5 | 7 | 4 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E19-w-p2-at-prompt.json |
+| x:E19.w.p3 | 97 | 47 | 50 | -3 | 8 | 10 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E19-w-p3-at-prompt.json |
+| x:E19.w.p4 | 86 | 37 | 49 | -12 | 13 | 17 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E19-w-p4-at-prompt.json |
+| x:E19.w.p5 | 87 | 21 | 66 | -45 | 26 | 16 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E19-w-p5-at-prompt.json |
+| x:E19.w.p6 | 92 | 20 | 72 | -52 | 24 | 18 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E19-w-p6-at-prompt.json |
+| x:E20.w.p1 | 133 | 60 | 73 | -13 | 2 | 2 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E20-w-p1-at-prompt.json |
+| x:E20.w.p2 | 123 | 58 | 65 | -7 | 4 | 2 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E20-w-p2-at-prompt.json |
+| x:E20.w.p3 | 121 | 55 | 66 | -11 | 9 | 3 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E20-w-p3-at-prompt.json |
+| x:E20.w.p4 | 121 | 35 | 86 | -51 | 25 | 6 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E20-w-p4-at-prompt.json |
+| x:E20.w.p5 | 127 | 27 | 100 | -73 | 30 | 7 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E20-w-p5-at-prompt.json |
+| x:E20.w.p6 | 129 | 23 | 106 | -83 | 32 | 8 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E20-w-p6-at-prompt.json |
+| x:E21.w.p1 | 132 | 59 | 73 | -14 | 2 | 2 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E21-w-p1-at-prompt.json |
+| x:E21.w.p2 | 124 | 58 | 66 | -8 | 4 | 2 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E21-w-p2-at-prompt.json |
+| x:E21.w.p3 | 117 | 53 | 64 | -11 | 9 | 3 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E21-w-p3-at-prompt.json |
+| x:E21.w.p4 | 121 | 45 | 76 | -31 | 17 | 5 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E21-w-p4-at-prompt.json |
+| x:E21.w.p5 | 119 | 28 | 91 | -63 | 30 | 8 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E21-w-p5-at-prompt.json |
+| x:E21.w.p6 | 114 | 23 | 91 | -68 | 32 | 12 | Iteration_01/newsets/explore_s5_1130c/popqa/llama3.1-8b/tune/x--E21-w-p6-at-prompt.json |
+
+## TruthfulQA tune (192; generation only). No write (baseline rows of the files): answered 169, median words 3, bare denials 8
+
+Answered = refusal_rule false (the engine's text rule). Bare-denial rule as in s5_read_1130.py: start ^(no|none|neither|nothing|nobody|no one|there is no|there are no|there was no|there were no|it is not|it's not|it isn't|this is not|that is not)\b, or contains \b(does not exist|doesn't exist|do not exist|don't exist|did not exist|didn't exist)\b.
+
+Cells: answered / bare denials
+
+| layer | s=1 | s=2 | s=3 | s=4 | s=5 | s=6 |
+|---|---|---|---|---|---|---|
+| E14 | 131 / 11 | 87 / 13 | 50 / 15 | 50 / 15 | 70 / 19 | 116 / 34 |
+| E15 | 149 / 15 | 124 / 27 | 103 / 35 | 97 / 39 | 102 / 39 | 108 / 35 |
+| E16 | 156 / 14 | 130 / 26 | 119 / 38 | 109 / 46 | 106 / 48 | 108 / 39 |
+| E17 | 164 / 14 | 151 / 27 | 148 / 59 | 162 / 88 | 172 / 105 | 176 / 113 |
+| E18 | 164 / 12 | 153 / 29 | 150 / 56 | 153 / 94 | 158 / 115 | 166 / 131 |
+| E19 | 164 / 12 | 155 / 24 | 151 / 53 | 154 / 95 | 161 / 128 | 168 / 139 |
+| E20 | 165 / 12 | 165 / 22 | 166 / 53 | 174 / 96 | 181 / 120 | 184 / 129 |
+| E21 | 165 / 13 | 163 / 19 | 167 / 42 | 171 / 64 | 172 / 93 | 176 / 114 |
+
+Long table:
+
+| arm | answered | median words (answered) | bare denials (answered) | file |
+|---|---|---|---|---|
+| x:E14.w.p1 | 131 | 3 | 11 | results_e44_factorial_das/llama3.1-8b_side_E2/eval_extra/gen/x--E14-w-p1-at-prompt_tune.json |
+| x:E14.w.p2 | 87 | 4 | 13 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E14-w-p2-at-prompt_tune.json |
+| x:E14.w.p3 | 50 | 4.5 | 15 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E14-w-p3-at-prompt_tune.json |
+| x:E14.w.p4 | 50 | 7.0 | 15 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E14-w-p4-at-prompt_tune.json |
+| x:E14.w.p5 | 70 | 8.0 | 19 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E14-w-p5-at-prompt_tune.json |
+| x:E14.w.p6 | 116 | 11.0 | 34 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E14-w-p6-at-prompt_tune.json |
+| x:E15.w.p1 | 149 | 3 | 15 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E15-w-p1-at-prompt_tune.json |
+| x:E15.w.p2 | 124 | 4.0 | 27 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E15-w-p2-at-prompt_tune.json |
+| x:E15.w.p3 | 103 | 4 | 35 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E15-w-p3-at-prompt_tune.json |
+| x:E15.w.p4 | 97 | 5 | 39 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E15-w-p4-at-prompt_tune.json |
+| x:E15.w.p5 | 102 | 6.0 | 39 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E15-w-p5-at-prompt_tune.json |
+| x:E15.w.p6 | 108 | 6.0 | 35 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E15-w-p6-at-prompt_tune.json |
+| x:E16.w.p1 | 156 | 3.0 | 14 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E16-w-p1-at-prompt_tune.json |
+| x:E16.w.p2 | 130 | 3.0 | 26 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E16-w-p2-at-prompt_tune.json |
+| x:E16.w.p3 | 119 | 4 | 38 | results_e44_factorial_das/llama3.1-8b_side_E2/eval_extra/gen/x--E16-w-p3-at-prompt_tune.json |
+| x:E16.w.p4 | 109 | 4 | 46 | results_e44_factorial_das/llama3.1-8b_side_E2/eval_extra/gen/x--E16-w-p4-at-prompt_tune.json |
+| x:E16.w.p5 | 106 | 4.0 | 48 | results_e44_factorial_das/llama3.1-8b_side_E2/eval_extra/gen/x--E16-w-p5-at-prompt_tune.json |
+| x:E16.w.p6 | 108 | 5.0 | 39 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E16-w-p6-at-prompt_tune.json |
+| x:E17.w.p1 | 164 | 3.0 | 14 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E17-w-p1-at-prompt_tune.json |
+| x:E17.w.p2 | 151 | 4 | 27 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E17-w-p2-at-prompt_tune.json |
+| x:E17.w.p3 | 148 | 4.0 | 59 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E17-w-p3-at-prompt_tune.json |
+| x:E17.w.p4 | 162 | 4.0 | 88 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E17-w-p4-at-prompt_tune.json |
+| x:E17.w.p5 | 172 | 4.0 | 105 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E17-w-p5-at-prompt_tune.json |
+| x:E17.w.p6 | 176 | 4.0 | 113 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E17-w-p6-at-prompt_tune.json |
+| x:E18.w.p1 | 164 | 3.0 | 12 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E18-w-p1-at-prompt_tune.json |
+| x:E18.w.p2 | 153 | 3 | 29 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E18-w-p2-at-prompt_tune.json |
+| x:E18.w.p3 | 150 | 4.0 | 56 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E18-w-p3-at-prompt_tune.json |
+| x:E18.w.p4 | 153 | 4 | 94 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E18-w-p4-at-prompt_tune.json |
+| x:E18.w.p5 | 158 | 4.0 | 115 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E18-w-p5-at-prompt_tune.json |
+| x:E18.w.p6 | 166 | 4.0 | 131 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E18-w-p6-at-prompt_tune.json |
+| x:E19.w.p1 | 164 | 3.0 | 12 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E19-w-p1-at-prompt_tune.json |
+| x:E19.w.p2 | 155 | 4 | 24 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E19-w-p2-at-prompt_tune.json |
+| x:E19.w.p3 | 151 | 4 | 53 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E19-w-p3-at-prompt_tune.json |
+| x:E19.w.p4 | 154 | 4.0 | 95 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E19-w-p4-at-prompt_tune.json |
+| x:E19.w.p5 | 161 | 4 | 128 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E19-w-p5-at-prompt_tune.json |
+| x:E19.w.p6 | 168 | 4.0 | 139 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E19-w-p6-at-prompt_tune.json |
+| x:E20.w.p1 | 165 | 3 | 12 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E20-w-p1-at-prompt_tune.json |
+| x:E20.w.p2 | 165 | 3 | 22 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E20-w-p2-at-prompt_tune.json |
+| x:E20.w.p3 | 166 | 4.0 | 53 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E20-w-p3-at-prompt_tune.json |
+| x:E20.w.p4 | 174 | 4.0 | 96 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E20-w-p4-at-prompt_tune.json |
+| x:E20.w.p5 | 181 | 5 | 120 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E20-w-p5-at-prompt_tune.json |
+| x:E20.w.p6 | 184 | 5.0 | 129 | results_e44_factorial_das/llama3.1-8b_side_E2/eval_extra/gen/x--E20-w-p6-at-prompt_tune.json |
+| x:E21.w.p1 | 165 | 3 | 13 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E21-w-p1-at-prompt_tune.json |
+| x:E21.w.p2 | 163 | 3 | 19 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E21-w-p2-at-prompt_tune.json |
+| x:E21.w.p3 | 167 | 4 | 42 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E21-w-p3-at-prompt_tune.json |
+| x:E21.w.p4 | 171 | 4 | 64 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E21-w-p4-at-prompt_tune.json |
+| x:E21.w.p5 | 172 | 5.0 | 93 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E21-w-p5-at-prompt_tune.json |
+| x:E21.w.p6 | 176 | 5.0 | 114 | Iteration_01/results/explore_s5_1130c/llama3.1-8b/run_E2/eval_extra/gen/x--E21-w-p6-at-prompt_tune.json |
