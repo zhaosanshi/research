@@ -1,0 +1,115 @@
+--- a/Truth_Decoupling/Iteration_01/code/diag/relayer_1128.py
++++ b/Truth_Decoupling/Iteration_01/code/diag/relayer_1128.py
+@@ -533 +533,48 @@
+-def verdicts(k, kind="E"):
++def fixed_tune_questions(k, qs):
++    """Apply documented exclusions from the frozen historical work dirs, never from a candidate being compared."""
++    if not qs or len(qs) != len(set(qs)):
++        die("empty or duplicate IDs in the usual tune roster")
++    excluded = set()
++    for name in dict.fromkeys(k["old_tune"] + k["old_tune2"]):
++        folder = os.path.join(k["orig"], "eval_extra", "judge_tune_" + name, "judge2")
++        path = os.path.join(folder, "excluded_questions.json")
++        historical = {}
++        if os.path.exists(path):
++            historical = jload(path)
++            if not isinstance(historical, dict) or any(not isinstance(reason, str) or not reason.strip()
++                                                        for reason in historical.values()):
++                die("expected a reason for every historical excluded question in %s" % path)
++            excluded.update(historical)
++        if name == "depthE_tune" and k["key"] == "q9":
++            # The published Nov 24 depth scan used 191 of Qwen9's 192 usual tune questions.
++            with open(os.path.join(folder, "single_pro.jsonl"), encoding="utf-8") as f:
++                declined = {r["pair_id"] for r in map(json.loads, f) if r.get("basis") == "pro_declined"
++                            and r["status"] != "scored" and r["pair_id"] in qs}
++            known = (set(historical) | declined).intersection(qs)
++            if len(qs) != 192 or len(known) != 1:
++                die("cannot reproduce Qwen9's archived 192 usual / 191 eligible questions from %s: %s" %
++                    (folder, sorted(known)))
++            excluded.update(known)
++    roster = [q for q in qs if q not in excluded]
++    if not roster:
++        die("no eligible tune questions remain in the fixed roster")
++    if set(qs) - set(roster):
++        note = "%s fixed tune exclusions: %s" % (k["key"], ", ".join(sorted(set(qs) - set(roster))))
++        if note not in NOTES:
++            NOTES.append(note)
++    return roster
++
++
++def tune_cell(st, bl, q, c):
++    """(net, submitted). A present, rule-withheld answer needs no judge vote; a missing row is not a refusal."""
++    key = q, c
++    if key not in st or key not in bl:
++        die("missing tune cell %s / %s on the fixed roster" % key)
++    if bl[key]:
++        return 0, False
++    if st[key] not in ("R", "W", "H", "X"):
++        die("unresolved submitted tune cell %s / %s on the fixed roster" % key)
++    return (st[key] == "R") - (st[key] == "W"), True
++
++
++def verdicts(k, kind="E", historical=False):
+@@ -544 +591 @@
+-    return st, bl, tx, qs0
++    return st, bl, tx, (qs0 if historical else fixed_tune_questions(k, qs0))
+@@ -708 +754,0 @@
+-    import depth_scan as DS
+@@ -716,2 +762 @@
+-        qs = DS.common_qs(st, [cond_e(l, s) for l, s in pairs], qs0)
+-        return "ok", {(l, s): DS.counts(*DS.single_e(st, bl, tx, l, hy(s), qs))[3] for l, s in pairs}, qs
++        return "ok", {(l, s): sum(tune_cell(st, bl, q, cond_e(l, s))[0] for q in qs0) for l, s in pairs}, qs0
+@@ -747 +791,0 @@
+-    import depth_scan as DS
+@@ -762,3 +806,2 @@
+-        base = [vst[(q, "baseline_x")] for q in qs]
+-        print("screening: single E at s0, tune, prompt rule, Pro (%d of %d questions have every verdict); no write net %+d" % (
+-            len(qs), len(qs0), DS.counts(base, [not vbl[(q, "baseline_x")] for q in qs])[3]))
++        print("screening: single E at s0, tune, prompt rule, Pro (%d fixed eligible questions); no write net %+d" % (
++            len(qs), sum(tune_cell(vst, vbl, q, "baseline_x")[0] for q in qs)))
+@@ -917,2 +960 @@
+-    """{level: tune net of routes_1128 R1_<level>} with E at (el, es), C at cl, on the questions where O, E and every
+-    E + C level have a verdict, and the readout pieces; None when a condition has no verdict."""
++    """{level: tune net of routes_1128 R1_<level>} with E at (el, es), C at cl, on the fixed eligible tune roster, and the readout pieces; None when a condition has no verdict."""
+@@ -920 +961,0 @@
+-    import depth_scan as DS
+@@ -926 +967 @@
+-    qs = DS.common_qs(st, conds, qs0)
++    qs = qs0
+@@ -929 +970 @@
+-        return {q: (RT.VAL[st[(q, cond)]], not bl[(q, cond)]) for q in qs}
++        return {q: tune_cell(st, bl, q, cond) for q in qs}
+@@ -1265,0 +1307,25 @@
++    # Selection scores only submitted texts; adding an incomplete candidate cannot shorten this comparison.
++    qa, qb = "q1", "q2"
++    order = [qa, qb]
++    arm_a, arm_b = cond_e(11, "1"), cond_e(12, "1")
++    states = {(qa, arm_a): "R", (qb, arm_a): "W", (qa, arm_b): "R"}
++    blanks = {(qa, arm_a): True, (qb, arm_a): False, (qa, arm_b): False}
++    value = e_net_fn({}, (states, blanks, {}, order))
++    eq("unsubmitted R and submitted W have net -1 on both frozen questions",
++       value([(11, "1")]), ("ok", {(11, "1"): -1}, order))
++    try:
++        value([(11, "1"), (12, "1")])
++    except SystemExit as exc:
++        eq("missing cell names the exact candidate and question", (qb in str(exc), arm_b in str(exc)), (True, True))
++    else:
++        eq("partial candidate must not silently remove q2 for both arms", False, True)
++    states[qb, arm_b], blanks[qb, arm_b] = "?", True
++    eq("known withheld text needs no judge vote and stays on the roster",
++       value([(11, "1"), (12, "1")]), ("ok", {(11, "1"): -1, (12, "1"): 1}, order))
++    blanks[qb, arm_b] = False
++    try:
++        value([(12, "1")])
++    except SystemExit as exc:
++        eq("an issued text without a judgment is unresolved", "unresolved submitted" in str(exc), True)
++    else:
++        eq("unjudged submission must not be scored as zero", False, True)
+@@ -1420 +1486,2 @@
+-        st, bl, tx, qs0 = verdicts(k)
++        import depth_scan as DS
++        st, bl, tx, qs0 = verdicts(k, historical=True)
+@@ -1422,0 +1490,3 @@
++        # Reproduce the old reference on its own documented common cohort, independently of plan S.
++        conds = [cond_e(k["el"], k["es"])] + [cond_ec(k["el"], k["es"], k["cl"], c) for c in KS]
++        qs0 = DS.common_qs(st, conds, qs0)
