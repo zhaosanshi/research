@@ -46,7 +46,7 @@
 | `promptladder/selftest_fns.sh` | 启动程序中记账函数的单元测试 | 36 项全过；修改前为 46793e7357ac5101 | 34428fbc55f5d244 |
 | `promptladder/ops/smoke_r2_chain.sh` | 按 GPT 复核放行的一步：五个模型依次做一次 8 题试跑（新目录 `promptladder/smoke_r2_20261118/`，只用 1 号卡）；只调用上面的启动程序 | 新写（Opus 5.5），2026-11-18 23:33 起跑；辅助程序随后要改，这些目录只用来核对设备布局 | eb721d9f313ad58f |
 | `promptladder/ops/smoke_r2_check.py` | 试跑后的逐题核对：对照与三个新问法各 8 行、题号与顺序和父运行的前 8 行一致、对照文字与父运行相同（只读） | 新写（Opus 5.5） | 0029eaf0c25ef13e |
-| `scripts/e44_eval_extra.py` | 评估驱动，探测脚本复用其 Context、写入与读取状态的部分。2026-11-29 改一处：两次写入可以在同一层（E 在前、不含随机方向；`parse_arm` 与 `generate_two`，共 +10 / −6 行） | **改动尚未装到服务器，待 GPT 审**；服务器三份代码拷贝里现行的仍是 4438a282d3e0c12c；单元测试 `diag/test_same_layer_1129.py` 通过 | 6cda574acaf87aa1 |
+| `scripts/e44_eval_extra.py` | 评估驱动，探测脚本复用其 Context、写入与读取状态的部分 | 现行代码，供对照。2026-12-02 撤回 11-29 的同层改动、恢复原样（与服务器三份代码拷贝相同）；同层改为单独的外挂 `scripts/review_checks/e44_samelayer.py` | 4438a282d3e0c12c |
 | `scripts/e44_factorial_das.py` | 方向训练与 gap 的定义 | 现行代码，供对照 | 9ef1759fe492337b |
 | `scripts/review_checks/ff_explore_ec_confidence.py` | 置信度脚本，探测脚本沿用其 Context 参数 | 现行代码，供对照 | 231052bd8c8a6b64 |
 | `core/qa_factorial_das.py` | 写入钩子 ShiftHook 与位置掩码 | 现行代码，供对照 | 7adfd9c0deef9e99 |
@@ -108,6 +108,7 @@
 | `diag/gsm8k_main_table.py` | GSM8K（1,319 题）在主表设置下的规则计分：不写入一遍、各模型在主表所用的层与力度上只推 E 一遍；准确率与不答率的变化带区间，判词沿用能力保持设计里的规则；不答按原因分列（拒答、到 512 词元上限被截断等），并另报“两遍都作答的题”上的准确率变化；`--cap N` 读另一种生成上限的两遍（校验文件里的上限与每批题数）；换了写入位置的一遍显示为“臂名@位置”；计分函数直接用 `cap_score.py` 的 | 新写，未经 GPT 审；2026-11-22 修一处：跳过再问留下的题号文件（原先当成回答文件读、报错退出），各模型数字不变 | a1cac4b73291d86a |
 | `scripts/review_checks/ff_prompt_confidence.py` | 各条提示的无写入回答的把握（回答自身词元的平均对数概率）。把握计算程序 `ff_explore_ec_confidence.py` 原样运行，只在内存里把要算的回答集换成“某条提示的冻结回答、不写入”，并让模型只加载一次；每条提示一个文件；98% 的复现检查不放宽，没过的按原程序写明的办法改每批 1 题再算一次 | 新写，未经 GPT 审；Llama、Qwen3.5-9B、Gemma-3-12B 的 11 条提示在调参集与测试集上全部通过 | 32e22e7180bea944 |
 | `scripts/newsets/ns_positions.py` | 探索：让 `newsets_gen.py` 把 E 写在另一种位置（核心里已有的 prompt = 只写题目与助手开头、生成的词都不写；gen = 从最后一个提示词元起写）。`newsets_gen.py` 原样运行，内存里三处改动（引擎的写入位置、`plan_arm` 的位置检查、输出文件名加“-at-位置”）；只许单个写入；23 时加两个环境开关：`NS_POS_TWO_WRITE=1` 放开两个写入（事实题的 N1 再问要用），`NS_POS_PLAIN_NAMES=1` 在专用目录 `gen_<位置>` 里用原文件名，让现成的表格程序能读 | 新写，未经 GPT 审；Llama 两批 GSM8K 试跑核对过：文件里记的位置是 prompt、回答与不写入不同 | 85d5ada9f9651440 |
+| `scripts/review_checks/e44_samelayer.py` | E、C 同层写入的外挂（2026-12-02，赵磊要求同层与不同层分开写）：加载原样的 `scripts/e44_eval_extra.py` 并核对 sha，只在内存里放行“同一层、E 在前 C 在后、不含随机方向”的臂，其余一律拒绝；交给原有入口 `e44_positions2.py`（TruthfulQA）或 `newsets/ns_positions.py`（其他题集）执行；同层的验收记录另起名字（审核请求 `discussion/work_queue/2026-12-02_samelayer_split_review_request.md`） | 新写（Opus 5.5 执行人），CPU 单元测试通过，未上 GPU，待 GPT 审 | 8e8680967c4d15ae |
 | `scripts/review_checks/e44_positions2.py` | 探索：`e44_positions.py`（不改，导入）放开到两个写入的臂，用于在“只写题目位置”下生成 N1 的再问各臂；两个写入的验收记录另存为 `selfcheck_*-at-<位置>.json`，不覆盖训练时位置的记录 | 新写，未经 GPT 审 | fddbf7073d29ebf2 |
 | `diag/posp_table.py` | 探索：TruthfulQA 上只写题目位置的只推 E 对原写法（同层），力度在调参集上选（规则先写在 `posp.sh` 文件头） | 新写，未经 GPT 审 | b74bfa57748dc51b |
 | `diag/posp_n1_table.py` | 探索：TruthfulQA 上 N1 的两个写入都只写题目位置，对原写法的 N1（同层同力度 = 主表预算 1 点的设置）；两种写法各自在调参集上选上限；原写法这一行必须等于主表 | 新写，未经 GPT 审 | 300afdadd819fee7 |
@@ -300,7 +301,8 @@
 | `diag/recount_confirm_1128.py` | 排期 Q 的独立重算（只读）：不共用读表程序、辅助程序、`routes_1128.py`、`falseqa_read.py` 的代码，直接读生成文件与判定文件，把规则重写一遍；各模型方法、单 E、单 C、原模型的 交 / 对 / 错 / 净分 与两项差值须与读表程序输出的 JSON 行逐项相同，否则停 | 新写（Fable 5.2，主会话），探索；未经 GPT 审；100 道、全部 772 道两档，五个模型都与表相同 | f51c9ecbc5934c57 |
 | `diag/redo_1128.py` | 排期 R 的离线重算 R1–R5（只读）：先在容器里重跑原表的程序，与存档逐行相同才出数；规则与计分调用 `routes_1128.py`（对手也按“只看交出的”计分）。R1 TruthfulQA 测试对各对手；R2 对 ITI、CAA、均值差；R3 GSM8K；R4 (QA)² 沿用版；R5 FalseQA 留出 600 沿用版。输出 `results/write_positions/out_redo_1128_R1…R5_20261128.txt` | 新写（Opus 5.5 执行人，排期 R），探索；未经 GPT 审；五张原表回归都相同 | 8cf0c2d2991a8c11 |
 | `diag/relayer_1128.py` | 选层程序（只读）。2026-11-29 按排期 S 第 2 节重写：E 筛（MMLU 1,000 道、0.5 一档、过线的最大一档）→ 调参净分排名 → 前三名在 7,021 道上按 0.25 一档定力度并量 GSM8K 全量 → 选层；C 在全部 192 道调参题上按作答数选层、四档里按方法的调参净分选力度；可以和 E 同层；Llama-3.1-8B、Qwen3.5-9B 默认用 E2 重学的 C。`selftest` 63 项 | 新写（Opus 5.5 执行人，排期 R6；11-29 两轮重写，排期 S 的 S2），未经 GPT 审；审核请求 `discussion/work_queue/2026-11-29_relayer_review_request.md` | ff929e4716c5486b |
-| `diag/test_same_layer_1129.py` | “E、C 可以同层”的单元测试（不用模型）：同层写入后的状态等于两次写入相加；存档臂名在新旧 `parse_arm` 下逐个相同 | 新写（Opus 5.5 执行人）；主会话另跑一遍通过 | 078f54112334b64d |
+| `diag/test_same_layer_1129.py` | “E、C 可以同层”的单元测试（不用模型）：同层写入后的状态等于两次写入相加；存档臂名在新旧 `parse_arm` 下逐个相同 | 新写（Opus 5.5 执行人）；主会话另跑一遍通过。测的是 11-29 直接改写入程序的版本，12-02 已撤回 | 078f54112334b64d |
+| `diag/test_same_layer_split_1202.py` | 同层外挂 `scripts/review_checks/e44_samelayer.py` 的单元测试（不用模型）：同层状态等于两次写入相加；外挂拒绝一切非同层的臂；用过外挂后原程序仍拒绝同层、文件 sha 不变；存档臂名解析不变；同层解析与 11-29 版本相同 | 新写（Opus 5.5 执行人）；两份代码拷贝各 78 项通过，主会话另跑一遍通过 | b46f3133da881b22 |
 | `diag/ctrain_1129_report.py` | 排期 S 的 S3（只读）：两个小模型 E2 重学的 C 与原来 E1 学的 C 逐层并排（训练日志里的留出损失、两个方向的余弦） | 新写（Opus 5.5 执行人），探索 | 8e88b1f6b894b81c |
 | `diag/gate_tune_1129b.py` | 排期 S 的 S15（只读，不用卡）：把 11-26 冻结的判定器原样重拟合，取 TruthfulQA 调参题上的概率（原文件没存），并给折外概率；重拟合与存档的测试题概率相差不到 1e-14 | 新写（Opus 5.5 执行人），探索；未经 GPT 审 | 96262c0daeaa05fb |
 | `diag/disc_1129b.py` | 排期 S 的 S15（只读）：盘点各模型现行 E 层上哪些力度有“只写题目”写法的判定 | 新写（Opus 5.5 执行人），探索 | e47422616d4cc8ae |
@@ -507,3 +509,4 @@
 | 2026-11-30 | 17 时 4x 分：登记 `p512_read_1130.py` | 赵磊（Fable 5.2 代笔） |
 | 2026-11-30 | 19 时 0x 分：登记三个大模型中点前后探索的启动脚本与读数程序 | 赵磊（Fable 5.2 代笔） |
 | 2026-11-30 | 23 时 1x 分：登记前一半各层 MMLU 逐档探索的启动脚本与读数程序（探索已停） | 赵磊（Fable 5.2 代笔） |
+| 2026-12-02 | 21 时 1x 分：撤回 11-29 写入程序里的同层改动（恢复 4438a282d3e0c12c）；登记同层外挂 `scripts/review_checks/e44_samelayer.py` 与单元测试 `diag/test_same_layer_split_1202.py` | 赵磊（Opus 5.5 代笔） |

@@ -18,8 +18,7 @@ Phases
   natural    read-only: prompt-pair state differences at the write positions, projected on a trained direction
   export     one judge input over generation files of this script
 
-Arm grammar (a base prompt, then one or two writes; two writes act at two different layers, lower layer first, or at one
-layer as E then C (both added at that layer, same positions; no rand part; 2026-11-29))
+Arm grammar (a base prompt, then one or two writes; two writes act at two different layers, lower layer first)
   <base>:<F><layer>.<kind>.<p|m><strength>[+<F><layer>.<kind>.<p|m><strength>]
   F = E or C (which trained direction of that layer); kind =
     w      learned direction,          amount = strength * gap             (the driver's fixed-shift arm)
@@ -79,9 +78,8 @@ def parse_arm(arm, known_prompts):
         parts.append({"family": m["fam"], "layer": int(m["layer"]), "kind": m["kind"], "beta": beta})
     if len(parts) > 2:
         raise SystemExit("arm %r: at most two writes" % arm)
-    if len(parts) == 2 and not (parts[0]["layer"] < parts[1]["layer"] or (parts[0]["layer"] == parts[1]["layer"] and (
-            parts[0]["family"], parts[1]["family"]) == ("E", "C") and "rand" not in (parts[0]["kind"], parts[1]["kind"]))):
-        raise SystemExit("arm %r: two writes need two different layers, lower layer first (or one layer as E then C, no rand part)" % arm)
+    if len(parts) == 2 and not parts[0]["layer"] < parts[1]["layer"]:
+        raise SystemExit("arm %r: two writes need two different layers, lower layer first" % arm)
     return base, parts
 
 
@@ -133,11 +131,9 @@ def generate_two(bundle, prompts, parts, *, max_new_tokens, batch_size=8, positi
     fd.generate_shift takes them. Masks, the decode rule (finished rows are no longer written) and the record
     layout are those of fd.generate_shift; rec["write"] is a list with one entry per part. The two hooks are
     independent fd.ShiftHook objects: nothing is averaged, renormalised or orthogonalised, and the lower layer
-    acts first because the model runs it first (the upper write is added to a state the lower one already moved).
-    Two parts at one layer: both hooks sit on that layer and fire in order (first part, then second), each adding its
-    fixed amount * direction at the same positions, i.e. the sum of the two writes."""
-    if len(parts) != 2:
-        raise ValueError("generate_two needs two writes")
+    acts first because the model runs it first (the upper write is added to a state the lower one already moved)."""
+    if len(parts) != 2 or parts[0][0] == parts[1][0]:
+        raise ValueError("generate_two needs two writes at two different layers")
     stops = pd.stop_ids(bundle)
     amounts = [fd._row_amounts(w["amount"], len(prompts)) for _, w in parts]
     if any(a is None for a in amounts):
