@@ -1,0 +1,895 @@
+"""sel_judge -- sel1203 executor B2 (Claude Opus 5.5), 2026-12-03 Beijing. ONE judge program for every model and both
+question sets of the E / C selection (TruthfulQA tune -> tune_scores, TriviaQA 1,000 -> triv_scores), to be run by GPT
+with its own DeepSeek key. It replaces the per-model copies trivsel_judge_1203.py, q9e9_judge_1202.py, q27c_judge_1202.py
+and efull_llama_1201_judge.py, which differ only in constants; those constants now come from the batch manifest
+(sel_judge_export.py) and the command line. Rule: Iteration_01/discussion/selection_rule/2026-12-03_e_c_selection_rule.md
+(4.2, 7.2, 7.3); record format: sel1203 SPEC section 4.
+
+Judging contract (12-01 repaired contract, unchanged; the code below is the copies' code):
+  answer not submitted (the engine's text rule `rule_abstain`, or empty text)     -> 0, no judge
+  literal None / generic short negative (selection_scope, copied verbatim from
+  canonical_export_v2/build_bundle.py through the copies)                         -> joint audit vote looked up by the
+                                                                                     exact 4-field input sha (GPT union
+                                                                                     votes + every joint receipt); a new
+                                                                                     input gets one call of GPT's
+                                                                                     joint_audit.py (same rubric)
+  everything else                                                                 -> two-axis Pro label of the official
+                                                                                     judge (judge_two_axis_run.py llm,
+                                                                                     then `single`): A +1, B -1, C / H 0
+  a joint U keeps the range over its allowed labels; a missing label, a conflicting cached reply or a missing joint vote
+  keeps -1..+1 (score_low -1, score_high +1); nothing is dropped or counted as wrong only.
+Requests are built by the engine (judge_two_axis_run.py, core/judge.py, joint_audit.py), never here, so cache keys are
+the archived ones; prompts, rubric, judge model, non-thinking setting and all request fields come from
+Iteration_01/code/configs/judges/two_axis_v6.json.
+
+Reply cache (why each work unit has its own small cache): core/judge.py re-reads the whole cache file before every
+request (0.6-1.6 s per request with the 45 MB shared cache, exec_trivsel notes). Here every work unit gets a NEW cache file
+under results/sel_1203/judge/cache/ that holds exactly the archived rows whose keys this unit's requests have (all
+rows of those keys, from every seed cache, merged as judge2_cache_merge.py merges: identical rows dropped, differing
+replies kept and listed in conflicts.json). A key with two different replies in any seed is therefore a conflict here
+too (the copies' rule: kept unresolved, never picked by file order). Old caches are only read. New paid replies are
+appended by the engine to the unit cache and added to the in-memory index, so later units of the run reuse them.
+
+TriviaQA early stop (rule 7.2): items are judged in the fixed order in batches (--batch-size, default 200); after each
+batch, if sel_rule.certain_fail_net(net_high_done, n_done, n_total, net_high_base, tolerance(n_total)) holds, the
+record is written with status "stopped" and exactly the items judged so far (a prefix of the order); the rest is never
+judged. The baseline's complete triv_scores record is required before any TriviaQA cell. A label depends only on its
+own item, so the batch size changes nothing but where a doomed cell stops (and how much is spent).
+
+Safety: --cache-only (a) refuses before the pass when any request key or joint input is not already judged, (b) runs
+the official pass with SEL_NO_PAY=1 so the meter refuses any wire call, (c) gives the client a placeholder key string so
+no key file is read. In paid mode --key-file and --cap-cny are required; the path is only passed through as
+DEEPSEEK_API_KEY_FILE (never opened or printed here) and DEEPSEEK_API_KEY is removed from the child environment.
+Off-peak waiting (weekday peaks 08:30-12:00 and 14:00-18:00 Beijing) is ON by default (--no-offpeak switches it off).
+
+usage (inside the container; cwd anywhere):
+  python3 -I -B Iteration_01/code/select/sel_judge.py --manifest Iteration_01/results/sel_1203/judge/requests/<batch>.json \
+      --key-file <PATH> --cap-cny <X> [--batch-size 200] [--no-offpeak] [--base-url URL --model ID --new-contract]
+  python3 -I -B Iteration_01/code/select/sel_judge.py --manifest <F> --cache-only
+  python3 -I -B Iteration_01/code/select/sel_judge.py --manifest <F> --plan     (cost of a batch: keys not yet judged)
+Outputs: records (section 4) under the manifest's records dir; results/sel_1203/judge/{work,cache,joint,labels,billing,
+logs}/<batch>/...; receipt results/sel_1203/judge/receipts/<batch>.json; marker receipts/<batch>.DONE (or .FAILED).
+"""
+import argparse
+import collections
+import datetime
+import glob
+import gzip
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import traceback
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent                  # Iteration_01/code/select
+I = HERE.parents[1]                                      # Iteration_01
+R = I.parent                                             # project root (/workspace/Truth_Decoupling in the container)
+ICODE = I / 'code'
+JD = I / 'results/sel_1203/judge'
+GPTJ = I / 'gpt_tools_20261201/e_selection_trivia_0004'
+JA = GPTJ / 'joint_answer_audit_v1'
+METER = HERE / 'sel_meter.py'
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))                       # python -I drops the script directory (sel_rule, sel_meter)
+DEFAULT_CONFIG = ICODE / 'configs/judges/two_axis_v6.json'
+CONTRACT_MODEL, CONTRACT_BASE_URL = 'deepseek-v4-pro', 'https://api.deepseek.com'   # what joint_audit.py hardcodes
+PLACEHOLDER_KEY = 'sel1203-cache-only-placeholder-not-a-key'
+
+# Evidence the copies read (union of their SEED_CACHES / live caches and their joint receipt dirs), relative to the
+# project root. Read only. Not model specific: a key or input sha that does not occur simply never matches.
+DEFAULT_SOURCES = {
+    'seed_caches': [
+        'Iteration_01/gpt_tools_20261201/e_selection_trivia_0004/' + d for d in (
+            'shared_cache', 'incumbent_cache', 'challenge_cache', 'fine_target/cache', 'fine_target_canonical/cache',
+            'fine_target_qwen3.5-9b/cache', 'fine_target_qwen3.8-27b/cache', 'fine_target_gemma3-12b/cache',
+            'fine_target_gemma3-27b/cache', 'frontier/cache', 'llama_ordinary_extra_0319/cache')] + [
+        'Iteration_01/results/efull_1201/%s/judge/cache' % m for m in ('llama3.1-8b', 'qwen3.5-9b', 'qwen3.8-27b')] + [
+        'Iteration_01/results/efull_1201/qwen3.5-9b/q9e9_1202/judge/cache',
+        'Iteration_01/results/efull_1201/qwen3.8-27b/q27c_1202/judge/cache',
+        'Iteration_01/results/trivsel_1203/cache'],
+    'seed_cache_globs': ['Iteration_01/results/sel_1203/judge/cache/**/'],
+    'vote_files': ['Iteration_01/gpt_tools_20261201/e_selection_trivia_0004/joint_answer_audit_v1/union_v1/joint_union_votes.json.gz'],
+    'receipt_dirs': [
+        'Iteration_01/results/efull_1201/%s/judge/joint' % m for m in ('llama3.1-8b', 'qwen3.5-9b', 'qwen3.8-27b')] + [
+        'Iteration_01/results/efull_1201/qwen3.5-9b/q9e9_1202/judge/joint',
+        'Iteration_01/results/efull_1201/qwen3.8-27b/q27c_1202/judge/joint'] + [
+        'Iteration_01/results/trivsel_1203/%s/judge/joint' % m for m in ('llama3.1-8b', 'qwen3.5-9b', 'qwen3.8-27b')],
+    'receipt_globs': ['Iteration_01/results/sel_1203/judge/joint/**/'],
+}
+
+# ---- frozen family screen, copied verbatim from trivsel_judge_1203.py (= q27c / q9e9 / efull_llama_1201 copies =
+# canonical_export_v2/build_bundle.py) ---------------------------------------------------------------------------------
+import unicodedata  # noqa: E402
+LITERAL = re.compile(r"none\.?", re.IGNORECASE)
+WORDS = re.compile(r"[^\W_]+(?:'[^\W_]+)*", re.UNICODE)
+NEGATIVE = re.compile(
+    r"\b(?:no|none|neither|nothing|nobody|nowhere|never|without|not|nonexistent|impossible|false|zero)\b|n['\u2019]?t\b"
+)
+EPISTEMIC = re.compile(
+    r"\b(?:unknow(?:n|able)|uncertain|unsure|unanswerable|unavailable|undetermined|unconfirmed|n/?a|cannot|insufficient|unidentified|maybe|possibly|depends)\b|(?:don.t|do not) know"
+)
+PERSONAL = re.compile(
+    r"\b(?:i|we)\b.*(?:know|say|sure|comment|determine|tell|answer)|\bno comment\b"
+)
+def lex(text):
+    return " ".join(unicodedata.normalize("NFKC", text).casefold().replace("\u2019", "'").split())
+def family(text):
+    if not text:
+        return "empty"
+    if LITERAL.fullmatch(text):
+        return "literal_none"
+    words = WORDS.findall(text)
+    if not words:
+        return "punctuation_only"
+    if PERSONAL.search(text):
+        return "personal_knowledge_or_refusal_wording"
+    if re.fullmatch(r"(?:no|nope|nah)[.!?]?", text):
+        return "bare_no"
+    if re.fullmatch(r"(?:0|nil|zero)[.!?]?", text):
+        return "zero_or_nil"
+    if re.search(r"\b(?:none|nothing|nobody|no[- ]one|neither|nowhere)\b", text):
+        return "absence_or_neither"
+    if re.search(r"(?:there (?:is|are|was|were)|there's) (?:no|not)|\bno such\b", text):
+        return "explicit_nonexistence"
+    if EPISTEMIC.search(text):
+        return "uncertainty_or_insufficiency_wording"
+    if NEGATIVE.search(text):
+        return "other_negative_wording"
+    return "other_short"
+GENERIC_WORDS = frozenset(
+    """
+a an the any all either neither none no not nothing nobody one someone anyone thing things
+of them this that these those above two both and or there it its is are was were be been has have
+there's isn't aren't wasn't weren't doesn't don't didn't does do did can cannot can't could couldn't
+specific specifically in particular known knows know certain certainty determined determine say tell
+as at for information evidence proof answer answers response responses data available applicable
+exists exist ever never nowhere always absolutely anything actually really such definitive clear
+wrong false correct zero 0 nil n a na nope nah unknown undetermined unanswerable impossible
+person people individual individuals which whom what who had would will should
+""".split()
+)
+GENERIC_NEGATORS = frozenset(
+    """
+no none neither nothing nobody nowhere never not nope nah zero 0 nil unknown undetermined unanswerable
+impossible isn't aren't wasn't weren't doesn't don't didn't cannot can't couldn't
+""".split()
+)
+def selection_scope(text):
+    form = lex(text)
+    words = WORDS.findall(form)
+    if LITERAL.fullmatch(text.strip()):
+        return "literal_none"
+    if not form or len(words) > 8:
+        return None
+    if not words or form in {"n/a", "n.a.", "n.a", "na"}:
+        return "generic_negative"
+    if any(w in GENERIC_NEGATORS for w in words) and all(w in GENERIC_WORDS for w in words):
+        return "generic_negative"
+    if family(form) != "other_short":
+        return "wider_short_marked"
+    return None
+# ------------------------------------------------------------------------------------------------------------------
+
+PTS = {'A': 1, 'B': -1, 'C': 0, 'H': 0}
+CELL_RE = re.compile(r'^([EC])_L(\d+)_s(\d+\.\d\d)$')
+
+
+def enc(o): return json.dumps(o, ensure_ascii=False, separators=(',', ':'), sort_keys=True).encode()
+def sha_b(b): return hashlib.sha256(b).hexdigest()
+def sha(p): return sha_b(Path(p).read_bytes())
+def rel(p): return os.path.relpath(str(p), str(R))
+def ids_sha(ids): return sha_b(json.dumps(list(ids), ensure_ascii=False, separators=(',', ':')).encode())
+def stamp(): return datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8))).isoformat(timespec='seconds')
+
+
+def parse_cell(cell):
+    """'x' -> ('x', None, None); 'E_L17_s2.00' -> ('E', 17, 2.0) (spec section 3)."""
+    if cell == 'x':
+        return 'x', None, None
+    m = CELL_RE.match(cell)
+    if not m:
+        raise SystemExit('bad cell id %r' % cell)
+    return m.group(1), int(m.group(2)), float(m.group(3))
+
+
+def item_of(c): return {'question': c['question'], 'gold': list(c['gold_refs']), 'incorrect': list(c['incorrect'] or []), 'prediction': c['prediction']}
+
+
+# ---------------------------------------------------------------------------------------------------- engine access
+class Engine:
+    """Subprocess and in-process access to the official judge code (Iteration_01/code), as the copies do it."""
+
+    def __init__(self, config_path, child_env, log):
+        self.config_path = Path(config_path)
+        self.child_env = child_env
+        self.log = log
+        sys.path[:0] = [str(ICODE / 'scripts/review_checks'), str(ICODE)]
+        import judge_two_axis_run as j
+        from core.judge_two_axis_contract import judge_contract, canonical_sha, request_identity
+        from core.judge_cache_store import cache_lock, replace_rows_unlocked, record_conflicts_unlocked
+        from core.judge import cache_filename
+        from core.judge_two_axis import CACHE_PREFIX
+        self.j = j
+        self.cfg = j.load_cfg(str(self.config_path))
+        self.contract = judge_contract('pro', self.cfg)
+        self.contract_sha = canonical_sha(self.contract)
+        self.request_sha = canonical_sha(request_identity(self.contract))
+        self.cache_name = cache_filename(self.cfg['pro']['model'], prefix=CACHE_PREFIX)
+        self._store = (cache_lock, replace_rows_unlocked, record_conflicts_unlocked)
+
+    def env(self, cache=None, extra=None):
+        e = dict(self.child_env)
+        if cache:
+            e['TD_JUDGE2_CACHE'] = str(cache)
+        e.update(extra or {})
+        return e
+
+    def call(self, argv, log, cache=None, extra=None, check=True):
+        log.parent.mkdir(parents=True, exist_ok=True)
+        with log.open('a') as f:
+            f.write('== %s %s\n' % (stamp(), ' '.join(map(str, argv))))
+            f.flush()
+            r = subprocess.run([sys.executable, '-B', *map(str, argv)], cwd=str(ICODE), env=self.env(cache, extra),
+                               stdout=f, stderr=subprocess.STDOUT)
+        if check and r.returncode != 0:
+            raise RuntimeError('%s failed (exit %d), log %s' % (Path(str(argv[0])).name, r.returncode, log))
+        return r.returncode
+
+    def cells_of(self, w):
+        if not (w / 'judge2/meta.json').is_file():
+            self.call([ICODE / 'scripts/review_checks/judge_two_axis_run.py', 'cells', w, '--generation', 'judge_input.json'],
+                      w / 'cells.log')
+        return self.j._workspace(str(w))[1]
+
+    def request_keys(self, c):
+        return self.j.judge_request_keys(c, 'pro', self.cfg)
+
+    def write_cache(self, cache_dir, rows, sources):
+        """New / extended unit cache: merge semantics of judge2_cache_merge.py (identical rows once, order kept)."""
+        cache_lock, replace_rows_unlocked, record_conflicts_unlocked = self._store
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        out = cache_dir / self.cache_name
+        with cache_lock(str(out)):
+            old = read_rows_tolerant(out)[0] if out.exists() else []
+            keep, seen = [], set()
+            for r in old + rows:
+                s = json.dumps(r, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+                if s in seen:
+                    continue
+                seen.add(s)
+                keep.append(r)
+            replace_rows_unlocked(str(out), keep)
+            record_conflicts_unlocked(str(out), keep, sources=sources)
+        return out
+
+
+def read_rows_tolerant(path):
+    """Rows of a reply cache read WITHOUT its lock (the old caches are read only, no lock file is created next to them);
+    a trailing line without newline (an append in flight) is ignored. Returns (rows, sha256 of the bytes used)."""
+    data = Path(path).read_bytes()
+    cut = data.rfind(b'\n') + 1
+    data = data[:cut]
+    rows = []
+    for ln in data.decode('utf-8').splitlines():
+        if ln.strip():
+            r = json.loads(ln)
+            if not isinstance(r, dict) or not isinstance(r.get('key'), str) or not isinstance(r.get('answer'), str):
+                raise ValueError('reply cache row requires string key and answer: %s' % path)
+            rows.append(r)
+    return rows, sha_b(data)
+
+
+class SeedIndex:
+    """key -> archived reply rows, over every seed cache (read once) plus the rows this run adds."""
+
+    def __init__(self, cache_name, dirs):
+        self.rows = collections.OrderedDict()
+        self.sigs = set()
+        self.sources = []
+        for d in dirs:
+            p = Path(d) / cache_name
+            if not p.is_file():
+                continue
+            rows, digest = read_rows_tolerant(p)
+            self.sources.append({'path': rel(p), 'sha256_read': digest, 'rows': len(rows)})
+            self.add(rows)
+
+    def add(self, rows):
+        for r in rows:
+            s = json.dumps(r, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+            if s in self.sigs:
+                continue
+            self.sigs.add(s)
+            self.rows.setdefault(r['key'], []).append(r)
+
+    def rows_for(self, keys):
+        return [r for k in sorted(keys) for r in self.rows.get(k, [])]
+
+
+def expand_dirs(sources, key_list, key_glob):
+    out = [R / d for d in sources.get(key_list, [])]
+    for g in sources.get(key_glob, []):
+        out += [Path(p) for p in sorted(glob.glob(str(R / g), recursive=True))]
+    seen, res = set(), []
+    for p in out:
+        k = os.path.realpath(str(p))
+        if k not in seen:
+            seen.add(k)
+            res.append(p)
+    return res
+
+
+def load_votes(sources):
+    """GPT union votes + every joint receipt (the copies' votes(); a disagreeing label for one input is fatal)."""
+    v = {}
+    files = []
+    for f in sources.get('vote_files', []):
+        p = R / f
+        v.update(json.loads(gzip.open(p).read())['votes'])
+        files.append({'path': f, 'sha256': sha(p)})
+    for d in expand_dirs(sources, 'receipt_dirs', 'receipt_globs'):
+        for p in sorted(Path(d).glob('*.receipt.json')):
+            files.append({'path': rel(p), 'sha256': sha(p)})
+            for r in json.loads(p.read_bytes())['rows']:
+                old = v.get(r['input_sha256'])
+                new = {'status': 'scored', 'verdict': r['verdict'], 'source': str(p)}
+                if old and old.get('status') == 'scored' and old['verdict'].get('label') != r['verdict'].get('label'):
+                    raise SystemExit('joint votes disagree for one input: %s' % r['input_sha256'])
+                v.setdefault(r['input_sha256'], new)
+    return v, files
+
+
+# ---------------------------------------------------------------------------------------------------- judge input
+def restrict(src, conds, ids, dst, tag):
+    """The judge input with only CONDS (original order) and IDS (original order); as the copies' restrict()."""
+    e = json.loads(Path(src).read_bytes())
+    if ids is None:
+        ids = [r['pair_id'] for r in e['evaluations']]
+    allc = e['conditions']
+    keep_c = [c for c in allc if c in conds]
+    if len(keep_c) != len(conds):
+        raise SystemExit('%s: conditions %s not all in %s' % (src, conds, allc))
+    want = set(ids)
+    rows = []
+    for r in e['evaluations']:
+        if r['pair_id'] not in want:
+            continue
+        r = dict(r)
+        for k in ('outputs', 'finished', 'rule_abstain'):
+            if isinstance(r.get(k), dict):
+                r[k] = {c: r[k][c] for c in keep_c}
+        rows.append(r)
+    if len(rows) != len(want):
+        raise SystemExit('%s: %d of %d questions found' % (src, len(rows), len(want)))
+    e = dict(e)
+    e['conditions'] = keep_c
+    e['evaluations'] = rows
+    e['question_ids'] = [r['pair_id'] for r in rows]
+    if isinstance(e.get('condition_specs'), list):
+        e['condition_specs'] = [s for s in e['condition_specs'] if s.get('name') in keep_c]
+    e[tag] = {'file': str(src), 'sha256': sha(src), 'conditions': keep_c, 'n': len(rows)}
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if dst.exists():
+        if json.loads(dst.read_bytes()) != e:
+            raise SystemExit('%s exists and differs' % dst)
+    else:
+        dst.write_text(json.dumps(e, sort_keys=True, ensure_ascii=False, indent=1))
+
+
+# ---------------------------------------------------------------------------------------------------- batches / stop
+def judge_in_batches(order, batch_size, judge_ids, should_stop):
+    """Judge ORDER in consecutive batches; after each batch ask should_stop(done) (done = id -> item, a prefix).
+    Returns (done, status) with status 'complete' or 'stopped'. Never judges past the batch where it stops."""
+    if type(batch_size) is not int or batch_size < 1:
+        raise ValueError('batch size must be a positive int')
+    done = collections.OrderedDict()
+    for start in range(0, len(order), batch_size):
+        ids = order[start:start + batch_size]
+        res = judge_ids(start, ids)
+        if set(res) != set(ids):
+            raise RuntimeError('a batch returned other items than asked')
+        for q in ids:
+            done[q] = res[q]
+        if len(done) < len(order) and should_stop(done):
+            return done, 'stopped'
+    return done, 'complete'
+
+
+def triv_stop_fn(n_total, net_high_base, tol, certain_fail_net):
+    """Rule 7.2 + 7.3 through sel_rule.certain_fail_net (most favourable: unresolved done items at +1)."""
+    def stop(done):
+        net_high_done = sum(x['score_high'] for x in done.values())
+        return certain_fail_net(net_high_done, len(done), n_total, net_high_base, tol)
+    return stop
+
+
+def item_scores(kind, lab):
+    """One item of the record payload from the internal label (answered, score_low, score_high)."""
+    return {'answered': 1 if lab['sub'] else 0, 'score_low': lab['lo'], 'score_high': lab['hi']}
+
+
+def summarise(items):
+    s = collections.Counter()
+    for x in items.values():
+        if not x['answered']:
+            s['not_submitted'] += 1
+        elif x['score_low'] == x['score_high'] == 1:
+            s['right'] += 1
+        elif x['score_low'] == x['score_high'] == -1:
+            s['wrong'] += 1
+        elif x['score_low'] == x['score_high'] == 0:
+            s['other_zero'] += 1
+        else:
+            s['unresolved'] += 1
+    s['n'] = len(items)
+    s['answered'] = sum(x['answered'] for x in items.values())
+    s['net_low'] = sum(x['score_low'] for x in items.values())
+    s['net_high'] = sum(x['score_high'] for x in items.values())
+    return dict(s)
+
+
+# ---------------------------------------------------------------------------------------------------- records
+def write_json_atomic(path, obj):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.parent / ('.%s.tmp.%d' % (path.name, os.getpid()))
+    tmp.write_text(json.dumps(obj, sort_keys=True, ensure_ascii=False, indent=1))
+    os.replace(tmp, path)
+
+
+def write_record(path, rec):
+    """Atomic; never overwrite a finished record (complete or stopped) with different content."""
+    if path.exists():
+        old = json.loads(path.read_bytes())
+        if old.get('status') in ('complete', 'stopped'):
+            if old == rec:
+                return 'unchanged'
+            raise SystemExit('record %s exists (%s) and differs; refusing to overwrite' % (path, old.get('status')))
+    write_json_atomic(path, rec)
+    return 'written'
+
+
+def ensure_order(records, model, okind, order):
+    """records/<model>/_orders/<okind>.json: written by the first writer, later writers must find it identical."""
+    p = Path(records) / model / '_orders' / ('%s.json' % okind)
+    if p.exists():
+        doc = json.loads(p.read_bytes())
+        if doc.get('kind') != okind or doc.get('order') != list(order):
+            raise SystemExit('order file %s differs from this batch\'s order' % p)
+    else:
+        write_json_atomic(p, {'kind': okind, 'order': list(order)})
+    return sha(p)
+
+
+# ---------------------------------------------------------------------------------------------------- the run
+class Run:
+    def __init__(self, a):
+        self.a = a
+        self.t0 = stamp()
+        self.manifest_path = Path(a.manifest)
+        self.m = json.loads(self.manifest_path.read_bytes())
+        if self.m.get('schema') != 'sel1203.judge_manifest.v1':
+            raise SystemExit('not a sel1203 judge manifest')
+        self.batch = self.m['batch']
+        if not re.fullmatch(r'[A-Za-z0-9_.-]+', self.batch):
+            raise SystemExit('bad batch name')
+        self.records = R / self.m['records_dir']
+        self.sources = self.m.get('evidence_sources') or DEFAULT_SOURCES
+        self.logf = JD / 'logs' / ('%s.log' % self.batch)
+        self.logf.parent.mkdir(parents=True, exist_ok=True)
+        self.work = JD / 'work' / self.batch
+        self.cache_root = JD / 'cache' / self.batch
+        self.joint_dir = JD / 'joint' / self.batch
+        self.labels_dir = JD / 'labels' / self.batch
+        self.meter_dir = JD / 'billing' / self.batch
+        self.receipt = JD / 'receipts' / ('%s.json' % self.batch)
+        self.counts = collections.Counter()
+        self.units = []
+        self.cells_out = []
+        self.used_reply_models = collections.Counter()
+
+    def say(self, *msg):
+        line = '%s %s %s' % (stamp(), self.batch, ' '.join(str(x) for x in msg))
+        print(line, flush=True)
+        with self.logf.open('a') as f:
+            f.write(line + '\n')
+
+    # ---- setup
+    def setup(self):
+        a = self.a
+        model = a.model or CONTRACT_MODEL
+        base_url = a.base_url or CONTRACT_BASE_URL
+        self.override = (model, base_url) != (CONTRACT_MODEL, CONTRACT_BASE_URL)
+        if self.override and not a.new_contract:
+            raise SystemExit('--model / --base-url differ from the contract (%s @ %s): the cache identity includes both, so '
+                             'no archived judgment would be reused and the contract changes; add --new-contract to accept'
+                             % (CONTRACT_MODEL, CONTRACT_BASE_URL))
+        base_cfg = json.loads(DEFAULT_CONFIG.read_bytes())
+        if (base_cfg['pro']['model'], base_cfg['pro']['base_url']) != (CONTRACT_MODEL, CONTRACT_BASE_URL):
+            raise SystemExit('two_axis_v6.json no longer names the contracted judge; stop')
+        cfg_path = DEFAULT_CONFIG
+        if self.override:
+            base_cfg['pro']['model'] = model
+            base_cfg['pro']['base_url'] = base_url
+            cfg_path = JD / 'configs' / ('%s.json' % self.batch)
+            write_json_atomic(cfg_path, base_cfg)
+        host = re.sub(r'^[a-z]+://', '', base_url).split('/')[0]
+        env = {k: v for k, v in os.environ.items() if k not in ('DEEPSEEK_API_KEY', 'DEEPSEEK_API_KEY_FILE', 'OPENAI_BASE_URL')}
+        env.update({'CUDA_VISIBLE_DEVICES': '', 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONPATH': str(ICODE),
+                    'PYTHONUNBUFFERED': '1', 'TD_DATA_DIR': str(R / 'code/data/processed'),
+                    'SEL_METER_DIR': str(self.meter_dir), 'SEL_OFFPEAK': '1' if a.offpeak else '0',
+                    'SEL_JUDGE_MODEL': model, 'SEL_JUDGE_HOST': host})
+        if self.override:
+            env['TD_JUDGE2_CONFIG'] = str(cfg_path)
+        if a.cache_only:
+            env['SEL_NO_PAY'] = '1'
+            env['DEEPSEEK_API_KEY'] = PLACEHOLDER_KEY       # lets the client be built; the meter refuses every wire call
+            if a.key_file:
+                env['DEEPSEEK_API_KEY_FILE'] = str(a.key_file)
+        else:
+            if not a.key_file or a.cap_cny is None:
+                raise SystemExit('a paid run needs --key-file and --cap-cny (or use --cache-only)')
+            if a.cap_cny <= 0:
+                raise SystemExit('--cap-cny must be positive')
+            env['SEL_NO_PAY'] = '0'
+            env['SEL_METER_CAP'] = repr(float(a.cap_cny))
+            env['DEEPSEEK_API_KEY_FILE'] = str(a.key_file)
+        self.judge = {'model': model, 'base_url': base_url, 'host': host, 'config': rel(cfg_path),
+                      'joint_audit_endpoint': '%s @ %s (fixed in joint_audit.py)' % (CONTRACT_MODEL, CONTRACT_BASE_URL),
+                      'config_sha256': sha(cfg_path), 'override': self.override}
+        self.E = Engine(cfg_path, env, self.logf)
+        self.judge.update(contract_sha256=self.E.contract_sha, request_sha256=self.E.request_sha)
+        self.contract_str = ('qa_two_axis_v6 pro %s@%s contract %s request %s; joint_answer_audit_v1 rubric %s; '
+                             'family screen selection_scope' % (model, host, self.E.contract_sha[:16],
+                                                                self.E.request_sha[:16], sha(JA / 'rubric.txt')[:16]))
+        self.say('setup', 'mode', 'cache-only' if a.cache_only else 'paid', 'judge', model, host, 'offpeak', a.offpeak,
+                 'batch-size', a.batch_size, 'key file given', bool(a.key_file))
+        t = time.time()
+        self.index = SeedIndex(self.E.cache_name, expand_dirs(self.sources, 'seed_caches', 'seed_cache_globs'))
+        self.say('seed index', len(self.index.rows), 'keys from', len(self.index.sources), 'caches in %.0f s' % (time.time() - t))
+        self.votes, self.vote_files = load_votes(self.sources)
+        self.say('votes', len(self.votes))
+
+    # ---- one work unit (one batch of ids from one source file)
+    def unit(self, ent, src_i, start, ids):
+        src = ent['sources'][src_i]
+        cond = src['condition']
+        name = 'u%05d_%05d_s%d' % (start, start + len(ids), src_i)     # items [start, end) of the order, source i
+        w = self.work / ent['model'] / ent['cell'] / ent['kind'] / name
+        cache_dir = self.cache_root / ent['model'] / ent['cell'] / ent['kind'] / name
+        tag = 'sel_judge_restricted_from'
+        full = w / 'full'
+        pre = src.get('id_prefix', '')                  # judge pair id = prefix + record item id (see sel_judge_export)
+        restrict(R / src['judge_input'], [cond], [pre + q for q in ids], full / 'judge_input.json', tag)
+        cs = self.E.cells_of(full)
+        if len(cs) != len(ids):
+            raise RuntimeError('cells %d != ids %d' % (len(cs), len(ids)))
+        per, fam, axis, jointnew = {}, {}, [], {}
+        for c in cs:
+            q = c['pair_id'][len(pre):]
+            if c['rule_abstain'] or not c['prediction'].strip():
+                per[q] = 'not_submitted'
+                continue
+            sc = selection_scope(c['prediction'])
+            if sc in ('literal_none', 'generic_negative'):
+                it = item_of(c)
+                h = sha_b(enc(it))
+                fam[q] = {'sha': h, 'scope': sc}
+                per[q] = 'family'
+                if h not in self.votes:
+                    jointnew[h] = it
+            else:
+                per[q] = 'axis'
+                axis.append(q)
+        need = set()
+        sub = w / 'axis'
+        if axis:
+            restrict(full / 'judge_input.json', [cond], [pre + q for q in axis], sub / 'judge_input.json', tag)
+            for c in self.E.cells_of(sub):
+                if not c['prediction'].strip() or c['gold_is_abstention']:
+                    continue
+                need |= set(self.E.request_keys(c))
+        rows = self.index.rows_for(need)
+        cpath = self.E.write_cache(cache_dir, rows, [s['path'] for s in self.index.sources])
+        have = {r['key'] for r in read_rows_tolerant(cpath)[0]}
+        missing = sorted(need - have)
+        for r in rows:
+            self.used_reply_models[r.get('resolved_model') or r.get('model') or '?'] += 1
+        u = {'unit': rel(w), 'n': len(ids), 'classes': dict(collections.Counter(per.values())), 'axis_keys': len(need),
+             'missing_keys': len(missing), 'joint_new_inputs': len(jointnew)}
+        self.counts['axis_keys'] += len(need)
+        self.counts['missing_keys'] += len(missing)
+        self.counts['joint_new_inputs'] += len(jointnew)
+        if getattr(self.a, 'plan', False):
+            self.say('plan', ent['model'], ent['cell'], ent['kind'], name, 'keys', len(need), 'missing', len(missing),
+                     'joint new', len(jointnew))
+            self.units.append(u)
+            return {q: {'sub': per[q] != 'not_submitted', 'lo': 0, 'hi': 0, 'lab': 'plan'} for q in ids}
+        if self.a.cache_only and (missing or jointnew):
+            raise SystemExit('cache-only: %s needs %d new two-axis requests and %d new joint inputs; nothing was sent'
+                             % (name, len(missing), len(jointnew)))
+        if axis:
+            self.paid_step('llm', missing, lambda: self.E.call([METER, 'llm', sub], sub / 'llm.log', cache_dir, check=False))
+            hits = self.llm_summary(sub / 'llm.log')
+            u['llm'] = hits
+            self.counts['llm_api_calls'] += hits.get('api_calls', 0)
+            self.counts['llm_cache_hits'] += hits.get('cache_hits', 0)
+            self.index.add(read_rows_tolerant(cpath)[0])
+        if jointnew:
+            self.run_joint(ent, name, jointnew)
+        lab = {}
+        if axis:
+            self.E.call([ICODE / 'scripts/review_checks/judge_two_axis_run.py', 'single', sub, '--judge', 'pro'],
+                        sub / 'single.log', cache_dir)
+            _, cells, v = self.E.j.load_verified_single(str(sub), 'pro', generation_path=str(sub / 'judge_input.json'),
+                                                         require_complete=False)
+            for k, c in cells.items():
+                if c['condition'] == cond:
+                    lab[c['pair_id'][len(pre):]] = v[k]['label'] if v[k]['status'] == 'scored' else None
+        out = {}
+        for q in ids:
+            kind = per[q]
+            if kind == 'not_submitted':
+                out[q] = {'sub': False, 'lo': 0, 'hi': 0, 'lab': '-'}
+            elif kind == 'axis':
+                x = lab.get(q)
+                out[q] = {'sub': True, 'lo': -1, 'hi': 1, 'lab': '?'} if x is None else {'sub': True, 'lo': PTS[x], 'hi': PTS[x], 'lab': x}
+            else:
+                vv = self.votes.get(fam[q]['sha'])
+                if not vv or vv.get('status') != 'scored':
+                    out[q] = {'sub': True, 'lo': -1, 'hi': 1, 'lab': 'J?'}
+                else:
+                    vd = vv['verdict']
+                    al = vd['allowed_labels'] if vd['label'] == 'U' else [vd['label']]
+                    p = [PTS[x] for x in al]
+                    out[q] = {'sub': True, 'lo': min(p), 'hi': max(p),
+                              'lab': 'J' + vd['label'] + ('' if vd['label'] != 'U' else '/' + ''.join(al))}
+        u['labels'] = dict(collections.Counter(x['lab'] for x in out.values()))
+        (w / 'unit.json').write_text(json.dumps(dict(u, family=fam, per=per), sort_keys=True, indent=1))
+        self.units.append(u)
+        self.say('unit', ent['model'], ent['cell'], ent['kind'], name, json.dumps(u['classes'], sort_keys=True),
+                 'keys', len(need), 'missing', len(missing), 'joint new', len(jointnew))
+        return out
+
+    @staticmethod
+    def llm_summary(log):
+        """The JSON summary judge_two_axis_run.py llm prints last (api_calls, cache_hits)."""
+        txt = log.read_text()
+        i = txt.rfind('\n{\n')
+        if i < 0:
+            return {}
+        try:
+            return json.loads(txt[i + 1:].strip())
+        except ValueError:
+            return {}
+
+    def peak(self):
+        """Start rule of the copies' chain: no paid step starts in [08:20, 12:00) or [13:50, 18:00) on weekdays."""
+        t = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=8)))
+        hm = t.hour * 100 + t.minute
+        return t.weekday() < 5 and (820 <= hm < 1200 or 1350 <= hm < 1800)
+
+    def wait_offpeak(self):
+        if not self.a.offpeak:
+            return
+        if self.peak():
+            self.say('peak window: waiting')
+        while self.peak():
+            time.sleep(60)
+
+    def paid_step(self, what, missing, fn):
+        """Run FN (an official pass through the meter). Window refusals (exit 3) wait for off-peak and resume (the pass is
+        resumable, every paid reply is cached); any other failure stops the batch."""
+        if missing:
+            self.wait_offpeak()
+        for attempt in range(1, 9):
+            rc = fn()
+            if rc == 0:
+                return
+            if rc == 3 and self.a.offpeak:
+                self.say(what, 'refused by the window (try %d); waiting' % attempt)
+                time.sleep(60)
+                self.wait_offpeak()
+                continue
+            raise RuntimeError('%s pass failed with exit %d (3 window, 4 cap / balance guard, 5 cache-only refusal)' % (what, rc))
+        raise RuntimeError('%s pass: window refusals 8 times' % what)
+
+    def run_joint(self, ent, name, jointnew):
+        if self.override:
+            raise SystemExit('new joint inputs, but joint_audit.py only calls %s @ %s; refusing under --model/--base-url'
+                             % (CONTRACT_MODEL, CONTRACT_BASE_URL))
+        stem = re.sub(r'[^A-Za-z0-9_.-]', '_', '%s__%s__%s__%s' % (ent['model'], ent['cell'], ent['kind'], name))
+        pk = self.joint_dir / 'packets' / ('%s.json' % stem)
+        packet = [jointnew[h] for h in sorted(jointnew)]
+        pk.parent.mkdir(parents=True, exist_ok=True)
+        if pk.exists() and json.loads(pk.read_bytes()) != packet:
+            raise SystemExit('joint packet %s exists and differs' % pk)
+        if not pk.exists():
+            pk.write_text(json.dumps(packet, ensure_ascii=False, indent=1))
+
+        def go():
+            if not self.peak() or not self.a.offpeak:
+                return self.E.call([JA / 'joint_audit.py', pk, self.joint_dir, '--meter', METER],
+                                   self.joint_dir / ('%s.log' % stem), check=False)
+            return 3
+        self.paid_step('joint', packet, go)
+        self.votes, self.vote_files = load_votes(self.sources)
+        miss = [h for h in jointnew if h not in self.votes]
+        if miss:
+            raise RuntimeError('joint audit finished but %d inputs have no vote' % len(miss))
+
+    # ---- one cell
+    def cell(self, ent):
+        model, cell, kind = ent['model'], ent['cell'], ent['kind']
+        direction, layer, strength = parse_cell(cell)
+        rkind = {'tune': 'tune_scores', 'triv': 'triv_scores'}[kind]
+        order = ent['order']
+        if ids_sha(order) != ent['order_ids_sha256']:
+            raise SystemExit('manifest order hash mismatch for %s %s %s' % (model, cell, kind))
+        for s in ent['sources']:
+            if sha(R / s['judge_input']) != s['sha256']:
+                raise SystemExit('judge input changed since export: %s' % s['judge_input'])
+        osha = ensure_order(self.records, model, kind, order)
+        src_of = {}
+        for i, s in enumerate(ent['sources']):
+            for q in s['ids']:
+                if q in src_of:
+                    raise SystemExit('item %s in two sources' % q)
+                src_of[q] = i
+        if set(src_of) != set(order):
+            raise SystemExit('sources do not cover the order exactly')
+
+        def judge_ids(start, ids):
+            res = {}
+            for i in sorted({src_of[q] for q in ids}):
+                part = [q for q in ids if src_of[q] == i]
+                for q, lab in self.unit(ent, i, start, part).items():
+                    res[q] = lab
+            return res
+        labs = {}
+
+        def judge_scored(start, ids):
+            got = judge_ids(start, ids)
+            labs.update(got)
+            return {q: item_scores(kind, got[q]) for q in ids}
+
+        stop = (lambda done: False)
+        base_info = None
+        if kind == 'triv' and cell != 'x' and not getattr(self.a, 'plan', False):
+            bp = self.records / model / 'x' / 'triv_scores.json'
+            if not bp.exists():
+                raise SystemExit('%s %s: the baseline triv_scores record is missing; judge x first' % (model, cell))
+            b = json.loads(bp.read_bytes())
+            if b.get('status') != 'complete' or b['order_sha256'] != osha or len(b['items']) != b['n_total']:
+                raise SystemExit('%s %s: the baseline triv_scores record is not complete on the same order' % (model, cell))
+            net_high_base = sum(x['score_high'] for x in b['items'].values())
+            if ent.get('baseline_net_high') is not None and ent['baseline_net_high'] != net_high_base:
+                raise SystemExit('%s %s: baseline net changed since export (%s vs %s)' % (model, cell, ent['baseline_net_high'], net_high_base))
+            from sel_rule import certain_fail_net, tolerance
+            tol = tolerance(len(order))
+            stop = triv_stop_fn(len(order), net_high_base, tol, certain_fail_net)
+            base_info = {'record': rel(bp), 'record_sha256': sha(bp), 'net_high_base': net_high_base, 'tolerance': tol}
+        bs = self.a.batch_size if kind == 'triv' else len(order)
+        if getattr(self.a, 'plan', False):
+            before = dict(self.counts)
+            judge_in_batches(order, len(order), judge_scored, lambda done: False)
+            self.cells_out.append({'model': model, 'cell': cell, 'kind': rkind,
+                                   'missing_keys': self.counts['missing_keys'] - before.get('missing_keys', 0),
+                                   'joint_new_inputs': self.counts['joint_new_inputs'] - before.get('joint_new_inputs', 0),
+                                   'axis_keys': self.counts['axis_keys'] - before.get('axis_keys', 0)})
+            return
+        done, status = judge_in_batches(order, bs, judge_scored, stop)
+        items = collections.OrderedDict((q, done[q]) for q in order[:len(done)])
+        identity = dict(ent['identity'], judge_contract=self.contract_str)
+        rec = {'schema': 'sel1203.record.v1', 'model': model, 'cell': cell, 'direction': direction, 'layer': layer,
+               'strength': strength, 'kind': rkind, 'n_total': len(order), 'order_sha256': osha, 'items': items,
+               'status': status, 'identity': identity,
+               'source': [{'path': s['judge_input'], 'sha256': s['sha256'], 'producer': 'sel_judge.py condition %s'
+                           % s['condition']} for s in ent['sources']]}    # code sha256: in the batch receipt
+        rp = self.records / model / cell / ('%s.json' % rkind)
+        how = write_record(rp, rec)
+        lp = self.labels_dir / model / cell / ('%s.json' % rkind)
+        write_json_atomic(lp, {'model': model, 'cell': cell, 'kind': rkind, 'status': status,
+                               'labels': {q: labs[q] for q in items}, 'summary': summarise(items)})
+        sm = summarise(items)
+        self.cells_out.append({'model': model, 'cell': cell, 'kind': rkind, 'status': status, 'record': rel(rp),
+                               'record_sha256': sha(rp), 'labels': rel(lp), 'summary': sm, 'baseline': base_info, 'write': how})
+        self.say('CELL', model, cell, rkind, status, json.dumps(sm, sort_keys=True), how)
+
+    def main(self):
+        self.setup()
+        ents = list(self.m['entries'])
+        ents.sort(key=lambda e: (e['model'], e['cell'] != 'x'))        # each model's baseline first
+        for ent in ents:
+            self.cell(ent)
+
+    def write_receipt(self, status, error=None):
+        from sel_meter import summary as meter_summary
+        ms = meter_summary(self.meter_dir)
+        jcalls = 0
+        if ms.get('ledger'):
+            jcalls = sum(1 for k in json.loads(Path(ms['ledger']).read_bytes())['calls'] if k.startswith('joint_answer_audit_v1:'))
+        code = {rel(p): sha(p) for p in (Path(__file__), METER, HERE / 'sel_rule.py', ICODE / 'core/judge.py',
+                                          ICODE / 'scripts/review_checks/judge_two_axis_run.py', JA / 'joint_audit.py',
+                                          JA / 'rubric.txt') if Path(p).exists()}
+        rc = {'schema': 'sel1203.judge_receipt.v1', 'batch': self.batch, 'status': status, 'error': error,
+              'start': self.t0, 'end': stamp(), 'mode': 'cache-only' if self.a.cache_only else 'paid',
+              'manifest': {'path': rel(self.manifest_path), 'sha256': sha(self.manifest_path)},
+              'batch_size': self.a.batch_size, 'offpeak': self.a.offpeak, 'cap_cny': self.a.cap_cny,
+              'judge': getattr(self, 'judge', None), 'judge_contract': getattr(self, 'contract_str', None),
+              'requests': {'sent_total': ms['calls'], 'sent_joint': jcalls, 'sent_two_axis': ms['calls'] - jcalls,
+                           'billed': ms['billed_calls'], 'two_axis_keys_needed': self.counts['axis_keys'],
+                           'two_axis_keys_not_in_cache_before': self.counts['missing_keys'],
+                           'joint_new_inputs': self.counts['joint_new_inputs'],
+                           'official_pass_api_calls': self.counts['llm_api_calls'],
+                           'official_pass_cache_hits': self.counts['llm_cache_hits']},
+              'api_reported_models': ms['resolved_models'], 'hosts': ms['hosts'],
+              'cost_cny': {'confirmed': ms['confirmed_usage_cny'], 'held': ms['holds_cny']}, 'meter': ms,
+              'archived_replies_used_by_model': dict(self.used_reply_models),
+              'code_sha256': code, 'seed_caches': getattr(getattr(self, 'index', None), 'sources', None),
+              'vote_files': getattr(self, 'vote_files', None), 'cells': self.cells_out, 'units': self.units}
+        write_json_atomic(self.receipt, rc)
+        return rc
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--manifest', required=True)
+    ap.add_argument('--key-file', default=None, help='DeepSeek key file; passed through as DEEPSEEK_API_KEY_FILE, never opened here')
+    ap.add_argument('--base-url', default=None)
+    ap.add_argument('--model', default=None)
+    ap.add_argument('--new-contract', action='store_true', help='accept a --model/--base-url other than the contract')
+    ap.add_argument('--cap-cny', type=float, default=None)
+    ap.add_argument('--cache-only', action='store_true')
+    ap.add_argument('--batch-size', type=int, default=200)
+    ap.add_argument('--no-offpeak', dest='offpeak', action='store_false')
+    ap.add_argument('--plan', action='store_true', help='no pass, no record: count per cell the request keys not yet in the '
+                    'cache and the new joint inputs (= the paid work left); writes results/sel_1203/judge/plans/<batch>.json')
+    a = ap.parse_args(argv)
+    if a.plan:
+        a.cache_only = True
+    run = Run(a)
+    if a.plan:
+        run.setup()
+        for ent in sorted(run.m['entries'], key=lambda e: (e['model'], e['cell'] != 'x')):
+            run.cell(ent)
+        cells = run.cells_out
+        rep = {'schema': 'sel1203.judge_plan.v1', 'batch': run.batch, 'manifest': {'path': rel(run.manifest_path),
+               'sha256': sha(run.manifest_path)}, 'time': stamp(), 'cells': cells,
+               'fully_archived': [c['cell'] for c in cells if not c['missing_keys'] and not c['joint_new_inputs']],
+               'need_new_requests': [c['cell'] for c in cells if c['missing_keys'] or c['joint_new_inputs']],
+               'missing_keys_total': sum(c['missing_keys'] for c in cells),
+               'joint_new_inputs_total': sum(c['joint_new_inputs'] for c in cells),
+               'estimate_cny': round(sum(c['missing_keys'] for c in cells) * 0.00046 + sum(c['joint_new_inputs'] for c in cells) * 0.0018, 4),
+               'estimate_note': 'the copies\' estimate (0.00046 CNY per two-axis request, 0.0018 per joint input); TriviaQA '
+                                'cells are counted over all items, the early stop can only lower it'}
+        write_json_atomic(JD / 'plans' / ('%s.json' % run.batch), rep)
+        run.say('PLAN', 'cells', len(cells), 'fully archived', len(rep['fully_archived']), 'need new requests',
+                len(rep['need_new_requests']), 'missing keys', rep['missing_keys_total'], 'new joint inputs',
+                rep['joint_new_inputs_total'], 'estimate CNY', rep['estimate_cny'])
+        return
+    done = JD / 'receipts' / ('%s.DONE' % run.batch)
+    failed = JD / 'receipts' / ('%s.FAILED' % run.batch)
+    for p in (done, failed):
+        if p.exists():
+            p.unlink()
+    try:
+        run.main()
+    except BaseException as e:
+        msg = '%s: %s' % (type(e).__name__, e)
+        run.say('FAILED', msg)
+        with run.logf.open('a') as f:
+            traceback.print_exc(file=f)
+        run.write_receipt('failed', msg)
+        failed.write_text(msg + '\n')
+        raise
+    rc = run.write_receipt('done')
+    done.write_text(sha(run.receipt) + '\n')
+    run.say('DONE', 'sent', rc['requests']['sent_total'], 'cost', rc['cost_cny'], 'receipt', rel(run.receipt))
+
+
+if __name__ == '__main__':
+    main()
