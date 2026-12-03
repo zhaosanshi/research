@@ -44,6 +44,13 @@ not answered, else sha_b(enc(item_of(c))) -- the sha256 of the item's exact judg
 prediction), the same value the joint-audit lookup uses (computed in Run.unit). identity.direction_evidence is "sha"
 for a cell (the generation file records the direction file sha256) and null for x.
 
+Human verdicts (2026-12-04): an item of the two-question path for which the judge gave no label (a "cannot determine"
+on the first question, or no usable reply) is scored -1..+1 as before, unless the registry of sel_human.py
+(<output root>/human/human_verdicts.jsonl; rows bound to the exact judge input) holds ONE label for its input: then that
+label is used (internal label "M" + letter in the labels file) and the input is listed in the batch receipt
+("human_verdicts"). A label of the judge is never replaced; an input with conflicting rows is not used. The registry
+is read once per run (Run.setup); a missing file is an empty registry.
+
 TriviaQA early stop (rule 7.2 / 7.3, review reply section 2.2): items are judged in the fixed order in batches (--batch-size,
 default 200); after each batch s = sel_rule.triv_pair_summary(order, done_items, baseline_items) and the cell stops when
 sel_rule.certain_fail_triv(s['diff_low'], s['rest_best'], tolerance(n_total)) holds; the record is then written with
@@ -749,6 +756,11 @@ class Run:
         self.say('setup', 'mode', 'cache-only' if a.cache_only else 'paid', 'judge', model, host, 'offpeak', a.offpeak,
                  'batch-size', a.batch_size, 'key file given', bool(a.key_file), 'output root', rel(JD),
                  'records', rel(self.records))
+        import sel_human
+        self.human, human_conflicts, self.human_info = sel_human.load(sel_human.registry_path(JD))
+        self.human_applied = set()
+        self.say('human verdicts', len(self.human), 'inputs with one label;', len(human_conflicts),
+                 'with conflicting rows (not used)')
         t = time.time()
         self.index = SeedIndex(self.E.cache_name, expand_dirs(self.sources, 'seed_caches', 'seed_cache_globs'))
         self.say('seed index', len(self.index.rows), 'keys from', len(self.index.sources), 'caches in %.0f s' % (time.time() - t))
@@ -865,7 +877,14 @@ class Run:
                 out[q] = {'sub': False, 'lo': 0, 'hi': 0, 'lab': '-'}
             elif kind == 'axis':
                 x = lab.get(q)
-                out[q] = {'sub': True, 'lo': -1, 'hi': 1, 'lab': '?'} if x is None else {'sub': True, 'lo': PTS[x], 'hi': PTS[x], 'lab': x}
+                hx = getattr(self, 'human', {}).get(inp[q]) if x is None else None
+                if hx is not None:
+                    # the judge gave no label for this input and the registry holds one human label for it
+                    out[q] = {'sub': True, 'lo': PTS[hx], 'hi': PTS[hx], 'lab': 'M' + hx}
+                    if getattr(self, 'human_applied', None) is not None:
+                        self.human_applied.add(inp[q])
+                else:
+                    out[q] = {'sub': True, 'lo': -1, 'hi': 1, 'lab': '?'} if x is None else {'sub': True, 'lo': PTS[x], 'hi': PTS[x], 'lab': x}
             else:
                 st, vd = self.vote_state(fam[q]['sha'], fam[q]['request'])
                 if st == 'conflict':
@@ -1104,7 +1123,7 @@ class Run:
         jcalls = 0
         if ms.get('ledger'):
             jcalls = sum(1 for k in json.loads(Path(ms['ledger']).read_bytes())['calls'] if k.startswith('joint_answer_audit_v1:'))
-        code = {rel(p): sha(p) for p in (Path(__file__), METER, HERE / 'sel_rule.py', ICODE / 'core/judge.py',
+        code = {rel(p): sha(p) for p in (Path(__file__), METER, HERE / 'sel_rule.py', HERE / 'sel_human.py', ICODE / 'core/judge.py',
                                           ICODE / 'scripts/review_checks/judge_two_axis_run.py', JA / 'joint_audit.py',
                                           JA / 'rubric.txt') if Path(p).exists()}
         rc = {'schema': 'sel1203.judge_receipt.v1', 'batch': self.batch, 'status': status, 'error': error,
@@ -1127,6 +1146,8 @@ class Run:
                               'conflicting_inputs_in_batch': sorted(self.vote_conflicts),
                               'n_conflicting_inputs_in_batch': len(self.vote_conflicts),
                               'inputs_with_votes_of_another_request': sorted(self.vote_request_mismatch)},
+              'human_verdicts': dict(getattr(self, 'human_info', None) or {},
+                                     applied_inputs=sorted(getattr(self, 'human_applied', None) or ())),
               'cells': self.cells_out, 'units': self.units}
         write_json_atomic(self.receipt, rc)
         return rc

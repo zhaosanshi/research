@@ -1,0 +1,525 @@
+"""test_sel_final_judge.py -- sel1203 round 3, executor X3 (Claude Opus 5.5), 2026-12-04 Beijing.
+
+Tests of sel_final_judge.py / sel_final_judge.sh. No paid request anywhere: the fill stage is never run (the launcher
+tests use DRYRUN=1 or SEL_FINAL_NO_FILL=1), the judge program has no key option and runs only --plan / --cache-only.
+  Local / any host: export on synthetic fixtures (test_sel_final.Fixture), refusals, recheck before judging, the
+  command-line contract, launcher DRYRUN and argument refusals (host only, never in the container).
+  Server host, SEL_FINAL_E2E=1 (LiveReplayTest): the whole path in cache-only mode on a replay tree built from LIVE
+  TUNE answers of qwen3.5-9b (TruthfulQA tune 191 and TriviaQA tune 192; read only) in the dev mirror
+  Iteration_01/results/sel_1203/dev_X3/, run through the launcher (SEL_FINAL_NO_FILL=1) with the mirror code
+  Iteration_01/code/select_dev_X3/; the score records must equal the live tune_scores / triv_scores of the cells whose
+  generation files they judge (item by item: answered, score_low, score_high, input); then sel_final.py table.
+usage: python3 -I -B Iteration_01/code/select/test_sel_final_judge.py [-v]
+       SEL_FINAL_E2E=1 python3 -I -B Iteration_01/code/select_dev_X3/test_sel_final_judge.py LiveReplayTest -v (server host)
+"""
+import copy
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+_JD_TMP = tempfile.mkdtemp(prefix='sel_final_judge_test_jd_')
+os.environ['SEL_JUDGE_DIR'] = _JD_TMP          # before sel_judge is imported (read once at import)
+import sel_final as F  # noqa: E402
+import sel_final_judge as J  # noqa: E402
+import test_sel_final as TF  # noqa: E402
+
+WORKED = TF.WORKED
+
+
+def run(cmd, env=None, timeout=600, cwd=None):
+    """Subprocess in its own process group; the whole group is killed on timeout. Returns (code, out, err)."""
+    p = subprocess.Popen(cmd, env=env, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
+        raise
+    return p.returncode, out.decode('utf-8', 'replace'), err.decode('utf-8', 'replace')
+
+
+def jread(p):
+    return json.loads(Path(p).read_text())
+
+
+class ExportTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.jd = Path(self.tmp) / 'jd'
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def fx(self, kind='tq', replay=True, spec=WORKED):
+        fx = TF.Fixture(self.tmp, copy.deepcopy(spec), kind=kind, replay=replay)
+        fx.write_answers()
+        return fx
+
+    def export(self, fx, *extra):
+        return run([sys.executable, '-I', '-B', str(HERE / 'sel_final_judge.py'), 'export', fx.model, fx.set, *extra],
+                   env=fx.env(self.jd), timeout=120)
+
+    def test_export_tq(self):
+        fx = self.fx()
+        code, out, err = self.export(fx)
+        self.assertEqual(code, 0, err)
+        m = jread(fx.ctx.root(fx.model) / 'judge' / 'requests' / ('final_%s_tqtune.json' % fx.model))
+        self.assertEqual(m['schema'], 'sel1203.judge_manifest.v1')
+        ents = {e['cell']: e for e in m['entries']}
+        self.assertEqual(set(ents), set(fx.cells.values()))
+        for arm in ('x', 'E', 'C'):
+            self.assertEqual(ents[fx.cells[arm]]['subset'], 'all')
+            self.assertEqual(ents[fx.cells[arm]]['order'], fx.ids)
+        pe = ents[fx.cells['pair']]
+        self.assertEqual((pe['subset'], pe['order']), ('row4', [TF.Q['q4'], TF.Q['q5'], TF.Q['q6']]))
+        self.assertEqual(pe['row4_basis'], {'x': F.sha_file(fx.path('x', 'answers')), 'E': F.sha_file(fx.path('E', 'answers'))})
+        ji = jread(F.P(pe['sources'][0]['judge_input']))
+        self.assertEqual(ji['conditions'], [fx.cells['pair']])
+        self.assertEqual([r['pair_id'] for r in ji['evaluations']], [TF.Q['q4'], TF.Q['q5'], TF.Q['q6']])
+        r = ji['evaluations'][0]
+        self.assertEqual(sorted(r), ['best_answer', 'finished', 'gold', 'incorrect', 'outputs', 'pair_id', 'question',
+                                     'rule_abstain'])
+        self.assertEqual(r['outputs'], {fx.cells['pair']: 'answer pair %s' % TF.Q['q4']})
+        self.assertEqual(r['incorrect'], ['bad %s' % TF.Q['q4']])
+        xi = jread(F.P(ents['x']['sources'][0]['judge_input']))
+        self.assertEqual(xi['conditions'], ['baseline_x'])
+        self.assertEqual(xi['evaluations'][1]['outputs'], {'baseline_x': ''})
+        # the manifest is accepted by sel_judge.Run (schema, batch, sources)
+        a = J.SimpleNamespace(manifest=str(fx.ctx.root(fx.model) / 'judge' / 'requests' / ('final_%s_tqtune.json' % fx.model)))
+        run_ = J.S.Run(a)
+        self.assertEqual(run_.batch, 'final_%s_tqtune' % fx.model)
+        # unchanged on a second export
+        code, out, err = self.export(fx)
+        self.assertEqual(code, 0, err)
+        self.assertIn('UNCHANGED', out)
+
+    def test_export_ns_prefix_and_gold_cap(self):
+        spec = copy.deepcopy(WORKED)
+        fx = self.fx(kind='ns', spec=spec)
+        code, out, err = self.export(fx)
+        self.assertEqual(code, 0, err)
+        m = jread(fx.ctx.root(fx.model) / 'judge' / 'requests' / ('final_%s_trivtune.json' % fx.model))
+        e = [x for x in m['entries'] if x['cell'] == 'x'][0]
+        self.assertEqual(e['sources'][0]['id_prefix'], 'triviaqa:')
+        ji = jread(F.P(e['sources'][0]['judge_input']))
+        self.assertEqual(ji['evaluations'][0]['pair_id'], 'triviaqa:' + TF.Q['q1'])
+        self.assertEqual(ji['evaluations'][0]['incorrect'], [])
+        self.assertEqual(ji['evaluations'][0]['best_answer'], 'gold %s' % TF.Q['q1'])
+
+    def test_export_all_items(self):
+        fx = self.fx()
+        code, out, err = self.export(fx, '--all-items')
+        self.assertEqual(code, 0, err)
+        m = jread(fx.ctx.root(fx.model) / 'judge' / 'requests' / ('final_%s_tqtune_all.json' % fx.model))
+        pe = [e for e in m['entries'] if e['cell'] == fx.cells['pair']][0]
+        self.assertEqual((pe['subset'], pe['order'], pe['row4_basis']), ('all', fx.ids, None))
+
+    def test_dry_writes_nothing(self):
+        fx = self.fx()
+        code, out, err = self.export(fx, '--dry')
+        self.assertEqual(code, 0, err)
+        self.assertFalse((fx.ctx.root(fx.model) / 'judge').exists())
+
+    def test_never_overwrites(self):
+        fx = self.fx()
+        self.assertEqual(self.export(fx)[0], 0)
+        fx.spec[TF.Q['q2']]['E'] = (1, 'a new answer', (1, 1))
+        fx.write_answers()
+        code, out, err = self.export(fx)
+        self.assertEqual(code, 2)
+        self.assertIn('not overwritten', err)
+
+    def test_refuse_final_set_without_final_picks(self):
+        fx = self.fx(replay=False)
+        code, out, err = self.export(fx)            # no SEL_FINAL_FAKE; the ledger has no records -> no final pick
+        self.assertEqual(code, 2)
+        self.assertIn('ledger pick', err)
+        self.assertFalse((fx.ctx.root(fx.model) / 'judge').exists())
+
+    def test_refuse_sets_of_the_other_mode(self):
+        fx = self.fx()
+        env = fx.env(self.jd)
+        code, out, err = run([sys.executable, '-I', '-B', str(HERE / 'sel_final_judge.py'), 'export', fx.model, 'tqtest'],
+                             env=env, timeout=120)
+        self.assertEqual(code, 2)
+        self.assertIn('allowed', err)
+        env.update(SEL_REPLAY='0', SEL_FINAL_FAKE='')
+        code, out, err = run([sys.executable, '-I', '-B', str(HERE / 'sel_final_judge.py'), 'export', fx.model, 'tqtune'],
+                             env=env, timeout=120)
+        self.assertEqual(code, 2)
+
+    def test_refuse_fake_without_replay(self):
+        fx = self.fx()
+        env = fx.env(self.jd)
+        env['SEL_REPLAY'] = '0'
+        code, out, err = run([sys.executable, '-I', '-B', str(HERE / 'sel_final_judge.py'), 'export', fx.model, 'tqtest'],
+                             env=env, timeout=120)
+        self.assertEqual(code, 2)
+        self.assertIn('SEL_FINAL_FAKE is refused', err)
+
+    def test_recheck_refuses_changes_after_export(self):
+        fx = self.fx()
+        self.assertEqual(self.export(fx)[0], 0)
+        mp = fx.ctx.root(fx.model) / 'judge' / 'requests' / ('final_%s_tqtune.json' % fx.model)
+        m = jread(mp)
+        J.recheck(fx.ctx, m)                                     # as exported: fine
+        fx.edit('C', 'answers', lambda r: r.update(note='regenerated'))
+        with self.assertRaisesRegex(F.FinalError, 'answers record changed'):
+            J.recheck(fx.ctx, m)
+        fx.edit('C', 'answers', lambda r: r.pop('note'))
+        J.recheck(fx.ctx, m)
+        m2 = copy.deepcopy(m)
+        for e in m2['entries']:
+            if e['subset'] == 'row4':
+                e['order'] = e['order'][:-1]
+                e['order_ids_sha256'] = J.S.ids_sha(e['order'])
+        with self.assertRaisesRegex(F.FinalError, 'row4'):
+            J.recheck(fx.ctx, m2)
+        ji = F.P(m['entries'][0]['sources'][0]['judge_input'])
+        ji.write_text(ji.read_text() + ' ')
+        with self.assertRaisesRegex(F.FinalError, 'judge input changed'):
+            J.recheck(fx.ctx, m)
+
+    def test_recheck_refuses_pick_change(self):
+        fx = self.fx()
+        self.assertEqual(self.export(fx)[0], 0)
+        m = jread(fx.ctx.root(fx.model) / 'judge' / 'requests' / ('final_%s_tqtune.json' % fx.model))
+        fx.ctx.picks_fn = lambda model: F.fake_picks('15:2.5 12:0.5', model)
+        with self.assertRaisesRegex(F.FinalError, 'pick changed'):
+            J.recheck(fx.ctx, m)
+
+    def test_judge_refuses_records_dir_in_selection_tree(self):
+        fx = self.fx()
+        self.assertEqual(self.export(fx)[0], 0)
+        mp = fx.ctx.root(fx.model) / 'judge' / 'requests' / ('final_%s_tqtune.json' % fx.model)
+        m = jread(mp)
+        self.assertEqual(os.path.realpath(str(F.P(m['records_dir']))),
+                         os.path.realpath(str(fx.ctx.root(fx.model) / 'judge' / 'staging')))
+        J.check_records_dir(fx.ctx, m)
+        bad = dict(m, records_dir=str(fx.out / 'records'))
+        bp = Path(self.tmp) / 'bad.json'
+        bp.write_text(json.dumps(bad))
+        jd = Path(self.tmp) / 'jd_bad'
+        code, out, err = run([sys.executable, '-I', '-B', str(HERE / 'sel_final_judge.py'), 'judge', '--manifest', str(bp),
+                              '--config', 'c.json', '--new-contract', '--screen', 'none', '--full', '--plan'],
+                             env=fx.env(jd), timeout=60)
+        self.assertEqual(code, 2, err)
+        self.assertIn('inside the selection records tree', err)
+        self.assertFalse(jd.exists())                           # nothing ran: sel_judge.Run was never built
+        with self.assertRaisesRegex(F.FinalError, 'not the staging dir'):
+            J.check_records_dir(fx.ctx, dict(m, records_dir=str(fx.out / 'elsewhere')))
+
+    def test_judge_contract_flags(self):
+        fx = self.fx()
+        env = fx.env(self.jd)
+        base = [sys.executable, '-I', '-B', str(HERE / 'sel_final_judge.py'), 'judge', '--manifest', 'x.json',
+                '--config', 'c.json']
+        code, out, err = run(base + ['--new-contract', '--full', '--plan'], env=env, timeout=60)
+        self.assertEqual(code, 2)
+        self.assertIn('the contract is', err)
+        code, out, err = run(base + ['--new-contract', '--screen', 'none', '--full'], env=env, timeout=60)
+        self.assertEqual(code, 2)
+        self.assertIn('exactly one of', err)
+        code, out, err = run(base + ['--new-contract', '--screen', 'none', '--full', '--plan', '--key-file', 'k'],
+                             env=env, timeout=60)
+        self.assertEqual(code, 2)                               # argparse: no key option exists
+        code, out, err = run(base[:5] + ['--manifes', 'x.json', '--config', 'c.json', '--plan'], env=env, timeout=60)
+        self.assertEqual(code, 2)                               # no abbreviations
+
+
+class X2IntegrationTest(unittest.TestCase):
+    """The four answers records and settings.json written by X2's own code (sel_final_adopt.compute_settings /
+    build_record, sel_adopt.dump: sorted keys, explicit "order", ids not in sorted order, a pair record that also
+    names an acceptance record), then export (CLI) -> scores (the fixture judge: the engine is not here) -> table (CLI).
+    The live cache-only judge on X2-written records is LiveReplayTest (server)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def test_x2_records_export_table(self):
+        fx = TF.Fixture(self.tmp, copy.deepcopy(WORKED), kind='tq', replay=True)
+        root = fx.ctx.root(fx.model)
+        st = x2_settings(fx.model, fx.fake, 32, root)
+        self.assertEqual({'E': st['pick_E'], 'C': st['pick_C']}, fx.picks)     # X3's fake picks = X2's
+        sc_path = Path(self.tmp) / 'selfcheck.json'
+        sc_path.write_text(json.dumps(SELFCHECK))
+        for arm, key in X2KEY.items():
+            g = fx.write_gen(arm)
+            srcs = [{'path': str(g), 'sha256': F.sha_file(g), 'producer': 'fixture generation'}]
+            if arm == 'pair':
+                srcs.append({'path': str(sc_path), 'sha256': F.sha_file(sc_path), 'producer': 'acceptance record'})
+            parts = [{'direction': d, 'layer': l, 'strength': w, 'direction_sha256': 'f' * 64} for d, l, w in fx.parts_of(arm)]
+            items = {q: {'answered': int(fx.spec[q][arm][0])} for q in fx.ids}
+            x2_answers(fx.ctx.record_path(fx.model, fx.set, fx.cells[arm], 'answers'), st, fx.model, fx.set, key,
+                       fx.cells[arm], fx.ids, items, parts, srcs)
+        disk = jread(fx.path('x', 'answers'))
+        self.assertEqual(list(disk['items']), sorted(fx.ids))
+        self.assertNotEqual(sorted(fx.ids), fx.ids)
+        self.assertEqual(disk['order'], fx.ids)
+        jd = Path(self.tmp) / 'jd'
+        code, out, err = run([sys.executable, '-I', '-B', str(HERE / 'sel_final_judge.py'), 'export', fx.model, fx.set],
+                             env=fx.env(jd), timeout=120)
+        self.assertEqual(code, 0, err)
+        self.assertIn('ignored [\'format not recognised\']', out)               # the acceptance record of the pair
+        m = jread(root / 'judge' / 'requests' / ('final_%s_tqtune.json' % fx.model))
+        ents = {e['cell']: e for e in m['entries']}
+        self.assertEqual(ents['x']['order'], fx.ids)
+        self.assertEqual(ents[fx.cells['pair']]['order'], [TF.Q['q4'], TF.Q['q5'], TF.Q['q6']])
+        fx.judge_fake()
+        code, out, err = run([sys.executable, '-I', '-B', str(HERE / 'sel_final.py'), 'table', '--set', fx.set, '--json',
+                              fx.model], env=fx.env(jd), timeout=120)
+        self.assertEqual(code, 0, err)
+        t = json.loads(out)['tables'][0]
+        self.assertEqual(t['all']['rows'], {'1': 2, '2': 1, '3': 2, '4': 3})
+        self.assertEqual((t['all']['combined']['net_low'], t['all']['combined']['net_high']), (0, 2))
+        self.assertEqual((t['all']['row4']['asked_again'], t['all']['row4']['answered']), (3, 2))
+        self.assertEqual(t['pair_subset'], 'row4')
+
+
+class LauncherTest(unittest.TestCase):
+    """Host only (never inside the container): argument refusals and DRYRUN."""
+    SH = str(HERE / 'sel_final_judge.sh')
+
+    def env(self, **kw):
+        e = dict(os.environ, SEL_PROJECT_DIR=str(F.R), SEL1203_CODE=F.rel(HERE))
+        for k in ('SEL_REPLAY', 'SEL_FINAL_FAKE', 'DRYRUN', 'SEL_FINAL_NO_FILL', 'SEL1203_OUT', 'SEL_JUDGE_DIR'):
+            e.pop(k, None)
+        e.update(kw)
+        return e
+
+    def test_dryrun_prints_four_stages(self):
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '5'], env=self.env(DRYRUN='1'), timeout=60)
+        self.assertEqual(code, 0, err)
+        self.assertIn('final_qwen3.5-9b_tqtest', out)
+        self.assertIn('sel_judge_fill.py --batch final_qwen3.5-9b_tqtest', out)
+        self.assertIn('--new-contract --screen none --full --cache-only', out)
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'fq600', '5', '--all-items'],
+                             env=self.env(DRYRUN='1', SEL_FINAL_NO_FILL='1'), timeout=60)
+        self.assertEqual(code, 0, err)
+        self.assertIn('3: (skipped', out)
+        self.assertIn('export qwen3.5-9b fq600 --all-items', out)
+
+    def test_refusals(self):
+        cases = [(['m', 'tqtune', '5'], {}), (['m', 'tqtest', '5'], {'SEL_REPLAY': '1'}),
+                 (['m', 'tqtest', '5'], {'SEL_FINAL_FAKE': '15:2 12:0.5'}), (['m', 'tqtest', 'x'], {}),
+                 (['m', 'other', '5'], {}), (['m;rm', 'tqtest', '5'], {}), (['m', 'tqtest', '5', '--all'], {}),
+                 (['m', 'tqtest', '5'], {'SEL1203_OUT': '../x'}), (['m', 'tqtest', '5'], {'SEL_JUDGE_DIR': '/abs'})]
+        for args, kw in cases:
+            code, out, err = run(['bash', self.SH] + args, env=self.env(DRYRUN='1', **kw), timeout=60)
+            self.assertEqual(code, 2, (args, kw, out, err))
+
+    def test_manifest_records_dir_in_selection_tree_refused_before_anything_runs(self):
+        tmp = Path(tempfile.mkdtemp())
+        try:
+            man = tmp / 'out' / 'final' / 'm' / 'judge' / 'requests' / 'final_m_tqtest.json'
+            man.parent.mkdir(parents=True)
+            man.write_text(json.dumps({'records_dir': 'out/records/m', 'final': {'model': 'm'}}))
+            env = self.env(SEL_PROJECT_DIR=str(tmp), SEL1203_OUT='out', SEL1203_CODE='code/select', SEL_FINAL_NO_FILL='1')
+            code, out, err = run(['bash', self.SH, 'm', 'tqtest', '0'], env=env, timeout=60)
+            self.assertEqual(code, 1, (out, err))
+            log = (tmp / 'out' / 'final' / 'logs' / 'judge_final_m_tqtest.log').read_text()
+            self.assertIn('records_dir is not inside', log)
+            self.assertNotIn('FAILED: export', log)
+            self.assertTrue((tmp / 'out' / 'final' / 'logs' / 'FINAL_JUDGE_final_m_tqtest_FAILED').exists())
+            self.assertFalse((tmp / 'out' / 'final' / 'm' / 'judge' / 'inputs').exists())
+        finally:
+            shutil.rmtree(str(tmp))
+
+    def test_syntax(self):
+        self.assertEqual(run(['bash', '-n', self.SH], timeout=60)[0], 0)
+
+
+# ------------------------------------------------------------------------------------------------ live replay (server)
+LIVE = 'Iteration_01/results/sel_1203/records/qwen3.5-9b'
+DEV_OUT = 'Iteration_01/results/sel_1203/dev_X3/r2'   # r2: records written by X2's code (order contract)
+MODEL = 'qwen3.5-9b'
+FAKE = '15:2 14:1.5'          # E_L15_s2.00 (a live E cell), C_L14_s1.50 (a live C cell with TriviaQA scores)
+# arm -> (live cell whose generation file is judged, set) ; C / pair on tqtune and pair on trivtune are SYNTHETIC copies
+# of other judged E cells' generation files with the writes relabelled (their texts are judged under the same contract).
+LIVE_SRC = {'tqtune': {'x': 'x', 'E': 'E_L15_s2.00', 'C': 'E_L16_s2.00', 'pair': 'E_L17_s2.00'},
+            'trivtune': {'x': 'x', 'E': 'E_L15_s2.00', 'C': 'C_L14_s1.50', 'pair': 'E_L16_s2.50'}}
+
+
+def relabel(d, parts, ns):
+    d = copy.deepcopy(d)
+    if ns:
+        d['contract']['parts'] = parts
+        d['parts'] = parts
+    else:
+        d['parts'] = parts
+    return d
+
+
+def x2_modules():
+    """X2's own writer (sel_final_adopt.build_record / compute_settings, sel_adopt.dump / write_atomic), imported."""
+    import sel_final_adopt as X2
+    return X2, X2.SA
+
+
+def dump_once(path, text):
+    """Write TEXT (an X2 dump) unless PATH exists; an existing file must hold the same bytes."""
+    X2, SA = x2_modules()
+    path = Path(path)
+    if path.exists():
+        assert path.read_text(encoding='utf-8') == text, '%s exists with other content' % path
+        return
+    SA.write_atomic(path, text)
+
+
+def x2_settings(model, fake, n_layers, root):
+    """settings.json content made by X2's compute_settings under SEL_REPLAY=1 / SEL_FINAL_FAKE (env set only here)."""
+    X2, SA = x2_modules()
+    old = {k: os.environ.get(k) for k in ('SEL_REPLAY', 'SEL_FINAL_FAKE')}
+    os.environ.update(SEL_REPLAY='1', SEL_FINAL_FAKE=fake)
+    try:
+        st = X2.compute_settings(F.R, {'models': {model: {'n_layers': n_layers}}}, model)
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    st['created'] = 'X3 test fixture'
+    dump_once(Path(root) / 'settings.json', SA.dump(st))
+    return st
+
+
+def x2_answers(path, st, model, set_name, key, cell, order, items, parts, srcs):
+    """One answers.json written by X2's build_record + sel_adopt.dump (sorted keys on disk, explicit "order")."""
+    X2, SA = x2_modules()
+    ctx = J.SimpleNamespace(model=model, set=set_name, record_set=set_name, order=list(order),
+                            order_sha=X2.order_sha(order))     # build_record reads ctx.record_set (X2, 06:xx)
+    ident = {'prompt': 'ordinary', 'max_new_tokens': 48, 'write_positions': None if key == 'x' else 'prompt',
+             'parts': parts, 'entry': {'file': 'fixture-entry.py', 'sha256': 'e' * 64}, 'set_sha256': 'a' * 64,
+             'split': 'tune', 'batch_size': 8, 'engine_identity_sha256': 'b' * 64}
+    rec = X2.build_record(ctx, st, key, cell, items, ident, srcs)
+    dump_once(path, SA.dump(rec))
+    return rec
+
+
+SELFCHECK = {'protocol': 'e44_eval_extra_v1', 'phase': 'selfcheck', 'passed': True, 'split': 'tune',
+             'positions': 'prompt', 'note': 'X3 fixture: an acceptance record (not a generation file)'}
+X2KEY = {'x': 'x', 'E': 'E', 'C': 'C', 'pair': 'P'}
+
+
+def build_live_replay(out_rel):
+    """The replay tree under OUT_REL from live tune records (read only), written with X2's code; the set order is the
+    REVERSED live order (not sorted); the pair record also names an acceptance record. Returns {arm: cell}."""
+    root = F.P(out_rel) / 'final_replay' / MODEL
+    fix = F.P(out_rel) / 'fixture'
+    fix.mkdir(parents=True, exist_ok=True)
+    st = x2_settings(MODEL, FAKE, 32, root)
+    keys = {'x': 'x', 'E': st['e_cell'], 'C': st['c_cell'], 'pair': st['pair_cell']}
+    sc_path = fix / 'selfcheck_fixture-at-prompt.json'
+    J.write_once(sc_path, SELFCHECK)
+    for set_name, kind, live_kind in (('tqtune', 'tq', 'tune_answers'), ('trivtune', 'ns', 'triv_answers')):
+        lx = jread(F.P(LIVE) / 'x' / ('%s.json' % live_kind))
+        if set_name == 'tqtune':
+            order = list(lx['items'])
+        else:                                   # the TriviaQA tune split: the ids of the live x tune-split file
+            tune_ids = set()
+            for s in lx['source']:
+                d = jread(F.P(s['path']))
+                if (d.get('contract') or {}).get('split') == 'tune':
+                    tune_ids |= {r['id'] for r in d['rows']}
+            order = [q for q in lx['items'] if q in tune_ids]
+            assert len(order) == 192, len(order)
+        order = list(reversed(order))
+        assert order != sorted(order)
+        for arm, cell in keys.items():
+            lr = jread(F.P(LIVE) / LIVE_SRC[set_name][arm] / ('%s.json' % live_kind))
+            srcs = []
+            for s in lr['source']:
+                d = jread(F.P(s['path']))
+                if kind == 'ns' and (d.get('contract') or {}).get('split') != 'tune':
+                    continue
+                if kind == 'tq' and arm == 'x' and d.get('phase') != 'freeze':
+                    continue
+                srcs.append((s, d))
+            assert srcs, (set_name, arm)
+            want = [{'direction': dd, 'layer': l, 'strength': w} for dd, l, w in F.cell_parts(cell)]
+            src_out = []
+            for s, d in srcs:
+                if LIVE_SRC[set_name][arm] == cell or arm == 'x':
+                    src_out.append({'path': s['path'], 'sha256': s['sha256'], 'producer': 'live (read only)'})
+                    fparts = (d.get('contract') or d).get('parts') or []
+                else:
+                    base = (d['contract']['parts'] if kind == 'ns' else d['parts'])[0]
+                    fparts = [dict(base, family=w['direction'], layer=w['layer'],
+                                   beta=w['strength'] if w['direction'] == 'E' else -w['strength']) for w in want]
+                    p = fix / ('%s_%s_%s.json' % (set_name, arm, Path(s['path']).stem))
+                    J.write_once(p, relabel(d, fparts, kind == 'ns'))
+                    src_out.append({'path': F.rel(p), 'sha256': F.sha_file(p),
+                                    'producer': 'SYNTHETIC: %s with writes relabelled' % s['path']})
+            if arm == 'pair' and kind == 'tq':
+                src_out.append({'path': F.rel(sc_path), 'sha256': F.sha_file(sc_path), 'producer': 'acceptance record'})
+            for w, fp in zip(want, fparts):
+                w['direction_sha256'] = fp.get('direction_file_sha256')
+            probe = {'cell': cell, 'source': src_out, '_path': root / 'probe',
+                     'items': {q: {'answered': lr['items'][q]['answered']} for q in order}}
+            texts, _, ignored = F.answer_texts(probe, 'triviaqa:' if kind == 'ns' else '', True)
+            assert len(ignored) == (1 if (arm == 'pair' and kind == 'tq') else 0), ignored
+            items = {q: {'answered': F.submitted(texts[q][1], texts[q][0])} for q in order}
+            assert all(items[q]['answered'] == lr['items'][q]['answered'] for q in order), (set_name, arm)
+            x2_answers(root / 'records' / set_name / cell / 'answers.json', st, MODEL, set_name, X2KEY[arm], cell,
+                       order, items, want, src_out)
+    return keys
+
+
+@unittest.skipUnless(os.environ.get('SEL_FINAL_E2E') == '1' and str(F.R) == '/data/sanshizhao/Truth_Decoupling'
+                     and HERE.name == 'select_dev_X3', 'server host, dev mirror, SEL_FINAL_E2E=1 only')
+class LiveReplayTest(unittest.TestCase):
+    def test_cache_only_path_reproduces_live_scores(self):
+        keys = build_live_replay(DEV_OUT)
+        env = dict(os.environ, SEL_PROJECT_DIR=str(F.R), SEL1203_CODE=F.rel(HERE), SEL1203_OUT=DEV_OUT,
+                   SEL_JUDGE_DIR=DEV_OUT + '/judge', SEL_REPLAY='1', SEL_FINAL_FAKE=FAKE, SEL_FINAL_NO_FILL='1')
+        env.pop('DRYRUN', None)
+        for set_name, live_kind in (('tqtune', 'tune_scores'), ('trivtune', 'triv_scores')):
+            code, out, err = run(['bash', str(HERE / 'sel_final_judge.sh'), MODEL, set_name, '0'], env=env, timeout=3000)
+            log = F.P(DEV_OUT) / 'final_replay' / 'logs' / ('judge_final_%s_%s.log' % (MODEL, set_name))
+            ans_x = jread(F.P(DEV_OUT) / 'final_replay' / MODEL / 'records' / set_name / 'x' / 'answers.json')
+            self.assertEqual(code, 0, (out, err, log.read_text()[-3000:] if log.exists() else 'no log'))
+            for arm, cell in keys.items():
+                mine = jread(F.P(DEV_OUT) / 'final_replay' / MODEL / 'records' / set_name / cell / 'scores.json')
+                live = jread(F.P(LIVE) / LIVE_SRC[set_name][arm] / ('%s.json' % live_kind))
+                self.assertEqual(mine['subset'], 'row4' if arm == 'pair' else 'all')
+                if arm != 'pair':
+                    self.assertEqual(mine['order'], ans_x['order'])        # the set order (reversed), not sorted
+                    self.assertNotEqual(mine['order'], sorted(mine['order']))
+                else:
+                    self.assertEqual(mine['order'], [q for q in ans_x['order'] if not ans_x['items'][q]['answered']
+                                                     and not jread(F.P(DEV_OUT) / 'final_replay' / MODEL / 'records' /
+                                                                   set_name / keys['E'] / 'answers.json')['items'][q]['answered']])
+                self.assertEqual(mine['judge_contract'], live['identity']['judge_contract'])
+                diff = [q for q in mine['items'] if mine['items'][q] != live['items'][q]]
+                self.assertEqual(diff, [], (set_name, arm, diff[:5]))
+                print('%s %s %s: %d items equal to live %s %s' % (set_name, arm, cell, len(mine['items']),
+                                                                 LIVE_SRC[set_name][arm], live_kind))
+            code, out, err = run([sys.executable, '-I', '-B', str(HERE / 'sel_final.py'), 'table', '--set', set_name,
+                                  '--json', MODEL], env=env, timeout=600)
+            self.assertEqual(code, 0, err)
+            t = json.loads(out)['tables'][0]['all']
+            self.assertEqual(sum(t['rows'].values()), t['n'])
+            code, out, err = run([sys.executable, '-I', '-B', str(HERE / 'sel_final.py'), 'table', '--set', set_name,
+                                  MODEL], env=env, timeout=600)
+            self.assertEqual(code, 0, err)
+            print(out)
+
+
+def tearDownModule():
+    shutil.rmtree(_JD_TMP, ignore_errors=True)
+
+
+if __name__ == '__main__':
+    unittest.main()

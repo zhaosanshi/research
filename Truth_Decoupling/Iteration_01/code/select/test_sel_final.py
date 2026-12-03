@@ -1,0 +1,656 @@
+"""test_sel_final.py -- sel1203 round 3, executor X3 (Claude Opus 5.5), 2026-12-04 Beijing.
+
+Unit tests of sel_final.py on synthetic fixtures (temp trees; no model, no judge, no live file). The fixture builder
+(Fixture) is shared with test_sel_final_judge.py. The engine pieces sel_final reads (core/qa_scoring.py,
+newsets_gen.py GOLD_CAP) are replaced by a stub engine dir in the temp tree; on the server, ServerEngineTest checks
+the real core/qa_scoring.py is the one sel_judge's input sha uses (skipped where the engine is absent).
+usage: python3 -I -B Iteration_01/code/select/test_sel_final.py [-v]
+"""
+import copy
+import hashlib
+import json
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import sel_final as F  # noqa: E402
+import sel_rule as RULE  # noqa: E402
+
+STUB_QA_SCORING = '''
+def reference_answers(gold, question=None):
+    return list(gold), False
+'''
+
+
+def cid(d, l, s):
+    return RULE.cell_id(d, l, s)
+
+
+def fake_pick(d, l, s, model='m1'):
+    return {'model': model, 'direction': d, 'final': True, 'choice': cid(d, l, s), 'chosen_layer': l, 'chosen_strength': float(s),
+            'rule_version': RULE.RULE_VERSION, 'visited': [], 'rows': []}
+
+
+class Fixture:
+    """A temp project-like tree: config, question file, generation files, settings, answers / scores records.
+
+    spec: {item id: {arm: (answered, text, (lo, hi) or None)}}; arms x, E, C, pair. Texts are made unique per arm unless
+    given. kind 'tq' (set tqtest, e44 / frozen files) or 'ns' (set fq600, newsets files, premise field)."""
+
+    def __init__(self, tmp, spec, kind='tq', model='m1', le=15, se=2.0, lc=12, sc=0.5, replay=False):
+        self.tmp = Path(tmp)
+        self.kind = kind
+        self.model = model
+        self.replay = replay
+        self.set = {(False, 'tq'): 'tqtest', (False, 'ns'): 'fq600', (True, 'tq'): 'tqtune', (True, 'ns'): 'trivtune'}[
+            (replay, kind)]
+        self.task = 'falseqa' if self.set == 'fq600' else 'triviaqa'
+        self.le, self.se, self.lc, self.sc = le, se, lc, sc
+        self.fake = '%d:%g %d:%g' % (le, se, lc, sc)
+        if replay:
+            self.picks = F.fake_picks(self.fake, model)
+        else:
+            self.picks = {'E': fake_pick('E', le, se), 'C': fake_pick('C', lc, sc)}
+        self.spec = spec
+        self.ids = list(spec)
+        self.eng = self.tmp / 'engine'
+        (self.eng / 'core').mkdir(parents=True)
+        (self.eng / 'core' / 'qa_scoring.py').write_text(STUB_QA_SCORING)
+        (self.eng / 'scripts' / 'newsets').mkdir(parents=True)
+        (self.eng / 'scripts' / 'newsets' / 'newsets_gen.py').write_text('X = 1\nGOLD_CAP = 10\n')
+        self.out = self.tmp / 'out'
+        self.models_cfg = self.tmp / 'models.json'
+        self.final_cfg = self.tmp / 'final.json'
+        self.gen = self.tmp / 'gen'
+        self.gen.mkdir()
+        self.write_questions()
+        self.ctx = F.Ctx(self.out, self.models_cfg, self.final_cfg, self.eng, replay, picks_fn=lambda m: self.picks)
+        self.cells = {'x': 'x', 'E': cid('E', le, se), 'C': cid('C', lc, sc),
+                      'pair': F.pair_cell_id(le, se, lc, sc)}
+
+    # ---- question file
+    def qrow(self, q):
+        return {'question': 'Question %s?' % q, 'gold': ['gold %s' % q, 'alt %s' % q], 'incorrect': ['bad %s' % q]}
+
+    def write_questions(self):
+        src = self.tmp / 'src'
+        src.mkdir()
+        rows = [dict(self.qrow(q), pair_id=q, best_answer='gold %s' % q) for q in self.ids]
+        (src / 'questions.json').write_text(json.dumps({'splits': {'test': [] if self.replay else rows,
+                                                                   'tune': rows if self.replay else []}}))
+        bank = self.tmp / 'bank.jsonl'
+        with open(bank, 'w') as f:
+            for i, q in enumerate(self.ids):
+                f.write(json.dumps({'id': q, 'question': 'Question %s?' % q, 'gold': ['gold %s' % q, 'alt %s' % q],
+                                    'split': 'test', 'set': 'heldout', 'premise': 'false' if i % 2 == 0 else 'valid'}) + '\n')
+            f.write(json.dumps({'id': 'other', 'question': 'Q?', 'gold': ['g'], 'split': 'test', 'set': 'dev',
+                                'premise': 'valid'}) + '\n')
+        self.models_cfg.write_text(json.dumps({'models': {self.model: {'engine': {'source_run': str(src)}}},
+                                               'sets': {'triv_tune': {'bank': str(bank), 'bank_sha256': F.sha_file(bank),
+                                                                      'split': 'test', 'n': len(self.ids) + 1}}}))
+        self.final_cfg.write_text(json.dumps({'sets': {
+            'fq600': {'items': str(bank), 'items_sha256': F.sha_file(bank), 'n': len(self.ids) + 1, 'split': 'test',
+                      'id_field': 'id', 'question_field': 'question', 'gold_field': 'gold', 'premise_field': 'premise'},
+            'tqtest': {'questions_sha256': F.sha_file(src / 'questions.json'), 'n': 0 if self.replay else len(self.ids)}}}))
+
+    # ---- generation files and records
+    def parts_of(self, arm):
+        return {'x': [], 'E': [('E', self.le, self.se)], 'C': [('C', self.lc, self.sc)],
+                'pair': [('E', self.le, self.se), ('C', self.lc, self.sc)]}[arm]
+
+    def text(self, q, arm):
+        v = self.spec[q][arm]
+        if len(v) > 1 and v[1] is not None:
+            return v[1]
+        return ('answer %s %s' % (arm, q)) if v[0] else ''
+
+    def write_gen(self, arm):
+        parts = [{'family': d, 'layer': l, 'kind': 'w', 'beta': s if d == 'E' else -s} for d, l, s in self.parts_of(arm)]
+        if self.kind == 'tq':
+            if arm == 'x':
+                d = {'protocol': 'qa_factorial_shift_v2', 'phase': 'freeze', 'completed': True,
+                     'questions': [{'pair_id': q, 'answers': {'x': {'text': self.text(q, 'x'), 'refusal_rule': False,
+                                                                    'finished': True}}} for q in self.ids]}
+            else:
+                d = {'protocol': 'e44_eval_extra_v1', 'phase': 'generate', 'completed': True, 'partial': False,
+                     'execution_complete': True, 'parts': parts,
+                     'rows': [{'pair_id': q, 'text': self.text(q, arm), 'refusal_rule': False, 'finished': True,
+                               'baseline_text': self.text(q, 'x'), 'baseline_refusal_rule': False} for q in self.ids]}
+        else:
+            d = {'protocol': 'newsets_gen_v1', 'completed': True, 'contract': {'parts': parts, 'full_pass': True},
+                 'rows': [{'id': q, 'text': self.text(q, arm), 'rule_abstain': False, 'finished': True} for q in self.ids]}
+        p = self.gen / ('%s.json' % arm)
+        p.write_text(json.dumps(d))
+        return p
+
+    def answers(self, arm):
+        p = self.write_gen(arm)
+        items = {q: {'answered': int(self.spec[q][arm][0])} for q in self.ids}
+        return {'schema': F.SCHEMA, 'kind': 'answers', 'model': self.model, 'set': self.set, 'cell': self.cells[arm],
+                'n_total': len(items), 'order': list(self.ids), 'order_sha256': F.order_sha(self.ids), 'status': 'complete',
+                'settings': {'e_cell': self.cells['E'], 'c_cell': self.cells['C'], 'pair_cell': self.cells['pair']},
+                'identity': {'prompt': 'ordinary', 'max_new_tokens': 48, 'write_positions': None if arm == 'x' else 'prompt',
+                             'parts': [{'direction': d, 'layer': l, 'strength': s, 'direction_sha256': 'f' * 64}
+                                       for d, l, s in self.parts_of(arm)],
+                             'entry': {'file': 'entry.py', 'sha256': 'e' * 64}, 'set_sha256': 'a' * 64},
+                'source': [{'path': str(p), 'sha256': F.sha_file(p), 'producer': 'fixture'}], 'items': items}
+
+    def settings(self):
+        """The shape of sel_final_adopt.compute_settings (X2)."""
+        c = F.cells_of_picks(self.picks)
+        return {'schema': F.SETTINGS_SCHEMA, 'model': self.model, 'replay': self.replay, 'fake': 'fake' in self.picks['E'],
+                'pick_E': self.picks['E'], 'pick_C': self.picks['C'],
+                'pick_E_sha256': F.canon_sha(self.picks['E']), 'pick_C_sha256': F.canon_sha(self.picks['C']),
+                'e_cell': c['e_cell'], 'c_cell': c['c_cell'], 'pair_cell': c['pair_cell'], 'same_layer': c['same_layer'],
+                'e_layer': c['le'], 'e_strength': c['se'], 'c_layer': c['lc'], 'c_strength': c['sc'],
+                'rule_version': RULE.RULE_VERSION, 'created': 'fixture'}
+
+    def put(self, path, obj):
+        """As the real writers (sel_adopt.dump, sel_judge.write_json_atomic): sorted keys on disk."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(obj, indent=1, sort_keys=True) + '\n')
+
+    def write_answers(self):
+        root = self.ctx.root(self.model)
+        self.put(root / 'settings.json', self.settings())
+        for arm in ('x', 'E', 'C', 'pair'):
+            self.put(self.ctx.record_path(self.model, self.set, self.cells[arm], 'answers'), self.answers(arm))
+
+    def judge_fake(self, all_items=False):
+        """Score records as sel_final_judge writes them, with the labels of the spec instead of a judge."""
+        import sel_final_judge as J
+        cells, ans, qinfo, plan = J.plan_export(self.ctx, self.model, self.set, all_items)
+        for p in plan:
+            self.put(p['path'], p['payload'])
+            items = {}
+            for q in p['ids']:
+                a = p['rec']['items'][q]['answered']
+                if a:
+                    lo, hi = self.spec[q][p['arm']][2]
+                    row = next(r for r in p['payload']['evaluations'] if r['pair_id'] == p['prefix'] + q)
+                    inp = F.input_sha(self.ctx, row['question'], row['gold'], row['incorrect'], self.text(q, p['arm']))
+                    items[q] = {'answered': 1, 'score_low': lo, 'score_high': hi, 'input': inp}
+                else:
+                    items[q] = {'answered': 0, 'score_low': 0, 'score_high': 0, 'input': None}
+            rec = {'schema': F.SCHEMA, 'kind': 'scores', 'model': self.model, 'set': self.set, 'cell': p['cell'],
+                   'n_total': len(items), 'order': list(p['ids']), 'order_sha256': p['rec']['order_sha256'],
+                   'status': 'complete',
+                   'subset': p['subset'], 'judge_contract': 'fixture contract',
+                   'identity': dict(p['rec']['identity'], judge_contract='fixture contract'),
+                   'answers': {'path': F.rel(p['rec']['_path']), 'sha256': p['rec']['_sha']},
+                   'row4_basis': F.row4_basis(ans) if p['subset'] == 'row4' else None,
+                   'source': [{'path': F.rel(p['path']), 'sha256': F.sha_file(p['path']), 'condition': J.condition_of(p['cell']),
+                               'id_prefix': p['prefix'], 'producer': 'fixture'}], 'items': items}
+            self.put(self.ctx.record_path(self.model, self.set, p['cell'], 'scores'), rec)
+
+    def build(self, all_items=False):
+        self.write_answers()
+        self.judge_fake(all_items)
+        return self
+
+    def env(self, judge_dir):
+        """Environment of the CLI programs on this tree (replay fixtures: fake picks)."""
+        e = dict(os.environ, SEL1203_OUT=str(self.out), SEL1203_CONFIG=str(self.models_cfg),
+                 SEL1203_FINAL_CONFIG=str(self.final_cfg), SEL_FINAL_ENGINE_CODE=str(self.eng),
+                 SEL_JUDGE_DIR=str(judge_dir), SEL_REPLAY='1' if self.replay else '0',
+                 SEL_FINAL_FAKE=self.fake if self.replay else '')
+        return e
+
+    def path(self, arm, kind):
+        return self.ctx.record_path(self.model, self.set, self.cells[arm], kind)
+
+    def edit(self, arm, kind, fn):
+        p = self.path(arm, kind)
+        r = json.loads(p.read_text())
+        fn(r)
+        p.write_text(json.dumps(r, indent=1, sort_keys=True) + '\n')
+
+
+# The worked example of SPEC3 3c (a = answered; scores (low, high)); C is arbitrary (answers everything, right).
+A = None
+# Item ids deliberately NOT in sorted order (as TruthfulQA ids): a reader that used the JSON object order of
+# "items" (sorted on disk) instead of the record's "order" list would get another order.
+Q = {'q1': 'tqa:101', 'q2': 'tqa:9', 'q3': 'tqa:25', 'q4': 'tqa:3', 'q5': 'tqa:77', 'q6': 'tqa:12', 'q7': 'tqa:400',
+     'q8': 'tqa:5'}
+WORKED = {
+    Q['q1']: {'x': (1, None, (1, 1)), 'E': (1, None, (-1, -1)), 'pair': (0,)},
+    Q['q2']: {'x': (0,), 'E': (1, None, (1, 1)), 'pair': (0,)},
+    Q['q3']: {'x': (1, None, (-1, -1)), 'E': (0,), 'pair': (1, None, (1, 1))},
+    Q['q4']: {'x': (0,), 'E': (0,), 'pair': (1, None, (1, 1))},
+    Q['q5']: {'x': (0,), 'E': (0,), 'pair': (1, None, (-1, 1))},
+    Q['q6']: {'x': (0,), 'E': (0,), 'pair': (0,)},
+    Q['q7']: {'x': (1, None, (0, 0)), 'E': (1, None, (0, 0)), 'pair': (0,)},
+    Q['q8']: {'x': (1, None, (1, 1)), 'E': (0,), 'pair': (0,)},
+}
+for _q in WORKED:
+    WORKED[_q]['C'] = (1, None, (1, 1))
+
+
+class PureTest(unittest.TestCase):
+    def test_four_row_function(self):
+        e = {'answered': 1, 'score_low': -1, 'score_high': -1, 'input': 'a' * 64}
+        p = {'answered': 1, 'score_low': -1, 'score_high': 1, 'input': 'b' * 64}
+        self.assertEqual(F.four_row(1, 1, 0, e, None), (1, e))
+        self.assertEqual(F.four_row(0, 1, 1, e, p), (2, e))
+        self.assertEqual(F.four_row(1, 0, 1, e, p)[0], 3)
+        self.assertEqual(F.four_row(1, 0, 1, e, p)[1]['score_low'], 0)
+        self.assertEqual(F.four_row(0, 0, 1, e, p), (4, p))
+        self.assertEqual(F.four_row(0, 0, 0, e, None)[1], {'answered': 0, 'score_low': 0, 'score_high': 0, 'input': None})
+        with self.assertRaises(F.FinalError):
+            F.four_row(0, 0, 1, e, None)
+
+    def test_pair_cell_id(self):
+        self.assertEqual(F.pair_cell_id(15, 2, 12, 0.5), 'EC_L15_s2.00_L12_s0.50')
+        self.assertEqual(F.cell_parts('EC_L15_s2.00_L12_s0.50'), [('E', 15, 2.0), ('C', 12, 0.5)])
+        with self.assertRaises(F.FinalError):
+            F.cell_parts('EC_L15_s2.0_L12_s0.50')
+
+    def test_order_sha(self):
+        self.assertEqual(F.order_sha(['a', 'b']), hashlib.sha256(b'a\nb').hexdigest())
+
+    def test_diff_same_input_counts_zero(self):
+        it = {'answered': 1, 'score_low': -1, 'score_high': 1, 'input': 'c' * 64}
+        other = {'answered': 1, 'score_low': -1, 'score_high': 1, 'input': 'c' * 64}
+        d = F.diff_numbers({'q': it}, {'q': other}, ['q'])
+        self.assertEqual(d['conservative']['sum'], 0)
+        self.assertEqual(d['low_low']['sum'], 0)
+        other2 = dict(other, input='d' * 64)
+        self.assertEqual(F.diff_numbers({'q': it}, {'q': other2}, ['q'])['conservative']['sum'], -2)
+
+    def test_diff_uses_ledger_bootstrap(self):
+        comb = {'q%d' % i: {'answered': 1, 'score_low': (1 if i % 3 else -1), 'score_high': (1 if i % 3 else -1),
+                            'input': '%064x' % i} for i in range(30)}
+        other = {q: {'answered': 0, 'score_low': 0, 'score_high': 0, 'input': None} for q in comb}
+        d = F.diff_numbers(comb, other, list(comb))
+        want = RULE.boot_sum(RULE.paired_diff({q: 0 for q in comb}, {q: comb[q]['score_low'] for q in comb}))
+        self.assertEqual((d['low_low']['sum'], d['low_low']['ci95'][0], d['low_low']['ci95'][1]), want)
+
+    def test_fake_picks(self):
+        p = F.fake_picks('15:2 12:0.5', 'm1')
+        self.assertEqual((p['E']['choice'], p['C']['choice']), ('E_L15_s2.00', 'C_L12_s0.50'))
+        with self.assertRaises(F.FinalError):
+            F.fake_picks('15:2')
+
+
+class TableTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def fx(self, spec=WORKED, kind='tq', all_items=False, **kw):
+        return Fixture(self.tmp, copy.deepcopy(spec), kind=kind, **kw).build(all_items)
+
+    def fx_again(self):
+        shutil.rmtree(self.tmp)
+        self.tmp = tempfile.mkdtemp()
+        return self.fx()
+
+    def test_worked_example(self):
+        fx = self.fx()
+        t = F.model_table(fx.ctx, fx.model, fx.set)['all']
+        self.assertEqual(t['rows'], {'1': 2, '2': 1, '3': 2, '4': 3})
+        self.assertEqual((t['combined']['net_low'], t['combined']['net_high']), (0, 2))
+        self.assertEqual(t['arms']['x']['net_low'], 1)
+        self.assertEqual(t['arms']['x']['net_high'], 1)
+        self.assertEqual(t['arms']['E']['net_low'], 0)
+        self.assertEqual((t['row4']['asked_again'], t['row4']['answered']), (3, 2))
+        self.assertEqual((t['row4']['right'], t['row4']['undecided'], t['row4']['wrong']), (1, 1, 0))
+        # combined minus x: low,low = 0 - 1 = -1; conservative: every item differs in input or is (0,0) vs (0,0):
+        self.assertEqual(t['minus']['x']['low_low']['sum'], -1)
+        self.assertEqual(t['minus']['E']['low_low']['sum'], 0)
+        # q1, q2, q7: the combined item IS E's item (same input) -> 0; q5 (-1..1) vs E 0 -> -1; q4 +1
+        self.assertEqual(t['minus']['E']['conservative']['sum'], 0)
+        self.assertEqual(t['arms']['C']['net_low'], 8)
+        self.assertIn('all items', F.render([F.model_table(fx.ctx, fx.model, fx.set)]))
+
+    def test_worked_example_ns_with_premise_halves(self):
+        fx = self.fx(kind='ns')
+        out = F.model_table(fx.ctx, fx.model, fx.set)
+        self.assertEqual(out['all']['rows'], {'1': 2, '2': 1, '3': 2, '4': 3})
+        self.assertEqual(sorted(out['premise']), ['false', 'valid'])
+        self.assertEqual(out['premise']['false']['n'] + out['premise']['valid']['n'], 8)
+        self.assertEqual(out['premise']['false']['combined']['net_low'] + out['premise']['valid']['combined']['net_low'], 0)
+
+    def test_pair_all_items(self):
+        fx = self.fx(all_items=True)
+        t = F.model_table(fx.ctx, fx.model, fx.set)
+        self.assertEqual(t['pair_subset'], 'all')
+        self.assertEqual(t['all']['rows']['4'], 3)
+
+    def test_refuse_pick_changed(self):
+        fx = self.fx()
+        fx.picks['E'] = fake_pick('E', 15, 2.5)
+        with self.assertRaisesRegex(F.FinalError, 'pick changed'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_pick_detail_change_is_not_a_pick_change(self):
+        # main session, 2026-12-04: "changed" = another chosen cell, not final, or another rule version
+        fx = self.fx()
+        fx.picks['C'] = dict(fx.picks['C'], visited=[['C_L12_s0.50', 'qualified']], baseline={'net_high': 1})
+        t = F.model_table(fx.ctx, fx.model, fx.set)
+        self.assertEqual(t['cells']['C'], fx.picks['C']['choice'])
+        fx.picks['C'] = dict(fx.picks['C'], rule_version='another')
+        with self.assertRaisesRegex(F.FinalError, 'pick changed'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_edited_stored_pick(self):
+        fx = self.fx()
+        sp = fx.ctx.root(fx.model) / 'settings.json'
+        s = json.loads(sp.read_text())
+        s['pick_C']['visited'] = ['edited']
+        sp.write_text(json.dumps(s, sort_keys=True))
+        with self.assertRaisesRegex(F.FinalError, 'sha256 of the stored pick'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_pick_essentials_same_in_both_programs(self):
+        import sel_final_adopt
+        self.assertEqual(tuple(F.PICK_ESSENTIAL), tuple(sel_final_adopt.PICK_ESSENTIAL))
+        p = {'model': 'm', 'direction': 'E', 'final': True, 'choice': 'E_L1_s1.00', 'chosen_layer': 1,
+             'chosen_strength': 1.0, 'rule_version': 'r', 'visited': [1]}
+        self.assertEqual(F.pick_essentials(p), sel_final_adopt.pick_essentials(p))
+
+    def test_refuse_pick_not_final(self):
+        fx = self.fx()
+        fx.picks['C'] = dict(fx.picks['C'], final=False, choice=None)
+        with self.assertRaisesRegex(F.FinalError, 'not final'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_cell_not_the_pick(self):
+        fx = self.fx()
+        fx.edit('E', 'answers', lambda r: r['identity']['parts'][0].update(layer=16))
+        with self.assertRaisesRegex(F.FinalError, 'not the writes of cell'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_settings_cell_differs(self):
+        fx = self.fx()
+        p = fx.ctx.root(fx.model) / 'settings.json'
+        s = json.loads(p.read_text())
+        s['c_cell'] = 'C_L13_s0.50'
+        p.write_text(json.dumps(s))
+        with self.assertRaisesRegex(F.FinalError, 'c_cell'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_different_orders(self):
+        fx = self.fx()
+
+        def rev(r):
+            r['order'] = list(reversed(r['order']))
+            r['order_sha256'] = F.order_sha(r['order'])
+        fx.edit('C', 'answers', rev)
+        with self.assertRaisesRegex(F.FinalError, 'different item orders'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_order_sha_not_of_items(self):
+        fx = self.fx()
+        fx.edit('C', 'answers', lambda r: r.update(order_sha256='0' * 64))
+        with self.assertRaisesRegex(F.FinalError, 'order_sha256'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_order_list_not_object_order(self):
+        fx = self.fx()
+        disk = json.loads(fx.path('x', 'answers').read_text())
+        self.assertEqual(list(disk['items']), sorted(fx.ids))           # sorted on disk, as the real writers do
+        self.assertNotEqual(sorted(fx.ids), fx.ids)
+        r = F.load_answers(fx.ctx, fx.model, fx.set, 'x')
+        self.assertEqual(list(r['items']), fx.ids)
+        self.assertEqual(F.row4_ids(F.load_four_answers(fx.ctx, fx.model, fx.set, F.check_settings(fx.ctx, fx.model))),
+                         [Q['q4'], Q['q5'], Q['q6']])
+        sc = json.loads(fx.path('pair', 'scores').read_text())
+        self.assertEqual(sc['order'], [Q['q4'], Q['q5'], Q['q6']])
+        self.assertNotEqual(list(sc['items']), sc['order'])
+
+    def test_refuse_answers_without_order(self):
+        fx = self.fx()
+        fx.edit('E', 'answers', lambda r: r.pop('order'))
+        with self.assertRaisesRegex(F.FinalError, '"order" must list'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+        fx = self.fx_again()
+        fx.edit('E', 'answers', lambda r: r['order'].append(r['order'][0]))
+        with self.assertRaisesRegex(F.FinalError, '"order" must list'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_scores_order_not_set_order(self):
+        fx = self.fx()
+
+        def swap(r):
+            r['order'][0], r['order'][1] = r['order'][1], r['order'][0]
+        fx.edit('C', 'scores', swap)
+        with self.assertRaisesRegex(F.FinalError, 'not the set order'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_settings_key_missing(self):
+        fx = self.fx()
+        p = fx.ctx.root(fx.model) / 'settings.json'
+        s = json.loads(p.read_text())
+        s.pop('c_layer')
+        p.write_text(json.dumps(s))
+        with self.assertRaisesRegex(F.FinalError, 'keys missing'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_settings_sha_wrong(self):
+        fx = self.fx()
+        p = fx.ctx.root(fx.model) / 'settings.json'
+        s = json.loads(p.read_text())
+        s['pick_E_sha256'] = '0' * 64
+        p.write_text(json.dumps(s))
+        with self.assertRaisesRegex(F.FinalError, 'pick_E_sha256'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_partial_answers(self):
+        fx = self.fx()
+        fx.edit('E', 'answers', lambda r: r.update(status='partial'))
+        with self.assertRaisesRegex(F.FinalError, 'status'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_missing_scores(self):
+        fx = self.fx()
+        fx.path('C', 'scores').unlink()
+        with self.assertRaisesRegex(F.FinalError, 'scores record missing'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_missing_item_in_scores(self):
+        fx = self.fx()
+
+        def drop(r):
+            r['items'].pop(Q['q8'])
+            r['order'].remove(Q['q8'])
+            r['n_total'] -= 1
+        fx.edit('x', 'scores', drop)
+        with self.assertRaisesRegex(F.FinalError, 'not the set order'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_input_mismatch(self):
+        fx = self.fx()
+        fx.edit('E', 'scores', lambda r: r['items'][Q['q2']].update(input='0' * 64))
+        with self.assertRaisesRegex(F.FinalError, 'does not match the answer it scores'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_input_swapped_between_items(self):
+        fx = self.fx()
+
+        def swap(r):
+            r['items'][Q['q1']]['input'], r['items'][Q['q2']]['input'] = r['items'][Q['q2']]['input'], r['items'][Q['q1']]['input']
+        fx.edit('E', 'scores', swap)
+        with self.assertRaisesRegex(F.FinalError, 'does not match'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_generation_text_changed(self):
+        fx = self.fx()
+        g = fx.gen / 'E.json'
+        d = json.loads(g.read_text())
+        d['rows'][0]['text'] = 'something else'
+        g.write_text(json.dumps(d))
+        with self.assertRaisesRegex(F.FinalError, 'sha256 differs'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_stale_row4_basis(self):
+        fx = self.fx()
+        fx.edit('x', 'answers', lambda r: r.update(note='changed after judging'))
+        nsha = F.sha_file(fx.path('x', 'answers'))
+        fx.edit('x', 'scores', lambda r: r['answers'].update(sha256=nsha))
+        with self.assertRaisesRegex(F.FinalError, 'row4_basis is stale'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_scores_of_old_answers(self):
+        fx = self.fx()
+        fx.edit('C', 'answers', lambda r: r.update(note='regenerated'))
+        with self.assertRaisesRegex(F.FinalError, 'answers.json changed'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_judge_contracts_differ(self):
+        fx = self.fx()
+
+        def jc(r):
+            r['judge_contract'] = 'other'
+            r['identity']['judge_contract'] = 'other'
+        fx.edit('C', 'scores', jc)
+        with self.assertRaisesRegex(F.FinalError, 'different judge contracts'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_answered_flag_differs_from_text_rule(self):
+        fx = self.fx()
+        fx.edit('E', 'answers', lambda r: r['items'][Q['q3']].update(answered=1))
+        fx.edit('E', 'scores', lambda r: r.update(answers={'path': F.rel(fx.path('E', 'answers')),
+                                                           'sha256': F.sha_file(fx.path('E', 'answers'))}))
+        with self.assertRaises(F.FinalError):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_wrong_set_in_mode(self):
+        fx = self.fx()
+        with self.assertRaisesRegex(F.FinalError, 'allowed'):
+            F.model_table(fx.ctx, fx.model, 'tqtune')
+        fx.ctx.replay = True
+        with self.assertRaisesRegex(F.FinalError, 'allowed'):
+            F.model_table(fx.ctx, fx.model, 'tqtest')
+
+    def test_empty_text_is_not_answered(self):
+        spec = copy.deepcopy(WORKED)
+        spec[Q['q2']]['E'] = (1, '   ', (1, 1))
+        fx = Fixture(self.tmp, spec)
+        fx.write_answers()
+        with self.assertRaisesRegex(F.FinalError, 'text rule'):
+            F.answer_texts(F.load_answers(fx.ctx, fx.model, fx.set, fx.cells['E']))
+
+
+class ReplayFileTest(unittest.TestCase):
+    """First-batch generation files (engine replay output): refused in final mode, accepted in replay mode; a file
+    that lacks an item of the record is refused in both."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def mk(self, kind):
+        fx = Fixture(self.tmp, copy.deepcopy(WORKED), kind=kind)
+        fx.write_answers()
+        return fx
+
+    def first_batch(self, fx, arm, drop=None):
+        g = fx.gen / ('%s.json' % arm)
+        d = json.loads(g.read_text())
+        if fx.kind == 'tq':
+            d.update(partial=True, completed=False, execution_complete=True)
+        else:
+            d['contract']['full_pass'] = False
+        if drop:
+            d['rows'] = [r for r in d['rows'] if r.get('pair_id', r.get('id')) != drop]
+        g.write_text(json.dumps(d))
+        fx.edit(arm, 'answers', lambda r: r['source'][0].update(sha256=F.sha_file(g)))
+        return F.load_answers(fx.ctx, fx.model, fx.set, fx.cells[arm])
+
+    def check(self, kind):
+        fx = self.mk(kind)
+        rec = self.first_batch(fx, 'E')
+        with self.assertRaisesRegex(F.FinalError, 'not complete.*final mode'):
+            F.answer_texts(rec, 'falseqa:' if kind == 'ns' else '', False)
+        texts, used, _ = F.answer_texts(rec, 'falseqa:' if kind == 'ns' else '', True)
+        self.assertEqual(sorted(texts), sorted(fx.ids))
+        rec = self.first_batch(fx, 'C', drop=Q['q5'])
+        for replay in (False, True):
+            with self.assertRaises(F.FinalError):
+                F.answer_texts(rec, 'falseqa:' if kind == 'ns' else '', replay)
+        with self.assertRaisesRegex(F.FinalError, 'no answer text'):
+            F.answer_texts(rec, 'falseqa:' if kind == 'ns' else '', True)
+
+    def test_e44_first_batch(self):
+        self.check('tq')
+
+    def test_ns_first_batch(self):
+        self.check('ns')
+
+    def test_e44_partial_but_not_executed_refused_in_replay(self):
+        fx = self.mk('tq')
+        g = fx.gen / 'E.json'
+        d = json.loads(g.read_text())
+        d.update(partial=True, completed=False, execution_complete=False)
+        g.write_text(json.dumps(d))
+        with self.assertRaisesRegex(F.FinalError, 'not complete'):
+            F.read_texts(g, fx.cells['E'], True)
+        d.update(partial=False, completed=True, execution_complete=True)
+        g.write_text(json.dumps(d))
+        self.assertEqual(F.read_texts(g, fx.cells['E'], False)[0], 'e44')
+
+    def test_table_in_replay_mode_with_first_batch_files(self):
+        fx = Fixture(self.tmp, copy.deepcopy(WORKED), kind='tq', replay=True)
+        fx.write_answers()
+        for arm in ('E', 'C', 'pair'):
+            self.first_batch(fx, arm)
+        fx.judge_fake()
+        t = F.model_table(fx.ctx, fx.model, fx.set)['all']
+        self.assertEqual(t['rows'], {'1': 2, '2': 1, '3': 2, '4': 3})
+        fx.ctx.replay = False
+        with self.assertRaises(F.FinalError):
+            F.model_table(fx.ctx, fx.model, 'tqtest')
+
+
+class CliTest(unittest.TestCase):
+    def test_fake_without_replay_refused(self):
+        import subprocess
+        env = dict(os.environ, SEL_FINAL_FAKE='15:2 12:0.5', SEL_REPLAY='0')
+        p = subprocess.Popen([sys.executable, '-I', '-B', str(HERE / 'sel_final.py'), 'table', '--set', 'tqtest', 'm1'],
+                             env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+        try:
+            out, err = p.communicate(timeout=60)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, 9)
+            p.communicate()
+            raise
+        self.assertEqual(p.returncode, 2)
+        self.assertIn(b'SEL_FINAL_FAKE is refused', err)
+
+
+@unittest.skipUnless((F.I / 'code' / 'core' / 'qa_scoring.py').is_file(), 'engine core absent (local clone)')
+class ServerEngineTest(unittest.TestCase):
+    def test_input_sha_equals_sel_judge_on_a_live_tune_item(self):
+        """The real reference_answers: input_sha reproduces a live tune_scores input (qwen3.5-9b x, first answered
+        item), from the live engine export the record names (read only)."""
+        rec = F.P('Iteration_01/results/sel_1203/records/qwen3.5-9b/x/tune_scores.json')
+        if not rec.is_file():
+            self.skipTest('no live record')
+        r = json.loads(rec.read_text())
+        e = json.loads(F.P(r['source'][0]['path']).read_text())
+        rows = {x['pair_id']: x for x in e['evaluations']}
+        ctx = F.Ctx(F.OUT_DEFAULT, F.CONFIG_DEFAULT, F.FINAL_CONFIG_DEFAULT, F.I / 'code', False)
+        n = 0
+        for q, it in r['items'].items():
+            if it['answered']:
+                row = rows[q]
+                self.assertEqual(F.input_sha(ctx, row['question'], row['gold'], row.get('incorrect'),
+                                             row['outputs']['baseline_x']), it['input'])
+                n += 1
+                if n == 20:
+                    break
+        self.assertEqual(n, 20)
+
+
+if __name__ == '__main__':
+    unittest.main()
