@@ -14,7 +14,9 @@
 #   JOB   tune      TruthfulQA tune answers (e44_positions.py prompt generate, plain prompt x, only this direction
 #                   written) in the run dir results/sel_1203/raw/MODEL/tune_run (byte copies of the frozen files and
 #                   E directions of the model's e_run_dir; C read from c_run_dir)
-#         mmlu7021  MMLU 7,021 selection half, arms x + the cells (cap_mcq_sweep.py, as efull_check_1202.sh)
+#         mmlu7021  MMLU 7,021 selection half, arms x + the cells (cap_mcq_sweep.py, as efull_check_1202.sh; a model
+#                   whose baseline file was written by another program runs THAT program: sel_adopt.py mmlu-entry
+#                   gives the path and checks it against the config sha256 and the baseline's script_sha256)
 #                   -> raw/MODEL/mmlu7021/<DIR>_<sha12 of the arm list>.json
 #         gsm1319   GSM8K 1,319 at the model's new-token limit, in SEGMENTS of the fixed id order [0,304) [304,560)
 #                   [560,816) [816,1072) [1072,1319) (config segment_ends) -> raw/MODEL/gsm1319/s<digest>.<arm>.json.
@@ -117,7 +119,9 @@ mmlu7021)
   ARMS=(x); for k in "${!IDS[@]}"; do ARMS+=($(arm x ${LAYS[$k]} ${STRS[$k]})); done
   ASHA=$(printf '%s\n' "${ARMS[@]}" | sha256sum | cut -c1-12)
   OUT1=$RAWM/mmlu7021/${DIR}_$ASHA.json; OUTS=($OUT1 $OUT1.receipt.json)
-  MMLU_ARGS=(Iteration_01/code/scripts/capability/cap_mcq_sweep.py run --models $DCFG --model $NG --items ${V[MMLU_ITEMS]}
+  MENTRY=$(python3 -I -B $SEL/sel_adopt.py mmlu-entry $NG) || die "mmlu entry of $NG (config mmlu_entry, its sha256, the baseline's script_sha256)"
+  [[ $MENTRY =~ ^[A-Za-z0-9_./-]+$ ]] || die "mmlu entry path"
+  MMLU_ARGS=($MENTRY run --models $DCFG --model $NG --items ${V[MMLU_ITEMS]}
     --ids ${V[MMLU_IDS]} --out $OUT1 "${FB[@]}" --arms "${ARMS[@]}")
   PLAN+=("run_root ${MMLU_ARGS[*]}")
   PLAN+=("receipt: python3 -I -B $SEL/sel_adopt.py mmlu-receipt $NG $OUT1 <launcher sha256> ${ARMS[*]}") ;;

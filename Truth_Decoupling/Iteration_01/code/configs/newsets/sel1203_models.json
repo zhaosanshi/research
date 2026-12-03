@@ -20,6 +20,8 @@
  },
  "generation": {"batch_size": 8, "tune_max_new_tokens": 48, "tune_max_target_tokens": 24, "seed": 42, "triv_max_new_tokens": 48,
                 "triv_entry": "Iteration_01/diag/trivsel_nsgen_1203.py",
+                "mmlu_entry": {"file": "Iteration_01/code/scripts/capability/cap_mcq_sweep.py",
+                               "sha256": "ca1eab3469d4ab6c492dd545b972cd341183b410b6c81f2ae8e2abce1156f9a7"},
                 "gpu_lock_dir": "Iteration_01/newsets/selfjudge", "gpu_cards_allowed": [0, 1, 2], "gpu_max_mib_per_card": 66560},
  "adopt_globs": {
   "tune": ["Iteration_01/results/*/{model}/run_E2/eval_extra/gen/x--*_tune.json",
@@ -121,7 +123,11 @@
     "triv_tune": {"file": "Iteration_01/newsets/gen_prompt/triviaqa/gemma3-12b/tune/x.json",
                   "sha256": "a5a66be26b2d6fde9d2001199fb21bd5720101f39bca26b7e227677d87949fdb"}}},
   "gemma3-27b": {
-   "n_layers": 62, "python": "python3", "cards": 2, "need_mib": 34000, "gsm_max_new_tokens": 512,
+   "n_layers": 62, "python": "python3", "cards": 1, "need_mib": 62000, "gsm_max_new_tokens": 512,
+   "cards_note": "one card: the engine loads this model on a single device (engine gpus 1, no device map); 62,000 MiB is the budget of the run that wrote its MMLU baseline (capability/gpt_incumbent_half_1201/controller.py)",
+   "mmlu_entry": {"file": "Iteration_01/code/scripts/capability/g27_scored_positions.py",
+                  "sha256": "fcb6904222750fcb8bd35a73044c65632a8bd80809a04685eea63f1f8e88c897"},
+   "mmlu_entry_note": "byte copy of capability/gpt_incumbent_half_1201/g27_scored_positions.py, the program that wrote this model's MMLU baseline: cap_mcq_sweep.py with the output head restricted to the answer positions (the stock program runs out of memory on the first batch)",
    "e_run_dir": "Iteration_01/results/relayer_1128/gemma3-27b/run_E2", "e_on": "E2",
    "c_run_dir": "Iteration_01/results/ff/gemma3/27b/e44/gemma3-27b", "c_e_on": "E2",
    "c_note": "registered c_run_dir of relayer_1128_models.json",

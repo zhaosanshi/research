@@ -26,6 +26,9 @@ Subcommands (run from the project dir; "container" = needs pyarrow / torch, i.e.
   mmlu-receipt MODEL OUT LAUNCHER_SHA256 ARM...   (host) receipt <OUT>.receipt.json written by sel_run.sh right after a
                                  successful MMLU run: sha256 of OUT, the arms, for every written direction the sha256 of
                                  the .pt the derived engine config points to now, sha256 of that config, launcher sha256
+  mmlu-entry MODEL               (host) print the path of the MMLU program for the model: generation.mmlu_entry, or the
+                                 model's own mmlu_entry. Fails unless the file has the sha256 of the config AND is the
+                                 program that wrote the model's MMLU baseline file (its script_sha256).
   compare KIND NEW ARCHIVE[+PART...]   replay check: rows of NEW identical to the same ids of ARCHIVE
 
 Environment (development mirrors and tests; the defaults are the live paths): SEL1203_CONFIG = config path,
@@ -47,8 +50,10 @@ Identity used per kind (spec section 4 "identity"):
                 file); positions prompt; direction sha from the file
   triv_answers  set = sha256 of "triv:<tune bank sha>:<sel808 bank sha>"; prompt "ordinary"; max_new_tokens 48;
                 positions prompt; direction sha from the file
-"answered" is the engine's own fixed text rule field: e44 tune rows "refusal_rule", newsets_gen / ns_positions rows
-"rule_abstain" (read from real files 2026-12-03). GSM8K "correct" uses the row rule of
+"answered" is the engine's own fixed text rule field (e44 tune rows "refusal_rule", newsets_gen / ns_positions rows
+"rule_abstain"; read from real files 2026-12-03) AND a non-empty text: an answer whose text is empty after stripping is
+not a submitted answer (submitted(); the same two conditions as sel_judge.py, and sel_ledger.py asserts that the
+"answered" flags of the answer records and of the score records agree). GSM8K "correct" uses the row rule of
 Iteration_01/diag/efull_llama_1201_gsm_score.py (state R): no answer / empty / unparseable / truncated without a final
 answer is not correct.
 """
@@ -111,6 +116,12 @@ class AdoptError(Exception):
 def need(cond, msg):
     if not cond:
         raise AdoptError(msg)
+
+
+def submitted(rule_flag, text):
+    """1 when an answer counts as submitted: the engine's text rule did not flag it AND its text is not empty.
+    sel_judge.py applies the same two conditions ("rule_abstain, or empty text" -> not submitted, no judge)."""
+    return 0 if (rule_flag or not str(text).strip()) else 1
 
 
 # ------------------------------------------------------------------------------------------------ small helpers
@@ -553,7 +564,7 @@ def scan_tune(root, cfg, model, dirs, files):
             sc.refuse(path, "; ".join(bad), a["arm"], cell)
             continue
         by = {r["pair_id"]: r for r in a["rows"]}
-        payload = {i: {"answered": 0 if by[i]["refusal_rule"] else 1} for i in roster}
+        payload = {i: {"answered": submitted(by[i]["refusal_rule"], by[i]["text"])} for i in roster}
         bl = {i: 0 if by[i]["baseline_refusal_rule"] else 1 for i in roster}
         if base and bl != base["answered"]:
             sc.refuse(path, "its baseline_refusal_rule fields differ from the other files", a["arm"], cell, error=True)
@@ -641,6 +652,9 @@ def scan_mmlu(root, cfg, model, dirs, files):
         if not cells:
             continue
         bad = mcq_file_ok(a, model, s, order)
+        if not bad and a.get("script_sha256") != b.get("script_sha256"):
+            bad = ["written by another program (script_sha256 %s) than the model's baseline file (%s)"
+                   % (str(a.get("script_sha256"))[:16], str(b.get("script_sha256"))[:16])]
         if not bad:
             ax = {r["id"]: r for r in a["arms"]["x"]["rows"]}
             diff = sum(1 for i in order if ax[i]["pick"] != bx[i]["pick"] or ax[i]["gold"] != bx[i]["gold"])
@@ -748,6 +762,34 @@ def mmlu_evidence(root, path, fsha, arm, d, l, reg_sha):
         return None, "receipt names direction %s_L%s sha %s, the registered %s_L%d is %s" % (
             ent.get("family"), ent.get("layer"), str(ent.get("sha256"))[:16], d, l, reg_sha[:16]), None
     return "sha", None, None
+
+
+PLAIN_PATH_RE = re.compile(r"^[A-Za-z0-9_./-]+$")
+
+
+def mmlu_entry(root, cfg, model):
+    """Path of the MMLU program of the model: its own mmlu_entry if the config gives one, else generation.mmlu_entry.
+    A model has its own entry when its baseline file was written by another program than the stock one (gemma3-27b:
+    the stock program projects every position to the vocabulary and does not fit on the card; its baseline was
+    computed with a copy that projects only the answer positions). Two checks, both loud: the file has the sha256 of
+    the config, and it is the program that wrote the model's MMLU baseline file (script_sha256 of that file), so that a
+    cell is never compared with a baseline another program produced."""
+    mc = model_cfg(cfg, model)
+    e = mc.get("mmlu_entry") or cfg["generation"].get("mmlu_entry")
+    need(isinstance(e, dict) and isinstance(e.get("file"), str) and isinstance(e.get("sha256"), str),
+         "no mmlu_entry {file, sha256} for %s (model or generation)" % model)
+    need(PLAIN_PATH_RE.match(e["file"]) and ".." not in e["file"].split("/") and not e["file"].startswith("/"),
+         "mmlu_entry file %r is not a plain relative path" % e["file"])
+    p = Path(root) / e["file"]
+    need(p.is_file(), "%s missing" % e["file"])
+    sha = sha_file(p)
+    need(sha == e["sha256"], "%s has sha256 %s, the config says %s" % (e["file"], sha[:16], e["sha256"][:16]))
+    bf = mc["baselines"]["mmlu7021"]
+    need(sha_file(Path(root) / bf["file"]) == bf["sha256"], "%s sha differs from config" % bf["file"])
+    bsha = load_json(Path(root) / bf["file"]).get("script_sha256")
+    need(bsha == sha, "%s was written by another program (script_sha256 %s) than %s (%s)"
+         % (bf["file"], str(bsha)[:16], e["file"], sha[:16]))
+    return e["file"]
 
 
 def cmd_mmlu_receipt(root, cfg, model, out, launcher_sha, arms):
@@ -1081,11 +1123,11 @@ def scan_triv(root, cfg, model, dirs, files):
         if "tune" not in chosen:
             sc.notes.append("%s: sel808 answers exist but the tune 192 do not (no prefix); not recorded" % cell)
             continue
-        payload = {r["id"]: {"answered": 0 if r["rule_abstain"] else 1} for r in chosen["tune"][0][1]}
+        payload = {r["id"]: {"answered": submitted(r["rule_abstain"], r["text"])} for r in chosen["tune"][0][1]}
         srcs = [(p, sha_file(Path(root) / p), "newsets_gen / ns_positions (TriviaQA tune)") for p, _, _ in chosen["tune"]]
         allrows = list(chosen["tune"][0][1])
         if "sel808" in chosen:
-            payload.update({r["id"]: {"answered": 0 if r["rule_abstain"] else 1} for r in chosen["sel808"][0][1]})
+            payload.update({r["id"]: {"answered": submitted(r["rule_abstain"], r["text"])} for r in chosen["sel808"][0][1]})
             srcs += [(p, sha_file(Path(root) / p), "newsets_gen / ns_positions (TriviaQA sel808)") for p, _, _ in chosen["sel808"]]
             allrows += chosen["sel808"][0][1]
         dsha = chosen["tune"][0][2]
@@ -1339,6 +1381,8 @@ def main(argv=None):
     p.add_argument("out")
     p.add_argument("launcher_sha256")
     p.add_argument("arms", nargs="+")
+    p = sub.add_parser("mmlu-entry")
+    p.add_argument("model")
     p = sub.add_parser("compare")
     p.add_argument("kind")
     p.add_argument("new")
@@ -1371,6 +1415,8 @@ def main(argv=None):
                 return EXIT_REQUIRED
         elif a.cmd == "mmlu-receipt":
             cmd_mmlu_receipt(root, cfg, a.model, a.out, a.launcher_sha256, a.arms)
+        elif a.cmd == "mmlu-entry":
+            print(mmlu_entry(root, cfg, a.model))
         elif a.cmd == "compare":
             return cmd_compare(root, a.kind, a.new, a.archive)
     except AdoptError as e:

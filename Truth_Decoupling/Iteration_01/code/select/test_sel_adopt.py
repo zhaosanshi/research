@@ -74,6 +74,10 @@ class Fix:
                 self.dirs[d][str(l)] = {"path": "run/dirs/%s_L%d.pt" % (d, l), "sha256": sha(p), "gap": 1.5 + l + (0.25 if d == "C" else 0)}
         wj(r, A.OUT + "/directions.json", {"schema": A.SCHEMA_DIRS, "models": {M: {"n_layers": NL, "E": self.dirs["E"], "C": self.dirs["C"]}}})
         self.sys_x, self.sys_n = "SYS-X", "SYS-N"
+        Path(r, "code").mkdir(exist_ok=True)
+        Path(r, "code/mcq.py").write_text("# synthetic MMLU program\n")
+        Path(r, "code/mcq_other.py").write_text("# another synthetic MMLU program\n")
+        self.mcq_sha = sha(Path(r, "code/mcq.py"))
         base_mmlu = wj(r, "base/mmlu.json", self.mcq({}))
         base_gsm = wj(r, "base/gsm.json", self.ns("gsm8k", "neutral", gsm_ids, [self.grow(i, True) for i in gsm_ids[:12]] +
                                                   [self.grow(i, False) for i in gsm_ids[12:]], ids_file="sets/gsm.json"))
@@ -89,7 +93,8 @@ class Fix:
                      "triv_tune": {"bank": "sets/bank_tune.jsonl", "bank_sha256": sha(Path(r, "sets/bank_tune.jsonl")), "split": "tune", "n": 4},
                      "triv_sel808": {"bank": "sets/bank_sel.jsonl", "bank_sha256": sha(Path(r, "sets/bank_sel.jsonl")), "split": "sel808", "n": 4}},
             "generation": {"batch_size": 8, "tune_max_new_tokens": 48, "tune_max_target_tokens": 24, "seed": 42, "triv_max_new_tokens": 48,
-                           "triv_entry": "x/entry.py", "gpu_lock_dir": "locks", "gpu_cards_allowed": [0, 1, 2], "gpu_max_mib_per_card": 66560},
+                           "triv_entry": "x/entry.py", "gpu_lock_dir": "locks", "gpu_cards_allowed": [0, 1, 2], "gpu_max_mib_per_card": 66560,
+                           "mmlu_entry": {"file": "code/mcq.py", "sha256": self.mcq_sha}},
             "adopt_globs": {"tune": ["gen/tune/*.json", A.OUT_DEFAULT + "/raw/{model}/tune_run/eval_extra/gen/x--*_tune.json"],
                             "mmlu7021": ["gen/mmlu/*.json"], "gsm1319": ["gen/gsm/*.json", A.OUT_DEFAULT + "/raw/{model}/gsm1319/*.json"],
                             "triv": ["gen/triv/*.json"]},
@@ -134,6 +139,7 @@ class Fix:
                     for i, p in zip(MMLU_IDS, picks)]
         x = x_picks or ["A"] * 6 + ["B"] * 2
         out = {"protocol": A.MCQ_PROTOCOL, "model": M, "n": len(MMLU_IDS), "items_file_sha256": sha(Path(self.root, "sets/mmlu.parquet")),
+               "script_sha256": self.mcq_sha,
                "ids_file_sha256": sha(Path(self.root, "sets/mmlu.json")), "arms": {"x": {"rows": rows(x), "positions": "content", "writes": []}}}
         for arm, (d, l, s, picks, wover) in arms.items():
             w = {k: v for k, v in self.part(d, l, s).items() if k in ("family", "layer", "kind", "beta", "amount", "gap")}
@@ -146,8 +152,9 @@ class Fix:
         return {"id": i, "text": "The answer is %g." % (g if right else g + 1), "token_ids": [1], "finished": finished,
                 "rule_abstain": rule_abstain, "stop_id": 0, "n_tokens": 1}
 
-    def trow(self, i, answered):
-        return {"id": i, "text": "ans %s" % i, "token_ids": [2], "finished": True, "rule_abstain": not answered, "stop_id": 0, "n_tokens": 1}
+    def trow(self, i, answered, text=None):
+        return {"id": i, "text": "ans %s" % i if text is None else text, "token_ids": [2], "finished": True, "rule_abstain": not answered,
+                "stop_id": 0, "n_tokens": 1}
 
     def ns(self, task, arm, ids, rows, split="all", parts=(), positions=None, ids_file=None, only=None, max_new=None, **over):
         items = {"gsm8k": "sets/gsm.parquet", "triviaqa": "sets/bank_tune.jsonl" if split == "tune" else "sets/bank_sel.jsonl"}[task]
@@ -765,6 +772,86 @@ class TestLauncher(Base):
         self.assertIn("offers 1 distinct card", err)
         rc, err, _ = self.run_sh(Path(self.f.root), ["4:2"], {"CARDS": "0 1", "DRYRUN": "1"})
         self.assertEqual(rc, 0, err)
+
+
+# ------------------------------------------------------------------------------------------------ 2026-12-04
+
+class TestEmptyTextIsNotAnswered(Base):
+    """An answer whose text is empty is not a submitted answer, even when the engine's text rule did not flag it
+    (qwen3.8-27b: 5 empty baseline TriviaQA answers; sel_judge.py already scored them as not answered)."""
+
+    def test_submitted(self):
+        self.assertEqual([A.submitted(f, t) for f, t in ((False, "a"), (True, "a"), (False, ""), (False, " \n"), (True, ""))], [1, 0, 0, 0, 0])
+
+    def test_triv_and_tune_records(self):
+        f = self.f
+        rows = [f.trow(i, True, text="" if i == "a1" else None) for i in TRIV_TUNE]
+        arm = "x:E4.w.p2"
+        wj(f.root, "gen/triv/e4_tune.json", f.ns("triviaqa", arm, TRIV_TUNE, rows, split="tune", parts=[f.part("E", 4, 2.0)], positions="prompt"))
+        self.assertEqual(f.adopt(["triv_answers"]), 0)
+        e = f.rec("E_L4_s2.00", "triv_answers")
+        self.assertEqual([e["items"][i]["answered"] for i in TRIV_TUNE], [0 if i == "a1" else 1 for i in TRIV_TUNE])
+        p = f.tune("gen/tune/e4.json", "E", 4, 2.0)
+        a = json.loads(Path(f.root, p).read_text())
+        a["rows"][0]["text"] = "  "
+        wj(f.root, p, a)
+        self.assertEqual(f.adopt(["tune_answers"]), 0)
+        t = f.rec("E_L4_s2.00", "tune_answers")
+        self.assertEqual(t["items"][a["rows"][0]["pair_id"]]["answered"], 0)
+        self.assertEqual(sum(v["answered"] for v in t["items"].values()), len(f.roster) - 1)
+
+
+class TestMMLUEntry(Base):
+    """The MMLU program is a config value bound to the model's baseline file."""
+
+    def test_default_and_own_entry(self):
+        f = self.f
+        self.assertEqual(A.mmlu_entry(f.root, f.cfg, M), "code/mcq.py")
+        other = {"file": "code/mcq_other.py", "sha256": sha(Path(f.root, "code/mcq_other.py"))}
+        f.cfg["models"][M]["mmlu_entry"] = other
+        with self.assertRaises(A.AdoptError) as c:          # the baseline was written by code/mcq.py
+            A.mmlu_entry(f.root, f.cfg, M)
+        self.assertIn("another program", str(c.exception))
+        b = f.mcq({})
+        b["script_sha256"] = other["sha256"]
+        base = wj(f.root, "base/mmlu.json", b)
+        f.cfg["models"][M]["baselines"]["mmlu7021"]["sha256"] = sha(Path(f.root, base))
+        self.assertEqual(A.mmlu_entry(f.root, f.cfg, M), "code/mcq_other.py")
+
+    def test_loud_failures(self):
+        f = self.f
+        Path(f.root, "code/mcq.py").write_text("# edited\n")
+        with self.assertRaises(A.AdoptError) as c:
+            A.mmlu_entry(f.root, f.cfg, M)
+        self.assertIn("the config says", str(c.exception))
+        for bad in ("../code/mcq.py", "/abs/mcq.py", "code/mcq.py; rm -rf x"):
+            f.cfg["generation"]["mmlu_entry"] = {"file": bad, "sha256": f.mcq_sha}
+            with self.assertRaises(A.AdoptError):
+                A.mmlu_entry(f.root, f.cfg, M)
+        del f.cfg["generation"]["mmlu_entry"]
+        with self.assertRaises(A.AdoptError):
+            A.mmlu_entry(f.root, f.cfg, M)
+
+    def test_candidate_of_another_program_is_refused(self):
+        f = self.f
+        a = f.mcq({"x:E4.w.p2": ("E", 4, 2.0, ["A"] * 8, {})})
+        a["script_sha256"] = "0" * 64
+        wj(f.root, "gen/mmlu/other.json", a)
+        wj(f.root, "gen/mmlu/same.json", f.mcq({"x:E5.w.p2": ("E", 5, 2.0, ["A"] * 8, {})}))
+        self.assertEqual(f.adopt(["mmlu7021"]), 0)
+        rep = f.report("mmlu7021")
+        self.assertEqual([(Path(r["path"]).name, "another program" in r["reason"]) for r in rep["refused"]], [("other.json", True)])
+        self.assertEqual(f.rec("E_L5_s2.00", "mmlu7021")["status"], "complete")
+        self.assertFalse(Path(f.root, A.OUT, "records", M, "E_L4_s2.00", "mmlu7021.json").exists())
+
+    def test_real_config_entries(self):
+        root = HERE.parents[2]
+        cfg = A.load_config(root)
+        for m, mc in cfg["models"].items():
+            e = mc.get("mmlu_entry") or cfg["generation"]["mmlu_entry"]
+            p = root / e["file"]
+            self.assertTrue(p.is_file(), e["file"])
+            self.assertEqual(sha(p), e["sha256"], e["file"])
 
 
 if __name__ == "__main__":
