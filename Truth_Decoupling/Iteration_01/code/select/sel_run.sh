@@ -201,17 +201,18 @@ gsm1319)
   if [ "$REPLAY" = 1 ]; then python3 -I -B $SEL/sel_adopt.py gsmsegs --range $RA $RB >> $LOG 2>&1 || fail gsmsegs
   else python3 -I -B $SEL/sel_adopt.py gsmsegs >> $LOG 2>&1 || fail gsmsegs; fi
   mkdir -p $GOUT || fail mkdir
-  # NEED[k] = " a-z a-z " segments cell k still needs (replay: every cell runs its one segment, no records)
-  declare -A NEED
+  # SEGNEED[k] = " a-z a-z " segments cell k still needs (replay: every cell runs its one segment, no records).
+  # (Its name must differ from NEED, the MiB a card must have free: a clash made the card loop fail on 2026-12-04.)
+  declare -A SEGNEED
   ALIVE=()
   for k in "${!ARMS[@]}"; do
-    if [ "$REPLAY" = 1 ]; then NEED[$k]=" $RA-$RB "; ALIVE+=($k); continue; fi
+    if [ "$REPLAY" = 1 ]; then SEGNEED[$k]=" $RA-$RB "; ALIVE+=($k); continue; fi
     out=$("${DCPU[@]}" $SEL/sel_gsm_seg.py --before $NG $DIR ${LAYS[$k]} ${STRS[$k]} 2>>$LOG); rc=$?
     echo "$out" >> $LOG
     st=$(echo "$out" | awk '$1 == "STATE" {print $2}' | tail -1)
     case $rc:$st in
-      0:NONE|0:CONTINUE) NEED[$k]=" $(echo "$out" | awk '$1 == "STATE" {for (i = 5; i <= NF; i++) printf "%s ", $i}' | tail -1)"; ALIVE+=($k)
-                         say "cell ${IDS[$k]} before the run: $st, needs [${NEED[$k]}]" ;;
+      0:NONE|0:CONTINUE) SEGNEED[$k]=" $(echo "$out" | awk '$1 == "STATE" {for (i = 5; i <= NF; i++) printf "%s ", $i}' | tail -1)"; ALIVE+=($k)
+                         say "cell ${IDS[$k]} before the run: $st, needs [${SEGNEED[$k]}]" ;;
       0:COMPLETE|3:STOP) say "cell ${IDS[$k]} before the run: $st (no segment)" ;;
       *) fail "sel_gsm_seg --before ${IDS[$k]} rc $rc state '$st'" ;;
     esac
@@ -236,6 +237,8 @@ while [ ${#got[@]} -lt $NCARD ]; do
   [ ${#got[@]} -lt $NCARD ] && { release; sleep 60; }
 done
 CARD=$(IFS=,; echo "${got[*]}")
+[ "$NCARD" -eq 0 ] || [ "${#got[@]}" -eq "$NCARD" ] || fail "card loop ended with ${#got[@]} of $NCARD card(s)"
+[[ $NEED =~ ^[0-9]+$ ]] || fail "NEED is not a number"
 say "card(s) $CARD; memory.used before: $(nvidia-smi --query-gpu=index,memory.used --format=csv,noheader,nounits | tr '\n' ' ')"
 T0=$(date +%s)
 case $JOB in
@@ -247,7 +250,7 @@ gsm1319)
   for sg in "${SEGS[@]}"; do
     read -r a z <<< "$sg"; SEGF=$OUTR/sets/gsm1319_${a}_${z}.json
     [ ${#ALIVE[@]} -gt 0 ] || break
-    run=(); aa=(); for k in "${ALIVE[@]}"; do [[ ${NEED[$k]} == *" $a-$z "* ]] && { run+=($k); aa+=(${ARMS[$k]}); }; done
+    run=(); aa=(); for k in "${ALIVE[@]}"; do [[ ${SEGNEED[$k]} == *" $a-$z "* ]] && { run+=($k); aa+=(${ARMS[$k]}); }; done
     [ ${#run[@]} -gt 0 ] || { say "segment $a..$z: no cell needs it"; continue; }
     say "segment $a..$z arms ${aa[*]}"
     run_root Iteration_01/code/scripts/newsets/ns_positions.py prompt gen --models $DCFG --model $NG --task gsm8k \
