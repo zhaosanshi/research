@@ -443,7 +443,11 @@ def find_tune_export(model, cell, srcs, exporting, items=None, more_runs=()):
     gens = [s for s in srcs if '/eval_extra/gen/' in s['path']]
     if not gens:
         raise Refuse('no e44 generation file (.../eval_extra/gen/...) among the record sources')
-    gen = gens[0]
+    # A record may list several generation files with identical answers (adoption checked that). Prefer one whose
+    # run dir is under results/sel_1203: only there can the engine export be run when none exists yet.
+    home = str((I / 'results/sel_1203').resolve()) + os.sep
+    inside = [s for s in gens if str(P(s['path']).resolve()).startswith(home)]
+    gen = (inside or gens)[0]
     want = [s['sha256'] for s in srcs if s['path'].endswith('frozen_tune.json')] if d == 'x' else [gen['sha256']]
     if not want:
         raise Refuse('baseline record names no frozen_tune.json')

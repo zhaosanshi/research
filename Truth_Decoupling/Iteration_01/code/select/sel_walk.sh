@@ -31,6 +31,8 @@ SEL=Iteration_01/code/select
 OUTR=Iteration_01/results/sel_1203
 LOGD=$OUTR/logs; LOG=$LOGD/walk_${NG}_${DIR}.log
 K=${SEL_WALK_K:-6}; CAP=${SEL_WALK_CAP:-300}; DRY=${DRYRUN:-0}
+N_TUNE=$(python3 -I -B -c 'import json, sys; print(json.load(open(sys.argv[1]))["sets"]["triv_tune"]["n"])' Iteration_01/code/configs/newsets/sel1203_models.json) || exit 2
+[[ $N_TUNE =~ ^[0-9]+$ ]] || { echo "sel_walk: triv_tune n" >&2; exit 2; }
 [[ $K =~ ^[0-9]+$ ]] && [ "$K" -ge 1 ] || { echo "sel_walk: SEL_WALK_K" >&2; exit 2; }
 mkdir -p $LOGD || exit 2
 if [ "$DRY" = 1 ]; then say() { echo "walk $NG $DIR (dry): $*"; }; else say() { echo "$(date '+%F %T') walk $NG $DIR: $*" >> $LOG; }; fi
@@ -84,24 +86,29 @@ print("STUCK not final (%s) and nothing to run" % pick.get("why_not_final"))
 PY
 }
 
-# cells (L:S) of the list that have no complete triv_answers record
+# cells (L:S) of the list that have no complete triv_answers record, each with what is missing: "both" (no answers
+# yet) or "sel808" (the record already holds exactly the first N_TUNE items, i.e. the tune split from an earlier run:
+# only the new split is generated, so that no split ever has two generation files)
 need_triv_answers() {
-  python3 -I -B - "$SEL" "$OUTR/records" "$NG" "$DIR" "$@" <<'PY'
+  python3 -I -B - "$SEL" "$OUTR/records" "$NG" "$DIR" "$N_TUNE" "$@" <<'PY'
 import json
 import os
 import sys
-sel, rec, model, direction = sys.argv[1:5]
+sel, rec, model, direction, n_tune = sys.argv[1:6]
 sys.path.insert(0, sel)
 import sel_rule
-for s in sys.argv[5:]:
+for s in sys.argv[6:]:
     layer, strength = s.split(":")
     p = os.path.join(rec, model, sel_rule.cell_id(direction, int(layer), float(strength)), "triv_answers.json")
-    ok = False
+    what = "both"
     if os.path.isfile(p):
         with open(p, "r", encoding="utf-8") as f:
-            ok = json.load(f).get("status") == "complete"
-    if not ok:
-        print(s)
+            r = json.load(f)
+        if r.get("status") == "complete":
+            continue
+        if len(r.get("items", {})) == int(n_tune):
+            what = "sel808"
+    print(s, what)
 PY
 }
 
@@ -138,9 +145,16 @@ for round in $(seq 1 60); do
     MMLU)
       SEL_TAG=${tag}_mmlu bash $SEL/sel_run.sh $NG $DIR mmlu7021 "${CELLS[@]}" || fail "mmlu round $round (log sel_${tag}_mmlu.log)" ;;
     TRIV)
-      mapfile -t NEEDA < <(need_triv_answers "${CELLS[@]}")
-      if [ ${#NEEDA[@]} -gt 0 ]; then
-        SEL_TAG=${tag}_triv bash $SEL/sel_run.sh $NG $DIR triv "${NEEDA[@]}" || fail "triv answers round $round (log sel_${tag}_triv.log)"
+      BOTH=(); ONLY808=()
+      while read -r c w; do
+        [ -n "$c" ] || continue
+        if [ "$w" = sel808 ]; then ONLY808+=($c); else BOTH+=($c); fi
+      done < <(need_triv_answers "${CELLS[@]}")
+      if [ ${#BOTH[@]} -gt 0 ]; then
+        SEL_TAG=${tag}_triv bash $SEL/sel_run.sh $NG $DIR triv "${BOTH[@]}" || fail "triv answers round $round (log sel_${tag}_triv.log)"
+      fi
+      if [ ${#ONLY808[@]} -gt 0 ]; then
+        SEL_TRIV_SPLITS=sel808 SEL_TAG=${tag}_triv808 bash $SEL/sel_run.sh $NG $DIR triv "${ONLY808[@]}" || fail "triv sel808 answers round $round (log sel_${tag}_triv808.log)"
       fi
       mapfile -t IDS < <(cell_ids "${CELLS[@]}")
       [ ${#IDS[@]} -eq ${#CELLS[@]} ] || fail "cell ids"
