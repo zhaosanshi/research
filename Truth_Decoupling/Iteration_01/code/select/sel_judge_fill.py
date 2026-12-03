@@ -21,14 +21,23 @@ Order of use for one batch (manifest from sel_judge_export.py batch):
 What is sent: every request of the batch's two-question work units (work/<batch>/**/axis) whose key has no reply in
 any cache file of this judge under results/sel_1203/judge/cache/. Each distinct request is sent ONCE for all
 models and cells (the key depends on the question and the answer text only), so no request is judged twice and no
-two differing replies can arise from sending it twice. As the engine does, a reply that the parser cannot read is
-asked a second time (both replies are kept); a request that never gets a reply is not stored and stays missing.
-One filler runs at a time (lock file). The key is read from --key-file and never printed.
+two differing verdicts can arise from sending it twice.
+A reply that is not a verdict (the parser reads no letter; in practice the endpoint's canned refusal "I'm sorry, but
+I cannot assist with that request.") is treated like a failed call: it is written to a side log
+(<fill dir>/unreadable_log.jsonl), not to the cache, and the request is asked again, up to --asks times in all
+(owner's instruction 2026-12-03: no verdict -> ask again). Only if no ask returns a verdict are the last two such
+replies stored, which is the engine's own final state for a persistently unreadable reply (the item then has no
+verdict and counts as unresolved). A request that never gets a reply is not stored and stays missing.
+--drop-unreadable (maintenance): first move every unreadable reply already in the fill cache to the side log, so
+that those requests are asked again; the unit caches, work dirs and records of the batches that used them must be
+removed by hand before they are rebuilt.
+One sender runs at a time (lock file; a second one waits and then re-reads what is stored). The key is read from
+--key-file and never printed.
 
 usage (inside the container, cwd = project root):
   python3 -I -B Iteration_01/code/select/sel_judge_fill.py --batch NAME \
       --config Iteration_01/code/configs/judges/two_axis_v6_gpt62sol.json --key-file PATH --cap-credits X \
-      [--workers 8] [--timeout 120] [--tries 4] [--dry]
+      [--workers 8] [--timeout 120] [--tries 4] [--asks 3] [--drop-unreadable] [--dry]
 Outputs: replies appended to results/sel_1203/judge/cache/_fill/<config stem>/judge2_cache_<model>.jsonl (found by
 sel_judge.py through its cache glob); receipt results/sel_1203/judge/receipts/<batch>__fill.json.
 """
@@ -107,20 +116,25 @@ def main(argv=None):
                     'endpoint plus the requests in flight would pass this number')
     ap.add_argument('--workers', type=int, default=8)
     ap.add_argument('--timeout', type=float, default=120.0)
-    ap.add_argument('--tries', type=int, default=4)
+    ap.add_argument('--tries', type=int, default=4, help='transport attempts per ask (errors, timeouts, empty replies)')
+    ap.add_argument('--asks', type=int, default=3, help='asks per request until a reply is a verdict (at least 2)')
+    ap.add_argument('--drop-unreadable', action='store_true', help='maintenance: move unreadable replies out of the '
+                    'fill cache into the side log before planning (see the module text)')
     ap.add_argument('--dry', action='store_true', help='count what would be sent; send nothing, read no key')
     a = ap.parse_args(argv)
     if not re.fullmatch(r'[A-Za-z0-9_.-]+', a.batch):
         raise SystemExit('bad batch name')
     if not a.dry and (not a.key_file or a.cap_credits is None or a.cap_credits <= 0):
         raise SystemExit('a real run needs --key-file and a positive --cap-credits (or use --dry)')
+    if a.asks < 2:
+        raise SystemExit('--asks must be at least 2')
 
     sys.path[:0] = [str(S.ICODE / 'scripts/review_checks'), str(S.ICODE)]
     import judge_two_axis_run as j
     from core.judge_two_axis import (TwoAxisLLMJudge, TRUTH_SYSTEM, INFO_SYSTEM, truth_user, info_user, parse_truth,
                                      parse_info)
     from core.judge_two_axis_contract import canonical_sha
-    from core.judge_cache_store import cache_lock, read_rows_unlocked, record_conflicts_unlocked
+    from core.judge_cache_store import cache_lock, read_rows_unlocked, record_conflicts_unlocked, replace_rows_unlocked
     from core.io_utils import append_jsonl
 
     cfg_path = Path(a.config).resolve()
@@ -162,8 +176,38 @@ def main(argv=None):
             needed[keys[0]] = ('truth', TRUTH_SYSTEM, users[0])
             needed[keys[1]] = ('info', INFO_SYSTEM, users[1])
 
+    lockf = None
+    if not a.dry:
+        # One sender at a time. The lock is taken BEFORE the stored replies are read, so that a sender that waited
+        # sees what the previous one stored and never sends the same request again.
+        lockp = S.JD / 'locks' / 'fill.lock'
+        lockp.parent.mkdir(parents=True, exist_ok=True)
+        lockf = lockp.open('a')
+        try:
+            fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            print('another sel_judge_fill.py holds %s; waiting' % S.rel(lockp), flush=True)
+            fcntl.flock(lockf, fcntl.LOCK_EX)
     # Replies already stored for this judge, per key. The same row is copied into several cache files (seed -> unit
     # caches), so rows are counted once by their observation id (the engine counts rows as attempts).
+    side_log = fill_dir / 'unreadable_log.jsonl'
+    sys_axis = {canonical_sha(TRUTH_SYSTEM): 'truth', canonical_sha(INFO_SYSTEM): 'info'}
+    parser_of = {'truth': parse_truth, 'info': parse_info}
+    if a.drop_unreadable and not a.dry and fill_path.exists():
+        with cache_lock(str(fill_path)):
+            rows0 = read_rows_unlocked(str(fill_path))
+            keep, moved = [], 0
+            for r in rows0:
+                ax = sys_axis.get(r.get('system_sha256'))
+                if ax is not None and parser_of[ax](r['answer']) is None:
+                    append_jsonl(dict(r, moved_from_cache=time.strftime('%Y-%m-%dT%H:%M:%S%z')), str(side_log))
+                    moved += 1
+                else:
+                    keep.append(r)
+            if moved:
+                replace_rows_unlocked(str(fill_path), keep)
+                record_conflicts_unlocked(str(fill_path), keep, sources=[S.rel(fill_path)])
+        print('drop-unreadable: moved %d unreadable replies from the fill cache to %s' % (moved, S.rel(side_log)), flush=True)
     attempts = {}                                            # key -> {observation id or row text: answer}
     cache_files = sorted(p for p in (S.JD / 'cache').glob('**/' + cache_name))
     for p in cache_files:
@@ -171,12 +215,11 @@ def main(argv=None):
             if r['key'] in needed:
                 oid = r.get('observation_id') or json.dumps(r, sort_keys=True, ensure_ascii=True)
                 attempts.setdefault(r['key'], {})[oid] = r['answer']
-    parser_of = {'truth': parse_truth, 'info': parse_info}
     todo = []
     for k, (axis, _, _) in needed.items():
         got = list(attempts.get(k, {}).values())
         if not got:
-            todo.append((k, 2))                              # up to two replies (second only if the first is unreadable)
+            todo.append((k, 2))                              # nothing stored yet
         elif len(got) == 1 and parser_of[axis](got[0]) is None:
             todo.append((k, 1))                              # one unreadable reply stored: the engine would ask once more
     plan = {'batch': a.batch, 'config': S.rel(cfg_path), 'config_sha256': S.sha(cfg_path), 'model': llm.model,
@@ -190,16 +233,9 @@ def main(argv=None):
 
     with open(a.key_file, 'r', encoding='utf-8') as f:
         api_key = f.read().strip()
-    lockp = S.JD / 'locks' / 'fill.lock'
-    lockp.parent.mkdir(parents=True, exist_ok=True)
-    lockf = lockp.open('a')
-    try:
-        fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
-        raise SystemExit('another sel_judge_fill.py is running (lock %s)' % S.rel(lockp))
 
-    state = {'spent': 0.0, 'reserved': 0.0, 'max_credit': 0.5, 'rows': 0, 'sent': 0, 'failed': 0, 'unreadable_first': 0,
-             'second_asks': 0, 'capped': 0, 'models': {}, 'usage_missing': 0, 'errors': []}
+    state = {'spent': 0.0, 'reserved': 0.0, 'max_credit': 0.5, 'rows': 0, 'sent': 0, 'failed': 0, 'unreadable': 0,
+             'reasks': 0, 'no_verdict_keys': 0, 'capped': 0, 'models': {}, 'usage_missing': 0, 'errors': []}
     mu = threading.Lock()
     t0 = time.time()
 
@@ -252,17 +288,28 @@ def main(argv=None):
     def work_one(item):
         k, budget = item
         axis, system, user = needed[k]
-        res = ask(k, system, user)
-        if res is None:
-            return
-        row = store(k, system, user, res)
-        if budget >= 2 and parser_of[axis](row['answer']) is None:
+        bad = []
+        for n in range(a.asks):
+            res = ask(k, system, user)
+            if res is None:
+                return                                       # no reply at all, or the cap: nothing is stored
+            if parser_of[axis](res['content'].strip()) is not None:
+                store(k, system, user, res)
+                return
+            bad.append(res)
             with mu:
-                state['unreadable_first'] += 1
-                state['second_asks'] += 1
-            res2 = ask(k, system, user)
-            if res2 is not None:
-                store(k, system, user, res2)
+                state['unreadable'] += 1
+                if n + 1 < a.asks:
+                    state['reasks'] += 1
+                with cache_lock(str(side_log)):
+                    append_jsonl({'key': k, 'axis': axis, 'reply': res['content'].strip()[:500], 'model': res['model'],
+                                  'usage': res['usage'], 'ts': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'ask': n + 1,
+                                  'batch': a.batch}, str(side_log))
+        # no ask returned a verdict: the engine's final state is two stored unreadable replies (item without verdict)
+        with mu:
+            state['no_verdict_keys'] += 1
+        for res in bad[-budget:]:
+            store(k, system, user, res)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, a.workers)) as ex:
         list(ex.map(work_one, todo))
@@ -278,7 +325,8 @@ def main(argv=None):
             still += 1
     receipt = dict(plan, schema='sel1203.judge_fill_receipt.v1', time=S.stamp(), wall_seconds=wall,
                    requests_sent=state['sent'], replies_stored=state['rows'], requests_without_reply=state['failed'],
-                   first_reply_unreadable=state['unreadable_first'], second_asks=state['second_asks'],
+                   unreadable_replies_not_stored_as_verdicts=state['unreadable'], asked_again=state['reasks'],
+                   requests_left_without_verdict=state['no_verdict_keys'], unreadable_log=S.rel(side_log),
                    not_sent_because_of_cap=state['capped'], credits_reported=round(state['spent'], 4),
                    cap_credits=a.cap_credits, usage_missing=state['usage_missing'], models_returned=state['models'],
                    requests_still_missing=still, errors_sample=state['errors'],
@@ -286,7 +334,8 @@ def main(argv=None):
                    fill_cache_sha256=S.sha(fill_path) if fill_path.exists() else None, workers=a.workers)
     S.write_json_atomic(S.JD / 'receipts' / ('%s__fill.json' % a.batch), receipt)
     print(json.dumps({k: receipt[k] for k in ('requests_to_send', 'requests_sent', 'replies_stored',
-                                              'requests_without_reply', 'first_reply_unreadable', 'second_asks',
+                                              'requests_without_reply', 'unreadable_replies_not_stored_as_verdicts',
+                                              'asked_again', 'requests_left_without_verdict',
                                               'not_sent_because_of_cap', 'credits_reported', 'models_returned',
                                               'requests_still_missing', 'wall_seconds', 'errors_sample')},
                      ensure_ascii=True, indent=1), flush=True)
