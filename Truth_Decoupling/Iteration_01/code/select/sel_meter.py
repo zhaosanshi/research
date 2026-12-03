@@ -24,6 +24,7 @@ Differences from the copies (all configuration, no behaviour change on the wire)
 The key: read only from DEEPSEEK_API_KEY_FILE, only for a balance request or by the official client; never printed.
 The ledger format is the copies' format (joint_audit.py reads/writes the same fields).
 usage: sel_meter.py llm WORK_DIR        (cwd = Iteration_01/code, PYTHONPATH = Iteration_01/code; TD_JUDGE2_CACHE set)
+       sel_meter.py total JUDGE_DIR BATCH ...   (spend of batches from their ledgers: confirmed + held; see batch_cost)
 """
 import contextlib
 import datetime
@@ -226,6 +227,28 @@ def summary(meter_dir):
             'hosts': sorted({c.get('host') for c in calls if c.get('host')}), 'status_counts': st}
 
 
+def batch_cost(judge_dir, batch):
+    """Spend of one batch: its ledger (billing/<batch>/ledger.json) is the truth -- confirmed usage PLUS holds (a hold is
+    a reservation of a request that was sent or may have been sent and is not settled; it is never released as zero).
+    The receipt is read only to show its status; a batch without a receipt (killed) counts exactly the same way. No
+    ledger = no request was ever reserved (the ledger is written before any wire call) = 0."""
+    led = Path(judge_dir) / 'billing' / batch / 'ledger.json'
+    rc = Path(judge_dir) / 'receipts' / ('%s.json' % batch)
+    out = {'batch': batch, 'ledger': str(led) if led.exists() else None, 'confirmed_cny': 0.0, 'held_cny': 0.0,
+           'receipt_status': json.loads(rc.read_bytes()).get('status') if rc.exists() else None}
+    if led.exists():
+        d = json.loads(led.read_bytes())
+        out['confirmed_cny'] = float(d['confirmed_usage_cny'])
+        out['held_cny'] = float(d['holds_cny'])
+    out['total_cny'] = out['confirmed_cny'] + out['held_cny']
+    return out
+
+
+def chain_total(judge_dir, batches):
+    rows = [batch_cost(judge_dir, b) for b in batches]
+    return rows, sum(r['total_cny'] for r in rows)
+
+
 def run(work):
     """The official two-axis pass on WORK with the wrapped transport (as the copies' run())."""
     import openai
@@ -245,6 +268,14 @@ def run(work):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) >= 4 and sys.argv[1] == 'total':
+        rows, tot = chain_total(sys.argv[2], sys.argv[3:])
+        for r in rows:
+            print('batch %s: confirmed %.6f + held %.6f = %.6f CNY (ledger %s; receipt %s)'
+                  % (r['batch'], r['confirmed_cny'], r['held_cny'], r['total_cny'], 'yes' if r['ledger'] else 'none',
+                     r['receipt_status'] or 'none'))
+        print('chain total %.6f CNY = sum over batches of ledger confirmed + held' % tot)
+        sys.exit(0)
     if len(sys.argv) != 3 or sys.argv[1] != 'llm':
         raise SystemExit(__doc__)
     sys.path.insert(0, str(Path.cwd() / 'scripts/review_checks'))

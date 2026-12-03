@@ -7,17 +7,21 @@ export (the model's code copy and interpreter), TriviaQA -> newsets_gen.run_expo
 The manifest holds no dataset text: paths, sha256, row counts, item ids, condition names, direction sha, the fixed
 order and, for TriviaQA cells, the baseline's final net (high bound) and the tolerance used by the early stop.
 
+Entries (build_entry, the one way an export enters a manifest): every judge input is checked against what the config
+expects BEFORE anything is written (refused otherwise; expected values are never written onto an unchecked export):
+  the condition is exactly the cell (check_cell: one part, family = direction, kind "w", layer, beta = +strength for E
+  and -strength for C, finite, exact to 1e-12; x: a baseline condition without parts); the export's frozen parent
+  identity (identity_sha256 = the identity_sha256 of the model's frozen_tune.json, file sha256 = config) and model;
+  tune: e44_eval_extra_v1 export of the configured frozen_tune.json; triv: newsets_gen_v1_export, task triviaqa, bank
+  sha256 = config and its ids = the bank's split ids in order; and, from the generation file the export names (sha256
+  checked): base prompt x ("ordinary"), max_new_tokens = config, write positions (none for x, "prompt" otherwise) and the
+  same single write as the condition. tune: the roster is the input's ids sorted minus the configured drop ids, checked
+  against the configured roster sha256 and size. triv: inputs in split order (tune, then sel808). If
+  records/<model>/_orders/<tune|triv>.json exists, the order must equal it. The manifest's identity is the checked one,
+  with direction_evidence "sha" for a cell (the generation file records the direction file sha256), null for x.
+  (The former manual `manifest --entries` subcommand is removed: only the round-1 replay test scripts used it.)
+
 subcommands (run inside the container from anywhere; paths relative to the project root are accepted):
-  manifest --batch NAME --entries ENTRIES.json [--records DIR]
-      ENTRIES.json = [{"model": "qwen3.5-9b", "cell": "E_L17_s2.00", "kind": "tune"|"triv",
-                       "inputs": [{"path": "<judge input>", "condition": "<condition name in it>"}, ...],
-                       optional "drop_ids": [...], "roster_sha256": "...", "set_sha256": "...", "max_new_tokens": int}]
-      tune: one input; the roster is the input's ids sorted (GPT new_fine_target_v2 rule) minus drop_ids (from the entry
-            or the config key models.<m>.tune_roster.drop); its sha256 (compact JSON of the sorted list) is checked
-            against roster_sha256 (entry, or config models.<m>.tune_roster.sha256) when given.
-      triv: inputs in order (TriviaQA tune 192 first, then sel808); the order is each input's ids in its own order.
-      If records/<model>/_orders/<tune|triv>.json exists, the order must equal it (fail otherwise).
-      -> Iteration_01/results/sel_1203/judge/requests/<NAME>.json (refuses to overwrite a different manifest)
   batch --name NAME --model M --kind tune|triv [--dir E|C] [--cells CELL ...] [--include-baseline]
         [--records DIR] [--scores-records DIR] [--requests-dir DIR] [--dry]
       the whole batch from the normalized records: every cell of M (optionally one direction / an explicit list; x only
@@ -30,8 +34,10 @@ subcommands (run inside the container from anywhere; paths relative to the proje
       count, no judge), triv cells before the baseline's triv_scores is complete. Skipped with a reason: no / incomplete
       answers record, finished score record, other direction, baseline not requested. --dry prints the decisions and the
       exports it would run and writes nothing. Exit 2 when any cell was refused (the manifest holds the others).
+      -> <JD>/requests/<NAME>.json (refuses to overwrite a different manifest); JD = results/sel_1203/judge or
+      SEL_JUDGE_DIR (see sel_judge.py)
   export-triv --model M --arm ARM --split tune|sel808 --bank BANK.jsonl --gen-dir DIR --name NAME
-      -> Iteration_01/results/sel_1203/judge/inputs/<M>/<NAME>.json (newsets_gen.run_export, as the copies' export_ord)
+      -> <JD>/inputs/<M>/<NAME>.json (newsets_gen.run_export, as the copies' export_ord)
   export-tune --model M --run-dir RUN --gen GEN_FILE_NAME --name NAME [--run]
       prints (or with --run executes) the e44_positions.py prompt export the copies ran (code copy, interpreter and
       source run from Iteration_01/code/configs/newsets/relayer_1128_models.json; --c-run-dir / --c-e-on default to RUN
@@ -41,6 +47,7 @@ subcommands (run inside the container from anywhere; paths relative to the proje
 import argparse
 import hashlib
 import json
+import math
 import os
 import re
 import subprocess
@@ -52,13 +59,13 @@ HERE = Path(__file__).resolve().parent
 I = HERE.parents[1]
 R = I.parent
 ICODE = I / 'code'
-JD = I / 'results/sel_1203/judge'
 SEL_CONFIG = ICODE / 'configs/newsets/sel1203_models.json'
 RELAYER_CONFIG = ICODE / 'configs/newsets/relayer_1128_models.json'
 DEFAULT_RECORDS = 'Iteration_01/results/sel_1203/records'
+CONTAINER_ROOT = '/workspace/Truth_Decoupling'          # engine files record absolute container paths
 
 sys.path.insert(0, str(HERE))
-from sel_judge import parse_cell, sha, ids_sha, rel, write_json_atomic, DEFAULT_SOURCES  # noqa: E402
+from sel_judge import parse_cell, sha, ids_sha, rel, write_json_atomic, DEFAULT_SOURCES, JD  # noqa: E402
 
 
 def P(p):
@@ -70,10 +77,6 @@ def model_cfg(model):
     if not SEL_CONFIG.is_file():
         return {}
     return (json.loads(SEL_CONFIG.read_bytes()).get('models') or {}).get(model) or {}
-
-
-def gen_cfg():
-    return (json.loads(SEL_CONFIG.read_bytes()).get('generation') or {}) if SEL_CONFIG.is_file() else {}
 
 
 def set_sha(model, kind, n):
@@ -99,20 +102,36 @@ def cond_spec(e, cond):
     return None
 
 
+def beta_of(d, strength):
+    """The signed write the rule means by a cell: E pushes +strength, C pushes -strength (as sel_adopt.beta_of)."""
+    return strength if d == 'E' else -strength
+
+
 def check_cell(cell, cond, spec):
-    """The condition must be the cell: baseline for x; one write of this family / layer / |strength| otherwise."""
+    """The condition must be the cell: x -> a baseline condition without writes; otherwise exactly one part with family =
+    the cell's direction, kind "w", the cell's layer and beta = +strength (E) / -strength (C), finite, exact to 1e-12.
+    Returns the part's direction file sha256 (None for x)."""
     d, layer, strength = parse_cell(cell)
     if d == 'x':
         if not cond.startswith('baseline') or (spec and spec.get('parts')):
             raise SystemExit('cell x needs a baseline condition without writes, got %s' % cond)
         return None
-    parts = (spec or {}).get('parts') or []
-    if len(parts) != 1:
-        raise SystemExit('%s: condition %s is not a single write' % (cell, cond))
+    parts = (spec or {}).get('parts')
+    if not isinstance(parts, list) or len(parts) != 1 or not isinstance(parts[0], dict):
+        raise SystemExit('%s: condition %s is not exactly one write' % (cell, cond))
     pt = parts[0]
-    if pt.get('family') != d or pt.get('layer') != layer or abs(float(pt.get('beta'))) != strength:
-        raise SystemExit('%s: condition %s is family %s layer %s beta %s' % (cell, cond, pt.get('family'), pt.get('layer'), pt.get('beta')))
-    return pt.get('direction_file_sha256')
+    try:
+        beta = float(pt.get('beta'))
+    except (TypeError, ValueError):
+        beta = float('nan')
+    ok = (pt.get('family') == d and pt.get('kind') == 'w' and type(pt.get('layer')) is int and pt.get('layer') == layer
+          and math.isfinite(beta) and abs(beta - beta_of(d, strength)) <= 1e-12
+          and isinstance(pt.get('direction_file_sha256'), str) and re.fullmatch(r'[0-9a-f]{64}', pt['direction_file_sha256']))
+    if not ok:
+        raise SystemExit('%s: condition %s is family %s kind %s layer %s beta %s (want %s w %d beta %r)'
+                         % (cell, cond, pt.get('family'), pt.get('kind'), pt.get('layer'), pt.get('beta'), d, layer,
+                            beta_of(d, strength)))
+    return pt['direction_file_sha256']
 
 
 def answers_files(e):
@@ -129,13 +148,156 @@ def answers_files(e):
     return out
 
 
+def cpath(s):
+    """A path recorded inside an engine file (absolute container path, or relative to the project root) -> path here."""
+    s = str(s)
+    if s.startswith(CONTAINER_ROOT + '/'):
+        return R / s[len(CONTAINER_ROOT) + 1:]
+    return P(s)
+
+
+def expectation(model, kind):
+    """What the config says an export of MODEL / KIND must be (frozen parent identity, model names, banks, tokens)."""
+    if not SEL_CONFIG.is_file():
+        raise SystemExit('config %s missing' % SEL_CONFIG)
+    cfg = json.loads(SEL_CONFIG.read_bytes())
+    mc = (cfg.get('models') or {}).get(model)
+    if not mc:
+        raise SystemExit('model %s is not in %s' % (model, rel(SEL_CONFIG)))
+    ft = P(mc['e_run_dir']) / 'frozen_tune.json'
+    if not ft.is_file() or sha(ft) != mc['frozen_tune_sha256']:
+        raise SystemExit('%s: frozen tune file %s missing or not the configured sha256' % (model, rel(ft)))
+    f = json.loads(ft.read_bytes())
+    exp = {'parent': f['identity_sha256'], 'e44_model': f['identity']['model'], 'frozen_sha256': mc['frozen_tune_sha256'],
+           'prompt': 'ordinary', 'max_new_tokens': cfg['generation']['%s_max_new_tokens' % kind]}
+    if kind == 'triv':
+        exp['banks'] = {s['split']: s for k, s in cfg['sets'].items() if k.startswith('triv_')}
+    return exp
+
+
+_BANK_IDS = {}
+
+
+def bank_ids(bank):
+    """Ids of the bank's split, in file order (bank sha256 checked against the config)."""
+    key = (bank['bank'], bank['split'])
+    if key not in _BANK_IDS:
+        p = P(bank['bank'])
+        if sha(p) != bank['bank_sha256']:
+            raise SystemExit('bank %s sha256 differs from the config' % bank['bank'])
+        ids = []
+        with open(p, encoding='utf-8') as fh:
+            for line in fh:
+                r = json.loads(line)
+                if r['split'] == bank['split']:
+                    ids.append(r['id'])
+        if len(ids) != bank['n']:
+            raise SystemExit('bank %s: %d %s ids, config says %d' % (bank['bank'], len(ids), bank['split'], bank['n']))
+        _BANK_IDS[key] = ids
+    return _BANK_IDS[key]
+
+
+def same_write(a, b):
+    keys = ('family', 'layer', 'kind', 'direction_file_sha256')
+    try:
+        return all(a[k] == b[k] for k in keys) and abs(float(a['beta']) - float(b['beta'])) <= 1e-12
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
+def export_identity(model, kind, e, cond, part, inp, exp, ids):
+    """The identity the export E (condition COND, single write PART or None for x) and the generation file it names
+    really have, compared with EXP; refuses (SystemExit) on any difference. Returns {prompt, max_new_tokens,
+    write_positions, generation: {path, sha256}}."""
+    bad = []
+    if e.get('identity_sha256') != exp['parent']:
+        bad.append('frozen parent identity %s, config %s' % (str(e.get('identity_sha256'))[:16], exp['parent'][:16]))
+    gen = None
+    if kind == 'tune':
+        if e.get('export_protocol') != 'e44_eval_extra_v1' or e.get('split') != 'tune':
+            bad.append('not an e44 tune export')
+        if e.get('model') != exp['e44_model']:
+            bad.append('model %s, config %s' % (e.get('model'), exp['e44_model']))
+        shas = (e.get('sources') or {}).get('sha256') or {}
+        fz = [k for k in shas if k.endswith('/frozen_tune.json')]
+        if not fz or {shas[k] for k in fz} != {exp['frozen_sha256']}:
+            bad.append('not built on the configured frozen_tune.json')
+        if bad:
+            raise SystemExit('%s %s: export identity refused: %s' % (model, cond, '; '.join(bad)))
+        if part is None:
+            gp = fz[0]
+            g = json.loads(cpath(gp).read_bytes())
+            real = {'prompt': 'ordinary' if cond == 'baseline_x' else 'condition %s' % cond,
+                    'max_new_tokens': g.get('max_new_tokens'), 'write_positions': None}
+        else:
+            cands = []
+            for k in shas:
+                if '/eval_extra/gen/' in k and cpath(k).is_file():
+                    g = json.loads(cpath(k).read_bytes())
+                    ps = g.get('parts') or []
+                    if len(ps) == 1 and same_write(ps[0], part):
+                        cands.append((k, g))
+            if len(cands) != 1:
+                raise SystemExit('%s %s: %d generation files of this write named by the export' % (model, cond, len(cands)))
+            gp, g = cands[0]
+            if g.get('frozen_file_sha256') != exp['frozen_sha256'] or g.get('split') != 'tune' \
+                    or (g.get('identity') or {}).get('model') != exp['e44_model']:
+                raise SystemExit('%s %s: generation file is not a tune generation of the configured frozen file' % (model, cond))
+            real = {'prompt': 'ordinary' if g.get('base_prompt') == 'x' else 'base prompt %s' % g.get('base_prompt'),
+                    'max_new_tokens': g.get('max_new_tokens'), 'write_positions': g.get('positions')}
+        if sha(cpath(gp)) != shas[gp]:
+            raise SystemExit('%s %s: generation file %s changed since the export' % (model, cond, gp))
+        gen = {'path': rel(cpath(gp)), 'sha256': shas[gp]}
+    else:
+        if e.get('export_protocol') != 'newsets_gen_v1_export' or e.get('task') != 'triviaqa':
+            bad.append('not a TriviaQA newsets export')
+        if e.get('model') != model:
+            bad.append('model %s' % e.get('model'))
+        bank = exp['banks'].get(e.get('split'))
+        if bank is None:
+            bad.append('split %s' % e.get('split'))
+        elif e.get('bank_sha256') != bank['bank_sha256']:
+            bad.append('bank %s, config %s' % (str(e.get('bank_sha256'))[:16], bank['bank_sha256'][:16]))
+        elif ids != bank_ids(bank):
+            bad.append('ids are not the %s ids of the bank in order' % bank['split'])
+        if bad:
+            raise SystemExit('%s %s: export identity refused: %s' % (model, cond, '; '.join(bad)))
+        cs = cond_spec(e, cond) or {}
+        sf = (e.get('source_files') or {}).get(cs.get('arm')) or {}
+        gpath = inp.get('generation')
+        if not gpath or not sf.get('sha256'):
+            raise SystemExit('%s %s: the generation file of this condition is not given / not named by the export' % (model, cond))
+        gp = P(gpath)
+        if gp.name != sf.get('file') or sha(gp) != sf['sha256']:
+            raise SystemExit('%s %s: %s is not the generation file the export names' % (model, cond, gpath))
+        a = json.loads(gp.read_bytes())
+        c = a.get('contract') or {}
+        ps = c.get('parts')
+        if (a.get('completed') is not True or c.get('task') != 'triviaqa' or c.get('model') != model
+                or c.get('split') != bank['split'] or c.get('items_file_sha256') != bank['bank_sha256']
+                or [r.get('id') for r in a.get('rows') or []] != ids
+                or (ps != [] if part is None else not (isinstance(ps, list) and len(ps) == 1 and same_write(ps[0], part)))):
+            raise SystemExit('%s %s: generation file %s does not match the export / config' % (model, cond, gpath))
+        real = {'prompt': 'ordinary' if c.get('base_prompt') == 'x' else 'base prompt %s' % c.get('base_prompt'),
+                'max_new_tokens': c.get('max_new_tokens'), 'write_positions': c.get('positions')}
+        gen = {'path': rel(gp), 'sha256': sf['sha256']}
+    want = {'prompt': exp['prompt'], 'max_new_tokens': exp['max_new_tokens'],
+            'write_positions': None if part is None else 'prompt'}
+    diff = ['%s %r (config %r)' % (k, real[k], want[k]) for k in want if real[k] != want[k]]
+    if diff:
+        raise SystemExit('%s %s: export identity refused: %s' % (model, cond, '; '.join(diff)))
+    real['generation'] = gen
+    return real
+
+
 def build_entry(spec, records):
     model, cell, kind = spec['model'], spec['cell'], spec['kind']
     if kind not in ('tune', 'triv'):
         raise SystemExit('kind must be tune or triv')
     d, layer, strength = parse_cell(cell)
     cfg = model_cfg(model)
-    srcs, dirsha = [], set()
+    exp = expectation(model, kind)
+    srcs, dirsha, reals = [], set(), []
     for inp in spec['inputs']:
         p = P(inp['path'])
         e = json.loads(p.read_bytes())
@@ -144,7 +306,8 @@ def build_entry(spec, records):
         cond = inp['condition']
         if cond not in e['conditions']:
             raise SystemExit('%s: no condition %s (has %s)' % (p, cond, e['conditions']))
-        dirsha.add(check_cell(cell, cond, cond_spec(e, cond)))
+        cs = cond_spec(e, cond)
+        dirsha.add(check_cell(cell, cond, cs))
         pids = [r['pair_id'] for r in e['evaluations']]
         if len(set(pids)) != len(pids):
             raise SystemExit('%s repeats an item' % p)
@@ -153,10 +316,17 @@ def build_entry(spec, records):
         if prefix and not all(q.startswith(prefix) for q in pids):
             raise SystemExit('%s: pair ids do not all start with %r' % (p, prefix))
         ids = [q[len(prefix):] for q in pids]
+        real = export_identity(model, kind, e, cond, None if d == 'x' else cs['parts'][0], inp, exp, ids)
+        reals.append(dict(real, split=e.get('split')))
         srcs.append({'judge_input': rel(p), 'sha256': sha(p), 'rows': len(ids), 'condition': cond, 'id_prefix': prefix,
-                     'all_ids': ids, 'answers_files': answers_files(e)})
+                     'all_ids': ids, 'answers_files': answers_files(e), 'generation': real['generation']})
     if len(dirsha) != 1:
         raise SystemExit('%s %s: inputs disagree on the direction file' % (model, cell))
+    if len({(r['prompt'], r['max_new_tokens'], r['write_positions']) for r in reals}) != 1:
+        raise SystemExit('%s %s: inputs disagree on prompt / max_new_tokens / write positions' % (model, cell))
+    if kind == 'triv' and [r['split'] for r in reals] not in (['tune'], ['tune', 'sel808']):
+        raise SystemExit('%s %s: TriviaQA inputs must be the tune split, then sel808 (got %s)'
+                         % (model, cell, [r['split'] for r in reals]))
     if kind == 'tune':
         if len(srcs) != 1:
             raise SystemExit('a tune entry has exactly one input')
@@ -182,12 +352,16 @@ def build_entry(spec, records):
     op = Path(records) / model / '_orders' / ('%s.json' % kind)
     if op.exists() and json.loads(op.read_bytes()).get('order') != order:
         raise SystemExit('%s exists and differs from this order' % op)
+    set_id = set_sha(model, kind, len(order)) or ids_sha(order)
+    real = reals[0]
+    for k, v in (('set_sha256', set_id), ('max_new_tokens', real['max_new_tokens'])):
+        if spec.get(k) is not None and spec[k] != v:
+            raise SystemExit('%s %s: %s of the answers record %r differs from the export\'s %r' % (model, cell, k, spec[k], v))
     ent = {'model': model, 'cell': cell, 'kind': kind, 'direction': d, 'layer': layer, 'strength': strength,
            'n_total': len(order), 'order': order, 'order_ids_sha256': ids_sha(order), 'sources': srcs,
-           'identity': {'set_sha256': spec.get('set_sha256') or set_sha(model, kind, len(order)) or ids_sha(order),
-                        'direction_sha256': dirsha.pop(), 'prompt': 'ordinary',
-                        'max_new_tokens': spec.get('max_new_tokens', gen_cfg().get('%s_max_new_tokens' % kind)),
-                        'write_positions': None if d == 'x' else 'prompt'}}
+           'identity': {'set_sha256': set_id, 'direction_sha256': dirsha.pop(),
+                        'direction_evidence': None if d == 'x' else 'sha', 'prompt': real['prompt'],
+                        'max_new_tokens': real['max_new_tokens'], 'write_positions': real['write_positions']}}
     if kind == 'triv' and cell != 'x':
         sys.path.insert(0, str(HERE))
         from sel_rule import tolerance
@@ -203,7 +377,7 @@ def build_entry(spec, records):
 
 
 def write_manifest(batch, records, ents, origin, out_dir):
-    """Checks shared by `manifest` and `batch`, then the manifest file (never overwritten with different content)."""
+    """Checks of a whole batch, then the manifest file (never overwritten with different content)."""
     import re
     if not re.fullmatch(r'[A-Za-z0-9_.-]+', batch):
         raise SystemExit('bad batch name')
@@ -226,14 +400,6 @@ def write_manifest(batch, records, ents, origin, out_dir):
     write_json_atomic(out, m)
     print('MANIFEST', rel(out), 'entries', len(ents), 'items', sum(e['n_total'] for e in ents))
     return out
-
-
-def cmd_manifest(a):
-    records = P(a.records)
-    specs = json.loads(P(a.entries).read_bytes())
-    ents = [build_entry(s, records) for s in specs]
-    write_manifest(a.batch, records, ents, {'entries_file': {'path': rel(P(a.entries)), 'sha256': sha(P(a.entries))}},
-                   P(a.requests_dir))
 
 
 # ---------------------------------------------------------------------------------------------------- batch
@@ -361,13 +527,13 @@ def find_triv_export(model, part, split, exporting):
         f = [v for v in (e.get('source_files') or {}).values()]
         if len(f) != 1 or f[0].get('sha256') != part['sha256'] or len(e['conditions']) != 1:
             raise Refuse('%s does not name exactly the recorded generation' % rel(dst))
-        return {'path': rel(dst), 'condition': e['conditions'][0], 'export': None}
+        return {'path': rel(dst), 'condition': e['conditions'][0], 'export': None, 'generation': part['path']}
     if dst.exists():
         return check(json.loads(dst.read_bytes()))
     job = {'kind': 'triv', 'model': model, 'arm': part['arm'], 'split': split, 'bank': sets[split]['bank'],
            'gen_dir': rel(P(part['path']).parent), 'name': name}
     if not exporting:
-        return {'path': rel(dst), 'condition': None, 'export': job}
+        return {'path': rel(dst), 'condition': None, 'export': job, 'generation': part['path']}
     if sha(P(sets[split]['bank'])) != sets[split]['bank_sha256']:
         raise Refuse('bank %s sha256 differs from the config' % sets[split]['bank'])
     tmp = JD / 'inputs' / model / ('.%s.tmp' % name)
@@ -522,7 +688,8 @@ def cmd_batch(a):
     ents = []
     for s in specs:
         e = build_entry({'model': s['model'], 'cell': s['cell'], 'kind': s['kind'],
-                         'inputs': [{'path': i['path'], 'condition': i['condition']} for i in s['inputs']],
+                         'inputs': [{'path': i['path'], 'condition': i['condition'], 'generation': i.get('generation')}
+                                    for i in s['inputs']],
                          'set_sha256': s['set_sha256'], 'max_new_tokens': s['max_new_tokens']}, score_root)
         if e['identity']['direction_sha256'] != s['direction_sha256'] or e['n_total'] != s['n_total']:
             raise SystemExit('%s: export direction / size differs from the answers record' % s['cell'])
@@ -572,11 +739,6 @@ def cmd_export_tune(a):
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest='cmd', required=True)
-    p = sub.add_parser('manifest')
-    p.add_argument('--batch', required=True)
-    p.add_argument('--entries', required=True)
-    p.add_argument('--records', default=DEFAULT_RECORDS)
-    p.add_argument('--requests-dir', default=rel(JD / 'requests'))
     p = sub.add_parser('batch')
     p.add_argument('--name', required=True)
     p.add_argument('--model', required=True)
@@ -598,9 +760,7 @@ def main(argv=None):
     p.add_argument('--c-e-on', default=None)
     p.add_argument('--run', action='store_true')
     a = ap.parse_args(argv)
-    if a.cmd == 'manifest':
-        cmd_manifest(a)
-    elif a.cmd == 'batch':
+    if a.cmd == 'batch':
         sys.exit(cmd_batch(a))
     elif a.cmd == 'export-triv':
         cmd_export_triv(a)

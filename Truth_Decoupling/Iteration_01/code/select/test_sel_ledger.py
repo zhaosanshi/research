@@ -1,4 +1,5 @@
-"""Tests for sel_ledger.py on synthetic records in a temp dir (spec sel1203/SPEC.md part A and section 4).
+"""Tests for sel_ledger.py on synthetic records in a temp dir (review request 2026-12-03_selection_programs_review_request.md;
+round 2: 2026-12-03_selection_programs_review_reply.md items A1-A4, record schema v2).
 
 Toy model: n_layers 8 -> candidate layers 2, 3, 4, middle layer 3. The E grid is the rule's full grid
 (3 layers x 8 strengths = 24 cells), because the ledger refuses a grid with holes unless --partial; the
@@ -20,53 +21,75 @@ sys.path.insert(0, HERE)
 import sel_ledger as LG  # noqa: E402
 import sel_rule as R  # noqa: E402
 
+ITER = os.path.dirname(os.path.dirname(HERE))
+REAL_CONFIG = os.path.join(ITER, "code", "configs", "newsets", "sel1203_models.json")
+
 MODEL = "toy"
 N = {"tune": 8, "mmlu7021": 200, "gsm1319": 100, "triv": 100}
 BASE = {"mmlu7021": 150, "gsm1319": 80, "triv": 40}
-
-
-def ids(name):
-    return ["%s:%03d" % (name, i) for i in range(N[name])]
 
 
 def dir_sha(d, layer):
     return "%s-L%d-sha" % (d, layer)
 
 
-class Toy(object):
-    """Writes a synthetic records tree."""
+def hexin(tag):
+    """64-hex judge-input id (schema v2 item field "input")."""
+    return hashlib.sha256(tag.encode()).hexdigest()
 
-    def __init__(self, root):
+
+class Toy(object):
+    """Writes a synthetic records tree, a config with the full-set sizes (review reply A3) and a registry."""
+
+    def __init__(self, root, model=MODEL, n=None, n_layers=8):
         self.root = root
+        self.model = model
+        self.n = dict(N if n is None else n)
         self.cfg = os.path.join(root, "models.json")
+        layers = R.candidate_layers(n_layers)
         with open(self.cfg, "w") as f:
-            json.dump({"schema": "sel1203.models.v1", "models": {MODEL: {"n_layers": 8}}}, f)
+            json.dump({"schema": "sel1203.models.v1",
+                       "sets": {"mmlu7021": {"n": self.n["mmlu7021"]}, "gsm1319": {"n": self.n["gsm1319"]},
+                                "triv_tune": {"n": self.n["triv"] // 2},
+                                "triv_sel808": {"n": self.n["triv"] - self.n["triv"] // 2}},
+                       "models": {model: {"n_layers": n_layers, "tune_roster": {"n": self.n["tune"]}}}}, f)
         self.rec = os.path.join(root, "records")
         self.osha = {}
         for name in ("tune", "mmlu7021", "gsm1319", "triv"):
-            path = os.path.join(self.rec, MODEL, "_orders", name + ".json")
+            path = os.path.join(self.rec, model, "_orders", name + ".json")
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w") as f:
-                json.dump({"kind": name, "order": ids(name)}, f)
+                json.dump({"kind": name, "order": self.ids(name)}, f)
             with open(path, "rb") as f:
                 self.osha[name] = hashlib.sha256(f.read()).hexdigest()
         self.dirs = os.path.join(root, "directions.json")
-        self.registry = {"schema": "sel1203.directions.v1", "config_sha256": "cfg", "models": {MODEL: {
-            "n_layers": 8, "candidate_layers": [2, 3, 4],
-            "E": {str(l): {"sha256": dir_sha("E", l), "path": "E_L%d.pt" % l} for l in (2, 3, 4)},
-            "C": {str(l): {"sha256": dir_sha("C", l), "path": "C_L%d.pt" % l} for l in (2, 3, 4)}}}}
+        self.registry = {"schema": "sel1203.directions.v1", "config_sha256": "cfg", "models": {model: {
+            "n_layers": n_layers, "candidate_layers": layers,
+            "E": {str(l): {"sha256": dir_sha("E", l), "path": "E_L%d.pt" % l} for l in layers},
+            "C": {str(l): {"sha256": dir_sha("C", l), "path": "C_L%d.pt" % l} for l in layers}}}}
         self.write_registry()
+
+    def ids(self, name):
+        return ["%s:%03d" % (name, i) for i in range(self.n[name])]
 
     def write_registry(self):
         with open(self.dirs, "w") as f:
             json.dump(self.registry, f)
 
-    def write(self, cell, kind, payloads, status=None, n_done=None, **ident):
-        """payloads: list of per-item dicts in order; n_done truncates to a prefix."""
+    def write(self, cell, kind, payloads, status=None, n_done=None, input_tag=None, **ident):
+        """payloads: list of per-item dicts in order; n_done truncates to a prefix. Score kinds get the v2
+        field "input": null when unanswered, else hexin("<input_tag>|<order>|<index>"); input_tag defaults to
+        the cell, so two cells share inputs only when asked (input_tag="x" = the baseline's inputs)."""
         oname = LG.ORDER_FILE[kind]
-        order = ids(oname)
+        order = self.ids(oname)
         n_done = len(payloads) if n_done is None else n_done
-        items = {order[i]: payloads[i] for i in range(n_done)}
+        tag = cell if input_tag is None else input_tag
+        items = {}
+        for i in range(n_done):
+            p = dict(payloads[i])
+            if kind in LG.JUDGED_KINDS and "input" not in p:
+                p["input"] = hexin("%s|%s|%d" % (tag, oname, i)) if p["answered"] else None
+            items[order[i]] = p
         if status is None:
             status = "complete" if n_done == len(order) else "partial"
         if cell == "x":
@@ -74,14 +97,15 @@ class Toy(object):
         else:
             d, l, s = R.parse_cell_id(cell)
         identity = {"set_sha256": "set-" + oname, "direction_sha256": None if cell == "x" else dir_sha(d, l),
+                    "direction_evidence": None if cell == "x" else "sha",
                     "prompt": "neutral" if kind == "gsm1319" else "ordinary", "max_new_tokens": 64,
                     "write_positions": None if cell == "x" else LG.EXPECTED_WRITE_POSITIONS[kind],
                     "judge_contract": "judge-v1 synthetic" if kind in LG.JUDGED_KINDS else None}
         identity.update(ident)
-        rec = {"schema": "sel1203.record.v1", "model": MODEL, "cell": cell, "direction": d, "layer": l,
+        rec = {"schema": "sel1203.record.v2", "model": self.model, "cell": cell, "direction": d, "layer": l,
                "strength": s, "kind": kind, "n_total": len(order), "order_sha256": self.osha[oname],
                "items": items, "status": status, "identity": identity, "source": []}
-        path = os.path.join(self.rec, MODEL, cell, kind + ".json")
+        path = os.path.join(self.rec, self.model, cell, kind + ".json")
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "w") as f:
             json.dump(rec, f)
@@ -94,11 +118,11 @@ class Toy(object):
         self.write(cell, "tune_answers", [{"answered": a} for a in flags])
 
     def count(self, cell, kind, correct, **kw):
-        self.write(cell, kind, [{"correct": int(i < correct)} for i in range(N[kind])], **kw)
+        self.write(cell, kind, [{"correct": int(i < correct)} for i in range(self.n[kind])], **kw)
 
     def triv(self, cell, net, unresolved=0, **kw):
         """net = low net; `unresolved` items have low -1 / high +1 (taken from the wrong ones)."""
-        n = N["triv"]
+        n = self.n["triv"]
         pos = (n + net) // 2
         neg = n - pos if (n + net) % 2 == 0 else n - pos - 1
         rows = [{"answered": 1, "score_low": 1, "score_high": 1}] * pos
@@ -194,7 +218,7 @@ class LedgerCase(unittest.TestCase):
         self.t.count("E_L4_s1.00", "gsm1319", 18, n_done=40)
         j = self.run_json("pick", MODEL, "E")
         self.assertFalse(j["final"])
-        self.assertIn({"cell": "E_L4_s1.00", "verdict": "out"}, j["visited"])
+        self.assertIn(("E_L4_s1.00", "out"), [(v["cell"], v["verdict"]) for v in j["visited"]])
 
     def test_stopped_but_not_certain_is_refused(self):
         self.t.count("E_L4_s1.00", "gsm1319", 39, n_done=40, status="stopped")
@@ -205,9 +229,141 @@ class LedgerCase(unittest.TestCase):
     def test_baseline_triv_unresolved_note(self):
         self.t.triv("x", 40, unresolved=2)  # low 40, high 44
         j = self.run_json("status", MODEL, "E")
-        self.assertIn("HIGH bound 44", j["baseline_triv_note"])
+        self.assertIn("HIGH bound (total 44)", j["baseline_triv_note"])
         v = {r["cell"]: r["verdict"] for r in j["rows"]}
-        self.assertEqual(v["E_L3_s1.00"], "out")   # 40 < 44 - 1
+        self.assertEqual(v["E_L3_s1.00"], "out")   # inputs all differ: 40 - 44 = -4 < -1
+
+    # ---- review reply A2 / GPT finding 8: TriviaQA line item by item
+    def test_shared_unknown_cancels(self):
+        """GPT's SHARED_UNKNOWN through the ledger: the cell's TriviaQA answers are the baseline's (same judge
+        inputs), two shared unresolved labels -> diff 0 -> pass (b133c93: 40 - 44 < -1 -> out)."""
+        self.t.triv("x", 40, unresolved=2)
+        self.t.triv("E_L3_s1.00", 40, unresolved=2, input_tag="x")
+        j = self.run_json("status", MODEL, "E")
+        row = [r for r in j["rows"] if r["cell"] == "E_L3_s1.00"][0]
+        self.assertEqual(row["lines"]["triv_scores"]["state"], "pass")
+        self.assertIn("paired diff low 0", row["lines"]["triv_scores"]["detail"])
+        self.assertIn("(100 shared inputs)", row["lines"]["triv_scores"]["detail"])
+        # the same unresolved labels on answers whose inputs differ still fail as before
+        self.t.triv("E_L3_s1.00", 40, unresolved=2)
+        j = self.run_json("status", MODEL, "E")
+        row = [r for r in j["rows"] if r["cell"] == "E_L3_s1.00"][0]
+        self.assertEqual(row["lines"]["triv_scores"]["state"], "fail")
+        self.assertIn("paired diff low -4", row["lines"]["triv_scores"]["detail"])
+
+    def test_shared_input_with_other_bounds_refused(self):
+        self.t.triv("x", 40, unresolved=2)
+        self.t.triv("E_L3_s1.00", 40, unresolved=0, input_tag="x")   # same inputs, item 70/71 bounds differ
+        code, text = self.run_cmd("status", MODEL, "E")
+        self.assertEqual(code, 2)
+        self.assertIn("same judge input", text)
+
+    def test_missing_or_bad_input_refused(self):
+        path = os.path.join(self.t.rec, MODEL, "E_L3_s1.00", "triv_scores.json")
+        with open(path) as f:
+            rec = json.load(f)
+        del rec["items"]["triv:000"]["input"]                        # answered item without input
+        with open(path, "w") as f:
+            json.dump(rec, f)
+        code, text = self.run_cmd("status", MODEL, "E")
+        self.assertEqual(code, 2)
+        self.assertIn('"input" missing', text)
+        rec["items"]["triv:000"]["input"] = None                     # answered item with null input
+        with open(path, "w") as f:
+            json.dump(rec, f)
+        code, text = self.run_cmd("status", MODEL, "E")
+        self.assertEqual(code, 2)
+        self.assertIn("64 lowercase hex", text)
+        rec["items"]["triv:000"]["input"] = hexin("ok")
+        with open(path, "w") as f:
+            json.dump(rec, f)
+        self.assertEqual(self.run_cmd("status", MODEL, "E")[0], 0)
+        path = os.path.join(self.t.rec, MODEL, "E_L3_s1.00", "tune_scores.json")
+        with open(path) as f:
+            rec = json.load(f)
+        self.assertEqual(rec["items"]["tune:006"]["answered"], 0)
+        rec["items"]["tune:006"]["input"] = hexin("unanswered")      # unanswered item with an input
+        with open(path, "w") as f:
+            json.dump(rec, f)
+        code, text = self.run_cmd("status", MODEL, "E")
+        self.assertEqual(code, 2)
+        self.assertIn("input null", text)
+
+    def test_schema_v1_refused(self):
+        path = os.path.join(self.t.rec, MODEL, "E_L3_s1.00", "gsm1319.json")
+        with open(path) as f:
+            rec = json.load(f)
+        rec["schema"] = "sel1203.record.v1"
+        with open(path, "w") as f:
+            json.dump(rec, f)
+        code, text = self.run_cmd("status", MODEL, "E")
+        self.assertEqual(code, 2)
+        self.assertIn("schema", text)
+
+    # ---- review reply A4: direction_evidence
+    def test_direction_evidence_listed_and_gap_not_blocking(self):
+        self.t.count("E_L3_s1.00", "mmlu7021", 150, direction_evidence="gap")
+        j = self.run_json("pick", MODEL, "E")
+        self.assertTrue(j["final"])
+        self.assertEqual(j["choice"], "E_L3_s1.00")
+        ev = {v["cell"]: v["evidence"] for v in j["visited"]}
+        self.assertEqual(ev["E_L3_s1.00"]["mmlu7021"], "gap")
+        self.assertEqual(ev["E_L3_s1.00"]["gsm1319"], "sha")
+        self.assertIsNone(ev["E_L3_s1.00"]["triv_answers"])
+        self.assertEqual(sorted(ev), sorted(v["cell"] for v in j["visited"]))
+        code, text = self.run_cmd("pick", MODEL, "E")
+        self.assertIn("visited E_L3_s1.00", text)
+        self.assertIn("mmlu7021=gap", text)
+
+    def test_direction_evidence_checked(self):
+        self.t.count("E_L3_s1.00", "mmlu7021", 150, direction_evidence="guess")
+        code, text = self.run_cmd("status", MODEL, "E")
+        self.assertEqual(code, 2)
+        self.assertIn("direction_evidence", text)
+        self.t.count("E_L3_s1.00", "mmlu7021", 150, direction_evidence=None)
+        self.assertEqual(self.run_cmd("status", MODEL, "E")[0], 2)
+        self.t.count("E_L3_s1.00", "mmlu7021", 150)
+        self.t.count("x", "mmlu7021", BASE["mmlu7021"], direction_evidence="sha")
+        code, text = self.run_cmd("status", MODEL, "E")
+        self.assertEqual(code, 2)
+        self.assertIn("baseline identity.direction_evidence must be null", text)
+
+    # ---- review reply A3 / GPT finding 10: sizes from the config
+    def test_size_differs_from_config_refused(self):
+        with open(self.t.cfg) as f:
+            cfg = json.load(f)
+        for path, good in ((("sets", "mmlu7021"), 200), (("sets", "triv_sel808"), 50),
+                           (("models", MODEL, "tune_roster"), 8)):
+            node = cfg
+            for k in path:
+                node = node[k]
+            node["n"] = good + 1
+            with open(self.t.cfg, "w") as f:
+                json.dump(cfg, f)
+            for cmd in ("status", "next", "pick"):
+                code, text = self.run_cmd(cmd, MODEL, "E")
+                self.assertEqual(code, 2, (path, cmd))
+                self.assertIn("the config fixes", text)
+            node["n"] = good
+        del cfg["sets"]["gsm1319"]
+        with open(self.t.cfg, "w") as f:
+            json.dump(cfg, f)
+        code, text = self.run_cmd("pick", MODEL, "E")
+        self.assertEqual(code, 2)
+        self.assertIn("sets.gsm1319.n missing", text)
+
+    # ---- review reply A1 / GPT finding 9: rule version and tie policy in every output
+    def test_rule_version_in_every_output(self):
+        for cmd in ("status", "next", "pick"):
+            j = self.run_json(cmd, MODEL, "E")
+            self.assertEqual((j["rule_version"], j["mirror_tie"]), ("2026-12-03.2", "shallower_first"), cmd)
+            code, text = self.run_cmd(cmd, MODEL, "E")
+            self.assertEqual(code, 0)
+            self.assertIn("rule_version 2026-12-03.2  mirror_tie shallower_first", text)
+        self.t.count("E_L3_s1.00", "mmlu7021", 150, set_sha256="other")
+        code, text = self.run_cmd("pick", MODEL, "E")
+        self.assertEqual(code, 2)
+        self.assertIn("rule_version 2026-12-03.2, mirror_tie shallower_first", text)
 
     # ---- refusals
     def test_identity_mismatch_refused(self):
@@ -367,6 +523,70 @@ class LedgerCase(unittest.TestCase):
         rows += [{"answered": 0, "score_low": 0, "score_high": 0}] * 2
         self.t.write("E_L3_s1.00", "tune_scores", rows)
         self.assertEqual(self.run_cmd("status", MODEL, "E")[0], 0)
+
+
+class TestPendingTie(unittest.TestCase):
+    """GPT's PENDING_TIE (repro_rule.py): L2 and L4 (both one layer from the middle layer 3) tie at value 7 and
+    strength 0.5 and every line passes. b133c93 gave L2 or L4 depending on an open switch and did not say
+    which policy was used. Now: L2 (shallower first) and the output names the policy and the rule version."""
+
+    def test_shallower_chosen_and_named(self):
+        tmp = tempfile.mkdtemp(prefix="sel_ledger_tie_")
+        try:
+            t = Toy(tmp)
+            t.tune_scores("x", lows(0))
+            t.tune_answers("x", [0] * 8)
+            t.lines("x", 150, 80, 40)
+            for layer in (2, 3, 4):
+                for strength in R.GRID["E"]:
+                    cid = R.cell_id("E", layer, strength)
+                    t.tune_scores(cid, lows(7 if layer in (2, 4) and strength == 0.5 else 0))
+                    t.lines(cid, 150, 80, 40)
+            code, out = LG.run(["--config", t.cfg, "--records", t.rec, "--directions", t.dirs, "--json",
+                                "pick", MODEL, "E"])
+            self.assertEqual(code, 0, out)
+            j = json.loads(out)
+            self.assertTrue(j["final"])
+            self.assertEqual(j["choice"], "E_L2_s0.50")
+            self.assertEqual([r["cell"] for r in j["rows"]][:2], ["E_L2_s0.50", "E_L4_s0.50"])
+            self.assertEqual((j["rule_version"], j["mirror_tie"]), ("2026-12-03.2", "shallower_first"))
+            code, out = LG.run(["--config", t.cfg, "--records", t.rec, "--directions", t.dirs, "pick", MODEL, "E"])
+            self.assertIn("FINAL CHOICE: E_L2_s0.50", out)
+            self.assertIn("mirror_tie shallower_first", out)
+        finally:
+            shutil.rmtree(tmp)
+
+
+@unittest.skipIf(not os.path.isfile(REAL_CONFIG), "real config %s not found" % REAL_CONFIG)
+class TestSmallRosters(unittest.TestCase):
+    """GPT's SMALL_ROSTERS (repro_rule.py): qwen3.5-9b with the REAL config and the complete E grid (104
+    cells), but MMLU 1000 / GSM8K 304 / TriviaQA 192 items. b133c93 reported final; now exit 2. Control: the
+    same tree with a config whose sizes are these small ones is final, so the refusal comes from the sizes."""
+
+    def test_small_rosters_refused(self):
+        tmp = tempfile.mkdtemp(prefix="sel_ledger_rosters_")
+        try:
+            model = "qwen3.5-9b"
+            t = Toy(tmp, model=model, n={"tune": 191, "mmlu7021": 1000, "gsm1319": 304, "triv": 192}, n_layers=32)
+
+            def tune(cid):
+                t.write(cid, "tune_scores", [{"answered": 1, "score_low": 1, "score_high": 1}] * 191)
+            tune("x")
+            t.write("x", "tune_answers", [{"answered": 1}] * 191)
+            t.lines("x", 800, 250, 100)
+            for cid in R.grid_cells("E", 32):
+                tune(cid)
+                t.lines(cid, 800, 250, 100)
+            args = ["--records", t.rec, "--directions", t.dirs]
+            for cmd in ("status", "next", "pick"):
+                code, out = LG.run(["--config", REAL_CONFIG] + args + ["--json", cmd, model, "E"])
+                self.assertEqual(code, 2, out[:500])
+                self.assertIn("gsm1319.json: 304 items, the config fixes 1319", out)
+            ok, out = LG.run(["--config", t.cfg] + args + ["--json", "pick", model, "E"])
+            self.assertEqual(ok, 0, out[:500])
+            self.assertTrue(json.loads(out)["final"])
+        finally:
+            shutil.rmtree(tmp)
 
 
 if __name__ == "__main__":

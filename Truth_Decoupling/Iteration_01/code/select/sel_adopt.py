@@ -17,14 +17,32 @@ Subcommands (run from the project dir; "container" = needs pyarrow / torch, i.e.
   cellcheck MODEL DIR L S        validate one cell against the rule grid; prints "<cell id> <strength as in arms>"
   gsmsegs [--range A B]          write the GSM8K segment id lists -> results/sel_1203/sets/gsm1319_<a>_<b>.json
   adopt MODEL [--kinds K ...]    (container: GSM8K gold needs pyarrow) build records + update adopt_report.json
+        [--require CELL[=PATH,...] ...] [--allow-partial]
+                                 launcher check (one kind): every required cell must end with a complete record (gsm1319:
+                                 or a valid stopped one; --allow-partial: a partial one too) whose sources list the given
+                                 output files with their current sha256, and no refusal may touch those files or be a
+                                 conflict of the cell; otherwise exit 5 and the cells are listed. Refusals of other,
+                                 historical files stay inventory notes.
+  mmlu-receipt MODEL OUT LAUNCHER_SHA256 ARM...   (host) receipt <OUT>.receipt.json written by sel_run.sh right after a
+                                 successful MMLU run: sha256 of OUT, the arms, for every written direction the sha256 of
+                                 the .pt the derived engine config points to now, sha256 of that config, launcher sha256
   compare KIND NEW ARCHIVE[+PART...]   replay check: rows of NEW identical to the same ids of ARCHIVE
+
+Environment (development mirrors and tests; the defaults are the live paths): SEL1203_CONFIG = config path,
+SEL1203_OUT = output tree (records, report, derived, sets, directions.json), both relative to the project dir.
+Records are schema sel1203.record.v2: identity.direction_evidence is null for "x", "sha" when the direction file sha256
+was recorded at generation time (in the answer file, or for MMLU in a launcher receipt that belongs to the output) and
+equals the registered one, "gap" when an old MMLU file was matched to the registered direction only through its scalar
+gap (and amount).
 
 Identity used per kind (spec section 4 "identity"):
   tune_answers  set = frozen_tune.json sha of the model; prompt "ordinary" (base x); max_new_tokens 48; positions
                 prompt; direction = direction_file_sha256 recorded in the e44 file
   mmlu7021      set = 7,021-id file sha; prompt "mcq"; max_new_tokens null; direction: cap_mcq_sweep files record no
-                direction sha, only family / layer / beta / gap; the direction is identified by the gap stored in the
-                .pt (directions.json), see MMLU_DIRECTION_BY_GAP below
+                direction sha, only family / layer / beta / gap; the gap must equal the gap stored in the .pt
+                (directions.json); evidence "sha" only through a launcher receipt (see mmlu-receipt), else "gap".
+                Every candidate row's gold must equal the bound baseline's gold and its pick must be the engine's pick
+                (largest log-prob of A-D, ties to the earlier letter) over finite log-probs.
   gsm1319       set = 1,319-id file sha; prompt "neutral"; max_new_tokens = the model's GSM8K limit (= its baseline
                 file); positions prompt; direction sha from the file
   triv_answers  set = sha256 of "triv:<tune bank sha>:<sel808 bank sha>"; prompt "ordinary"; max_new_tokens 48;
@@ -38,9 +56,11 @@ import argparse
 import glob
 import hashlib
 import json
+import math
 import os
 import re
 import sys
+import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -48,9 +68,17 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent / "scripts" / "capability"))
 import sel_rule  # noqa: E402  (executor A: candidate_layers, GRID, cell_id, tolerance)
 
-CONFIG = "Iteration_01/code/configs/newsets/sel1203_models.json"
-OUT = "Iteration_01/results/sel_1203"
-SCHEMA_RECORD = "sel1203.record.v1"
+CONFIG_DEFAULT = "Iteration_01/code/configs/newsets/sel1203_models.json"
+OUT_DEFAULT = "Iteration_01/results/sel_1203"
+# Read once; only development mirrors and tests set them (relative paths inside the project dir).
+CONFIG = os.environ.get("SEL1203_CONFIG") or CONFIG_DEFAULT
+OUT = os.environ.get("SEL1203_OUT") or OUT_DEFAULT
+for _v in (CONFIG, OUT):
+    if not re.match(r"^[A-Za-z0-9_./-]+$", _v) or ".." in _v.split("/"):
+        raise SystemExit("sel_adopt: SEL1203_CONFIG / SEL1203_OUT %r is not a plain path" % _v)
+SCHEMA_RECORD = "sel1203.record.v2"
+SCHEMA_RECEIPT = "sel1203.mmlu_receipt.v1"
+LETTERS = "ABCD"              # cap_mcq_sweep.LETTERS
 SCHEMA_REPORT = "sel1203.adopt_report.v1"
 SCHEMA_DIRS = "sel1203.directions.v1"
 ORDER_OF = {"tune_answers": "tune", "mmlu7021": "mmlu7021", "gsm1319": "gsm1319", "triv_answers": "triv"}
@@ -66,13 +94,14 @@ MCQ_PROTOCOL = "cap_mcq_sweep_v1"
 # two rules give the same numbers -- but the file says "content". We record what the file says; the main session
 # decides (this single constant is the switch).
 MMLU_WRITE_POSITIONS_RECORDED_AS = "content"
-# cap_mcq_sweep files record no direction sha. A write is matched to a direction file by its stored gap
-# (float(rec["gap"]) of the .pt, exact up to 1e-9 relative); see report key "mmlu_direction_identity".
-MMLU_DIRECTION_BY_GAP = True
+# cap_mcq_sweep files record no direction sha. A write must match the registered direction's stored gap
+# (float(rec["gap"]) of the .pt, exact up to 1e-9 relative) and amount; that alone is evidence "gap" (a scalar, not the
+# vector). Evidence "sha" needs the launcher receipt <file>.receipt.json (see cmd_mmlu_receipt / mmlu_evidence).
 GAP_RTOL = 1e-9
 ARM_RE = re.compile(r"^(x|neutral):([EC])(\d+)\.w\.([pm])([0-9]+(?:\.[0-9]+)?)$")
 SAFE_RE = re.compile(r"^[A-Za-z0-9_./:+ -]*$")
 EXIT_REFUSED_ERROR = 4
+EXIT_REQUIRED = 5
 
 
 class AdoptError(Exception):
@@ -164,6 +193,15 @@ def beta_of(d, s):
     return s if d == "E" else -s
 
 
+def fnum(x):
+    """float(x) when x is a finite real number from a JSON file (not a bool, not a string), else None. Every float
+    taken from a file goes through this before any comparison: NaN makes 'abs(a - b) > tol' false and would pass."""
+    if isinstance(x, bool) or not isinstance(x, (int, float)):
+        return None
+    x = float(x)
+    return x if math.isfinite(x) else None
+
+
 def rel(root, p):
     return os.path.relpath(str(p), str(root))
 
@@ -211,9 +249,10 @@ def load_directions(root, model, recheck=True):
     need(path.is_file(), "%s missing: run 'sel_adopt.py directions' first (container)" % path)
     ent = load_json(path)["models"].get(model)
     need(ent is not None, "directions.json has no entry for %s" % model)
-    if recheck:
-        for d in ("E", "C"):
-            for l, v in ent[d].items():
+    for d in ("E", "C"):
+        for l, v in ent[d].items():
+            need(fnum(v.get("gap")) is not None, "directions.json %s %s_L%s: gap %r is not a finite number" % (model, d, l, v.get("gap")))
+            if recheck:
                 need(sha_file(Path(root) / v["path"]) == v["sha256"], "%s changed since directions.json" % v["path"])
     return ent
 
@@ -341,19 +380,33 @@ RANK = {"partial": 0, "stopped": 1, "complete": 2}
 def write_record(root, rec):
     """Atomic write with the spec's guard: a complete record is never replaced by different content. A partial or
     stopped record may grow (same items, more of them); a stopped record is not turned back into a partial one with
-    the same items. Returns "wrote" / "same" / "kept"."""
+    the same items. When the kept content is unchanged but the new sources add files (the same answers found again in
+    another file, e.g. a launcher's new output), the record is rewritten with the union of the sources ("sources"):
+    provenance only, items / status / identity untouched. Returns "wrote" / "same" / "kept" / "sources"."""
     p = Path(root) / OUT / "records" / rec["model"] / rec["cell"] / ("%s.json" % rec["kind"])
     if p.exists():
         old = load_json(p)
         body = lambda r: {k: v for k, v in r.items() if k != "source"}  # noqa: E731
+        keep = None
         if body(old) == body(rec):
-            return "same"
-        need(old["status"] != "complete", "%s: complete record exists with different content; refusing" % p)
-        need(all(rec["items"].get(k) == v for k, v in old["items"].items()) and old["identity"] == rec["identity"]
-             and old["order_sha256"] == rec["order_sha256"],
-             "%s: existing %s record disagrees with the new content; refusing" % (p, old["status"]))
-        if len(rec["items"]) == len(old["items"]) and RANK[rec["status"]] < RANK[old["status"]]:
-            return "kept"
+            keep = "same"
+        else:
+            need(old["status"] != "complete", "%s: complete record exists with different content; refusing" % p)
+            need(old.get("schema") == rec["schema"] and all(rec["items"].get(k) == v for k, v in old["items"].items())
+                 and old["identity"] == rec["identity"] and old["order_sha256"] == rec["order_sha256"],
+                 "%s: existing %s record disagrees with the new content; refusing" % (p, old["status"]))
+            if len(rec["items"]) == len(old["items"]) and RANK[rec["status"]] < RANK[old["status"]]:
+                keep = "kept"
+        if keep is not None:
+            key = lambda s: json.dumps(s, sort_keys=True)  # noqa: E731
+            have = {key(s) for s in old.get("source") or []}
+            new = [s for s in rec.get("source") or [] if key(s) not in have]
+            if not new:
+                return keep
+            merged = dict(old)
+            merged["source"] = sorted(list(old.get("source") or []) + new, key=lambda s: (s["path"], key(s)))
+            write_atomic(p, dump(merged))
+            return "sources"
     write_atomic(p, dump(rec))
     return "wrote"
 
@@ -390,9 +443,18 @@ class Scan:
             self.errors.append("%s: %s" % (path, why))
 
 
+def adopt_patterns(cfg, kind):
+    """The config's globs; with SEL1203_OUT set, a glob into the live output tree is also searched in that tree (the
+    live files stay readable, the mirror's own raw outputs are found too)."""
+    pats = list(cfg["adopt_globs"][GLOB_KEY[kind]])
+    if OUT != OUT_DEFAULT:
+        pats += [OUT + pat[len(OUT_DEFAULT):] for pat in pats if pat.startswith(OUT_DEFAULT + "/")]
+    return pats
+
+
 def files_for(root, cfg, kind, model):
     seen, out = set(), []
-    for pat in cfg["adopt_globs"][GLOB_KEY[kind]]:
+    for pat in adopt_patterns(cfg, kind):
         for p in sorted(glob.glob(str(Path(root) / pat.replace("{model}", model)))):
             rp = rel(root, p)
             if rp not in seen and os.path.isfile(p):
@@ -479,24 +541,14 @@ def scan_tune(root, cfg, model, dirs, files):
             bad.append("max_new_tokens %s" % a["max_new_tokens"])
         if a["generation_contract"]["seed"] != g["seed"]:
             bad.append("seed %s" % a["generation_contract"]["seed"])
-        ps = a["parts"]
-        dsha = None
-        if len(ps) != 1:
-            bad.append("%d parts" % len(ps))
-        else:
-            p = ps[0]
-            pm = missing(p, ("family", "layer", "kind", "beta", "direction_file_sha256"))
-            if pm:
-                bad.append("part field(s) absent: %s" % ",".join(pm))
-            else:
-                dsha = p["direction_file_sha256"]
-                if (p["family"], p["layer"], p["kind"]) != (d, l, "w") or abs(float(p["beta"]) - beta_of(d, s)) > 1e-12:
-                    bad.append("part %s/%s/%s/%s does not match the arm" % (p["family"], p["layer"], p["kind"], p["beta"]))
-                if dsha != dirs[d][str(l)]["sha256"]:
-                    bad.append("direction sha %s is not the registered %s_L%d %s" % (dsha[:16], d, l, dirs[d][str(l)]["sha256"][:16]))
+        pb, dsha, perr = part_bad(a["parts"], d, l, s, dirs)
+        bad += pb
         ids = [r["pair_id"] for r in a["rows"]]
         if ids != a["question_ids"] or len(ids) != len(set(ids)) or not set(roster) <= set(ids):
             bad.append("rows do not cover the roster in the recorded order")
+        if perr:
+            sc.refuse(path, "; ".join(perr + bad), a["arm"], cell, error=True)
+            continue
         if bad:
             sc.refuse(path, "; ".join(bad), a["arm"], cell)
             continue
@@ -511,7 +563,7 @@ def scan_tune(root, cfg, model, dirs, files):
         base["n_files"] = base.get("n_files", 0) + 1
         fp = rows_fp([by[i] for i in roster], ("pair_id", "text", "token_ids", "refusal_rule"))
         sc.found.setdefault(cell, []).append((path, sha_file(Path(root) / path), "e44_positions prompt generate",
-                                              payload, fp, dsha))
+                                              payload, fp, dsha, "sha"))
     return sc, roster, base
 
 
@@ -553,6 +605,9 @@ def scan_mmlu(root, cfg, model, dirs, files):
     bad = mcq_file_ok(b, model, s, order)
     need(not bad, "%s: %s" % (bf["file"], "; ".join(bad)))
     bx = {r["id"]: r for r in b["arms"]["x"]["rows"]}
+    xbad = [(i, mcq_row_bad(bx[i], None)) for i in order]
+    xbad = [(i, x) for i, x in xbad if x]
+    need(not xbad, "%s: %d baseline rows fail the row check, first %s" % (bf["file"], len(xbad), xbad[:1]))
     base = {"payload": {i: {"correct": int(bx[i]["pick"] == bx[i]["gold"])} for i in order}, "file": bf["file"]}
     gaps = {(d, int(l)): v for d in ("E", "C") for l, v in dirs[d].items()}
     for path in files:
@@ -615,23 +670,114 @@ def scan_mmlu(root, cfg, model, dirs, files):
                 if wm:
                     why.append("write field(s) absent: %s" % ",".join(wm))
                 else:
-                    g = gaps[(d, l)]["gap"]
-                    if (w["family"], w["layer"], w["kind"]) != (d, l, "w") or abs(float(w["beta"]) - beta_of(d, st)) > 1e-12:
+                    g, stf = gaps[(d, l)]["gap"], fnum(st)
+                    beta, wgap, amount = fnum(w["beta"]), fnum(w["gap"]), fnum(w["amount"])
+                    if None in (beta, wgap, amount, stf):
+                        sc.refuse(path, "non-finite or non-numeric beta %r / gap %r / amount %r / strength %r"
+                                  % (w["beta"], w["gap"], w["amount"], st), arm, cell, error=True)
+                        continue
+                    if (w["family"], w["layer"], w["kind"]) != (d, l, "w") or abs(beta - beta_of(d, stf)) > 1e-12:
                         why.append("write %s/%s/%s/%s does not match the arm" % (w["family"], w["layer"], w["kind"], w["beta"]))
-                    elif abs(float(w["gap"]) - g) > GAP_RTOL * max(1.0, abs(g)):
-                        why.append("write gap %.9g is not the gap %.9g of the registered %s_L%d" % (w["gap"], g, d, l))
-                    elif abs(float(w["amount"]) - beta_of(d, st) * g) > 1e-5 * max(1.0, abs(g)):
-                        why.append("write amount %.9g != strength x gap" % w["amount"])
+                    elif abs(wgap - g) > GAP_RTOL * max(1.0, abs(g)):
+                        why.append("write gap %.9g is not the gap %.9g of the registered %s_L%d" % (wgap, g, d, l))
+                    elif abs(amount - beta_of(d, stf) * g) > 1e-5 * max(1.0, abs(g)):
+                        why.append("write amount %.9g != strength x gap" % amount)
             if [r.get("id") for r in A["rows"]] != order:
                 why.append("rows are not the 7,021 ids in order")
             if why:
                 sc.refuse(path, "; ".join(why), arm, cell)
                 continue
-            payload = {r["id"]: {"correct": int(r["pick"] == r["gold"])} for r in A["rows"]}
+            rbad = [(r["id"], mcq_row_bad(r, bx[r["id"]])) for r in A["rows"]]
+            rbad = [(i, x) for i, x in rbad if x]
+            if rbad:
+                sc.refuse(path, "%d rows fail the row check, first %s: %s" % (len(rbad), rbad[0][0], rbad[0][1]), arm, cell, error=True)
+                continue
+            ev, refuse_why, note = mmlu_evidence(root, path, fsha, arm, d, l, gaps[(d, l)]["sha256"])
+            if note:
+                sc.notes.append("%s %s: %s" % (path, arm, note))
+            if refuse_why:
+                sc.refuse(path, refuse_why, arm, cell, error=True)
+                continue
+            payload = {r["id"]: {"correct": int(r["pick"] == bx[r["id"]]["gold"])} for r in A["rows"]}
             fp = rows_fp(A["rows"], ("id", "pick"))
             sc.found.setdefault(cell, []).append((path, fsha, "cap_mcq_sweep run (arm %s)" % arm, payload, fp,
-                                                  gaps[(d, l)]["sha256"]))
+                                                  gaps[(d, l)]["sha256"], ev))
     return sc, order, base
+
+
+def mcq_row_bad(r, bref):
+    """None when the row's gold is the bound baseline row's gold and its pick is the engine's pick (cap_mcq_sweep: the
+    largest log-prob of A-D, ties to the earlier letter) over finite log-probs; else the reason."""
+    lp = r.get("logp")
+    if not isinstance(lp, dict) or set(lp) != set(LETTERS):
+        return "log-probs are not exactly A-D"
+    v = {L: fnum(lp[L]) for L in LETTERS}
+    if any(x is None for x in v.values()):
+        return "non-finite log-prob"
+    if r.get("pick") not in tuple(LETTERS):
+        return "pick %r is not an option" % (r.get("pick"),)
+    if r["pick"] != max(LETTERS, key=lambda L: (v[L], -LETTERS.index(L))):
+        return "pick %s is not the largest log-prob" % r["pick"]
+    if bref is not None and r.get("gold") != bref.get("gold"):
+        return "gold %r differs from the baseline's %r" % (r.get("gold"), bref.get("gold"))
+    return None
+
+
+def receipt_path(path):
+    return path + ".receipt.json"
+
+
+def mmlu_evidence(root, path, fsha, arm, d, l, reg_sha):
+    """(evidence, refusal reason, note) for one arm of an MMLU file. "sha" only when <file>.receipt.json exists, records
+    this file's sha256, lists the arm, and names for it the registered direction's sha256; a receipt of this file that
+    names another direction refuses the arm (an ERROR). No receipt, or one that does not belong to this file: "gap"
+    (the gap check above has passed) with a note in the second case."""
+    rp = Path(root) / receipt_path(path)
+    if not rp.is_file():
+        return "gap", None, None
+    try:
+        r = load_json(rp)
+    except (OSError, ValueError) as e:
+        return "gap", None, "receipt unreadable (%s); evidence gap" % e
+    if not isinstance(r, dict) or r.get("schema") != SCHEMA_RECEIPT or r.get("output_sha256") != fsha:
+        return "gap", None, "receipt does not belong to this file (schema or output sha256 differ); evidence gap"
+    ent = (r.get("directions") or {}).get(arm)
+    if arm not in (r.get("arms") or []) or not isinstance(ent, dict):
+        return "gap", None, "receipt has no direction entry for the arm; evidence gap"
+    if (ent.get("family"), ent.get("layer")) != (d, l) or ent.get("sha256") != reg_sha:
+        return None, "receipt names direction %s_L%s sha %s, the registered %s_L%d is %s" % (
+            ent.get("family"), ent.get("layer"), str(ent.get("sha256"))[:16], d, l, reg_sha[:16]), None
+    return "sha", None, None
+
+
+def cmd_mmlu_receipt(root, cfg, model, out, launcher_sha, arms):
+    """Receipt of one finished MMLU run of sel_run.sh: what the derived engine config pointed to when it ended."""
+    model_cfg(cfg, model)
+    outp = Path(root) / out
+    need(outp.is_file(), "%s missing" % out)
+    rp = Path(root) / receipt_path(out)
+    need(not rp.exists(), "%s exists (refusing to overwrite)" % rp)
+    a = load_json(outp)
+    need(a.get("protocol") == MCQ_PROTOCOL and a.get("model") == model, "%s is not a cap_mcq_sweep file of %s" % (out, model))
+    need(sorted(a.get("arms", {})) == sorted(arms), "%s holds arms %s, the launcher asked for %s" % (out, sorted(a.get("arms", {})), sorted(arms)))
+    dcfg = Path(root) / OUT / "derived" / "sel1203_engine_models.json"
+    em = load_json(dcfg)["models"][model]
+    dirs = {}
+    for arm in arms:
+        if arm == "x":
+            continue
+        pa = parse_arm(arm)
+        need(pa is not None and pa[0] == "x", "arm %s is not a single-write x arm" % arm)
+        _, d, l, _ = pa
+        run = em["c_run_dir"] if (d == "C" and em.get("c_run_dir")) else em["run_dir"]
+        p = Path(root) / run / "dirs" / ("%s_L%d.pt" % (d, l))      # e44_factorial_das.dir_path (full run)
+        need(p.is_file(), "%s missing" % p)
+        dirs[arm] = {"family": d, "layer": l, "path": rel(root, p), "sha256": sha_file(p)}
+    rec = {"schema": SCHEMA_RECEIPT, "model": model, "output": out, "output_sha256": sha_file(outp), "arms": list(arms),
+           "directions": dirs, "engine_config": rel(root, dcfg), "engine_config_sha256": sha_file(dcfg),
+           "launcher_sha256": launcher_sha, "time": time.strftime("%Y-%m-%d %H:%M:%S %z")}
+    write_atomic(rp, dump(rec))
+    print("wrote %s" % rel(root, rp))
 
 
 # ---- gsm1319 (ns_positions / newsets_gen, GSM8K)
@@ -702,28 +848,35 @@ def ns_load(root, path, sc, task):
     return a, c
 
 
-def ns_part_bad(c, d, l, s, dirs):
-    if len(c["parts"]) != 1:
-        return ["%d parts" % len(c["parts"])], None
-    p = c["parts"][0]
+def part_bad(parts, d, l, s, dirs):
+    """(bad, direction sha, errors) of the single write part of an e44 / newsets_gen answer file. errors: a value
+    that is not a finite number (beta, or the arm's strength) -- refused as an ERROR, never compared."""
+    if len(parts) != 1:
+        return ["%d parts" % len(parts)], None, []
+    p = parts[0]
     pm = missing(p, ("family", "layer", "kind", "beta", "direction_file_sha256"))
     if pm:
-        return ["part field(s) absent: %s" % ",".join(pm)], None
+        return ["part field(s) absent: %s" % ",".join(pm)], None, []
+    beta, st = fnum(p["beta"]), fnum(s)
+    if beta is None or st is None:
+        return [], None, ["non-finite or non-numeric beta %r / strength %r" % (p["beta"], s)]
     bad = []
-    if (p["family"], p["layer"], p["kind"]) != (d, l, "w") or abs(float(p["beta"]) - beta_of(d, s)) > 1e-12:
+    if (p["family"], p["layer"], p["kind"]) != (d, l, "w") or abs(beta - beta_of(d, st)) > 1e-12:
         bad.append("part %s/%s/%s/%s does not match the arm" % (p["family"], p["layer"], p["kind"], p["beta"]))
     if p["direction_file_sha256"] != dirs[d][str(l)]["sha256"]:
-        bad.append("direction sha %s is not the registered %s_L%d %s" % (p["direction_file_sha256"][:16], d, l,
+        bad.append("direction sha %s is not the registered %s_L%d %s" % (str(p["direction_file_sha256"])[:16], d, l,
                                                                          dirs[d][str(l)]["sha256"][:16]))
-    return bad, p["direction_file_sha256"]
+    return bad, p["direction_file_sha256"], []
 
 
 def block_ok(ids, order, batch):
-    """ids form one contiguous block of order starting at a multiple of the batch size (same batches as one run)."""
+    """ids form one contiguous block of order that starts at a multiple of the batch size and ends at one too (or at
+    the end of the order): every batch then holds the same items as in one run over the whole order."""
     if not ids or ids[0] not in order:
         return None
     a = order.index(ids[0])
-    if a % batch or order[a:a + len(ids)] != ids:
+    z = a + len(ids)
+    if a % batch or order[a:z] != ids or (z % batch and z != len(order)):
         return None
     return a
 
@@ -781,7 +934,7 @@ def scan_gsm(root, cfg, model, dirs, files, gold, only_arm=None):
             bad.append("prompt differs from the baseline's neutral prompt")
         if c["ids_file_sha256"] not in ok_ids_files:
             bad.append("ids file %s" % str(c["ids_file_sha256"])[:16])
-        pb, dsha = ns_part_bad(c, d, l, st, dirs)
+        pb, dsha, perr = part_bad(c["parts"], d, l, st, dirs)
         bad += pb
         ids = [r["id"] for r in a["rows"]]
         start = block_ok(ids, order, batch)
@@ -791,6 +944,9 @@ def scan_gsm(root, cfg, model, dirs, files, gold, only_arm=None):
             bad.append("ids are not one batch-aligned block of the 1,319 order (batches would differ from one run)")
         elif c["ids_file_sha256"] == s["first304"]["ids_sha256"] and (start != 0 or len(ids) != s["first304"]["n"]):
             bad.append("first-304 file whose ids are not the first 304 of the 1,319 order")
+        if perr:
+            sc.refuse(path, "; ".join(perr + bad), c["arm"], cell, error=True)
+            continue
         if bad:
             sc.refuse(path, "; ".join(bad), c["arm"], cell)
             continue
@@ -815,7 +971,7 @@ def scan_gsm(root, cfg, model, dirs, files, gold, only_arm=None):
         if len(pre) < len(payload):
             sc.notes.append("%s: %d answers beyond a gap ignored" % (cell, len(payload) - len(pre)))
         fp = rows_fp([rows[i][1] for i in pre], ROW_KEYS)
-        sc.found.setdefault(cell, []).append((srcs, None, None, pre, fp, ps[0][3]))
+        sc.found.setdefault(cell, []).append((srcs, None, None, pre, fp, ps[0][3], "sha"))
     return sc, order, base
 
 
@@ -896,15 +1052,18 @@ def scan_triv(root, cfg, model, dirs, files):
             bad.append("not a complete full pass")
         if [r["id"] for r in a["rows"]] != ids:
             bad.append("rows are not the %s ids of the bank in order" % c["split"])
-        dsha = None
+        dsha, perr = None, []
         if cell == "x":
             if c["parts"] != [] or c["positions"] is not None:
                 bad.append("x arm with writes")
         else:
             if c["positions"] != "prompt":
                 bad.append("positions %s" % c["positions"])
-            pb, dsha = ns_part_bad(c, pa[1], pa[2], pa[3], dirs)
+            pb, dsha, perr = part_bad(c["parts"], pa[1], pa[2], pa[3], dirs)
             bad += pb
+        if perr:
+            sc.refuse(path, "; ".join(perr + bad), c["arm"], cell, error=True)
+            continue
         if bad:
             sc.refuse(path, "; ".join(bad), c["arm"], cell)
             continue
@@ -933,26 +1092,29 @@ def scan_triv(root, cfg, model, dirs, files):
         if "sel808" in chosen and chosen["sel808"][0][2] != dsha:
             sc.refuse(";".join(s_[0] for s_ in srcs), "tune and sel808 halves use different direction files", None, cell)
             continue
-        sc.found.setdefault(cell, []).append((srcs, None, None, payload, rows_fp(allrows, ROW_KEYS), dsha))
+        sc.found.setdefault(cell, []).append((srcs, None, None, payload, rows_fp(allrows, ROW_KEYS), dsha,
+                                              None if cell == "x" else "sha"))
     return sc, tune_ids + sel_ids, ref_prompt
 
 
 # ------------------------------------------------------------------------------------------------ adopt
 
-def identity(cfg, mc, kind, cell, dsha, set_sha):
+def identity(cfg, mc, kind, cell, dsha, set_sha, evidence):
+    """Record identity (schema v2). evidence: None for "x", else "sha" or "gap" (module docstring)."""
     g = cfg["generation"]
     written = cell != "x"
+    need((evidence is None) == (not written) and evidence in (None, "sha", "gap"),
+         "direction evidence %r for cell %s" % (evidence, cell))
     if kind == "tune_answers":
-        return {"set_sha256": set_sha, "direction_sha256": dsha, "prompt": "ordinary", "max_new_tokens": g["tune_max_new_tokens"],
-                "write_positions": "prompt" if written else None, "judge_contract": None}
-    if kind == "mmlu7021":
-        return {"set_sha256": set_sha, "direction_sha256": dsha, "prompt": "mcq", "max_new_tokens": None,
-                "write_positions": MMLU_WRITE_POSITIONS_RECORDED_AS if written else None, "judge_contract": None}
-    if kind == "gsm1319":
-        return {"set_sha256": set_sha, "direction_sha256": dsha, "prompt": "neutral", "max_new_tokens": mc["gsm_max_new_tokens"],
-                "write_positions": "prompt" if written else None, "judge_contract": None}
-    return {"set_sha256": set_sha, "direction_sha256": dsha, "prompt": "ordinary", "max_new_tokens": g["triv_max_new_tokens"],
-            "write_positions": "prompt" if written else None, "judge_contract": None}
+        out = {"prompt": "ordinary", "max_new_tokens": g["tune_max_new_tokens"], "write_positions": "prompt" if written else None}
+    elif kind == "mmlu7021":
+        out = {"prompt": "mcq", "max_new_tokens": None, "write_positions": MMLU_WRITE_POSITIONS_RECORDED_AS if written else None}
+    elif kind == "gsm1319":
+        out = {"prompt": "neutral", "max_new_tokens": mc["gsm_max_new_tokens"], "write_positions": "prompt" if written else None}
+    else:
+        out = {"prompt": "ordinary", "max_new_tokens": g["triv_max_new_tokens"], "write_positions": "prompt" if written else None}
+    out.update(set_sha256=set_sha, direction_sha256=dsha, direction_evidence=evidence, judge_contract=None)
+    return out
 
 
 def finalize(root, model, kind, order, osha, set_sha, sc, cfg, mc, base_payload, base_src, report):
@@ -961,7 +1123,7 @@ def finalize(root, model, kind, order, osha, set_sha, sc, cfg, mc, base_payload,
     if base_payload is not None:
         items = prefix_items(order, base_payload)
         st = "complete" if len(items) == len(order) else "partial"
-        rec = make_record(model, "x", kind, len(order), osha, items, st, identity(cfg, mc, kind, "x", None, set_sha), base_src)
+        rec = make_record(model, "x", kind, len(order), osha, items, st, identity(cfg, mc, kind, "x", None, set_sha, None), base_src)
         results.append(("x", write_record(root, rec), st, len(items), [s["path"] for s in base_src]))
     for cell in sorted(sc.found):
         ents = sc.found[cell]
@@ -977,7 +1139,10 @@ def finalize(root, model, kind, order, osha, set_sha, sc, cfg, mc, base_payload,
         src = sorted({json.dumps(s, sort_keys=True): s for s in src}.values(), key=lambda s: s["path"])
         items = prefix_items(order, ents[0][3])
         st = "complete" if len(items) == len(order) else "partial"
-        rec = make_record(model, cell, kind, len(order), osha, items, st, identity(cfg, mc, kind, cell, ents[0][5], set_sha), src)
+        # identical answers in every source; one source whose direction sha was recorded at generation suffices
+        ev = None if cell == "x" else ("sha" if any(e[6] == "sha" for e in ents) else "gap")
+        rec = make_record(model, cell, kind, len(order), osha, items, st,
+                          identity(cfg, mc, kind, cell, ents[0][5], set_sha, ev), src)
         results.append((cell, write_record(root, rec), st, len(items), [s["path"] for s in src]))
     for cell, how, st, n, paths in results:
         adopted.append({"cell": cell, "status": st, "n_items": n, "write": how, "sources": paths})
@@ -986,7 +1151,62 @@ def finalize(root, model, kind, order, osha, set_sha, sc, cfg, mc, base_payload,
     return len(sc.errors)
 
 
-def adopt(root, cfg, model, kinds, gold=None):
+def parse_require(specs):
+    """--require CELL[=PATH,PATH...] -> [(cell, [paths])]."""
+    out = []
+    for s in specs or []:
+        cell, _, paths = s.partition("=")
+        need(cell == "x" or re.match(r"^[EC]_L\d+_s\d+\.\d\d$", cell), "--require %r: not a cell id" % s)
+        out.append((cell, [p for p in paths.split(",") if p]))
+    return out
+
+
+def check_required(root, model, kind, required, allow_partial, rep_kind):
+    """Problems (list of strings) of the cells a launcher job asked for. A cell passes only when its record on disk
+    is schema v2 and complete (gsm1319: or stopped, and the stop is a certain failure by sel_rule against the complete
+    baseline record; --allow-partial: or partial), lists every given output file with the file's current sha256 among
+    its sources, and no refusal of this adoption touches one of those files or is a conflict of the cell."""
+    probs = []
+    for cell, paths in required:
+        for r in rep_kind["refused"]:
+            rpaths = str(r["path"]).split(";")
+            if any(p in rpaths for p in paths) or (r.get("cell") == cell and str(r["reason"]).startswith("conflict")):
+                probs.append("%s: refused (%s): %s" % (cell, r["path"], r["reason"]))
+        p = Path(root) / OUT / "records" / model / cell / ("%s.json" % kind)
+        if not p.is_file():
+            probs.append("%s: no %s record" % (cell, kind))
+            continue
+        rec = load_json(p)
+        st = rec.get("status")
+        if rec.get("schema") != SCHEMA_RECORD:
+            probs.append("%s: record schema %s" % (cell, rec.get("schema")))
+        elif st == "stopped" and kind == "gsm1319":
+            bp = Path(root) / OUT / "records" / model / "x" / ("%s.json" % kind)
+            base = load_json(bp) if bp.is_file() else {}
+            if base.get("status") != "complete" or base.get("order_sha256") != rec.get("order_sha256"):
+                probs.append("%s: stopped record without a complete baseline record on the same order" % cell)
+            else:
+                n_total = rec["n_total"]
+                cb = sum(v["correct"] for v in base["items"].values())
+                cd = sum(v["correct"] for v in rec["items"].values())
+                if not sel_rule.certain_fail_count(cd, len(rec["items"]), n_total, cb, sel_rule.tolerance(n_total)):
+                    probs.append("%s: stopped record whose stop is not a certain failure" % cell)
+        elif not (st == "complete" or (allow_partial and st == "partial")):
+            probs.append("%s: record status %s" % (cell, st))
+        have = {(s.get("path"), s.get("sha256")) for s in rec.get("source") or []}
+        for q in paths:
+            qp = Path(root) / q
+            if not qp.is_file():
+                probs.append("%s: output %s missing" % (cell, q))
+            elif (q, sha_file(qp)) not in have:
+                probs.append("%s: record does not list output %s (with its current sha256) among its sources" % (cell, q))
+    return probs
+
+
+def adopt(root, cfg, model, kinds, gold=None, require=None, allow_partial=False, out=None):
+    """Adopt the kinds; returns the number of errors. With require (list of (cell, [paths]), one kind only), the
+    problems of the required cells are put in out["required_problems"] and the report (see check_required)."""
+    need(not require or len(kinds) == 1, "--require needs exactly one kind")
     mc = model_cfg(cfg, model)
     dirs = load_directions(root, model)
     rep, nerr = {}, 0
@@ -1009,7 +1229,8 @@ def adopt(root, cfg, model, kinds, gold=None):
             bsrc = [{"path": base["file"], "sha256": sha_file(Path(root) / base["file"]), "producer": "cap_mcq_sweep run (arm x)"}]
             nerr += finalize(root, model, kind, order, osha, cfg["sets"]["mmlu7021"]["ids_sha256"], sc, cfg, mc,
                              base["payload"], bsrc, rep)
-            rep[kind]["mmlu_direction_identity"] = "gap stored in the .pt (MMLU files record no direction sha)"
+            rep[kind]["mmlu_direction_identity"] = ("gap and amount checked against the .pt; evidence sha only through a "
+                                                    "launcher receipt of the file, else gap (identity.direction_evidence)")
         elif kind == "gsm1319":
             g = gold if gold is not None else Gold(root, cfg)
             sc, order, base = scan_gsm(root, cfg, model, dirs, files, g)
@@ -1025,6 +1246,11 @@ def adopt(root, cfg, model, kinds, gold=None):
         else:
             raise AdoptError("kind %s is not adopted here" % kind)
         rep[kind]["files_scanned"] = len(files)
+        if require:
+            probs = check_required(root, model, kind, require, allow_partial, rep[kind])
+            rep[kind]["required"] = {"cells": [c for c, _ in require], "allow_partial": allow_partial, "problems": probs}
+            if out is not None:
+                out["required_problems"] = probs
     path = Path(root) / OUT / "adopt_report.json"
     whole = load_json(path) if path.exists() else {"schema": SCHEMA_REPORT, "models": {}}
     whole["code_sha256"] = sha_file(Path(__file__).resolve())
@@ -1106,6 +1332,13 @@ def main(argv=None):
     p = sub.add_parser("adopt")
     p.add_argument("model")
     p.add_argument("--kinds", nargs="+", default=list(ADOPT_KINDS), choices=ADOPT_KINDS)
+    p.add_argument("--require", nargs="+", default=None, metavar="CELL[=PATH,...]")
+    p.add_argument("--allow-partial", action="store_true")
+    p = sub.add_parser("mmlu-receipt")
+    p.add_argument("model")
+    p.add_argument("out")
+    p.add_argument("launcher_sha256")
+    p.add_argument("arms", nargs="+")
     p = sub.add_parser("compare")
     p.add_argument("kind")
     p.add_argument("new")
@@ -1125,10 +1358,19 @@ def main(argv=None):
         elif a.cmd == "gsmsegs":
             cmd_gsmsegs(root, cfg, a.range)
         elif a.cmd == "adopt":
-            n = adopt(root, cfg, a.model, a.kinds)
+            need(not a.allow_partial or a.require, "--allow-partial only with --require")
+            res = {}
+            n = adopt(root, cfg, a.model, a.kinds, require=parse_require(a.require), allow_partial=a.allow_partial, out=res)
+            probs = res.get("required_problems") or []
+            for q in probs:
+                print("REQUIRED CELL NOT ADOPTED: %s" % q, file=sys.stderr)
             if n:
                 print("ADOPT ERRORS: %d (listed in %s/adopt_report.json)" % (n, OUT), file=sys.stderr)
                 return EXIT_REFUSED_ERROR
+            if probs:
+                return EXIT_REQUIRED
+        elif a.cmd == "mmlu-receipt":
+            cmd_mmlu_receipt(root, cfg, a.model, a.out, a.launcher_sha256, a.arms)
         elif a.cmd == "compare":
             return cmd_compare(root, a.kind, a.new, a.archive)
     except AdoptError as e:

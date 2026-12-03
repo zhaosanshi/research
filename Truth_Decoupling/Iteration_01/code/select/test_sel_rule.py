@@ -1,9 +1,11 @@
-"""Tests for sel_rule.py (spec sel1203/SPEC.md part A, required cases; rule sections 4 and 7).
+"""Tests for sel_rule.py (review request 2026-12-03_selection_programs_review_request.md, required cases; rule sections 4 and 7).
 
 Run: python3 -I -m unittest discover -s Iteration_01/code/select -p 'test_sel_*.py' -v
 """
 
 import ast
+import hashlib
+import itertools
 import json
 import os
 import random
@@ -80,15 +82,16 @@ class TestOrder(unittest.TestCase):
             got = [c["layer"] for c in R.order_cells(cells_from(inp), 31)]
             self.assertEqual(got, [24, 38])
 
-    def test_mirror_tie_flip_in_one_place(self):
-        """Flipping the single constant flips only the mirror tie."""
-        old = R.MIRROR_TIE_SHALLOWER_FIRST
-        try:
-            R.MIRROR_TIE_SHALLOWER_FIRST = False
-            got = [c["layer"] for c in R.order_cells(cells_from([(24, 1.5, 34), (38, 1.5, 34), (30, 1, 34)]), 31)]
-            self.assertEqual(got, [30, 38, 24])
-        finally:
-            R.MIRROR_TIE_SHALLOWER_FIRST = old
+    def test_mirror_tie_policy_settled(self):
+        """review reply A1 / GPT finding 9 (replaces the old flip test, which encoded the open switch): the policy is
+        the documented constant "shallower_first" with the rule version; the boolean switch is gone."""
+        self.assertEqual(R.MIRROR_TIE, "shallower_first")
+        self.assertEqual(R.RULE_VERSION, "2026-12-03.2")
+        self.assertFalse(hasattr(R, "MIRROR_TIE_SHALLOWER_FIRST"))
+        got = [c["layer"] for c in R.order_cells(cells_from([(38, 1.5, 34), (24, 1.5, 34), (30, 1, 34)]), 31)]
+        self.assertEqual(got, [30, 24, 38])
+        with open(R.__file__) as f:
+            self.assertNotIn("under review", f.read().lower())
 
     def test_duplicate_refused(self):
         with self.assertRaises(ValueError):
@@ -119,12 +122,19 @@ class TestLines(unittest.TestCase):
         self.check_count_kind("gsm1319", 1319, 1259)
 
     def test_triv(self):
+        """Lose exactly tol -> pass, tol + 1 -> fail (inputs all different: the old totals line)."""
         n, tol = 1000, 10
-        base = summ("complete", n, n, net_low=400, net_high=402)  # baseline with unresolved labels
-        ok = summ("complete", n, n, net_low=392, net_high=395)     # cell low vs baseline HIGH - tol
-        bad = summ("complete", n, n, net_low=391, net_high=399)
-        self.assertEqual(R.line_state("triv_scores", ok, base)[0], "pass")
-        self.assertEqual(R.line_state("triv_scores", bad, base)[0], "fail")
+        order = ids_n(n)
+        base_rows = [item(1, 1, "b%d" % i) for i in range(500)] + [item(0, 0, None)] * 500
+        base = dict(zip(order, base_rows))
+        bsum = summ("complete", n, n, net_low=500, net_high=500)
+        for lost, want in ((tol, "pass"), (tol + 1, "fail")):
+            rows = [item(1, 1, "c%d" % i) for i in range(500 - lost)] + [item(0, 0, None)] * (500 + lost)
+            cs = R.triv_pair_summary(order, dict(zip(order, rows)), base)
+            cs["status"] = "complete"
+            self.assertEqual(cs["diff_low"], -lost)
+            self.assertEqual(R.line_state("triv_scores", cs, bsum)[0], want)
+            self.assertEqual(R.line_triv_pass(-lost, tol), want == "pass")
 
     def test_pending_and_inconsistent(self):
         base = summ("complete", 100, 100, correct=90)
@@ -190,38 +200,140 @@ class TestCertainFailure(unittest.TestCase):
             self.assertEqual(R.certain_fail_count(sum(seq), n, n, base, tol), not final_pass)
         self.assertGreater(fired_total, 1000)
 
-    def test_property_net(self):
-        """Same for TriviaQA with scores -1/0/+1 and unresolved labels (low -1, high +1): firing implies
-        the final low net fails against the baseline high net; not firing means the most favourable
-        completion (unresolved -> +1, remaining all +1) would pass."""
+    def test_property_triv(self):
+        """review reply A2: certain_fail_triv never fires on a prefix of a record that passes when completed, and
+        (exactness) when it does not fire some completion passes. Small random cases; ALL completions of the
+        remaining items are enumerated. A completion item is unanswered, answered with an input of its own
+        and any bounds, or (when the baseline item is answered) the baseline's own input and bounds."""
         rng = random.Random(20261204)
-        kinds = [(1, 1), (0, 0), (-1, -1), (-1, 1)]
-        fired_total = 0
-        for _ in range(4000):
-            n = rng.randint(1, 60)
-            base_high = rng.randint(-n, n)
-            tol = rng.randint(0, 3)
-            w = [rng.random() for _ in kinds]
-            seq = rng.choices(kinds, weights=w, k=n)
-            final_low = sum(a for a, _ in seq)
-            final_pass = R.line_net_pass(final_low, base_high, tol)
-            high_done = 0
-            for i in range(n + 1):
-                if i:
-                    high_done += seq[i - 1][1]
-                fire = R.certain_fail_net(high_done, i, n, base_high, tol)
-                if fire:
-                    fired_total += 1
-                    self.assertFalse(final_pass)
+        bounds = [(1, 1), (0, 0), (-1, -1), (-1, 1), (0, 1), (-1, 0)]
+        fired_total = checked = 0
+        for case in range(1500):
+            n = rng.randint(1, 5)
+            order = ids_n(n)
+            base_rows = []
+            for i in range(n):
+                if rng.random() < 0.25:
+                    base_rows.append(item(0, 0, None))
                 else:
-                    self.assertTrue(R.line_net_pass(high_done + (n - i), base_high, tol))
-        self.assertGreater(fired_total, 1000)
+                    lo, hi = rng.choice(bounds)
+                    base_rows.append(item(lo, hi, "b%d" % i))
+            base = dict(zip(order, base_rows))
+            tol = rng.randint(0, 2)
+
+            def options(i):
+                opts = [item(0, 0, None)] + [item(lo, hi, "c%d" % i) for lo, hi in bounds]
+                if base_rows[i]["input"] is not None:
+                    opts.append(dict(base_rows[i]))
+                return opts
+            n_done = rng.randint(0, n)
+            done = [rng.choice(options(i)) for i in range(n_done)]
+            s = R.triv_pair_summary(order, dict(zip(order[:n_done], done)), base)
+            fire = R.certain_fail_triv(s["diff_low"], s["rest_best"], tol)
+            any_pass = False
+            for rest in itertools.product(*[options(i) for i in range(n_done, n)]):
+                full = R.triv_pair_summary(order, dict(zip(order, done + list(rest))), base)
+                self.assertEqual(full["rest_best"], 0)
+                ok = R.line_triv_pass(full["diff_low"], tol)
+                # at n_done == n_total the early stop equals "not pass"
+                self.assertEqual(R.certain_fail_triv(full["diff_low"], 0, tol), not ok)
+                any_pass = any_pass or ok
+                checked += 1
+                if fire:
+                    self.assertFalse(ok, "fired on a prefix whose completion passes (case %d)" % case)
+            if fire:
+                fired_total += 1
+            else:
+                self.assertTrue(any_pass, "did not fire but no completion passes (case %d)" % case)
+        self.assertGreater(fired_total, 100)
+        self.assertGreater(checked, 10000)
 
     def test_bad_inputs(self):
         with self.assertRaises(ValueError):
             R.certain_fail_count(5, 4, 10, 8, 0)
         with self.assertRaises(ValueError):
-            R.certain_fail_net(5, 4, 10, 8, 0)
+            R.certain_fail_triv(0, -1, 0)
+        self.assertFalse(hasattr(R, "certain_fail_net"))
+        self.assertFalse(hasattr(R, "line_net_pass"))
+
+
+def hexin(tag):
+    """A 64-hex judge-input id for tests."""
+    return hashlib.sha256(tag.encode()).hexdigest()
+
+
+def item(lo, hi, tag):
+    """A triv score item; tag None -> unanswered (input null)."""
+    if tag is None:
+        return {"answered": 0, "score_low": 0, "score_high": 0, "input": None}
+    return {"answered": 1, "score_low": lo, "score_high": hi, "input": hexin(tag)}
+
+
+def ids_n(n):
+    return ["triv:%04d" % i for i in range(n)]
+
+
+class TestTrivPaired(unittest.TestCase):
+    """review reply 2.2 / GPT finding 8 (repro_rule.py SHARED_UNKNOWN)."""
+
+    def setUp(self):
+        self.order = ids_n(1000)
+        # baseline: 994 right, 6 unresolved [-1, +1]: net [988, 1000]
+        self.base_rows = [item(1, 1, "q%d" % i) for i in range(994)] + [item(-1, 1, "q%d" % i)
+                                                                       for i in range(994, 1000)]
+        self.base = dict(zip(self.order, self.base_rows))
+        self.bsum = summ("complete", 1000, 1000, net_low=988, net_high=1000)
+
+    def state(self, rows, status="complete"):
+        s = R.triv_pair_summary(self.order, dict(zip(self.order, rows)), self.base)
+        s["status"] = status
+        return s, R.line_state("triv_scores", s, self.bsum)[0]
+
+    def test_shared_unknown_passes(self):
+        """GPT's counterexample: identical answers (same inputs), six shared unresolved labels -> pass
+        (b133c93: 988 - 1000 = -12 < -10 -> fail)."""
+        s, st = self.state([dict(r) for r in self.base_rows])
+        self.assertEqual((s["diff_low"], s["shared_inputs"], s["net_low"], s["net_high"]), (0, 1000, 988, 1000))
+        self.assertEqual(st, "pass")
+
+    def test_unresolved_on_different_inputs_still_fails(self):
+        rows = [dict(r) for r in self.base_rows[:994]] + [item(-1, 1, "other%d" % i) for i in range(6)]
+        s, st = self.state(rows)
+        self.assertEqual((s["diff_low"], s["shared_inputs"]), (-12, 994))
+        self.assertEqual(st, "fail")
+
+    def test_same_input_different_bounds_refused(self):
+        rows = [dict(r) for r in self.base_rows]
+        rows[0] = dict(rows[0], score_low=-1, score_high=-1)
+        with self.assertRaises(ValueError):
+            R.triv_pair_summary(self.order, dict(zip(self.order, rows)), self.base)
+        with self.assertRaises(ValueError):
+            R.triv_item_diff_low(rows[0], self.base_rows[0])
+
+    def test_item_diff(self):
+        self.assertEqual(R.triv_item_diff_low(item(1, 1, "a"), item(1, 1, "b")), 0)
+        self.assertEqual(R.triv_item_diff_low(item(-1, 1, "a"), item(-1, 1, "a")), 0)
+        self.assertEqual(R.triv_item_diff_low(item(-1, 1, "a"), item(-1, 1, "b")), -2)
+        self.assertEqual(R.triv_item_diff_low(item(0, 0, None), item(1, 1, "b")), -1)
+        self.assertEqual(R.triv_item_diff_low(item(0, 0, None), item(0, 0, None)), 0)
+        self.assertEqual(R.triv_item_diff_low(item(1, 1, "a"), item(0, 0, None)), 1)
+
+    def test_prefix_and_early_stop(self):
+        """rest_best = sum of 1 - base high over not-done ids; partial -> pending / certain fail."""
+        rows = [item(0, 0, None)] * 6
+        s = R.triv_pair_summary(self.order, dict(zip(self.order[:6], rows)), self.base)
+        self.assertEqual((s["n_done"], s["diff_low"], s["rest_best"]), (6, -6, 0))
+        s["status"] = "partial"
+        self.assertEqual(R.line_state("triv_scores", s, self.bsum)[0], "pending")
+        rows = [item(0, 0, None)] * 11
+        s = R.triv_pair_summary(self.order, dict(zip(self.order[:11], rows)), self.base)
+        self.assertTrue(R.certain_fail_triv(s["diff_low"], s["rest_best"], 10))
+        s["status"] = "stopped"
+        self.assertEqual(R.line_state("triv_scores", s, self.bsum)[0], "fail")
+        with self.assertRaises(ValueError):   # not a prefix
+            R.triv_pair_summary(self.order, {self.order[5]: item(1, 1, "z")}, self.base)
+        with self.assertRaises(ValueError):   # baseline must cover the order
+            R.triv_pair_summary(self.order, {}, dict(list(self.base.items())[:999]))
 
 
 def wcell(name, layer):

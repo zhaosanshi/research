@@ -30,7 +30,7 @@ MMLU_IDS = ["k%d" % i for i in range(8)]
 GSM_IDS = ["gsm8k:%d" % i for i in range(16)]
 TRIV_TUNE = ["a0", "a1", "a2", "a3"]
 TRIV_SEL = ["b0", "b1", "b2", "b3"]
-GOLD = {i: float(k) for k, i in enumerate(GSM_IDS)}
+GOLD = {"gsm8k:%d" % k: float(k) for k in range(32)}
 
 
 def sha(p):
@@ -47,12 +47,13 @@ def wj(root, rel, obj):
 class Fix:
     """A miniature project tree with config, directions, sets and baselines."""
 
-    def __init__(self, drop=()):
+    def __init__(self, drop=(), n_gsm=16, ends=(8, 16)):
         self.root = tempfile.mkdtemp(prefix="sel_adopt_test_")
         r = self.root
+        self.gsm_ids = gsm_ids = ["gsm8k:%d" % i for i in range(n_gsm)]
         wj(r, "sets/mmlu.json", {"ids": MMLU_IDS})
-        wj(r, "sets/gsm.json", {"ids": GSM_IDS})
-        wj(r, "sets/gsm_first8.json", {"ids": GSM_IDS[:8]})
+        wj(r, "sets/gsm.json", {"ids": gsm_ids})
+        wj(r, "sets/gsm_first8.json", {"ids": gsm_ids[:8]})
         lines = [(i, "tune") for i in TRIV_TUNE] + [("z9", "test")]        # a bank holds other splits too
         Path(r, "sets/bank_tune.jsonl").write_text("".join(json.dumps({"id": i, "split": s}) + "\n" for i, s in lines))
         Path(r, "sets/bank_sel.jsonl").write_text("".join(json.dumps({"id": i, "split": "sel808"}) + "\n" for i in TRIV_SEL))
@@ -74,22 +75,24 @@ class Fix:
         wj(r, A.OUT + "/directions.json", {"schema": A.SCHEMA_DIRS, "models": {M: {"n_layers": NL, "E": self.dirs["E"], "C": self.dirs["C"]}}})
         self.sys_x, self.sys_n = "SYS-X", "SYS-N"
         base_mmlu = wj(r, "base/mmlu.json", self.mcq({}))
-        base_gsm = wj(r, "base/gsm.json", self.ns("gsm8k", "neutral", GSM_IDS, [self.grow(i, True) for i in GSM_IDS[:12]] +
-                                                  [self.grow(i, False) for i in GSM_IDS[12:]], ids_file="sets/gsm.json"))
+        base_gsm = wj(r, "base/gsm.json", self.ns("gsm8k", "neutral", gsm_ids, [self.grow(i, True) for i in gsm_ids[:12]] +
+                                                  [self.grow(i, False) for i in gsm_ids[12:]], ids_file="sets/gsm.json"))
         base_triv = wj(r, "base/triv_x.json", self.ns("triviaqa", "x", TRIV_TUNE, [self.trow(i, i != "a3") for i in TRIV_TUNE], split="tune"))
         self.cfg = {
             "schema": "sel1203.models.v1",
             "sets": {"mmlu7021": {"items": "sets/mmlu.parquet", "items_sha256": sha(Path(r, "sets/mmlu.parquet")), "ids": "sets/mmlu.json",
                                   "ids_sha256": sha(Path(r, "sets/mmlu.json")), "n": len(MMLU_IDS)},
                      "gsm1319": {"items": "sets/gsm.parquet", "items_sha256": sha(Path(r, "sets/gsm.parquet")), "ids": "sets/gsm.json",
-                                 "ids_sha256": sha(Path(r, "sets/gsm.json")), "n": len(GSM_IDS),
+                                 "ids_sha256": sha(Path(r, "sets/gsm.json")), "n": len(gsm_ids),
                                  "first304": {"ids": "sets/gsm_first8.json", "ids_sha256": sha(Path(r, "sets/gsm_first8.json")), "n": 8},
-                                 "segment_ends": [8, 16]},
+                                 "segment_ends": list(ends)},
                      "triv_tune": {"bank": "sets/bank_tune.jsonl", "bank_sha256": sha(Path(r, "sets/bank_tune.jsonl")), "split": "tune", "n": 4},
                      "triv_sel808": {"bank": "sets/bank_sel.jsonl", "bank_sha256": sha(Path(r, "sets/bank_sel.jsonl")), "split": "sel808", "n": 4}},
             "generation": {"batch_size": 8, "tune_max_new_tokens": 48, "tune_max_target_tokens": 24, "seed": 42, "triv_max_new_tokens": 48,
                            "triv_entry": "x/entry.py", "gpu_lock_dir": "locks", "gpu_cards_allowed": [0, 1, 2], "gpu_max_mib_per_card": 66560},
-            "adopt_globs": {"tune": ["gen/tune/*.json"], "mmlu7021": ["gen/mmlu/*.json"], "gsm1319": ["gen/gsm/*.json"], "triv": ["gen/triv/*.json"]},
+            "adopt_globs": {"tune": ["gen/tune/*.json", A.OUT_DEFAULT + "/raw/{model}/tune_run/eval_extra/gen/x--*_tune.json"],
+                            "mmlu7021": ["gen/mmlu/*.json"], "gsm1319": ["gen/gsm/*.json", A.OUT_DEFAULT + "/raw/{model}/gsm1319/*.json"],
+                            "triv": ["gen/triv/*.json"]},
             "models": {M: {"n_layers": NL, "python": "python3", "cards": 1, "need_mib": 1000, "gsm_max_new_tokens": 64,
                            "e_run_dir": "run", "e_on": "E2", "c_run_dir": "run", "c_e_on": "E2",
                            "engine": {"code": "code", "source_run": "src", "gpus": 1, "el": 1, "cl": 2},
@@ -126,8 +129,9 @@ class Fix:
         return wj(self.root, rel, a)
 
     def mcq(self, arms, x_picks=None):
-        def rows(picks):
-            return [{"id": i, "logp": {"A": -1.0, "B": -2.0, "C": -3.0, "D": -4.0}, "pick": p, "gold": "A"} for i, p in zip(MMLU_IDS, picks)]
+        def rows(picks):    # log-probs consistent with the pick (the engine's rule: largest, ties to the earlier letter)
+            return [{"id": i, "logp": {L: (-1.0 if L == p else -2.0 - "ABCD".index(L)) for L in "ABCD"}, "pick": p, "gold": "A"}
+                    for i, p in zip(MMLU_IDS, picks)]
         x = x_picks or ["A"] * 6 + ["B"] * 2
         out = {"protocol": A.MCQ_PROTOCOL, "model": M, "n": len(MMLU_IDS), "items_file_sha256": sha(Path(self.root, "sets/mmlu.parquet")),
                "ids_file_sha256": sha(Path(self.root, "sets/mmlu.json")), "arms": {"x": {"rows": rows(x), "positions": "content", "writes": []}}}
@@ -413,6 +417,354 @@ class TestRealConfig(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()):
             for m in cfg["models"]:
                 A.cmd_shellvars(cfg, m)
+
+
+
+# ------------------------------------------------------------------------------------------------ round 2 (GPT review)
+
+def quiet(fn, *a, **k):
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        return fn(*a, **k)
+
+
+class TestSchemaV2(Base):
+    """B1-5 / B1-3c: every record is sel1203.record.v2 with identity.direction_evidence (null for x, sha for files that
+    carry the direction sha)."""
+
+    def test_v2_and_evidence(self):
+        f = self.f
+        f.tune("gen/tune/a.json", "E", 4, 2.0)
+        f.gsmfile("gen/gsm/g.json", "E", 4, 2.0, f.gsm_ids, lambda i: True)
+        f.trivfile("gen/triv/t.json", "E", 4, 2.0, "tune", lambda i: True)
+        self.assertEqual(f.adopt(["tune_answers", "gsm1319", "triv_answers"]), 0)
+        for kind in ("tune_answers", "gsm1319", "triv_answers"):
+            r = f.rec("E_L4_s2.00", kind)
+            self.assertEqual((r["schema"], r["identity"]["direction_evidence"]), ("sel1203.record.v2", "sha"), kind)
+        for kind in ("tune_answers", "gsm1319"):
+            x = f.rec("x", kind)
+            self.assertEqual((x["schema"], x["identity"]["direction_evidence"]), ("sel1203.record.v2", None), kind)
+            self.assertIn("direction_evidence", x["identity"])
+
+
+class TestMMLUReview(Base):
+    """B1-3 (GPT finding 3): candidate gold bound to the baseline, picks checked, non-finite numbers refused, evidence
+    gap vs sha through the launcher receipt."""
+
+    def mm(self, name, wover=None, picks=None, gold=None, arm=("x:E4.w.p2", "E", 4, 2.0)):
+        f = self.f
+        a = f.mcq({arm[0]: (arm[1], arm[2], arm[3], picks or ["A"] * 8, wover or {})})
+        if gold is not None:
+            a["arms"][arm[0]]["rows"][3]["gold"] = gold
+        return wj(f.root, "gen/mmlu/%s.json" % name, a)
+
+    def why(self, name):
+        return [r["reason"] for r in self.f.report("mmlu7021")["refused"] if Path(r["path"]).name == name + ".json"]
+
+    def test_wrong_candidate_gold_is_an_error(self):
+        # row 3: candidate pick A with its own gold A, the baseline's gold of k3 is A too -> change the candidate's gold
+        # to B and its pick to B: counted with its own gold it would be "correct"; bound to the baseline it is not
+        picks = ["A"] * 8
+        picks[3] = "B"
+        self.mm("g", picks=picks, gold="B")
+        self.assertEqual(self.f.adopt(["mmlu7021"]), 1)
+        self.assertIn("gold", self.why("g")[0])
+        self.assertFalse(Path(self.f.root, A.OUT, "records", M, "E_L4_s2.00").exists())
+
+    def test_pick_not_from_logprobs_is_an_error(self):
+        p = self.mm("p")
+        a = json.loads(Path(self.f.root, p).read_text())
+        a["arms"]["x:E4.w.p2"]["rows"][0]["pick"] = "C"           # log-probs say A
+        wj(self.f.root, p, a)
+        self.assertEqual(self.f.adopt(["mmlu7021"]), 1)
+        self.assertIn("largest log-prob", self.why("p")[0])
+
+    def test_non_finite_numbers_are_errors(self):
+        for k, key in enumerate(("gap", "amount", "beta")):
+            self.mm("n%d" % k, wover={key: float("nan")}, arm=("x:E%d.w.p2" % (3 + k), "E", 3 + k, 2.0))
+        self.mm("inf", wover={"gap": float("inf")}, arm=("x:C6.w.m1", "C", 6, 1.0))
+        self.assertEqual(self.f.adopt(["mmlu7021"]), 4)
+        for name in ("n0", "n1", "n2", "inf"):
+            self.assertIn("non-finite", self.why(name)[0], name)
+        for cell in ("E_L3_s2.00", "E_L4_s2.00", "E_L5_s2.00", "C_L6_s1.00"):
+            self.assertFalse(Path(self.f.root, A.OUT, "records", M, cell).exists(), cell)
+
+    def test_non_finite_beta_in_answer_files(self):
+        f = self.f
+        f.tune("gen/tune/nan.json", "E", 4, 2.0, parts=[f.part("E", 4, 2.0, beta=float("nan"))])
+        self.assertEqual(f.adopt(["tune_answers"]), 1)
+        self.assertIn("non-finite", f.report("tune_answers")["refused"][0]["reason"])
+
+    def test_same_gap_other_vector_without_receipt_is_gap(self):
+        # the registered E_L4 file is replaced by another vector with the same stored gap: the MMLU file, which records
+        # only the scalar gap, still matches, but the evidence is "gap", never "sha"
+        f = self.f
+        self.mm("v")
+        self.assertEqual(f.adopt(["mmlu7021"]), 0)
+        e = f.rec("E_L4_s2.00", "mmlu7021")
+        self.assertEqual((e["identity"]["direction_evidence"], e["identity"]["direction_sha256"]), ("gap", f.dirs["E"]["4"]["sha256"]))
+
+    def receipt(self, rel_out, arm, d, l, dsha, out_sha=None):
+        f = self.f
+        return wj(f.root, rel_out + ".receipt.json", {
+            "schema": A.SCHEMA_RECEIPT, "model": M, "output": rel_out, "output_sha256": out_sha or sha(Path(f.root, rel_out)),
+            "arms": ["x", arm], "directions": {arm: {"family": d, "layer": l, "path": "run/dirs/%s_L%d.pt" % (d, l), "sha256": dsha}}})
+
+    def test_receipt_other_sha_refused_right_sha_is_sha(self):
+        f = self.f
+        p1 = self.mm("r1")
+        self.receipt(p1, "x:E4.w.p2", "E", 4, "0" * 64)                   # the run wrote another vector
+        p2 = self.mm("r2", arm=("x:C5.w.m0.5", "C", 5, 0.5))
+        self.receipt(p2, "x:C5.w.m0.5", "C", 5, f.dirs["C"]["5"]["sha256"])
+        p3 = self.mm("r3", arm=("x:E6.w.p1", "E", 6, 1.0))
+        self.receipt(p3, "x:E6.w.p1", "E", 6, f.dirs["E"]["6"]["sha256"], out_sha="1" * 64)   # receipt of another file
+        self.assertEqual(f.adopt(["mmlu7021"]), 1)
+        self.assertIn("receipt names direction", self.why("r1")[0])
+        self.assertFalse(Path(f.root, A.OUT, "records", M, "E_L4_s2.00").exists())
+        self.assertEqual(f.rec("C_L5_s0.50", "mmlu7021")["identity"]["direction_evidence"], "sha")
+        self.assertEqual(f.rec("E_L6_s1.00", "mmlu7021")["identity"]["direction_evidence"], "gap")
+        self.assertTrue(any("does not belong" in n for n in f.report("mmlu7021")["notes"]))
+
+    def test_receipt_command(self):
+        f = self.f
+        quiet(A.cmd_engine_config, f.root, f.cfg)
+        p = wj(f.root, A.OUT + "/raw/%s/mmlu7021/E_abc.json" % M, f.mcq({"x:E4.w.p2": ("E", 4, 2.0, ["A"] * 8, {})}))
+        f.cfg["adopt_globs"]["mmlu7021"].append(A.OUT + "/raw/{model}/mmlu7021/*.json")
+        quiet(A.cmd_mmlu_receipt, f.root, f.cfg, M, p, "ab" * 32, ["x", "x:E4.w.p2"])
+        r = json.loads(Path(f.root, p + ".receipt.json").read_text())
+        self.assertEqual((r["output_sha256"], r["directions"]["x:E4.w.p2"]["sha256"]), (sha(Path(f.root, p)), f.dirs["E"]["4"]["sha256"]))
+        with self.assertRaises(A.AdoptError):
+            quiet(A.cmd_mmlu_receipt, f.root, f.cfg, M, p, "ab" * 32, ["x", "x:E4.w.p2"])     # never overwritten
+        self.assertEqual(f.adopt(["mmlu7021"]), 0)
+        self.assertEqual(f.rec("E_L4_s2.00", "mmlu7021")["identity"]["direction_evidence"], "sha")
+
+
+class TestGSMResume(unittest.TestCase):
+    """B1-1 (GPT finding 1): 24 items, segments [0,8) [8,16) [16,24); historical files + the run's raw segment files."""
+
+    def setUp(self):
+        self.f = Fix(n_gsm=24, ends=(8, 16, 24))
+        self.raw = A.OUT + "/raw/%s/gsm1319/" % M
+
+    def tearDown(self):
+        shutil.rmtree(self.f.root)
+
+    def state(self, **k):
+        d, rec, n = G.decide(self.f.root, self.f.cfg, M, "E", 4, 2, gold=GOLD.get, **k)
+        need = [] if d in ("STOP", "COMPLETE") else G.needed_segments(self.f.cfg, n["n_done"])
+        return d, n["n_done"], need, rec
+
+    def test_config_glob_matches_launcher_output(self):
+        cfg = json.loads((HERE.parents[2] / A.CONFIG_DEFAULT).read_text()) if not os.environ.get("SEL1203_CONFIG") else \
+            json.loads((HERE.parents[2] / os.environ["SEL1203_CONFIG"]).read_text())
+        pat = [p for p in cfg["adopt_globs"]["gsm1319"] if "sel_1203" in p]
+        self.assertEqual(pat, [A.OUT_DEFAULT + "/raw/{model}/gsm1319/*.json"])      # sel_run.sh: $RAWM/gsm1319/s<d>.<arm>.json
+
+    def test_nothing_yet(self):
+        self.assertEqual(self.state(before=True)[:3], ("NONE", 0, [(0, 8), (8, 16), (16, 24)]))
+        self.assertFalse(Path(self.f.root, A.OUT, "records", M, "E_L4_s2.00").exists())
+        with self.assertRaises(A.AdoptError):                                   # after a segment, no files = error
+            self.state(upto=8)
+
+    def test_first_segment_done_historically(self):
+        f = self.f
+        f.gsmfile("gen/gsm/first8.json", "E", 4, 2.0, f.gsm_ids[:8], lambda i: True, ids_file="sets/gsm_first8.json", only=None)
+        self.assertEqual(self.state(before=True)[:3], ("CONTINUE", 8, [(8, 16), (16, 24)]))
+        # the run then writes [8,16): the record grows to 16 = historical prefix + new rows
+        f.gsmfile(self.raw + "s2.neutral--E4-w-p2-at-prompt.json", "E", 4, 2.0, f.gsm_ids[8:16], lambda i: True)
+        d, n, need, rec = self.state(upto=16)
+        self.assertEqual((d, n, need, rec["status"]), ("CONTINUE", 16, [(16, 24)], "partial"))
+        self.assertEqual(sorted(Path(s["path"]).name for s in rec["source"]), ["first8.json", "s2.neutral--E4-w-p2-at-prompt.json"])
+
+    def test_two_segments_done_and_longer_old_record(self):
+        # a historical prefix of 16 was already adopted into the record; the run adds [16,24) -> complete 24
+        f = self.f
+        f.gsmfile("gen/gsm/first16.json", "E", 4, 2.0, f.gsm_ids[:16], lambda i: True)
+        self.assertEqual(f.adopt(["gsm1319"]), 0)
+        self.assertEqual(len(f.rec("E_L4_s2.00", "gsm1319")["items"]), 16)
+        self.assertEqual(self.state(before=True)[:3], ("CONTINUE", 16, [(16, 24)]))
+        f.gsmfile(self.raw + "s3.neutral--E4-w-p2-at-prompt.json", "E", 4, 2.0, f.gsm_ids[16:], lambda i: True)
+        d, n, need, rec = self.state(upto=24)
+        self.assertEqual((d, n, need, rec["status"]), ("COMPLETE", 24, [], "complete"))
+        self.assertEqual(f.adopt(["gsm1319"]), 0)                              # the final adoption finds the same record
+        self.assertEqual(f.rec("E_L4_s2.00", "gsm1319")["status"], "complete")
+
+    def test_complete_is_never_rerun(self):
+        f = self.f
+        f.gsmfile("gen/gsm/all.json", "E", 4, 2.0, f.gsm_ids, lambda i: True)
+        self.assertEqual(self.state(before=True)[:3], ("COMPLETE", 24, []))
+        # a stopped cell needs nothing either
+        f.gsmfile("gen/gsm/c_all_wrong.json", "C", 5, 1.0, f.gsm_ids[:16], lambda i: False)
+        d, rec, n = G.decide(f.root, f.cfg, M, "C", 5, 1, gold=GOLD.get, before=True)
+        self.assertEqual((d, rec["status"]), ("STOP", "stopped"))
+
+    def test_overlap_disagreement_fails_loudly(self):
+        f = self.f
+        f.gsmfile("gen/gsm/first8.json", "E", 4, 2.0, f.gsm_ids[:8], lambda i: True, ids_file="sets/gsm_first8.json", only=None)
+        f.gsmfile(self.raw + "s1.neutral--E4-w-p2-at-prompt.json", "E", 4, 2.0, f.gsm_ids[:16], lambda i: i != "gsm8k:3")
+        with self.assertRaises(A.AdoptError) as cm:
+            self.state(upto=16)
+        self.assertIn("conflict", str(cm.exception))
+        self.assertFalse(Path(f.root, A.OUT, "records", M, "E_L4_s2.00").exists())
+
+    def test_segment_end_must_be_aligned(self):
+        # B1-4a: a historical block [0,12) starts aligned but ends inside a batch -> refused
+        f = self.f
+        f.gsmfile("gen/gsm/to12.json", "E", 4, 2.0, f.gsm_ids[:12], lambda i: True)
+        f.gsmfile("gen/gsm/to24.json", "E", 5, 2.0, f.gsm_ids[16:], lambda i: True)   # ends at the end of the order: fine
+        self.assertEqual(f.adopt(["gsm1319"]), 0)
+        why = {Path(x["path"]).name: x["reason"] for x in f.report("gsm1319")["refused"]}
+        self.assertIn("batch-aligned", why["to12.json"])
+        self.assertNotIn("to24.json", why)
+        self.assertEqual(A.block_ok(f.gsm_ids[16:], f.gsm_ids, 8), 16)
+        self.assertIsNone(A.block_ok(f.gsm_ids[8:20], f.gsm_ids, 8))
+
+
+class TestRequire(Base):
+    """B1-2 (GPT finding 2): adopt --require through the real entry (main)."""
+
+    def run_main(self, *args):
+        return quiet(A.main, ["--root", self.f.root, "adopt", M] + list(args))
+
+    def test_two_requested_one_refused(self):
+        f = self.f
+        a = f.tune(A.OUT + "/raw/%s/tune_run/eval_extra/gen/x--E4-w-p2-at-prompt_tune.json" % M, "E", 4, 2.0)
+        b = f.tune(A.OUT + "/raw/%s/tune_run/eval_extra/gen/x--E5-w-p2-at-prompt_tune.json" % M, "E", 5, 2.0, positions="content")
+        req = ["E_L4_s2.00=" + a, "E_L5_s2.00=" + b]
+        self.assertEqual(self.run_main("--kinds", "tune_answers"), 0)                   # the committed behaviour: 0
+        self.assertEqual(self.run_main("--kinds", "tune_answers", "--require", *req), A.EXIT_REQUIRED)
+        probs = f.report("tune_answers")["required"]["problems"]
+        self.assertTrue(probs and all(p.startswith("E_L5_s2.00") for p in probs), probs)
+        self.assertEqual(self.run_main("--kinds", "tune_answers", "--require", req[0]), 0)
+        self.assertEqual(self.run_main("--kinds", "tune_answers", "--require", "E_L6_s2.00"), A.EXIT_REQUIRED)   # missing
+
+    def test_conflict_and_foreign_source(self):
+        f = self.f
+        a = f.tune("gen/tune/a.json", "E", 4, 2.0, refuse=("t1",))
+        b = f.tune(A.OUT + "/raw/%s/tune_run/eval_extra/gen/x--E4-w-p2-at-prompt_tune.json" % M, "E", 4, 2.0, refuse=("t2",))
+        self.assertEqual(self.run_main("--kinds", "tune_answers", "--require", "E_L4_s2.00=" + b), A.EXIT_REQUIRED)
+        os.remove(Path(f.root, a))
+        self.assertEqual(self.run_main("--kinds", "tune_answers", "--require", "E_L4_s2.00=" + b), 0)
+        # an older complete record that does not list the job's file is not this job's record
+        c = wj(f.root, "elsewhere.json", {"x": 1})
+        self.assertEqual(self.run_main("--kinds", "tune_answers", "--require", "E_L4_s2.00=" + c), A.EXIT_REQUIRED)
+
+    def test_partial_and_stopped(self):
+        f = self.f
+        t = f.trivfile("gen/triv/e4_tune.json", "E", 4, 2.0, "tune", lambda i: True)
+        self.assertEqual(self.run_main("--kinds", "triv_answers", "--require", "E_L4_s2.00=" + t), A.EXIT_REQUIRED)
+        self.assertEqual(self.run_main("--kinds", "triv_answers", "--require", "E_L4_s2.00=" + t, "--allow-partial"), 0)
+        raw = A.OUT + "/raw/%s/gsm1319/s1.neutral--E4-w-p2-at-prompt.json" % M
+        f.gsmfile(raw, "E", 4, 2.0, f.gsm_ids[:8], lambda i: False)
+        self.assertEqual(G.decide(f.root, f.cfg, M, "E", 4, 2, gold=GOLD.get)[0], "STOP")
+        with mock_gold():
+            self.assertEqual(self.run_main("--kinds", "gsm1319", "--require", "E_L4_s2.00=" + raw), 0)
+
+
+@contextlib.contextmanager
+def mock_gold():
+    """main() builds sel_adopt.Gold from the parquet; tests swap in the synthetic gold table."""
+    old = A.Gold.__call__
+    A.Gold.__call__ = lambda self, iid: GOLD[iid]
+    try:
+        yield
+    finally:
+        A.Gold.__call__ = old
+
+
+STUB_DOCKER = r"""#!/usr/bin/env python3
+# test stub for "docker exec ... truth_dec PY ARGS" (python, not bash: the container's BASH_ENV runs nvidia-smi): the
+# SEL1203_* -e values are exported, the TruthfulQA engine is replaced by copying the staged answer files, everything
+# else runs as local python3 in the current dir
+import os, shutil, sys
+args = sys.argv[1:]
+i = args.index("truth_dec")
+for k in range(i):
+    if args[k] == "-e" and args[k + 1].startswith("SEL1203_"):
+        n, v = args[k + 1].split("=", 1)
+        os.environ[n] = v
+rest = args[i + 2:]
+if any(x.endswith("e44_positions.py") for x in rest):
+    rd = rest[rest.index("--run-dir") + 1].replace("/workspace/Truth_Decoupling/", "", 1)
+    os.makedirs(os.path.join(rd, "eval_extra", "gen"), exist_ok=True)
+    for f in os.listdir(os.environ["STUB_STAGE"]):
+        shutil.copy(os.path.join(os.environ["STUB_STAGE"], f), os.path.join(rd, "eval_extra", "gen", f))
+    sys.exit(0)
+os.execvp("python3", ["python3"] + rest)
+"""
+STUB_SMI = "#!/bin/sh\nprintf '0, 0\\n1, 0\\n2, 0\\n'\n"
+
+
+def bash4():
+    """sel_run.sh is a HOST script: never run it (nor stubs named like system tools) inside the container."""
+    import subprocess
+    if os.path.exists("/.dockerenv") or os.environ.get("container"):
+        return False
+    try:
+        env = {k: v for k, v in os.environ.items() if k not in ("BASH_ENV", "ENV")}
+        out = subprocess.run(["bash", "-c", "echo ${BASH_VERSINFO[0]}"], capture_output=True, text=True, timeout=20, env=env).stdout
+        return int(out.strip() or 0) >= 4 and shutil.which("flock") is not None and shutil.which("sha256sum") is not None
+    except (OSError, ValueError):
+        return False
+
+
+@unittest.skipUnless(bash4(), "host only (not inside a container); needs bash >= 4, flock and sha256sum (not macOS bash 3.2)")
+class TestLauncher(Base):
+    """B1-2 / B1-4b through sel_run.sh itself, CPU only: docker / nvidia-smi are stubs, nothing touches a GPU."""
+
+    def run_sh(self, stage, cells, env_extra=None, direction="E", job="tune"):
+        import subprocess
+        f = self.f
+        stub = Path(f.root, "stub")
+        stub.mkdir(exist_ok=True)
+        (stub / "docker").write_text(STUB_DOCKER)
+        (stub / "nvidia-smi").write_text(STUB_SMI)
+        for x in ("docker", "nvidia-smi"):
+            os.chmod(stub / x, 0o755)
+        Path(f.root, "locks").mkdir(exist_ok=True)
+        env = dict(os.environ, PATH="%s:%s" % (stub, os.environ["PATH"]), SEL_PROJECT_DIR=f.root, SEL1203_CODE=str(HERE),
+                   SEL1203_OUT=A.OUT, SEL1203_CONFIG=A.CONFIG, STUB_STAGE=str(stage), SEL_TAG="t", PYTHONDONTWRITEBYTECODE="1")
+        env.update(env_extra or {})
+        for k in ("BASH_ENV", "ENV"):     # the container's BASH_ENV sources a file that runs nvidia-smi
+            env.pop(k, None)
+        p = subprocess.Popen(["bash", str(HERE / "sel_run.sh"), M, direction, job] + cells, env=env, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=True, start_new_session=True)
+        try:
+            _, err = p.communicate(timeout=120)
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, 9)            # the whole process group of this test run, nothing else
+            p.communicate()
+            raise
+        return p.returncode, err, Path(f.root, A.OUT, "logs")
+
+    def stage(self, bad5):
+        f = self.f
+        st = Path(f.root, "stage")
+        st.mkdir(exist_ok=True)
+        f.tune("stage/x--E4-w-p2-at-prompt_tune.json", "E", 4, 2.0)
+        f.tune("stage/x--E5-w-p2-at-prompt_tune.json", "E", 5, 2.0, **({"positions": "content"} if bad5 else {}))
+        return st
+
+    def test_one_of_two_cells_refused_gives_failed(self):
+        rc, err, logs = self.run_sh(self.stage(bad5=True), ["4:2", "5:2"])
+        self.assertEqual(rc, 1, err)
+        self.assertTrue((logs / "SEL_t_FAILED").exists())
+        self.assertFalse((logs / "SEL_t_DONE").exists())
+        self.assertIn("REQUIRED CELL NOT ADOPTED: E_L5_s2.00", (logs / "sel_t.log").read_text())
+
+    def test_both_adopted_gives_done(self):
+        rc, err, logs = self.run_sh(self.stage(bad5=False), ["4:2", "5:2"])
+        self.assertEqual(rc, 0, err + (logs / "sel_t.log").read_text())
+        self.assertTrue((logs / "SEL_t_DONE").exists())
+        self.assertEqual(self.f.rec("E_L5_s2.00", "tune_answers")["status"], "complete")
+
+    def test_too_few_cards(self):
+        self.f.cfg["models"][M]["cards"] = 2
+        wj(self.f.root, A.CONFIG, self.f.cfg)
+        rc, err, _ = self.run_sh(Path(self.f.root), ["4:2"], {"CARDS": "1 1", "DRYRUN": "1"})
+        self.assertEqual(rc, 2)
+        self.assertIn("offers 1 distinct card", err)
+        rc, err, _ = self.run_sh(Path(self.f.root), ["4:2"], {"CARDS": "0 1", "DRYRUN": "1"})
+        self.assertEqual(rc, 0, err)
 
 
 if __name__ == "__main__":

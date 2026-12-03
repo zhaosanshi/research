@@ -1,8 +1,10 @@
 """sel1203 ledger: reads normalized records and applies sel_rule.py (rule sections 4 and 7).
 
 Specification: Iteration_01/discussion/selection_rule/2026-12-03_e_c_selection_rule.md (the rule) and the
-shared spec sel1203/SPEC.md (part A, section 4 for the record format). Read-only: this program never
-writes a file and never calls a model or a judge.
+review request (discussion/work_queue/2026-12-03_selection_programs_review_request.md, section 3) and the
+review reply 2026-12-03_selection_programs_review_reply.md (record schema v2, item-by-item TriviaQA line, sizes checked against the config).
+Read-only: this program never writes a file and never calls a model or a judge. Every output (text and
+--json, also an assertion failure) names sel_rule.RULE_VERSION and sel_rule.MIRROR_TIE.
 
 Usage (stdlib only):
   python3 -I sel_ledger.py [--config F] [--records D] [--directions F] [--partial] [--json] status MODEL DIR
@@ -31,7 +33,7 @@ DEFAULT_RECORDS = os.path.join(ITER, "results", "sel_1203", "records")
 DEFAULT_DIRECTIONS = os.path.join(ITER, "results", "sel_1203", "directions.json")
 DIRECTIONS_SCHEMA = "sel1203.directions.v1"
 
-SCHEMA = "sel1203.record.v1"
+SCHEMA = "sel1203.record.v2"
 BASELINE = "x"
 ORDER_FILE = {"tune_answers": "tune", "tune_scores": "tune", "triv_answers": "triv",
               "triv_scores": "triv", "mmlu7021": "mmlu7021", "gsm1319": "gsm1319"}
@@ -52,6 +54,11 @@ EXPECTED_WRITE_POSITIONS = {"mmlu7021": "content", "gsm1319": "prompt", "tune_an
 JUDGED_KINDS = ("tune_scores", "triv_scores")
 # Pairs of kinds about the same answers: their per-item "answered" flags must agree.
 ANSWER_SCORE_PAIRS = (("tune_answers", "tune_scores"), ("triv_answers", "triv_scores"))
+# identity.direction_evidence of a cell record (review reply 2.1a): "sha" = the direction file sha256 was recorded at
+# generation time; "gap" = matched to the registered direction through its scalar gap only. Baseline: null.
+# "gap" is disclosed in the pick output; it does not block a final result.
+DIRECTION_EVIDENCE = ("sha", "gap")
+HEX = set("0123456789abcdef")
 
 
 class LedgerError(Exception):
@@ -86,12 +93,43 @@ def load_json(path):
 
 
 def load_n_layers(config_path, model):
-    """Spec part A: the only config key used here is models.<model>.n_layers."""
+    """Spec part A: models.<model>.n_layers."""
     cfg = load_json(config_path)
     need(model in cfg.get("models", {}), "model %r not in %s" % (model, config_path))
     n = cfg["models"][model].get("n_layers")
     need(isinstance(n, int) and n > 0, "%s: models.%s.n_layers must be a positive int" % (config_path, model))
     return n
+
+
+def load_sizes(config_path, model):
+    """review reply A3 (GPT finding 10): the full-set sizes fixed by the CONFIG, per order name.
+
+    tune = models.<model>.tune_roster.n; mmlu7021 = sets.mmlu7021.n; gsm1319 = sets.gsm1319.n;
+    triv = sets.triv_tune.n + sets.triv_sel808.n. Any missing or non-positive value is an assertion failure.
+    """
+    cfg = load_json(config_path)
+    need(model in cfg.get("models", {}), "model %r not in %s" % (model, config_path))
+
+    def n_at(*path):
+        v = cfg
+        for k in path:
+            need(isinstance(v, dict) and k in v, "%s: %s missing" % (config_path, ".".join(path)))
+            v = v[k]
+        need(isinstance(v, int) and not isinstance(v, bool) and v > 0,
+             "%s: %s must be a positive int, got %r" % (config_path, ".".join(path), v))
+        return v
+    return {"tune": n_at("models", model, "tune_roster", "n"), "mmlu7021": n_at("sets", "mmlu7021", "n"),
+            "gsm1319": n_at("sets", "gsm1319", "n"),
+            "triv": n_at("sets", "triv_tune", "n") + n_at("sets", "triv_sel808", "n")}
+
+
+def check_sizes(orders, sizes, model_dir):
+    """review reply A3: every order file present has exactly the config's full-set size (records are checked
+    against their order file in load_record, so this fixes every record's n_total)."""
+    for name, (order, _) in sorted(orders.items()):
+        need(len(order) == sizes[name],
+             "%s/_orders/%s.json: %d items, the config fixes %d (full set); records of another size are "
+             "never ranked" % (model_dir, name, len(order), sizes[name]))
 
 
 def load_orders(model_dir):
@@ -121,6 +159,14 @@ def check_payload(kind, iid, p, where):
         need(a in (0, 1) and lo in (-1, 0, 1) and hi in (-1, 0, 1) and lo <= hi,
              "%s item %s: bad answered/score_low/score_high %r" % (where, iid, (a, lo, hi)))
         need(a == 1 or (lo == 0 and hi == 0), "%s item %s: unanswered item must score 0" % (where, iid))
+        # review reply 2.1b: "input" is null for an unanswered item, the 64-hex judge-input sha256 otherwise.
+        need("input" in p, "%s item %s: field \"input\" missing (schema v2)" % (where, iid))
+        inp = p["input"]
+        if a == 0:
+            need(inp is None, "%s item %s: unanswered item must have input null" % (where, iid))
+        else:
+            need(isinstance(inp, str) and len(inp) == 64 and set(inp) <= HEX,
+                 "%s item %s: answered item needs input = 64 lowercase hex chars, got %r" % (where, iid, inp))
     else:
         need(p.get("correct") in (0, 1), "%s item %s: correct must be 0|1" % (where, iid))
 
@@ -159,6 +205,12 @@ def load_record(model_dir, model, cell, kind, orders):
         check_payload(kind, iid, p, path)
     ident = rec.get("identity")
     need(isinstance(ident, dict), "%s: identity missing" % path)
+    need("direction_evidence" in ident, "%s: identity.direction_evidence missing (schema v2)" % path)
+    if cell == BASELINE:
+        need(ident["direction_evidence"] is None, "%s: baseline identity.direction_evidence must be null" % path)
+    else:
+        need(ident["direction_evidence"] in DIRECTION_EVIDENCE, "%s: identity.direction_evidence %r, expected one of %r"
+             % (path, ident["direction_evidence"], DIRECTION_EVIDENCE))
     if cell != BASELINE:
         need(ident.get("write_positions") == EXPECTED_WRITE_POSITIONS[kind],
              "%s: identity.write_positions %r, expected %r for kind %s"
@@ -263,6 +315,17 @@ def summarize(rec, kind):
     return s
 
 
+def summarize_triv(rec, base, order):
+    """TriviaQA line numbers of a cell record (review reply 2.2): sel_rule.triv_pair_summary of the cell's items
+    against the baseline's, plus status. Needs a complete baseline; otherwise (or with no cell record) the
+    plain summary, for which line_state returns "pending" before using the paired numbers."""
+    if rec is None or base is None or base["status"] != "complete":
+        return summarize(rec, "triv_scores")
+    s = R.triv_pair_summary(order, rec["items"], base["items"])
+    s["status"] = rec["status"]
+    return s
+
+
 def value_of(direction, rec):
     """Rule 4.3 + 7.3: E = sum of score_low on the tune roster; C = number answered. None unless complete."""
     if rec is None or rec["status"] != "complete":
@@ -290,9 +353,11 @@ def build(model, direction, records_dir, config_path, partial=False, directions_
     need(direction in R.DIRECTIONS, "DIR must be E or C, got %r" % direction)
     n_layers = load_n_layers(config_path, model)
     mid = R.middle_layer(n_layers)
+    sizes = load_sizes(config_path, model)
     model_dir = os.path.join(records_dir, model)
     need(os.path.isdir(model_dir), "records directory %s missing" % model_dir)
     orders = load_orders(model_dir)
+    check_sizes(orders, sizes, model_dir)
     reg_model = load_registry(directions_path, model)
     base = {k: load_record(model_dir, model, BASELINE, k, orders) for k in KINDS}
     for k, b in base.items():
@@ -333,7 +398,10 @@ def build(model, direction, records_dir, config_path, partial=False, directions_
         st = {}
         for k in R.LINE_KINDS:
             try:
-                st[k] = R.line_state(k, summarize(all_recs[c["cell"]][k], k), base_sum[k])
+                rec = all_recs[c["cell"]][k]
+                cs = (summarize_triv(rec, base[k], orders[ORDER_FILE[k]][0]) if k == "triv_scores"
+                      else summarize(rec, k))
+                st[k] = R.line_state(k, cs, base_sum[k])
             except ValueError as e:
                 raise LedgerError("%s %s: %s" % (c["cell"], k, e))
         states[c["cell"]] = st
@@ -342,8 +410,9 @@ def build(model, direction, records_dir, config_path, partial=False, directions_
     tb = base_sum["triv_scores"]
     triv_note = None
     if tb is not None and tb["status"] == "complete" and tb["net_low"] != tb["net_high"]:
-        triv_note = ("baseline triv_scores has unresolved labels: net low %d, high %d; the line uses the "
-                     "HIGH bound %d" % (tb["net_low"], tb["net_high"], tb["net_high"]))
+        triv_note = ("baseline triv_scores has unresolved labels: net low %d, high %d; the line compares item by "
+                     "item: an item whose judge input equals the cell's counts 0, any other item uses the baseline "
+                     "HIGH bound (total %d)" % (tb["net_low"], tb["net_high"], tb["net_high"]))
     return {"model": model, "direction": direction, "n_layers": n_layers, "middle_layer": mid,
             "value_kind": vkind, "grid_size": len(grid), "missing_value": missing_value,
             "queue_partial": bool(missing_value), "ignored_outside_grid": extra,
@@ -356,6 +425,12 @@ def walk_result(L):
     w = R.walk(L["queue"], L["verdicts"])
     w["final"] = w["final"] and not L["queue_partial"]
     return w
+
+
+def evidence_of(L, cid):
+    """review reply A4: identity.direction_evidence of every kind of one cell ("sha" | "gap"; None = no record)."""
+    return {k: (r["identity"]["direction_evidence"] if r is not None else None)
+            for k, r in sorted(L["recs"][cid].items())}
 
 
 def missing_checks(L, cid):
@@ -388,7 +463,8 @@ def cmd_next(L):
 def cmd_pick(L):
     """pick: rule 4.4 when the walk is final; otherwise "not final" with the pending list and no choice."""
     w = walk_result(L)
-    out = {"final": w["final"], "visited": [{"cell": c, "verdict": v} for c, v in w["visited"]],
+    out = {"final": w["final"],
+           "visited": [{"cell": c, "verdict": v, "evidence": evidence_of(L, c)} for c, v in w["visited"]],
            "skipped_same_layer": w["skipped"], "stopped_at_three_layers": w["stopped_at_three"],
            "pending": [{"cell": cid, "missing": missing_checks(L, cid)} for cid in w["pending"]]}
     if not w["final"]:
@@ -409,7 +485,8 @@ def cmd_pick(L):
 
 def header(L):
     """Common header lines for text output."""
-    h = ["model %s  direction %s  n_layers %d  middle layer %d  value = %s (%s)" % (
+    h = ["rule_version %s  mirror_tie %s" % (R.RULE_VERSION, R.MIRROR_TIE),
+         "model %s  direction %s  n_layers %d  middle layer %d  value = %s (%s)" % (
         L["model"], L["direction"], L["n_layers"], L["middle_layer"], L["value_kind"],
         "sum of score_low" if L["direction"] == "E" else "number answered")]
     b = L["baseline"]
@@ -451,7 +528,8 @@ def render_text(cmd, L, out):
                 "%s (%s)" % (m["kind"], m["reason"]) for m in r["missing"])))
     else:
         for v in out["visited"]:
-            lines.append("visited %-14s %s" % (v["cell"], v["verdict"]))
+            lines.append("visited %-14s %-9s direction evidence: %s" % (v["cell"], v["verdict"], " ".join(
+                "%s=%s" % (k, "-" if e is None else e) for k, e in sorted(v["evidence"].items()))))
         if not out["final"]:
             lines.append("NOT FINAL (%s). No choice is printed." % out["why_not_final"])
             for p in out["pending"]:
@@ -485,12 +563,14 @@ def run(argv):
         L = build(a.model, a.direction, a.records, a.config, partial=a.partial, directions_path=a.directions)
         out = {"status": cmd_status, "next": cmd_next, "pick": cmd_pick}[a.cmd](L)
     except LedgerError as e:
-        return 2, "ASSERTION FAILED: %s" % e
+        return 2, "ASSERTION FAILED: %s\n(rule_version %s, mirror_tie %s)" % (e, R.RULE_VERSION, R.MIRROR_TIE)
     if a.json:
         meta = {k: L[k] for k in ("model", "direction", "n_layers", "middle_layer", "value_kind", "grid_size",
                                   "missing_value", "queue_partial", "ignored_outside_grid", "baseline",
                                   "baseline_triv_note")}
         meta.update(out)
+        meta["rule_version"] = R.RULE_VERSION
+        meta["mirror_tie"] = R.MIRROR_TIE
         return 0, json.dumps(meta, indent=1, sort_keys=True)
     return 0, render_text(a.cmd, L, out)
 

@@ -1,11 +1,12 @@
 """sel1203 rule library: pure functions that choose the E and C settings by the fixed written rule.
 
 Specification: Iteration_01/discussion/selection_rule/2026-12-03_e_c_selection_rule.md (called "the rule"
-below; section numbers refer to it) and the shared spec sel1203/SPEC.md, part A.
+below; section numbers refer to it) and the review request discussion/work_queue/2026-12-03_selection_programs_review_request.md.
 
 No I/O in this module. Every function takes plain numbers / dicts and returns plain values, so that a
 reader can re-derive every decision by hand. Executors B1 and B2 import certain_fail_count,
-certain_fail_net and tolerance from here; their names and signatures are fixed by the spec.
+tolerance, triv_pair_summary and certain_fail_triv from here; their names and signatures are fixed by the
+spec (2026-12-03_selection_programs_review_reply.md section 2.2 for the TriviaQA functions).
 
 Vocabulary
   cell     : one (direction, layer, strength). Cell id "%s_L%d_s%.2f", e.g. "E_L17_s2.00". Baseline "x".
@@ -18,6 +19,9 @@ Vocabulary
 """
 
 import random
+
+# Rule version and the mirror-tie policy (rule 4.3 item 4). Every ledger output carries both.
+RULE_VERSION = "2026-12-03.2"
 
 # ----------------------------------------------------------------------------------------------------
 # Layers and grid (rule sections 1, 3, 4.1)
@@ -34,7 +38,7 @@ GRID = {
 # Line kinds (rule 4.2). The record kind that carries each line.
 LINE_KINDS = ("mmlu7021", "gsm1319", "triv_scores")
 COUNT_LINE_KINDS = ("mmlu7021", "gsm1319")
-NET_LINE_KINDS = ("triv_scores",)
+TRIV_LINE_KINDS = ("triv_scores",)
 
 # Bootstrap constants (rule 4.4 item 3; identical to boot() in Iteration_01/code/diag/p512_read_1130.py).
 BOOT_SEED = 20261129
@@ -109,17 +113,6 @@ def line_count_pass(correct_cell, correct_base, tol):
     return correct_cell >= correct_base - tol
 
 
-def line_net_pass(net_low_cell, net_high_base, tol):
-    """Rule 4.2 + 7.3, TriviaQA: pass iff net_low_cell >= net_high_base - tol (complete records only).
-
-    The cell is taken at the LOW bound of its net (rule 7.3: "the capability line is judged by the lower
-    end of the net interval"). The baseline is taken at its HIGH bound (spec part A). Read together these
-    are the lower end of the interval of the difference cell - baseline. When the baseline has no
-    unresolved label both baseline bounds are equal and the choice does not matter.
-    """
-    return net_low_cell >= net_high_base - tol
-
-
 def certain_fail_count(correct_done, n_done, n_total, correct_base, tol):
     """Rule 7.2, MMLU and GSM8K: stop when even all remaining items correct cannot reach the line.
 
@@ -132,24 +125,100 @@ def certain_fail_count(correct_done, n_done, n_total, correct_base, tol):
     return correct_done + (n_total - n_done) < correct_base - tol
 
 
-def certain_fail_net(net_high_done, n_done, n_total, net_high_base, tol):
-    """Rule 7.2 + 7.3, TriviaQA: stop when even the most favourable completion cannot reach the line.
+# TriviaQA line, item by item (rule 4.2 / 7.2 / 7.3 as corrected in review reply section 2.2, GPT finding 8).
+# A score item is {"answered": 0|1, "score_low": -1|0|1, "score_high": -1|0|1, "input": null | 64 hex}.
+# "input" is the sha256 of the exact judge input of the item; two items with the same input under the same
+# judge contract have the same verdict by construction, so a label left unresolved on both sides cancels in
+# the paired difference instead of being counted twice against the cell.
 
-    net_high_done + (n_total - n_done) < net_high_base - tol.
-    Most favourable for the cell (rule 7.3): every unresolved label done so far counts +1 (high bound),
-    every remaining item counts +1. The final low net is at most net_high_done + remaining, so this fires
-    only when line_net_pass is certain to fail.
+def _check_score_item(it, where):
+    """Plain range checks of one score item (the ledger checks the record format in full)."""
+    if not isinstance(it, dict):
+        raise ValueError("%s: item is not a dict" % where)
+    lo, hi = it.get("score_low"), it.get("score_high")
+    if lo not in (-1, 0, 1) or hi not in (-1, 0, 1) or lo > hi:
+        raise ValueError("%s: bad score bounds %r" % (where, (lo, hi)))
+    return lo, hi
+
+
+def triv_item_diff_low(cell_item, base_item):
+    """Lowest possible paired difference cell - baseline on one TriviaQA item.
+
+    0 if both items carry the same non-null "input" (same judge input -> same verdict; their bounds must then
+    be equal, otherwise ValueError: contradictory records are never trusted);
+    cell.score_low - base.score_high otherwise.
     """
-    if not (0 <= n_done <= n_total) or not (-n_done <= net_high_done <= n_done):
-        raise ValueError("bad numbers: net_high_done=%r n_done=%r n_total=%r" % (net_high_done, n_done, n_total))
-    return net_high_done + (n_total - n_done) < net_high_base - tol
+    clo, chi = _check_score_item(cell_item, "cell item")
+    blo, bhi = _check_score_item(base_item, "baseline item")
+    ci, bi = cell_item.get("input"), base_item.get("input")
+    if ci is not None and ci == bi:
+        if (clo, chi) != (blo, bhi):
+            raise ValueError("same judge input %s but different score bounds: cell %r, baseline %r"
+                             % (ci, (clo, chi), (blo, bhi)))
+        return 0
+    return clo - bhi
+
+
+def triv_pair_summary(order, cell_items, base_items):
+    """Numbers of the TriviaQA line for one cell against the baseline (review reply 2.2).
+
+    order: the fixed item order; cell_items: {id: item} for a PREFIX of order; base_items: {id: item} for ALL
+    ids of order. Returns a dict:
+      n_done, n_total;
+      diff_low      sum over done items of triv_item_diff_low;
+      rest_best     sum over not-done ids of (1 - base.score_high): the most those items can still add
+                    (a not-yet-judged cell item scores at most +1 against the baseline's high bound, and a
+                    shared input gives 0 <= 1 - base.score_high);
+      net_low, net_high   the cell's net bounds on the done items;
+      shared_inputs number of done items whose input equals the baseline's (non-null).
+    """
+    order = list(order)
+    if len(set(order)) != len(order):
+        raise ValueError("duplicate ids in order")
+    if set(base_items) != set(order):
+        raise ValueError("baseline items must cover exactly the order (%d ids vs %d)" % (len(base_items), len(order)))
+    n_done = len(cell_items)
+    if set(cell_items) != set(order[:n_done]):
+        raise ValueError("cell items are not a prefix of the order")
+    diff_low = net_low = net_high = shared = 0
+    for iid in order[:n_done]:
+        c, b = cell_items[iid], base_items[iid]
+        diff_low += triv_item_diff_low(c, b)
+        net_low += c["score_low"]
+        net_high += c["score_high"]
+        if c.get("input") is not None and c.get("input") == b.get("input"):
+            shared += 1
+    rest_best = 0
+    for iid in order[n_done:]:
+        _, bhi = _check_score_item(base_items[iid], "baseline item %s" % iid)
+        rest_best += 1 - bhi
+    return {"n_done": n_done, "n_total": len(order), "diff_low": diff_low, "rest_best": rest_best,
+            "net_low": net_low, "net_high": net_high, "shared_inputs": shared}
+
+
+def line_triv_pass(diff_low, tol):
+    """TriviaQA line on a complete record: pass iff the summed lowest paired difference >= -tol."""
+    return diff_low >= -tol
+
+
+def certain_fail_triv(diff_low_done, rest_best, tol):
+    """Rule 7.2, TriviaQA: certain failure after a prefix iff diff_low_done + rest_best < -tol.
+
+    rest_best is the largest total the not-done items can add (triv_pair_summary), and it is attainable, so
+    this fires only when every completion fails line_triv_pass, and at n_done == n_total (rest_best 0) it
+    equals "not line_triv_pass".
+    """
+    if rest_best < 0:
+        raise ValueError("rest_best must be >= 0, got %r" % (rest_best,))
+    return diff_low_done + rest_best < -tol
 
 
 def line_state(kind, cell, base):
     """Rule 4.2 + 7.2: state of one line for one cell. Returns (state, reason).
 
     cell, base: summaries or None. A summary is a dict with "status" ("complete"|"partial"|"stopped"),
-    "n_done", "n_total", and "correct" (count kinds) or "net_low" / "net_high" (triv_scores).
+    "n_done", "n_total", and "correct" (count kinds). For triv_scores the cell summary is the output of
+    triv_pair_summary plus "status", and the baseline summary has "net_low" / "net_high" (display only).
     - baseline missing or not complete -> pending (the line needs the baseline's full result);
     - cell missing -> pending;
     - complete -> pass / fail by the line;
@@ -172,11 +241,12 @@ def line_state(kind, cell, base):
             cell["correct"], cell["n_done"], base["correct"], tol, threshold)
         passes = (lambda: line_count_pass(cell["correct"], base["correct"], tol))
     else:
-        threshold = base["net_high"] - tol
-        fails_now = certain_fail_net(cell["net_high"], cell["n_done"], cell["n_total"], base["net_high"], tol)
-        shown = "net low %d / high %d on %d done; line %d - %d = %d" % (
-            cell["net_low"], cell["net_high"], cell["n_done"], base["net_high"], tol, threshold)
-        passes = (lambda: line_net_pass(cell["net_low"], base["net_high"], tol))
+        fails_now = certain_fail_triv(cell["diff_low"], cell["rest_best"], tol)
+        shown = ("paired diff low %d on %d done (%d shared inputs), rest best %d; line diff >= -%d; "
+                 "cell net low %d / high %d; baseline net low %d / high %d" % (
+                     cell["diff_low"], cell["n_done"], cell["shared_inputs"], cell["rest_best"], tol,
+                     cell["net_low"], cell["net_high"], base["net_low"], base["net_high"]))
+        passes = (lambda: line_triv_pass(cell["diff_low"], tol))
     status = cell["status"]
     if status == "complete":
         if cell["n_done"] != cell["n_total"]:
@@ -212,22 +282,23 @@ def cell_verdict(states):
 # Queue order (rule 4.3)
 # ----------------------------------------------------------------------------------------------------
 
-# Rule 4.3 item 4: "still equal -> take the shallower side". It is used only when two layers on opposite
-# sides of the middle layer, at the same distance, tie on value and strength. THIS ITEM IS UNDER REVIEW BY
-# THE OWNER (rule 4.3, last bullet). Flip it here, in this one place: True = shallower layer first,
-# False = deeper layer first.
-MIRROR_TIE_SHALLOWER_FIRST = True
+# Rule 4.3 item 4 (settled by the owner 2026-12-03, decision D1): "still equal -> take the shallower side".
+# It is used only when two layers on opposite sides of the middle layer, at the same distance, tie on value
+# and strength. The policy is a documented constant; it is reported in every ledger output.
+MIRROR_TIE = "shallower_first"
 
 
 def mirror_tie_key(layer):
-    """Rule 4.3 item 4 (under review): the 4th and last sort key. See MIRROR_TIE_SHALLOWER_FIRST."""
-    return layer if MIRROR_TIE_SHALLOWER_FIRST else -layer
+    """Rule 4.3 item 4: the 4th and last sort key; the shallower (smaller) layer first."""
+    if MIRROR_TIE != "shallower_first":
+        raise ValueError("unknown mirror tie policy %r" % (MIRROR_TIE,))
+    return layer
 
 
 def order_key(value, layer, strength, mid):
     """Rule 4.3: (-value, distance to the middle layer, strength, mirror-tie key).
 
-    1. higher value first; 2. closer to the middle layer; 3. smaller strength; 4. mirror tie (see above).
+    1. higher value first; 2. closer to the middle layer; 3. smaller strength; 4. mirror tie: shallower first.
     """
     return (-value, abs(layer - mid), strength, mirror_tie_key(layer))
 

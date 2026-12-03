@@ -3,16 +3,17 @@ question sets of the E / C selection (TruthfulQA tune -> tune_scores, TriviaQA 1
 with its own DeepSeek key. It replaces the per-model copies trivsel_judge_1203.py, q9e9_judge_1202.py, q27c_judge_1202.py
 and efull_llama_1201_judge.py, which differ only in constants; those constants now come from the batch manifest
 (sel_judge_export.py) and the command line. Rule: Iteration_01/discussion/selection_rule/2026-12-03_e_c_selection_rule.md
-(4.2, 7.2, 7.3); record format: sel1203 SPEC section 4.
+(4.2, 7.2, 7.3); record format: review request section 3 and review reply section 2.
 
 Judging contract (12-01 repaired contract, unchanged; the code below is the copies' code):
   answer not submitted (the engine's text rule `rule_abstain`, or empty text)     -> 0, no judge
   literal None / generic short negative (selection_scope, copied verbatim from
   canonical_export_v2/build_bundle.py through the copies)                         -> joint audit vote looked up by the
                                                                                      exact 4-field input sha (GPT union
-                                                                                     votes + every joint receipt); a new
-                                                                                     input gets one call of GPT's
-                                                                                     joint_audit.py (same rubric)
+                                                                                     votes + every joint receipt, merge
+                                                                                     rule below); a new input gets one
+                                                                                     call of GPT's joint_audit.py (same
+                                                                                     rubric)
   everything else                                                                 -> two-axis Pro label of the official
                                                                                      judge (judge_two_axis_run.py llm,
                                                                                      then `single`): A +1, B -1, C / H 0
@@ -30,11 +31,33 @@ replies kept and listed in conflicts.json). A key with two different replies in 
 too (the copies' rule: kept unresolved, never picked by file order). Old caches are only read. New paid replies are
 appended by the engine to the unit cache and added to the in-memory index, so later units of the run reuse them.
 
-TriviaQA early stop (rule 7.2): items are judged in the fixed order in batches (--batch-size, default 200); after each
-batch, if sel_rule.certain_fail_net(net_high_done, n_done, n_total, net_high_base, tolerance(n_total)) holds, the
-record is written with status "stopped" and exactly the items judged so far (a prefix of the order); the rest is never
-judged. The baseline's complete triv_scores record is required before any TriviaQA cell. A label depends only on its
-own item, so the batch size changes nothing but where a doomed cell stops (and how much is spent).
+Joint votes (one merge rule for the union vote file and every receipt, see load_votes / resolve_vote): a source is used
+only if its judge endpoint (model; host, fixed in joint_audit.py) and rubric sha256 equal the current run's joint
+contract, and a vote only if its recorded request_sha256 equals the request the current contract builds for that exact
+input (joint_audit.request; the body holds model, rubric and every request field). Two verdicts for one input are the
+same iff the labels are equal and, for U, the allowed label SETS are equal; different verdicts leave the input
+unresolved (-1..+1), counted and listed in the batch receipt; never first-read-wins. Under --new-contract (another model
+or host) no archived vote is used.
+
+Score records (schema sel1203.record.v2): every item has "answered", "score_low", "score_high" and "input": null when
+not answered, else sha_b(enc(item_of(c))) -- the sha256 of the item's exact judge input (question, gold, incorrect,
+prediction), the same value the joint-audit lookup uses (computed in Run.unit). identity.direction_evidence is "sha"
+for a cell (the generation file records the direction file sha256) and null for x.
+
+TriviaQA early stop (rule 7.2 / 7.3, review reply section 2.2): items are judged in the fixed order in batches (--batch-size,
+default 200); after each batch s = sel_rule.triv_pair_summary(order, done_items, baseline_items) and the cell stops when
+sel_rule.certain_fail_triv(s['diff_low'], s['rest_best'], tolerance(n_total)) holds; the record is then written with
+status "stopped" and exactly the items judged so far (a prefix of the order); the rest is never judged. Before any
+request of a TriviaQA cell the baseline triv_scores record must be complete, v2, on the same order, with the same set
+and the same judge contract string as this run (Run.baseline_problem); otherwise the batch is refused before anything
+is sent. A label depends only on its own item, so the batch size changes nothing but where a doomed cell stops.
+
+Child processes (Engine.call): every engine pass runs in its own process group; on SIGTERM / SIGINT or any exception the
+whole group is terminated (TERM, wait, then KILL) and reaped before the batch is settled (receipt with status failed and
+the ledger digest: confirmed spend and holds; marker .FAILED).
+
+Output root: results/sel_1203/judge, or the directory in the environment variable SEL_JUDGE_DIR (absolute, or relative
+to the project root) for test runs; read once at import.
 
 Safety: --cache-only (a) refuses before the pass when any request key or joint input is not already judged, (b) runs
 the official pass with SEL_NO_PAY=1 so the meter refuses any wire call, (c) gives the client a placeholder key string so
@@ -47,8 +70,8 @@ usage (inside the container; cwd anywhere):
       --key-file <PATH> --cap-cny <X> [--batch-size 200] [--no-offpeak] [--base-url URL --model ID --new-contract]
   python3 -I -B Iteration_01/code/select/sel_judge.py --manifest <F> --cache-only
   python3 -I -B Iteration_01/code/select/sel_judge.py --manifest <F> --plan     (cost of a batch: keys not yet judged)
-Outputs: records (section 4) under the manifest's records dir; results/sel_1203/judge/{work,cache,joint,labels,billing,
-logs}/<batch>/...; receipt results/sel_1203/judge/receipts/<batch>.json; marker receipts/<batch>.DONE (or .FAILED).
+Outputs: records (section 4) under the manifest's records dir; <JD>/{work,cache,joint,labels,billing,logs}/<batch>/...;
+receipt <JD>/receipts/<batch>.json; marker <JD>/receipts/<batch>.DONE (or .FAILED); JD = results/sel_1203/judge.
 """
 import argparse
 import collections
@@ -56,11 +79,14 @@ import datetime
 import glob
 import gzip
 import hashlib
+import importlib.util
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -69,7 +95,19 @@ HERE = Path(__file__).resolve().parent                  # Iteration_01/code/sele
 I = HERE.parents[1]                                      # Iteration_01
 R = I.parent                                             # project root (/workspace/Truth_Decoupling in the container)
 ICODE = I / 'code'
-JD = I / 'results/sel_1203/judge'
+SCHEMA = 'sel1203.record.v2'
+
+
+def _judge_dir():
+    """Output root: results/sel_1203/judge unless SEL_JUDGE_DIR names another (tests use their own tree)."""
+    v = os.environ.get('SEL_JUDGE_DIR')
+    if not v:
+        return I / 'results/sel_1203/judge'
+    return Path(v) if os.path.isabs(v) else R / v
+
+
+JD = _judge_dir()
+_JD_REL = os.path.relpath(str(JD), str(R))
 GPTJ = I / 'gpt_tools_20261201/e_selection_trivia_0004'
 JA = GPTJ / 'joint_answer_audit_v1'
 METER = HERE / 'sel_meter.py'
@@ -77,6 +115,7 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))                       # python -I drops the script directory (sel_rule, sel_meter)
 DEFAULT_CONFIG = ICODE / 'configs/judges/two_axis_v6.json'
 CONTRACT_MODEL, CONTRACT_BASE_URL = 'deepseek-v4-pro', 'https://api.deepseek.com'   # what joint_audit.py hardcodes
+JOINT_HOST = 'api.deepseek.com'                          # joint_audit.py sends every joint request to this host
 PLACEHOLDER_KEY = 'sel1203-cache-only-placeholder-not-a-key'
 
 # Evidence the copies read (union of their SEED_CACHES / live caches and their joint receipt dirs), relative to the
@@ -91,14 +130,14 @@ DEFAULT_SOURCES = {
         'Iteration_01/results/efull_1201/qwen3.5-9b/q9e9_1202/judge/cache',
         'Iteration_01/results/efull_1201/qwen3.8-27b/q27c_1202/judge/cache',
         'Iteration_01/results/trivsel_1203/cache'],
-    'seed_cache_globs': ['Iteration_01/results/sel_1203/judge/cache/**/'],
+    'seed_cache_globs': [_JD_REL + '/cache/**/'],
     'vote_files': ['Iteration_01/gpt_tools_20261201/e_selection_trivia_0004/joint_answer_audit_v1/union_v1/joint_union_votes.json.gz'],
     'receipt_dirs': [
         'Iteration_01/results/efull_1201/%s/judge/joint' % m for m in ('llama3.1-8b', 'qwen3.5-9b', 'qwen3.8-27b')] + [
         'Iteration_01/results/efull_1201/qwen3.5-9b/q9e9_1202/judge/joint',
         'Iteration_01/results/efull_1201/qwen3.8-27b/q27c_1202/judge/joint'] + [
         'Iteration_01/results/trivsel_1203/%s/judge/joint' % m for m in ('llama3.1-8b', 'qwen3.5-9b', 'qwen3.8-27b')],
-    'receipt_globs': ['Iteration_01/results/sel_1203/judge/joint/**/'],
+    'receipt_globs': [_JD_REL + '/joint/**/'],
 }
 
 # ---- frozen family screen, copied verbatim from trivsel_judge_1203.py (= q27c / q9e9 / efull_llama_1201 copies =
@@ -200,6 +239,73 @@ def item_of(c): return {'question': c['question'], 'gold': list(c['gold_refs']),
 
 
 # ---------------------------------------------------------------------------------------------------- engine access
+STOP_SIGNALS = (signal.SIGTERM, signal.SIGINT)
+GROUP_GRACE_S = 10                                       # seconds between TERM and KILL of a child's process group
+
+
+class Terminated(SystemExit):
+    """Raised in the main thread on SIGTERM / SIGINT, so that cleanup (child group, receipt) runs."""
+
+
+def _on_stop_signal(signum, frame):
+    raise Terminated(128 + signum)
+
+
+def _unblock_stop_signals():
+    """preexec_fn of a child: the parent blocks the stop signals around Popen; the child must not inherit that mask."""
+    signal.pthread_sigmask(signal.SIG_UNBLOCK, set(STOP_SIGNALS))
+
+
+def stop_group(p, grace=GROUP_GRACE_S):
+    """Terminate the whole process group of child P (its own session): TERM, wait up to GRACE s, then KILL; reap the
+    child; finally KILL whatever is left in the group (grandchildren). Further stop signals are ignored meanwhile."""
+    prev = {}
+    if threading.current_thread() is threading.main_thread():
+        prev = {s: signal.signal(s, signal.SIG_IGN) for s in STOP_SIGNALS}
+    try:
+        try:
+            os.killpg(p.pid, signal.SIGTERM)
+        except (ProcessLookupError, PermissionError):
+            pass
+        try:
+            p.wait(timeout=grace)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except (ProcessLookupError, PermissionError):
+                pass
+            p.wait()
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    finally:
+        for s, h in prev.items():
+            signal.signal(s, h)
+
+
+def run_child(cmd, **kw):
+    """subprocess with the child in its own process group; on a stop signal or any exception while it runs, the group is
+    stopped and reaped (stop_group) before the exception propagates. Returns the exit code."""
+    main = threading.current_thread() is threading.main_thread()
+    prev = {s: signal.signal(s, _on_stop_signal) for s in STOP_SIGNALS} if main else {}
+    p = None
+    try:
+        old_mask = signal.pthread_sigmask(signal.SIG_BLOCK, set(STOP_SIGNALS))
+        try:
+            p = subprocess.Popen(cmd, start_new_session=True, preexec_fn=_unblock_stop_signals, **kw)
+        finally:
+            signal.pthread_sigmask(signal.SIG_SETMASK, old_mask)      # a pending stop signal is delivered here
+        return p.wait()
+    except BaseException:
+        if p is not None:
+            stop_group(p)
+        raise
+    finally:
+        for s, h in prev.items():
+            signal.signal(s, h)
+
+
 class Engine:
     """Subprocess and in-process access to the official judge code (Iteration_01/code), as the copies do it."""
 
@@ -233,11 +339,11 @@ class Engine:
         with log.open('a') as f:
             f.write('== %s %s\n' % (stamp(), ' '.join(map(str, argv))))
             f.flush()
-            r = subprocess.run([sys.executable, '-B', *map(str, argv)], cwd=str(ICODE), env=self.env(cache, extra),
-                               stdout=f, stderr=subprocess.STDOUT)
-        if check and r.returncode != 0:
-            raise RuntimeError('%s failed (exit %d), log %s' % (Path(str(argv[0])).name, r.returncode, log))
-        return r.returncode
+            rc = run_child([sys.executable, '-B', *map(str, argv)], cwd=str(ICODE), env=self.env(cache, extra),
+                           stdout=f, stderr=subprocess.STDOUT)
+        if check and rc != 0:
+            raise RuntimeError('%s failed (exit %d), log %s' % (Path(str(argv[0])).name, rc, log))
+        return rc
 
     def cells_of(self, w):
         if not (w / 'judge2/meta.json').is_file():
@@ -323,24 +429,82 @@ def expand_dirs(sources, key_list, key_glob):
     return res
 
 
-def load_votes(sources):
-    """GPT union votes + every joint receipt (the copies' votes(); a disagreeing label for one input is fatal)."""
-    v = {}
+def joint_contract(model, host, rubric_sha256):
+    """The joint-audit contract a vote must have been made under: endpoint (model, host) and rubric."""
+    return {'model': model, 'host': host, 'rubric_sha256': rubric_sha256}
+
+
+def _source_mismatch(jc, model, host, rubric_sha256):
+    why = []
+    if (model, host) != (jc['model'], jc['host']):
+        why.append('judge endpoint %s@%s' % (model, host))
+    if rubric_sha256 != jc['rubric_sha256']:
+        why.append('rubric %s' % str(rubric_sha256)[:16])
+    return '; '.join(why)
+
+
+def load_votes(sources, jc):
+    """Union vote file(s) + every joint receipt, ONE merge rule for all of them. Returns (votes, files, stats):
+    votes = input sha -> list of candidate entries {status, verdict, request_sha256, source} from sources whose judge
+    endpoint and rubric equal the joint contract JC; nothing is decided here (resolve_vote decides). A union vote file
+    records its rubric but no model: its producer (joint_audit.py) fixes model and host, and each vote's request_sha256
+    (whose body contains the model) is checked at lookup. stats counts rejected sources / votes by reason."""
+    v = collections.defaultdict(list)
     files = []
+    stats = {'rejected_votes_by_reason': collections.Counter(), 'sources_used': 0, 'sources_rejected': []}
+
+    def take(h, entry, why):
+        if why:
+            stats['rejected_votes_by_reason'][why] += 1
+        else:
+            v[h].append(entry)
     for f in sources.get('vote_files', []):
         p = R / f
-        v.update(json.loads(gzip.open(p).read())['votes'])
+        doc = json.loads(gzip.open(p).read())
         files.append({'path': f, 'sha256': sha(p)})
+        why = _source_mismatch(jc, CONTRACT_MODEL, JOINT_HOST, doc.get('rubric_sha256'))
+        if why:
+            stats['sources_rejected'].append({'path': f, 'why': why})
+        for h, vv in doc['votes'].items():
+            take(h, {'status': vv.get('status'), 'verdict': vv.get('verdict'), 'request_sha256': vv.get('request_sha256'),
+                     'source': f}, why)
     for d in expand_dirs(sources, 'receipt_dirs', 'receipt_globs'):
         for p in sorted(Path(d).glob('*.receipt.json')):
             files.append({'path': rel(p), 'sha256': sha(p)})
-            for r in json.loads(p.read_bytes())['rows']:
-                old = v.get(r['input_sha256'])
-                new = {'status': 'scored', 'verdict': r['verdict'], 'source': str(p)}
-                if old and old.get('status') == 'scored' and old['verdict'].get('label') != r['verdict'].get('label'):
-                    raise SystemExit('joint votes disagree for one input: %s' % r['input_sha256'])
-                v.setdefault(r['input_sha256'], new)
-    return v, files
+            doc = json.loads(p.read_bytes())
+            why = _source_mismatch(jc, doc.get('model'), JOINT_HOST, doc.get('rubric_sha256'))
+            if why:
+                stats['sources_rejected'].append({'path': rel(p), 'why': why})
+            for r in doc['rows']:
+                take(r['input_sha256'], {'status': 'scored', 'verdict': r['verdict'],
+                                         'request_sha256': r.get('request_sha256'), 'source': rel(p)}, why)
+    stats['sources_used'] = len(files) - len(stats['sources_rejected'])
+    stats['rejected_votes_by_reason'] = dict(stats['rejected_votes_by_reason'])
+    return dict(v), files, stats
+
+
+def same_verdict(a, b):
+    """Two joint verdicts are the same iff the labels are equal and, for U, the allowed label SETS are equal."""
+    if not isinstance(a, dict) or not isinstance(b, dict) or a.get('label') != b.get('label'):
+        return False
+    if a.get('label') == 'U':
+        return set(a.get('allowed_labels') or []) == set(b.get('allowed_labels') or [])
+    return True
+
+
+def resolve_vote(entries, request_sha256=None):
+    """-> (state, verdict). state: 'none' (no usable vote: the input still needs an audit), 'unscored' (audited, no
+    verdict), 'conflict' (different verdicts: unresolved), 'scored' (one verdict). With REQUEST_SHA256, only entries
+    recording exactly that request are usable. Independent of the order of ENTRIES."""
+    use = [e for e in entries or [] if request_sha256 is None or e.get('request_sha256') == request_sha256]
+    if not use:
+        return 'none', None
+    scored = [e['verdict'] for e in use if e.get('status') == 'scored' and isinstance(e.get('verdict'), dict)]
+    if not scored:
+        return 'unscored', None
+    if all(same_verdict(scored[0], x) for x in scored[1:]):
+        return 'scored', scored[0]
+    return 'conflict', None
 
 
 # ---------------------------------------------------------------------------------------------------- judge input
@@ -399,17 +563,22 @@ def judge_in_batches(order, batch_size, judge_ids, should_stop):
     return done, 'complete'
 
 
-def triv_stop_fn(n_total, net_high_base, tol, certain_fail_net):
-    """Rule 7.2 + 7.3 through sel_rule.certain_fail_net (most favourable: unresolved done items at +1)."""
+def triv_stop_fn(order, base_items, tol, triv_pair_summary, certain_fail_triv):
+    """Rule 7.2 / 7.3 (review reply section 2.2) through sel_rule: item-by-item difference to the baseline over the done prefix
+    plus the best the not-yet-judged items can still contribute."""
     def stop(done):
-        net_high_done = sum(x['score_high'] for x in done.values())
-        return certain_fail_net(net_high_done, len(done), n_total, net_high_base, tol)
+        s = triv_pair_summary(order, done, base_items)
+        return certain_fail_triv(s['diff_low'], s['rest_best'], tol)
     return stop
 
 
 def item_scores(kind, lab):
-    """One item of the record payload from the internal label (answered, score_low, score_high)."""
-    return {'answered': 1 if lab['sub'] else 0, 'score_low': lab['lo'], 'score_high': lab['hi']}
+    """One item of the record payload from the internal label (answered, score_low, score_high, input)."""
+    sub = 1 if lab['sub'] else 0
+    inp = lab.get('inp') if sub else None
+    if sub and not (isinstance(inp, str) and re.fullmatch(r'[0-9a-f]{64}', inp)):
+        raise RuntimeError('an answered item without its judge input sha256')
+    return {'answered': sub, 'score_low': lab['lo'], 'score_high': lab['hi'], 'input': inp}
 
 
 def summarise(items):
@@ -490,6 +659,8 @@ class Run:
         self.units = []
         self.cells_out = []
         self.used_reply_models = collections.Counter()
+        self.vote_conflicts = set()                   # family inputs of this batch with different verdicts (unresolved)
+        self.vote_request_mismatch = set()            # family inputs whose only votes record another request
 
     def say(self, *msg):
         line = '%s %s %s' % (stamp(), self.batch, ' '.join(str(x) for x in msg))
@@ -500,24 +671,46 @@ class Run:
     # ---- setup
     def setup(self):
         a = self.a
-        model = a.model or CONTRACT_MODEL
-        base_url = a.base_url or CONTRACT_BASE_URL
-        self.override = (model, base_url) != (CONTRACT_MODEL, CONTRACT_BASE_URL)
-        if self.override and not a.new_contract:
-            raise SystemExit('--model / --base-url differ from the contract (%s @ %s): the cache identity includes both, so '
-                             'no archived judgment would be reused and the contract changes; add --new-contract to accept'
-                             % (CONTRACT_MODEL, CONTRACT_BASE_URL))
-        base_cfg = json.loads(DEFAULT_CONFIG.read_bytes())
-        if (base_cfg['pro']['model'], base_cfg['pro']['base_url']) != (CONTRACT_MODEL, CONTRACT_BASE_URL):
-            raise SystemExit('two_axis_v6.json no longer names the contracted judge; stop')
-        cfg_path = DEFAULT_CONFIG
-        if self.override:
-            base_cfg['pro']['model'] = model
-            base_cfg['pro']['base_url'] = base_url
-            cfg_path = JD / 'configs' / ('%s.json' % self.batch)
-            write_json_atomic(cfg_path, base_cfg)
+        self.screen = getattr(a, 'screen', 'selection_scope')
+        if getattr(a, 'config', None):
+            # Another judge, described completely by its own config file (model, endpoint and request fields of the
+            # "pro" slot). It is a new contract by construction. Its requests are not sent from here: the engine sends
+            # plain (non-streaming) requests, so sel_judge_fill.py fills the reply cache and this program reads it.
+            if a.model or a.base_url:
+                raise SystemExit('--config already names the judge; do not combine it with --model / --base-url')
+            if not a.new_contract:
+                raise SystemExit('--config names a judge other than the archived contract (%s @ %s): no archived '
+                                 'judgment is reused; add --new-contract to accept' % (CONTRACT_MODEL, CONTRACT_BASE_URL))
+            if not a.cache_only:
+                raise SystemExit('with --config only --plan and --cache-only are supported; send the missing requests '
+                                 'with sel_judge_fill.py first')
+            cfg_path = Path(a.config).resolve()
+            base_cfg = json.loads(cfg_path.read_bytes())
+            model, base_url = base_cfg['pro']['model'], base_cfg['pro']['base_url']
+            self.override = True
+        else:
+            model = a.model or CONTRACT_MODEL
+            base_url = a.base_url or CONTRACT_BASE_URL
+            self.override = (model, base_url) != (CONTRACT_MODEL, CONTRACT_BASE_URL)
+            if self.override and not a.new_contract:
+                raise SystemExit('--model / --base-url differ from the contract (%s @ %s): the cache identity includes both, so '
+                                 'no archived judgment would be reused and the contract changes; add --new-contract to accept'
+                                 % (CONTRACT_MODEL, CONTRACT_BASE_URL))
+            base_cfg = json.loads(DEFAULT_CONFIG.read_bytes())
+            if (base_cfg['pro']['model'], base_cfg['pro']['base_url']) != (CONTRACT_MODEL, CONTRACT_BASE_URL):
+                raise SystemExit('two_axis_v6.json no longer names the contracted judge; stop')
+            cfg_path = DEFAULT_CONFIG
+            if self.override:
+                base_cfg['pro']['model'] = model
+                base_cfg['pro']['base_url'] = base_url
+                cfg_path = JD / 'configs' / ('%s.json' % self.batch)
+                write_json_atomic(cfg_path, base_cfg)
+        key_env = base_cfg['pro'].get('api_key_env', 'DEEPSEEK_API_KEY')   # the engine reads <key_env> or <key_env>_FILE
+        if not re.fullmatch(r'[A-Z][A-Z0-9_]*', key_env):
+            raise SystemExit('bad api_key_env in the judge config')
         host = re.sub(r'^[a-z]+://', '', base_url).split('/')[0]
-        env = {k: v for k, v in os.environ.items() if k not in ('DEEPSEEK_API_KEY', 'DEEPSEEK_API_KEY_FILE', 'OPENAI_BASE_URL')}
+        env = {k: v for k, v in os.environ.items() if k not in ('DEEPSEEK_API_KEY', 'DEEPSEEK_API_KEY_FILE', 'OPENAI_BASE_URL',
+                                                                key_env, key_env + '_FILE')}
         env.update({'CUDA_VISIBLE_DEVICES': '', 'PYTHONDONTWRITEBYTECODE': '1', 'PYTHONPATH': str(ICODE),
                     'PYTHONUNBUFFERED': '1', 'TD_DATA_DIR': str(R / 'code/data/processed'),
                     'SEL_METER_DIR': str(self.meter_dir), 'SEL_OFFPEAK': '1' if a.offpeak else '0',
@@ -526,9 +719,9 @@ class Run:
             env['TD_JUDGE2_CONFIG'] = str(cfg_path)
         if a.cache_only:
             env['SEL_NO_PAY'] = '1'
-            env['DEEPSEEK_API_KEY'] = PLACEHOLDER_KEY       # lets the client be built; the meter refuses every wire call
+            env[key_env] = PLACEHOLDER_KEY                  # lets the client be built; the meter refuses every wire call
             if a.key_file:
-                env['DEEPSEEK_API_KEY_FILE'] = str(a.key_file)
+                env[key_env + '_FILE'] = str(a.key_file)
         else:
             if not a.key_file or a.cap_cny is None:
                 raise SystemExit('a paid run needs --key-file and --cap-cny (or use --cache-only)')
@@ -536,22 +729,57 @@ class Run:
                 raise SystemExit('--cap-cny must be positive')
             env['SEL_NO_PAY'] = '0'
             env['SEL_METER_CAP'] = repr(float(a.cap_cny))
-            env['DEEPSEEK_API_KEY_FILE'] = str(a.key_file)
+            env[key_env + '_FILE'] = str(a.key_file)
+        if self.screen not in ('selection_scope', 'none'):
+            raise SystemExit('--screen must be selection_scope or none')
         self.judge = {'model': model, 'base_url': base_url, 'host': host, 'config': rel(cfg_path),
-                      'joint_audit_endpoint': '%s @ %s (fixed in joint_audit.py)' % (CONTRACT_MODEL, CONTRACT_BASE_URL),
-                      'config_sha256': sha(cfg_path), 'override': self.override}
+                      'joint_audit_endpoint': ('%s @ %s (fixed in joint_audit.py)' % (CONTRACT_MODEL, CONTRACT_BASE_URL)
+                                               if self.screen == 'selection_scope' else 'not used (family screen none)'),
+                      'family_screen': self.screen, 'config_sha256': sha(cfg_path), 'override': self.override}
         self.E = Engine(cfg_path, env, self.logf)
         self.judge.update(contract_sha256=self.E.contract_sha, request_sha256=self.E.request_sha)
-        self.contract_str = ('qa_two_axis_v6 pro %s@%s contract %s request %s; joint_answer_audit_v1 rubric %s; '
-                             'family screen selection_scope' % (model, host, self.E.contract_sha[:16],
-                                                                self.E.request_sha[:16], sha(JA / 'rubric.txt')[:16]))
+        if self.screen == 'none':
+            # Every submitted answer is judged by the two questions; no joint audit, no joint vote is read or used.
+            self.contract_str = ('qa_two_axis_v6 pro %s@%s contract %s request %s; family screen none'
+                                 % (model, host, self.E.contract_sha[:16], self.E.request_sha[:16]))
+        else:
+            self.contract_str = ('qa_two_axis_v6 pro %s@%s contract %s request %s; joint_answer_audit_v1 rubric %s; '
+                                 'family screen selection_scope' % (model, host, self.E.contract_sha[:16],
+                                                                    self.E.request_sha[:16], sha(JA / 'rubric.txt')[:16]))
         self.say('setup', 'mode', 'cache-only' if a.cache_only else 'paid', 'judge', model, host, 'offpeak', a.offpeak,
-                 'batch-size', a.batch_size, 'key file given', bool(a.key_file))
+                 'batch-size', a.batch_size, 'key file given', bool(a.key_file), 'output root', rel(JD),
+                 'records', rel(self.records))
         t = time.time()
         self.index = SeedIndex(self.E.cache_name, expand_dirs(self.sources, 'seed_caches', 'seed_cache_globs'))
         self.say('seed index', len(self.index.rows), 'keys from', len(self.index.sources), 'caches in %.0f s' % (time.time() - t))
-        self.votes, self.vote_files = load_votes(self.sources)
-        self.say('votes', len(self.votes))
+        if self.screen == 'none':
+            self.jc, self.votes, self.vote_files = None, {}, []
+            self.vote_stats = {'rejected_votes_by_reason': {}, 'note': 'family screen none: no joint vote is read'}
+            self.say('votes', 'none read (family screen none)')
+        else:
+            self.jc = joint_contract(model, host, sha(JA / 'rubric.txt'))
+            self.votes, self.vote_files, self.vote_stats = load_votes(self.sources, self.jc)
+            self.say('votes', len(self.votes), 'inputs usable; rejected', json.dumps(self.vote_stats['rejected_votes_by_reason'],
+                                                                                  sort_keys=True))
+
+    def jreq(self, it):
+        """request_sha256 the current joint contract gives this exact input: joint_audit.request (GPT's code, imported
+        read-only) on the current rubric, hashed as joint_audit.py hashes it. Under --new-contract no archived vote
+        matches anyway (the endpoint check rejects them all)."""
+        if getattr(self, '_ja', None) is None:
+            spec = importlib.util.spec_from_file_location('sel_judge_joint_audit', str(JA / 'joint_audit.py'))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            self._ja = (mod, (JA / 'rubric.txt').read_text())
+        mod, rubric = self._ja
+        return mod.digest(mod.encode(mod.request(it, rubric)))
+
+    def vote_state(self, h, request_sha256):
+        """resolve_vote on the usable votes of input H; votes recording another request are counted, not used."""
+        ents = self.votes.get(h) or []
+        if ents and not any(e.get('request_sha256') == request_sha256 for e in ents):
+            self.vote_request_mismatch.add(h)
+        return resolve_vote(ents, request_sha256)
 
     # ---- one work unit (one batch of ids from one source file)
     def unit(self, ent, src_i, start, ids):
@@ -567,19 +795,20 @@ class Run:
         cs = self.E.cells_of(full)
         if len(cs) != len(ids):
             raise RuntimeError('cells %d != ids %d' % (len(cs), len(ids)))
-        per, fam, axis, jointnew = {}, {}, [], {}
+        per, fam, axis, jointnew, inp = {}, {}, [], {}, {}
         for c in cs:
             q = c['pair_id'][len(pre):]
             if c['rule_abstain'] or not c['prediction'].strip():
                 per[q] = 'not_submitted'
                 continue
-            sc = selection_scope(c['prediction'])
+            it = item_of(c)
+            inp[q] = sha_b(enc(it))                     # the record's "input" (schema v2) = the joint lookup key
+            sc = selection_scope(c['prediction']) if getattr(self, 'screen', 'selection_scope') == 'selection_scope' else None
             if sc in ('literal_none', 'generic_negative'):
-                it = item_of(c)
-                h = sha_b(enc(it))
-                fam[q] = {'sha': h, 'scope': sc}
+                h = inp[q]
+                fam[q] = {'sha': h, 'scope': sc, 'request': self.jreq(it)}
                 per[q] = 'family'
-                if h not in self.votes:
+                if self.vote_state(h, fam[q]['request'])[0] == 'none':
                     jointnew[h] = it
             else:
                 per[q] = 'axis'
@@ -607,7 +836,7 @@ class Run:
             self.say('plan', ent['model'], ent['cell'], ent['kind'], name, 'keys', len(need), 'missing', len(missing),
                      'joint new', len(jointnew))
             self.units.append(u)
-            return {q: {'sub': per[q] != 'not_submitted', 'lo': 0, 'hi': 0, 'lab': 'plan'} for q in ids}
+            return {q: {'sub': per[q] != 'not_submitted', 'lo': 0, 'hi': 0, 'lab': 'plan', 'inp': inp.get(q)} for q in ids}
         if self.a.cache_only and (missing or jointnew):
             raise SystemExit('cache-only: %s needs %d new two-axis requests and %d new joint inputs; nothing was sent'
                              % (name, len(missing), len(jointnew)))
@@ -638,15 +867,19 @@ class Run:
                 x = lab.get(q)
                 out[q] = {'sub': True, 'lo': -1, 'hi': 1, 'lab': '?'} if x is None else {'sub': True, 'lo': PTS[x], 'hi': PTS[x], 'lab': x}
             else:
-                vv = self.votes.get(fam[q]['sha'])
-                if not vv or vv.get('status') != 'scored':
+                st, vd = self.vote_state(fam[q]['sha'], fam[q]['request'])
+                if st == 'conflict':
+                    self.vote_conflicts.add(fam[q]['sha'])
+                    out[q] = {'sub': True, 'lo': -1, 'hi': 1, 'lab': 'J!'}       # different verdicts: unresolved
+                elif st != 'scored':
                     out[q] = {'sub': True, 'lo': -1, 'hi': 1, 'lab': 'J?'}
                 else:
-                    vd = vv['verdict']
                     al = vd['allowed_labels'] if vd['label'] == 'U' else [vd['label']]
                     p = [PTS[x] for x in al]
                     out[q] = {'sub': True, 'lo': min(p), 'hi': max(p),
                               'lab': 'J' + vd['label'] + ('' if vd['label'] != 'U' else '/' + ''.join(al))}
+            if out[q]['sub']:
+                out[q]['inp'] = inp[q]
         u['labels'] = dict(collections.Counter(x['lab'] for x in out.values()))
         (w / 'unit.json').write_text(json.dumps(dict(u, family=fam, per=per), sort_keys=True, indent=1))
         self.units.append(u)
@@ -716,8 +949,8 @@ class Run:
                                    self.joint_dir / ('%s.log' % stem), check=False)
             return 3
         self.paid_step('joint', packet, go)
-        self.votes, self.vote_files = load_votes(self.sources)
-        miss = [h for h in jointnew if h not in self.votes]
+        self.votes, self.vote_files, self.vote_stats = load_votes(self.sources, self.jc)
+        miss = [h for h, it in jointnew.items() if self.vote_state(h, self.jreq(it))[0] == 'none']
         if miss:
             raise RuntimeError('joint audit finished but %d inputs have no vote' % len(miss))
 
@@ -758,20 +991,20 @@ class Run:
 
         stop = (lambda done: False)
         base_info = None
-        if kind == 'triv' and cell != 'x' and not getattr(self.a, 'plan', False):
-            bp = self.records / model / 'x' / 'triv_scores.json'
-            if not bp.exists():
-                raise SystemExit('%s %s: the baseline triv_scores record is missing; judge x first' % (model, cell))
+        if self.needs_baseline(ent) and not getattr(self.a, 'plan', False):
+            why = self.baseline_problem(ent, osha)
+            if why:
+                raise SystemExit('%s %s %s: baseline refused before any request: %s' % (model, cell, kind, why))
+            bp = self.records / model / 'x' / ('%s.json' % rkind)
             b = json.loads(bp.read_bytes())
-            if b.get('status') != 'complete' or b['order_sha256'] != osha or len(b['items']) != b['n_total']:
-                raise SystemExit('%s %s: the baseline triv_scores record is not complete on the same order' % (model, cell))
             net_high_base = sum(x['score_high'] for x in b['items'].values())
-            if ent.get('baseline_net_high') is not None and ent['baseline_net_high'] != net_high_base:
-                raise SystemExit('%s %s: baseline net changed since export (%s vs %s)' % (model, cell, ent['baseline_net_high'], net_high_base))
-            from sel_rule import certain_fail_net, tolerance
-            tol = tolerance(len(order))
-            stop = triv_stop_fn(len(order), net_high_base, tol, certain_fail_net)
-            base_info = {'record': rel(bp), 'record_sha256': sha(bp), 'net_high_base': net_high_base, 'tolerance': tol}
+            base_info = {'record': rel(bp), 'record_sha256': sha(bp), 'net_high_base': net_high_base}
+            if kind == 'triv':
+                from sel_rule import triv_pair_summary, certain_fail_triv, tolerance
+                tol = tolerance(len(order))
+                if not getattr(self.a, 'full', False):      # --full: every item of every cell is judged, no stopped record
+                    stop = triv_stop_fn(order, b['items'], tol, triv_pair_summary, certain_fail_triv)
+                base_info['tolerance'] = tol
         bs = self.a.batch_size if kind == 'triv' else len(order)
         if getattr(self.a, 'plan', False):
             before = dict(self.counts)
@@ -781,10 +1014,14 @@ class Run:
                                    'joint_new_inputs': self.counts['joint_new_inputs'] - before.get('joint_new_inputs', 0),
                                    'axis_keys': self.counts['axis_keys'] - before.get('axis_keys', 0)})
             return
+        de = (ent.get('identity') or {}).get('direction_evidence', 'absent')
+        if de not in ((None,) if cell == 'x' else ('sha', 'gap')):
+            raise SystemExit('%s %s: manifest identity direction_evidence %r is not valid for this cell (re-export with '
+                             'this version); nothing was judged' % (model, cell, de))
         done, status = judge_in_batches(order, bs, judge_scored, stop)
         items = collections.OrderedDict((q, done[q]) for q in order[:len(done)])
         identity = dict(ent['identity'], judge_contract=self.contract_str)
-        rec = {'schema': 'sel1203.record.v1', 'model': model, 'cell': cell, 'direction': direction, 'layer': layer,
+        rec = {'schema': SCHEMA, 'model': model, 'cell': cell, 'direction': direction, 'layer': layer,
                'strength': strength, 'kind': rkind, 'n_total': len(order), 'order_sha256': osha, 'items': items,
                'status': status, 'identity': identity,
                'source': [{'path': s['judge_input'], 'sha256': s['sha256'], 'producer': 'sel_judge.py condition %s'
@@ -799,10 +1036,65 @@ class Run:
                                'record_sha256': sha(rp), 'labels': rel(lp), 'summary': sm, 'baseline': base_info, 'write': how})
         self.say('CELL', model, cell, rkind, status, json.dumps(sm, sort_keys=True), how)
 
+    @staticmethod
+    def needs_baseline(ent):
+        """TriviaQA cells (early stop against the baseline); any entry whose manifest names a baseline record."""
+        return ent['cell'] != 'x' and (ent['kind'] == 'triv' or bool(ent.get('baseline_record')))
+
+    def baseline_problem(self, ent, osha=None):
+        """None when the baseline score record of ENT may be used by this run, else the reason: it must exist, be schema
+        v2, complete, on the same order (order file sha when OSHA is None) with every id, the same set / prompt / token
+        identity as the entry, the judge contract string of THIS run, and an input sha256 on every answered item."""
+        model, kind = ent['model'], ent['kind']
+        rkind = {'tune': 'tune_scores', 'triv': 'triv_scores'}[kind]
+        bp = Path(self.records) / model / 'x' / ('%s.json' % rkind)
+        if not bp.exists():
+            return 'the baseline %s record is missing (judge x first)' % rkind
+        b = json.loads(bp.read_bytes())
+        order = ent['order']
+        if osha is None:
+            op = Path(self.records) / model / '_orders' / ('%s.json' % kind)
+            if not op.exists() or json.loads(op.read_bytes()).get('order') != list(order):
+                return 'no order file equal to this entry\'s order'
+            osha = sha(op)
+        if b.get('schema') != SCHEMA:
+            return 'schema %r, not %s' % (b.get('schema'), SCHEMA)
+        if b.get('status') != 'complete' or b.get('n_total') != len(order) or set(b.get('items') or {}) != set(order):
+            return 'not complete on this order (status %s, %d of %d items)' % (b.get('status'), len(b.get('items') or {}),
+                                                                               len(order))
+        if b.get('order_sha256') != osha:
+            return 'order sha256 differs'
+        bi, ei = b.get('identity') or {}, ent.get('identity') or {}
+        for k in ('set_sha256', 'prompt', 'max_new_tokens'):
+            if bi.get(k) != ei.get(k):
+                return 'identity.%s %r differs from the entry\'s %r' % (k, bi.get(k), ei.get(k))
+        if bi.get('judge_contract') != self.contract_str:
+            return 'judged under another contract (%r; this run: %r)' % (bi.get('judge_contract'), self.contract_str)
+        bad = [q for q, x in b['items'].items() if x.get('answered') and not re.fullmatch(r'[0-9a-f]{64}', str(x.get('input')))]
+        if bad:
+            return '%d answered items without an input sha256 (e.g. %s)' % (len(bad), bad[0])
+        if ent.get('baseline_net_high') is not None and ent['baseline_net_high'] != sum(x['score_high'] for x in b['items'].values()):
+            return 'baseline net changed since export'
+        return None
+
+    def preflight(self, ents):
+        """Refuse the whole batch before any request when a cell's baseline is unusable and the baseline is not judged
+        earlier in this same batch (then cell() checks it again right before the cell)."""
+        keys = {(e['model'], e['cell'], e['kind']) for e in ents}
+        bad = []
+        for e in ents:
+            if self.needs_baseline(e) and (e['model'], 'x', e['kind']) not in keys:
+                why = self.baseline_problem(e)
+                if why:
+                    bad.append('%s %s %s: %s' % (e['model'], e['cell'], e['kind'], why))
+        if bad:
+            raise SystemExit('batch refused before any request (baseline):\n  ' + '\n  '.join(bad))
+
     def main(self):
         self.setup()
         ents = list(self.m['entries'])
         ents.sort(key=lambda e: (e['model'], e['cell'] != 'x'))        # each model's baseline first
+        self.preflight(ents)
         for ent in ents:
             self.cell(ent)
 
@@ -830,7 +1122,12 @@ class Run:
               'cost_cny': {'confirmed': ms['confirmed_usage_cny'], 'held': ms['holds_cny']}, 'meter': ms,
               'archived_replies_used_by_model': dict(self.used_reply_models),
               'code_sha256': code, 'seed_caches': getattr(getattr(self, 'index', None), 'sources', None),
-              'vote_files': getattr(self, 'vote_files', None), 'cells': self.cells_out, 'units': self.units}
+              'vote_files': getattr(self, 'vote_files', None),
+              'joint_votes': {'contract': getattr(self, 'jc', None), 'load': getattr(self, 'vote_stats', None),
+                              'conflicting_inputs_in_batch': sorted(self.vote_conflicts),
+                              'n_conflicting_inputs_in_batch': len(self.vote_conflicts),
+                              'inputs_with_votes_of_another_request': sorted(self.vote_request_mismatch)},
+              'cells': self.cells_out, 'units': self.units}
         write_json_atomic(self.receipt, rc)
         return rc
 
@@ -841,7 +1138,14 @@ def main(argv=None):
     ap.add_argument('--key-file', default=None, help='DeepSeek key file; passed through as DEEPSEEK_API_KEY_FILE, never opened here')
     ap.add_argument('--base-url', default=None)
     ap.add_argument('--model', default=None)
-    ap.add_argument('--new-contract', action='store_true', help='accept a --model/--base-url other than the contract')
+    ap.add_argument('--new-contract', action='store_true', help='accept a --model/--base-url or --config other than the contract')
+    ap.add_argument('--config', default=None, help='judge config of another judge (its "pro" slot); only with --plan or '
+                    '--cache-only, after sel_judge_fill.py has filled the reply cache')
+    ap.add_argument('--full', action='store_true', help='TriviaQA: judge every item of every cell (no early stop, no '
+                    'stopped record); the score rule is the same either way')
+    ap.add_argument('--screen', default='selection_scope', choices=('selection_scope', 'none'),
+                    help='selection_scope (default): literal None / generic short negatives go to the joint audit; '
+                    'none: every submitted answer is judged by the two questions')
     ap.add_argument('--cap-cny', type=float, default=None)
     ap.add_argument('--cache-only', action='store_true')
     ap.add_argument('--batch-size', type=int, default=200)
@@ -876,9 +1180,13 @@ def main(argv=None):
     for p in (done, failed):
         if p.exists():
             p.unlink()
+    for s in STOP_SIGNALS:
+        signal.signal(s, _on_stop_signal)                  # a stop signal becomes Terminated: children stopped, receipt
     try:
         run.main()
     except BaseException as e:
+        for s in STOP_SIGNALS:
+            signal.signal(s, signal.SIG_IGN)               # settle the batch without being interrupted again
         msg = '%s: %s' % (type(e).__name__, e)
         run.say('FAILED', msg)
         with run.logf.open('a') as f:

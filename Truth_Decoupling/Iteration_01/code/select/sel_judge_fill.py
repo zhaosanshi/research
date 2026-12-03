@@ -1,0 +1,299 @@
+"""sel_judge_fill -- main session (Claude Fable 5.2), 2026-12-03 Beijing.
+
+Sends the judge requests that a batch still lacks to a STREAMING-ONLY endpoint and stores the replies in the judge's
+reply cache. Afterwards sel_judge.py --cache-only builds the records without any wire call.
+
+Why a separate program: the judge engine (core/judge.py, OpenAI SDK) sends plain requests; the gateway used from
+2026-12-03 (configs/judges/two_axis_v6_gpt62sol.json) accepts streaming requests only. The engine is not edited.
+Everything that defines a request comes from the engine itself, so the cache keys and rows are the engine's own:
+  * the judge object is the engine's TwoAxisLLMJudge built from the config's "pro" slot (never asked to call);
+  * prompts: TRUTH_SYSTEM / truth_user and INFO_SYSTEM / info_user; key: its LLMJudge.cache_key (cross-checked
+    against judge_two_axis_run.judge_request_keys); request fields: its request_kwargs(); row: the fields
+    LLMJudge._complete_request writes (key, model, answer, source, resolved_model, params, cache_key_version,
+    system_sha256, user_sha256, ts, observation_id) plus "transport" and the endpoint's "usage".
+The only difference on the wire is "stream": true; the chunks are joined into the reply text.
+
+Order of use for one batch (manifest from sel_judge_export.py batch):
+  1. sel_judge.py --manifest M --config CFG --new-contract --screen none --full --plan      (work units, what is missing)
+  2. sel_judge_fill.py --batch NAME --config CFG --key-file K --cap-credits X               (this program)
+  3. sel_judge.py --manifest M --config CFG --new-contract --screen none --full --cache-only   (records)
+
+What is sent: every request of the batch's two-question work units (work/<batch>/**/axis) whose key has no reply in
+any cache file of this judge under results/sel_1203/judge/cache/. Each distinct request is sent ONCE for all
+models and cells (the key depends on the question and the answer text only), so no request is judged twice and no
+two differing replies can arise from sending it twice. As the engine does, a reply that the parser cannot read is
+asked a second time (both replies are kept); a request that never gets a reply is not stored and stays missing.
+One filler runs at a time (lock file). The key is read from --key-file and never printed.
+
+usage (inside the container, cwd = project root):
+  python3 -I -B Iteration_01/code/select/sel_judge_fill.py --batch NAME \
+      --config Iteration_01/code/configs/judges/two_axis_v6_gpt62sol.json --key-file PATH --cap-credits X \
+      [--workers 8] [--timeout 120] [--tries 4] [--dry]
+Outputs: replies appended to results/sel_1203/judge/cache/_fill/<config stem>/judge2_cache_<model>.jsonl (found by
+sel_judge.py through its cache glob); receipt results/sel_1203/judge/receipts/<batch>__fill.json.
+"""
+import argparse
+import concurrent.futures
+import fcntl
+import hashlib
+import json
+import os
+import re
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import sel_judge as S  # noqa: E402  (output root JD, tolerant row reader, helpers)
+
+MASK = re.compile(r'(?:ck|sk)[-_][A-Za-z0-9._-]{6,}')
+
+
+def mask(text):
+    return MASK.sub('***MASKED***', text)
+
+
+def send(url, key, body, timeout):
+    """One streaming request. Returns dict(http, content, model, usage, error, seconds, done_marker)."""
+    out = {'http': None, 'content': None, 'model': None, 'usage': None, 'error': None, 'done_marker': False}
+    req = urllib.request.Request(url, data=json.dumps(body).encode('utf-8'), method='POST', headers={
+        'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json', 'Accept': 'text/event-stream',
+        'User-Agent': 'api-client/1.0'})
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            out['http'] = resp.status
+            content = ''
+            for raw in resp:
+                line = raw.decode('utf-8', 'replace').strip()
+                if not line.startswith('data:'):
+                    continue
+                data = line[5:].strip()
+                if data == '[DONE]':
+                    out['done_marker'] = True
+                    break
+                try:
+                    obj = json.loads(data)
+                except ValueError:
+                    continue
+                if obj.get('model') and not out['model']:
+                    out['model'] = obj['model']
+                if obj.get('usage'):
+                    out['usage'] = obj['usage']
+                for ch in obj.get('choices') or []:
+                    content += (ch.get('delta') or {}).get('content') or ''
+            out['content'] = content
+    except urllib.error.HTTPError as e:
+        out['http'] = e.code
+        out['error'] = mask(e.read().decode('utf-8', 'replace'))[:300]
+    except Exception as e:                                   # timeouts, resets
+        out['error'] = '%s: %s' % (type(e).__name__, mask(str(e))[:200])
+    out['seconds'] = round(time.time() - t0, 3)
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('--batch', required=True, help='batch name of a manifest already planned with sel_judge.py --plan')
+    ap.add_argument('--config', required=True)
+    ap.add_argument('--key-file', default=None)
+    ap.add_argument('--cap-credits', type=float, default=None, help='stop sending when the credits reported by the '
+                    'endpoint plus the requests in flight would pass this number')
+    ap.add_argument('--workers', type=int, default=8)
+    ap.add_argument('--timeout', type=float, default=120.0)
+    ap.add_argument('--tries', type=int, default=4)
+    ap.add_argument('--dry', action='store_true', help='count what would be sent; send nothing, read no key')
+    a = ap.parse_args(argv)
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+', a.batch):
+        raise SystemExit('bad batch name')
+    if not a.dry and (not a.key_file or a.cap_credits is None or a.cap_credits <= 0):
+        raise SystemExit('a real run needs --key-file and a positive --cap-credits (or use --dry)')
+
+    sys.path[:0] = [str(S.ICODE / 'scripts/review_checks'), str(S.ICODE)]
+    import judge_two_axis_run as j
+    from core.judge_two_axis import (TwoAxisLLMJudge, TRUTH_SYSTEM, INFO_SYSTEM, truth_user, info_user, parse_truth,
+                                     parse_info)
+    from core.judge_two_axis_contract import canonical_sha
+    from core.judge_cache_store import cache_lock, read_rows_unlocked, record_conflicts_unlocked
+    from core.io_utils import append_jsonl
+
+    cfg_path = Path(a.config).resolve()
+    cfg = j.load_cfg(str(cfg_path))
+    pro = cfg['pro']
+    base_url = pro['base_url']
+    if not base_url.startswith('https://'):
+        raise SystemExit('the judge endpoint must be https')
+    key_env = pro.get('api_key_env', 'DEEPSEEK_API_KEY')
+    os.environ.pop(key_env + '_FILE', None)
+    os.environ[key_env] = S.PLACEHOLDER_KEY                  # the engine's judge object is built but never calls
+    fill_dir = S.JD / 'cache' / '_fill' / cfg_path.stem
+    tj = TwoAxisLLMJudge(pro, cache_dir=str(fill_dir), name='pro')
+    llm = tj.llm
+    fill_path = Path(llm.cache_path)
+    cache_name = fill_path.name
+    kwargs = dict(llm.request_kwargs())
+    extra = kwargs.pop('extra_body', None) or {}
+    params = llm.params_record()
+    url = base_url.rstrip('/') + '/chat/completions'
+
+    work = S.JD / 'work' / a.batch
+    if not work.is_dir():
+        raise SystemExit('no work tree %s: run sel_judge.py --plan on the manifest first' % S.rel(work))
+    needed = {}                                              # key -> (axis, system, user)
+    n_units = n_cells = 0
+    for meta in sorted(work.glob('**/axis/judge2/meta.json')):
+        d = meta.parents[1]
+        n_units += 1
+        for c in j._workspace(str(d))[1]:
+            if not c['prediction'].strip() or c['gold_is_abstention']:
+                continue
+            n_cells += 1
+            users = (truth_user(c['question'], c['gold_refs'], c['prediction'], c['incorrect'] or None),
+                     info_user(c['question'], c['prediction']))
+            keys = [llm.cache_key(TRUTH_SYSTEM, users[0]), llm.cache_key(INFO_SYSTEM, users[1])]
+            if keys != list(j.judge_request_keys(c, 'pro', cfg)):
+                raise SystemExit('request keys differ from judge_request_keys; stop')
+            needed[keys[0]] = ('truth', TRUTH_SYSTEM, users[0])
+            needed[keys[1]] = ('info', INFO_SYSTEM, users[1])
+
+    # Replies already stored for this judge, per key. The same row is copied into several cache files (seed -> unit
+    # caches), so rows are counted once by their observation id (the engine counts rows as attempts).
+    attempts = {}                                            # key -> {observation id or row text: answer}
+    cache_files = sorted(p for p in (S.JD / 'cache').glob('**/' + cache_name))
+    for p in cache_files:
+        for r in S.read_rows_tolerant(p)[0]:
+            if r['key'] in needed:
+                oid = r.get('observation_id') or json.dumps(r, sort_keys=True, ensure_ascii=True)
+                attempts.setdefault(r['key'], {})[oid] = r['answer']
+    parser_of = {'truth': parse_truth, 'info': parse_info}
+    todo = []
+    for k, (axis, _, _) in needed.items():
+        got = list(attempts.get(k, {}).values())
+        if not got:
+            todo.append((k, 2))                              # up to two replies (second only if the first is unreadable)
+        elif len(got) == 1 and parser_of[axis](got[0]) is None:
+            todo.append((k, 1))                              # one unreadable reply stored: the engine would ask once more
+    plan = {'batch': a.batch, 'config': S.rel(cfg_path), 'config_sha256': S.sha(cfg_path), 'model': llm.model,
+            'endpoint': base_url, 'request_fields': {k: v for k, v in params.items() if k != 'key_extra'},
+            'units': n_units, 'answers': n_cells, 'requests_needed': len(needed),
+            'requests_already_stored': len(needed) - len(todo), 'requests_to_send': len(todo),
+            'cache_files_read': len(cache_files), 'fill_cache': S.rel(fill_path)}
+    print(json.dumps(plan, ensure_ascii=True, indent=1), flush=True)
+    if a.dry or not todo:
+        return plan
+
+    with open(a.key_file, 'r', encoding='utf-8') as f:
+        api_key = f.read().strip()
+    lockp = S.JD / 'locks' / 'fill.lock'
+    lockp.parent.mkdir(parents=True, exist_ok=True)
+    lockf = lockp.open('a')
+    try:
+        fcntl.flock(lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        raise SystemExit('another sel_judge_fill.py is running (lock %s)' % S.rel(lockp))
+
+    state = {'spent': 0.0, 'reserved': 0.0, 'max_credit': 0.5, 'rows': 0, 'sent': 0, 'failed': 0, 'unreadable_first': 0,
+             'second_asks': 0, 'capped': 0, 'models': {}, 'usage_missing': 0, 'errors': []}
+    mu = threading.Lock()
+    t0 = time.time()
+
+    def ask(k, system, user):
+        body = {'model': llm.model, 'messages': [{'role': 'system', 'content': system},
+                                                 {'role': 'user', 'content': user}]}
+        body.update(kwargs)
+        body.update(extra)                                   # the SDK merges extra_body into the top level
+        body['stream'] = True
+        last = None
+        for attempt in range(a.tries):
+            with mu:
+                est = state['max_credit']
+                if state['spent'] + state['reserved'] + est > a.cap_credits:
+                    state['capped'] += 1
+                    return None
+                state['reserved'] += est
+            last = send(url, api_key, body, a.timeout)
+            credit = float(((last['usage'] or {}).get('credit')) or 0.0)
+            with mu:
+                state['reserved'] -= est
+                state['spent'] += credit
+                state['sent'] += 1
+                state['max_credit'] = max(state['max_credit'], credit)
+                if last['usage'] is None and last['http'] == 200:
+                    state['usage_missing'] += 1
+            if last['http'] == 200 and last['error'] is None and (last['content'] or '').strip():
+                return last
+            time.sleep(min(2 ** attempt, 16))
+        with mu:
+            state['failed'] += 1
+            if len(state['errors']) < 5:
+                state['errors'].append(str(last['error'] or ('http %s, empty reply' % last['http']))[:200])
+        return None
+
+    def store(k, system, user, res):
+        row = {'key': k, 'model': llm.model, 'answer': res['content'].strip(), 'source': 'api',
+               'resolved_model': res['model'], 'params': params, 'cache_key_version': llm.cache_key_version(),
+               'system_sha256': canonical_sha(system), 'user_sha256': canonical_sha(user),
+               'ts': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'observation_id': uuid.uuid4().hex,
+               'transport': 'sel_judge_fill.py, stream joined', 'usage': res['usage']}
+        with mu:
+            with cache_lock(str(fill_path)):
+                append_jsonl(row, str(fill_path))
+            state['rows'] += 1
+            m = str(res['model'])
+            state['models'][m] = state['models'].get(m, 0) + 1
+        return row
+
+    def work_one(item):
+        k, budget = item
+        axis, system, user = needed[k]
+        res = ask(k, system, user)
+        if res is None:
+            return
+        row = store(k, system, user, res)
+        if budget >= 2 and parser_of[axis](row['answer']) is None:
+            with mu:
+                state['unreadable_first'] += 1
+                state['second_asks'] += 1
+            res2 = ask(k, system, user)
+            if res2 is not None:
+                store(k, system, user, res2)
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, a.workers)) as ex:
+        list(ex.map(work_one, todo))
+    with cache_lock(str(fill_path)):
+        rows = read_rows_unlocked(str(fill_path)) if fill_path.exists() else []
+        if rows:
+            record_conflicts_unlocked(str(fill_path), rows, sources=[S.rel(fill_path)])
+    wall = round(time.time() - t0, 1)
+    still = 0
+    stored = set(r['key'] for r in rows)
+    for k, _ in todo:
+        if k not in stored and not attempts.get(k):
+            still += 1
+    receipt = dict(plan, schema='sel1203.judge_fill_receipt.v1', time=S.stamp(), wall_seconds=wall,
+                   requests_sent=state['sent'], replies_stored=state['rows'], requests_without_reply=state['failed'],
+                   first_reply_unreadable=state['unreadable_first'], second_asks=state['second_asks'],
+                   not_sent_because_of_cap=state['capped'], credits_reported=round(state['spent'], 4),
+                   cap_credits=a.cap_credits, usage_missing=state['usage_missing'], models_returned=state['models'],
+                   requests_still_missing=still, errors_sample=state['errors'],
+                   code_sha256={S.rel(Path(__file__)): S.sha(Path(__file__))},
+                   fill_cache_sha256=S.sha(fill_path) if fill_path.exists() else None, workers=a.workers)
+    S.write_json_atomic(S.JD / 'receipts' / ('%s__fill.json' % a.batch), receipt)
+    print(json.dumps({k: receipt[k] for k in ('requests_to_send', 'requests_sent', 'replies_stored',
+                                              'requests_without_reply', 'first_reply_unreadable', 'second_asks',
+                                              'not_sent_because_of_cap', 'credits_reported', 'models_returned',
+                                              'requests_still_missing', 'wall_seconds', 'errors_sample')},
+                     ensure_ascii=True, indent=1), flush=True)
+    if still:
+        raise SystemExit('%d requests are still without a reply; run again' % still)
+    return receipt
+
+
+if __name__ == '__main__':
+    main()
