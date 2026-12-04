@@ -23,7 +23,7 @@ expects BEFORE anything is written (refused otherwise; expected values are never
 
 subcommands (run inside the container from anywhere; paths relative to the project root are accepted):
   batch --name NAME --model M --kind tune|triv [--dir E|C] [--cells CELL ...] [--include-baseline]
-        [--records DIR] [--scores-records DIR] [--requests-dir DIR] [--dry]
+        [--records DIR] [--scores-records DIR] [--requests-dir DIR] [--c-tune] [--dry]
       the whole batch from the normalized records: every cell of M (optionally one direction / an explicit list; x only
       with --include-baseline or when listed) whose answers record (tune_answers / triv_answers) is COMPLETE (triv: all
       1,000 items) and whose score record (tune_scores / triv_scores, in --scores-records) is not finished. The judge
@@ -34,6 +34,10 @@ subcommands (run inside the container from anywhere; paths relative to the proje
       count, no judge), triv cells before the baseline's triv_scores is complete. Skipped with a reason: no / incomplete
       answers record, finished score record, other direction, baseline not requested. --dry prints the decisions and the
       exports it would run and writes nothing. Exit 2 when any cell was refused (the manifest holds the others).
+      --c-tune (SPEC6, 2026-12-05; rule section 4.6, the opponent "single C prime"): only with --kind tune and --cells
+      (exit 2 otherwise). A C cell NAMED in --cells is then handled exactly like an E cell (same checks, same include /
+      skip / refuse reasons); its engine export takes the C directions from the config's c_run_dir / c_e_on, as the
+      generation did (sel_run.sh tune). Without the flag nothing changes.
       -> <JD>/requests/<NAME>.json (refuses to overwrite a different manifest); JD = results/sel_1203/judge or
       SEL_JUDGE_DIR (see sel_judge.py)
   export-triv --model M --arm ARM --split tune|sel808 --bank BANK.jsonl --gen-dir DIR --name NAME
@@ -496,9 +500,16 @@ def find_tune_export(model, cell, srcs, exporting, items=None, more_runs=()):
                      % gen['path'])
     name = 'sel_%s_%s' % (cell, gen['sha256'][:12])
     job = {'kind': 'tune', 'model': model, 'run_dir': rel(run), 'gen': Path(gen['path']).name, 'name': name}
+    if d == 'C':
+        # SPEC6 (--c-tune): a C generation names the C directions' own run (sel_run.sh tune: --c-run-dir <config
+        # c_run_dir> --c-e-on <config c_e_on>); the engine export refuses it unless that run is given again.
+        mc = model_cfg(model)
+        if not mc.get('c_run_dir') or not mc.get('c_e_on'):
+            raise Refuse('the config gives no c_run_dir / c_e_on for %s (needed to export a C generation)' % model)
+        job['c_run_dir'], job['c_e_on'] = mc['c_run_dir'], mc['c_e_on']
     if exporting:
-        cmd_export_tune(SimpleNamespace(model=model, run_dir=str(run), gen=job['gen'], name=name, c_run_dir=None, c_e_on=None,
-                                        run=True))
+        cmd_export_tune(SimpleNamespace(model=model, run_dir=str(run), gen=job['gen'], name=name,
+                                        c_run_dir=job.get('c_run_dir'), c_e_on=job.get('c_e_on'), run=True))
         return find_tune_export(model, cell, srcs, False, items)
     return {'path': rel(run / 'eval_extra/judge_tune' / ('%s.json' % name)), 'condition': None, 'export': job}
 
@@ -559,18 +570,25 @@ def find_triv_export(model, part, split, exporting):
 
 
 def answered_matches(inp, cond, items, prefix):
-    """The export's text-rule flag must agree with the answers record on every item (answered = not rule_abstain)."""
+    """The export must agree with the answers record on every item. answered = the engine's text rule did not flag
+    the answer AND its text is not empty after stripping: the same two conditions as sel_adopt.submitted and
+    sel_judge.py (fix of 2026-12-05: this check looked at the flag only, so an empty answer, which the answers record
+    counts as not submitted since 2026-12-04, made the whole cell be refused)."""
     e = json.loads(P(inp).read_bytes())
     rows = {r['pair_id'][len(prefix):]: r for r in e['evaluations']}
-    bad = [q for q, v in items.items() if q in rows and (0 if rows[q]['rule_abstain'][cond] else 1) != v['answered']]
+    bad = [q for q, v in items.items() if q in rows
+           and (0 if (rows[q]['rule_abstain'][cond] or not str(rows[q]['outputs'][cond]).strip()) else 1) != v['answered']]
     missing = [q for q in items if q not in rows]
     return bad, missing
 
 
 def plan_batch(ans_root, score_root, model, kind, direction=None, cells=None, include_baseline=False, exporting=False,
-               locate=None):
+               locate=None, c_tune=False):
     """Decide per cell: include / skip (with reason) / refuse (with reason). Returns (decisions, entry specs).
-    locate(model, cell, kind, rec, srcs, exporting) -> list of {'path', 'condition', 'export'} (one per input, in order)."""
+    locate(model, cell, kind, rec, srcs, exporting) -> list of {'path', 'condition', 'export'} (one per input, in order).
+    c_tune (SPEC6): a tune C cell named in cells is handled like an E cell; any other C cell as without it."""
+    if c_tune and (kind != 'tune' or not cells):
+        raise SystemExit('--c-tune needs --kind tune and --cells')
     locate = locate or default_locate
     mdir = Path(ans_root) / model
     gen_runs(model, ans_root)
@@ -601,7 +619,7 @@ def plan_batch(ans_root, score_root, model, kind, direction=None, cells=None, in
         if direction and d not in ('x', direction):
             dec.append((cell, 'skip', 'other direction'))
             continue
-        if kind == 'tune' and d == 'C':
+        if kind == 'tune' and d == 'C' and not (c_tune and cell in explicit):
             if direction == 'C' or cell in explicit:
                 dec.append((cell, 'refuse', 'C is ranked by the answered count of tune_answers; no judge needed'))
             else:
@@ -681,7 +699,9 @@ def default_locate(model, cell, kind, rec, srcs, exporting):
 
 def cmd_batch(a):
     ans_root, score_root = P(a.records), P(a.scores_records or a.records)
-    dec, specs = plan_batch(ans_root, score_root, a.model, a.kind, a.dir, a.cells, a.include_baseline, exporting=not a.dry)
+    c_tune = bool(getattr(a, 'c_tune', False))
+    dec, specs = plan_batch(ans_root, score_root, a.model, a.kind, a.dir, a.cells, a.include_baseline, exporting=not a.dry,
+                            c_tune=c_tune)
     for cell, act, why in dec:
         print('%-8s %-14s %s' % (act.upper(), cell, why))
     n = {k: sum(1 for x in dec if x[1] == k) for k in ('include', 'skip', 'refuse')}
@@ -702,8 +722,11 @@ def cmd_batch(a):
             raise SystemExit('%s: judge order differs from the answers record order %s' % (s['cell'], rel(op)))
         e['answers_record'] = {'path': s['answers_record'], 'sha256': sha(P(s['answers_record']))}
         ents.append(e)
-    write_manifest(a.name, score_root, ents, {'batch_command': {'model': a.model, 'kind': a.kind, 'dir': a.dir, 'cells': a.cells,
-                   'include_baseline': a.include_baseline, 'answers_records': rel(ans_root)}}, P(a.requests_dir))
+    origin = {'batch_command': {'model': a.model, 'kind': a.kind, 'dir': a.dir, 'cells': a.cells,
+              'include_baseline': a.include_baseline, 'answers_records': rel(ans_root)}}
+    if c_tune:
+        origin['batch_command']['c_tune'] = True        # SPEC6; absent without the flag (manifest as before)
+    write_manifest(a.name, score_root, ents, origin, P(a.requests_dir))
     return 2 if n['refuse'] else 0
 
 
@@ -753,6 +776,8 @@ def main(argv=None):
     p.add_argument('--records', default=DEFAULT_RECORDS, help='where the answers records are read')
     p.add_argument('--scores-records', default=None, help='where the score records go (default --records)')
     p.add_argument('--requests-dir', default=rel(JD / 'requests'))
+    p.add_argument('--c-tune', action='store_true',
+                   help='SPEC6: judge the tune answers of the C cells named in --cells (only with --kind tune)')
     p.add_argument('--dry', action='store_true')
     p = sub.add_parser('export-triv')
     for k in ('--model', '--arm', '--split', '--bank', '--gen-dir', '--name'):
@@ -765,6 +790,9 @@ def main(argv=None):
     p.add_argument('--run', action='store_true')
     a = ap.parse_args(argv)
     if a.cmd == 'batch':
+        if a.c_tune and (a.kind != 'tune' or not a.cells):
+            print('sel_judge_export: --c-tune is allowed only with --kind tune and --cells', file=sys.stderr)
+            sys.exit(2)
         sys.exit(cmd_batch(a))
     elif a.cmd == 'export-triv':
         cmd_export_triv(a)
