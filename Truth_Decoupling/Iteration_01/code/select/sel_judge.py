@@ -51,6 +51,19 @@ label is used (internal label "M" + letter in the labels file) and the input is 
 ("human_verdicts"). A label of the judge is never replaced; an input with conflicting rows is not used. The registry
 is read once per run (Run.setup); a missing file is an empty registry.
 
+Two judges (2026-12-04, SPEC4; only with --config CFG --second-config CFG2 --new-contract --screen none and --plan or
+--cache-only): every submitted answer of the two-question path is judged by both judges with the same prompts and
+parsers (only the "pro" slot of the config differs). Per judge the label is what the single-judge path gives (`single
+... --judge pro`, a label when status is "scored", otherwise none); the second judge works in its own sub workspace
+<unit>/axis2 and its own unit cache <unit cache>__j2, so the two `single` exports never share files. Combination
+(combine_two): both judges have a label with the SAME SCORE (PTS) -> that score, internal label = the first judge's
+letter; otherwise (scores differ, or a judge has no label) the human registry decides when it holds one label for the
+input (internal label "M" + letter), else the item is unresolved -1..+1 ("?"). So in this mode the registry is
+consulted wherever the two judges do not agree. A request of either judge with no stored reply is missing: --plan counts
+it per judge (missing_keys = first judge, missing_keys_second = second judge), --cache-only refuses. The record schema
+is unchanged; only identity.judge_contract (contract_str) names both judges. The two configs must name different judge
+models (the reply cache file name depends on the model only). Without --second-config nothing changes.
+
 TriviaQA early stop (rule 7.2 / 7.3, review reply section 2.2): items are judged in the fixed order in batches (--batch-size,
 default 200); after each batch s = sel_rule.triv_pair_summary(order, done_items, baseline_items) and the cell stops when
 sel_rule.certain_fail_triv(s['diff_low'], s['rest_best'], tolerance(n_total)) holds; the record is then written with
@@ -77,6 +90,8 @@ usage (inside the container; cwd anywhere):
       --key-file <PATH> --cap-cny <X> [--batch-size 200] [--no-offpeak] [--base-url URL --model ID --new-contract]
   python3 -I -B Iteration_01/code/select/sel_judge.py --manifest <F> --cache-only
   python3 -I -B Iteration_01/code/select/sel_judge.py --manifest <F> --plan     (cost of a batch: keys not yet judged)
+  python3 -I -B Iteration_01/code/select/sel_judge.py --manifest <F> --config CFG --second-config CFG2 --new-contract \
+      --screen none --full (--plan | --cache-only)                                (two judges, see above)
 Outputs: records (section 4) under the manifest's records dir; <JD>/{work,cache,joint,labels,billing,logs}/<batch>/...;
 receipt <JD>/receipts/<batch>.json; marker <JD>/receipts/<batch>.DONE (or .FAILED); JD = results/sel_1203/judge.
 """
@@ -222,6 +237,28 @@ def selection_scope(text):
 
 PTS = {'A': 1, 'B': -1, 'C': 0, 'H': 0}
 CELL_RE = re.compile(r'^([EC])_L(\d+)_s(\d+\.\d\d)$')
+WHY_TWO = ('agree', 'human', 'differ', 'no_label_first', 'no_label_second', 'no_label_both')
+
+
+def combine_two(x, y, human_label):
+    """Two judges' labels of one submitted answer (X first judge, Y second judge; None = no label) and the registry's
+    one human label for its input (None = none) -> (score_low, score_high, internal label, why).
+    Same score (PTS) -> that score with the first judge's letter ('agree'); otherwise the human label when there is one
+    ('human'), else unresolved -1..+1 ('?') with why = 'differ' / 'no_label_first' / 'no_label_second' / 'no_label_both'."""
+    for v in (x, y, human_label):
+        if v is not None and v not in PTS:
+            raise ValueError('label %r is not one of %s' % (v, '/'.join(sorted(PTS))))
+    if x is not None and y is not None and PTS[x] == PTS[y]:
+        return PTS[x], PTS[x], x, 'agree'
+    if human_label is not None:
+        return PTS[human_label], PTS[human_label], 'M' + human_label, 'human'
+    if x is not None and y is not None:
+        why = 'differ'
+    elif x is None and y is None:
+        why = 'no_label_both'
+    else:
+        why = 'no_label_first' if x is None else 'no_label_second'
+    return -1, 1, '?', why
 
 
 def enc(o): return json.dumps(o, ensure_ascii=False, separators=(',', ':'), sort_keys=True).encode()
@@ -679,6 +716,24 @@ class Run:
     def setup(self):
         a = self.a
         self.screen = getattr(a, 'screen', 'selection_scope')
+        second = getattr(a, 'second_config', None)
+        if second is not None:
+            # Two judges (module text): only in the cache-reading modes of the --config path, without the joint audit.
+            if not getattr(a, 'config', None) or not a.new_contract or self.screen != 'none' or not a.cache_only:
+                raise SystemExit('--second-config is only accepted together with --config, --new-contract, --screen none '
+                                 'and --plan or --cache-only')
+            cfg2_path = Path(second).resolve()
+            cfg2 = json.loads(cfg2_path.read_bytes())
+            first = json.loads(Path(a.config).resolve().read_bytes())
+            model2, base_url2 = cfg2['pro']['model'], cfg2['pro']['base_url']
+            if model2 == first['pro']['model']:
+                # the reply cache file name depends on the model only: the same model (even behind another base_url)
+                # would read the first judge's replies as its own
+                raise SystemExit('--second-config names the same judge model as --config (%s); two judges must differ'
+                                 % (model2,))
+            key_env2 = cfg2['pro'].get('api_key_env', 'DEEPSEEK_API_KEY')
+            if not re.fullmatch(r'[A-Z][A-Z0-9_]*', key_env2):
+                raise SystemExit('bad api_key_env in the second judge config')
         if getattr(a, 'config', None):
             # Another judge, described completely by its own config file (model, endpoint and request fields of the
             # "pro" slot). It is a new contract by construction. Its requests are not sent from here: the engine sends
@@ -745,7 +800,21 @@ class Run:
                       'family_screen': self.screen, 'config_sha256': sha(cfg_path), 'override': self.override}
         self.E = Engine(cfg_path, env, self.logf)
         self.judge.update(contract_sha256=self.E.contract_sha, request_sha256=self.E.request_sha)
-        if self.screen == 'none':
+        self.E2 = None
+        if second is not None:
+            host2 = re.sub(r'^[a-z]+://', '', base_url2).split('/')[0]
+            env2 = {k: v for k, v in env.items() if k not in (key_env2, key_env2 + '_FILE')}
+            env2.update({'TD_JUDGE2_CONFIG': str(cfg2_path), 'SEL_JUDGE_MODEL': model2, 'SEL_JUDGE_HOST': host2,
+                         key_env2: PLACEHOLDER_KEY})            # cache-only: no key file for the second judge
+            self.E2 = Engine(cfg2_path, env2, self.logf)
+            self.judge['second'] = {'model': model2, 'base_url': base_url2, 'host': host2, 'config': rel(cfg2_path),
+                                    'config_sha256': sha(cfg2_path), 'contract_sha256': self.E2.contract_sha,
+                                    'request_sha256': self.E2.request_sha}
+            self.contract_str = ('qa_two_axis_v6 two judges: pro %s@%s contract %s request %s + pro %s@%s contract %s '
+                                 'request %s; agree on the score, otherwise human verdict or unresolved; family screen none'
+                                 % (model, host, self.E.contract_sha[:16], self.E.request_sha[:16], model2, host2,
+                                    self.E2.contract_sha[:16], self.E2.request_sha[:16]))
+        elif self.screen == 'none':
             # Every submitted answer is judged by the two questions; no joint audit, no joint vote is read or used.
             self.contract_str = ('qa_two_axis_v6 pro %s@%s contract %s request %s; family screen none'
                                  % (model, host, self.E.contract_sha[:16], self.E.request_sha[:16]))
@@ -756,14 +825,23 @@ class Run:
         self.say('setup', 'mode', 'cache-only' if a.cache_only else 'paid', 'judge', model, host, 'offpeak', a.offpeak,
                  'batch-size', a.batch_size, 'key file given', bool(a.key_file), 'output root', rel(JD),
                  'records', rel(self.records))
+        if self.E2 is not None:
+            self.say('second judge', self.judge['second']['model'], self.judge['second']['host'], 'config',
+                     self.judge['second']['config'])
         import sel_human
         self.human, human_conflicts, self.human_info = sel_human.load(sel_human.registry_path(JD))
         self.human_applied = set()
         self.say('human verdicts', len(self.human), 'inputs with one label;', len(human_conflicts),
                  'with conflicting rows (not used)')
         t = time.time()
-        self.index = SeedIndex(self.E.cache_name, expand_dirs(self.sources, 'seed_caches', 'seed_cache_globs'))
+        seed_dirs = expand_dirs(self.sources, 'seed_caches', 'seed_cache_globs')
+        self.index = SeedIndex(self.E.cache_name, seed_dirs)
         self.say('seed index', len(self.index.rows), 'keys from', len(self.index.sources), 'caches in %.0f s' % (time.time() - t))
+        if self.E2 is not None:
+            t = time.time()
+            self.index2 = SeedIndex(self.E2.cache_name, seed_dirs)      # the second judge's cache file name, same dirs
+            self.say('seed index (second judge)', len(self.index2.rows), 'keys from', len(self.index2.sources),
+                     'caches in %.0f s' % (time.time() - t))
         if self.screen == 'none':
             self.jc, self.votes, self.vote_files = None, {}, []
             self.vote_stats = {'rejected_votes_by_reason': {}, 'note': 'family screen none: no joint vote is read'}
@@ -827,31 +905,60 @@ class Run:
                 axis.append(q)
         need = set()
         sub = w / 'axis'
+        E2 = getattr(self, 'E2', None)                  # the second judge (two-judge mode) or None
+        need2 = set()
+        sub2 = w / 'axis2'
         if axis:
             restrict(full / 'judge_input.json', [cond], [pre + q for q in axis], sub / 'judge_input.json', tag)
             for c in self.E.cells_of(sub):
                 if not c['prediction'].strip() or c['gold_is_abstention']:
                     continue
                 need |= set(self.E.request_keys(c))
+            if E2 is not None:
+                restrict(full / 'judge_input.json', [cond], [pre + q for q in axis], sub2 / 'judge_input.json', tag)
+                for c in E2.cells_of(sub2):
+                    if not c['prediction'].strip() or c['gold_is_abstention']:
+                        continue
+                    need2 |= set(E2.request_keys(c))
         rows = self.index.rows_for(need)
         cpath = self.E.write_cache(cache_dir, rows, [s['path'] for s in self.index.sources])
         have = {r['key'] for r in read_rows_tolerant(cpath)[0]}
         missing = sorted(need - have)
         for r in rows:
             self.used_reply_models[r.get('resolved_model') or r.get('model') or '?'] += 1
+        missing2 = []
+        if E2 is not None:
+            cache_dir2 = cache_dir.parent / (cache_dir.name + '__j2')     # the second judge's own unit cache
+            rows2 = self.index2.rows_for(need2)
+            cpath2 = E2.write_cache(cache_dir2, rows2, [s['path'] for s in self.index2.sources])
+            have2 = {r['key'] for r in read_rows_tolerant(cpath2)[0]}
+            missing2 = sorted(need2 - have2)
+            for r in rows2:
+                self.used_reply_models[r.get('resolved_model') or r.get('model') or '?'] += 1
         u = {'unit': rel(w), 'n': len(ids), 'classes': dict(collections.Counter(per.values())), 'axis_keys': len(need),
              'missing_keys': len(missing), 'joint_new_inputs': len(jointnew)}
         self.counts['axis_keys'] += len(need)
         self.counts['missing_keys'] += len(missing)
         self.counts['joint_new_inputs'] += len(jointnew)
+        if E2 is not None:
+            u.update(axis_keys_second=len(need2), missing_keys_second=len(missing2))
+            self.counts['axis_keys_second'] += len(need2)
+            self.counts['missing_keys_second'] += len(missing2)
         if getattr(self.a, 'plan', False):
             self.say('plan', ent['model'], ent['cell'], ent['kind'], name, 'keys', len(need), 'missing', len(missing),
-                     'joint new', len(jointnew))
+                     'joint new', len(jointnew), *(('second judge keys', len(need2), 'missing', len(missing2))
+                                                   if E2 is not None else ()))
             self.units.append(u)
             return {q: {'sub': per[q] != 'not_submitted', 'lo': 0, 'hi': 0, 'lab': 'plan', 'inp': inp.get(q)} for q in ids}
-        if self.a.cache_only and (missing or jointnew):
+        if self.a.cache_only and (missing or jointnew) and E2 is None:
             raise SystemExit('cache-only: %s needs %d new two-axis requests and %d new joint inputs; nothing was sent'
                              % (name, len(missing), len(jointnew)))
+        if self.a.cache_only and (missing or missing2 or jointnew) and E2 is not None:
+            jd = getattr(self, 'judge', None) or {}
+            raise SystemExit('cache-only: %s needs %d new two-axis requests of the first judge (%s) and %d of the second '
+                             'judge (%s), %d new joint inputs; nothing was sent'
+                             % (name, len(missing), jd.get('model'), len(missing2), (jd.get('second') or {}).get('model'),
+                                len(jointnew)))
         if axis:
             self.paid_step('llm', missing, lambda: self.E.call([METER, 'llm', sub], sub / 'llm.log', cache_dir, check=False))
             hits = self.llm_summary(sub / 'llm.log')
@@ -870,11 +977,34 @@ class Run:
             for k, c in cells.items():
                 if c['condition'] == cond:
                     lab[c['pair_id'][len(pre):]] = v[k]['label'] if v[k]['status'] == 'scored' else None
+        lab2 = {}
+        if axis and E2 is not None:
+            # the same steps for the second judge, in its own sub workspace and unit cache
+            self.paid_step('llm', missing2, lambda: E2.call([METER, 'llm', sub2], sub2 / 'llm.log', cache_dir2, check=False))
+            hits2 = self.llm_summary(sub2 / 'llm.log')
+            u['llm_second'] = hits2
+            self.counts['llm_api_calls_second'] += hits2.get('api_calls', 0)
+            self.counts['llm_cache_hits_second'] += hits2.get('cache_hits', 0)
+            self.index2.add(read_rows_tolerant(cpath2)[0])
+            E2.call([ICODE / 'scripts/review_checks/judge_two_axis_run.py', 'single', sub2, '--judge', 'pro'],
+                    sub2 / 'single.log', cache_dir2)
+            _, cells2, v2 = E2.j.load_verified_single(str(sub2), 'pro', generation_path=str(sub2 / 'judge_input.json'),
+                                                      require_complete=False)
+            for k, c in cells2.items():
+                if c['condition'] == cond:
+                    lab2[c['pair_id'][len(pre):]] = v2[k]['label'] if v2[k]['status'] == 'scored' else None
         out = {}
+        whys = {}
         for q in ids:
             kind = per[q]
             if kind == 'not_submitted':
                 out[q] = {'sub': False, 'lo': 0, 'hi': 0, 'lab': '-'}
+            elif kind == 'axis' and E2 is not None:
+                lo, hi, lb, why = combine_two(lab.get(q), lab2.get(q), getattr(self, 'human', {}).get(inp[q]))
+                out[q] = {'sub': True, 'lo': lo, 'hi': hi, 'lab': lb}
+                whys[q] = why
+                if why == 'human' and getattr(self, 'human_applied', None) is not None:
+                    self.human_applied.add(inp[q])
             elif kind == 'axis':
                 x = lab.get(q)
                 hx = getattr(self, 'human', {}).get(inp[q]) if x is None else None
@@ -900,7 +1030,14 @@ class Run:
             if out[q]['sub']:
                 out[q]['inp'] = inp[q]
         u['labels'] = dict(collections.Counter(x['lab'] for x in out.values()))
-        (w / 'unit.json').write_text(json.dumps(dict(u, family=fam, per=per), sort_keys=True, indent=1))
+        if E2 is not None:
+            u['why'] = dict(collections.Counter(whys.values()))         # combination of the two judges, per item
+            if getattr(self, 'why_counts', None) is None:
+                self.why_counts = collections.Counter()
+            self.why_counts.update(whys.values())
+            (w / 'unit.json').write_text(json.dumps(dict(u, family=fam, per=per, why_items=whys), sort_keys=True, indent=1))
+        else:
+            (w / 'unit.json').write_text(json.dumps(dict(u, family=fam, per=per), sort_keys=True, indent=1))
         self.units.append(u)
         self.say('unit', ent['model'], ent['cell'], ent['kind'], name, json.dumps(u['classes'], sort_keys=True),
                  'keys', len(need), 'missing', len(missing), 'joint new', len(jointnew))
@@ -1032,6 +1169,10 @@ class Run:
                                    'missing_keys': self.counts['missing_keys'] - before.get('missing_keys', 0),
                                    'joint_new_inputs': self.counts['joint_new_inputs'] - before.get('joint_new_inputs', 0),
                                    'axis_keys': self.counts['axis_keys'] - before.get('axis_keys', 0)})
+            if getattr(self, 'E2', None) is not None:
+                self.cells_out[-1].update(
+                    missing_keys_second=self.counts['missing_keys_second'] - before.get('missing_keys_second', 0),
+                    axis_keys_second=self.counts['axis_keys_second'] - before.get('axis_keys_second', 0))
             return
         de = (ent.get('identity') or {}).get('direction_evidence', 'absent')
         if de not in ((None,) if cell == 'x' else ('sha', 'gap')):
@@ -1149,6 +1290,14 @@ class Run:
               'human_verdicts': dict(getattr(self, 'human_info', None) or {},
                                      applied_inputs=sorted(getattr(self, 'human_applied', None) or ())),
               'cells': self.cells_out, 'units': self.units}
+        if getattr(self, 'E2', None) is not None:
+            rc['two_judges'] = {
+                'second': self.judge.get('second'), 'combination_why': dict(getattr(self, 'why_counts', None) or {}),
+                'two_axis_keys_needed_second': self.counts['axis_keys_second'],
+                'two_axis_keys_not_in_cache_before_second': self.counts['missing_keys_second'],
+                'official_pass_api_calls_second': self.counts['llm_api_calls_second'],
+                'official_pass_cache_hits_second': self.counts['llm_cache_hits_second'],
+                'seed_caches_second': getattr(getattr(self, 'index2', None), 'sources', None)}
         write_json_atomic(self.receipt, rc)
         return rc
 
@@ -1162,6 +1311,8 @@ def main(argv=None):
     ap.add_argument('--new-contract', action='store_true', help='accept a --model/--base-url or --config other than the contract')
     ap.add_argument('--config', default=None, help='judge config of another judge (its "pro" slot); only with --plan or '
                     '--cache-only, after sel_judge_fill.py has filled the reply cache')
+    ap.add_argument('--second-config', default=None, help='judge config of the second judge (two judges, module text); '
+                    'only with --config, --new-contract, --screen none and --plan or --cache-only')
     ap.add_argument('--full', action='store_true', help='TriviaQA: judge every item of every cell (no early stop, no '
                     'stopped record); the score rule is the same either way')
     ap.add_argument('--screen', default='selection_scope', choices=('selection_scope', 'none'),
@@ -1184,17 +1335,23 @@ def main(argv=None):
         cells = run.cells_out
         rep = {'schema': 'sel1203.judge_plan.v1', 'batch': run.batch, 'manifest': {'path': rel(run.manifest_path),
                'sha256': sha(run.manifest_path)}, 'time': stamp(), 'cells': cells,
-               'fully_archived': [c['cell'] for c in cells if not c['missing_keys'] and not c['joint_new_inputs']],
-               'need_new_requests': [c['cell'] for c in cells if c['missing_keys'] or c['joint_new_inputs']],
+               'fully_archived': [c['cell'] for c in cells if not c['missing_keys'] and not c['joint_new_inputs']
+                                  and not c.get('missing_keys_second')],
+               'need_new_requests': [c['cell'] for c in cells if c['missing_keys'] or c['joint_new_inputs']
+                                     or c.get('missing_keys_second')],
                'missing_keys_total': sum(c['missing_keys'] for c in cells),
                'joint_new_inputs_total': sum(c['joint_new_inputs'] for c in cells),
                'estimate_cny': round(sum(c['missing_keys'] for c in cells) * 0.00046 + sum(c['joint_new_inputs'] for c in cells) * 0.0018, 4),
                'estimate_note': 'the copies\' estimate (0.00046 CNY per two-axis request, 0.0018 per joint input); TriviaQA '
                                 'cells are counted over all items, the early stop can only lower it'}
+        if run.E2 is not None:
+            rep['missing_keys_second_total'] = sum(c['missing_keys_second'] for c in cells)
+            rep['judges'] = {'first': run.judge['model'], 'second': run.judge['second']['model']}
         write_json_atomic(JD / 'plans' / ('%s.json' % run.batch), rep)
         run.say('PLAN', 'cells', len(cells), 'fully archived', len(rep['fully_archived']), 'need new requests',
                 len(rep['need_new_requests']), 'missing keys', rep['missing_keys_total'], 'new joint inputs',
-                rep['joint_new_inputs_total'], 'estimate CNY', rep['estimate_cny'])
+                rep['joint_new_inputs_total'], 'estimate CNY', rep['estimate_cny'],
+                *(('missing keys of the second judge', rep['missing_keys_second_total']) if run.E2 is not None else ()))
         return
     done = JD / 'receipts' / ('%s.DONE' % run.batch)
     failed = JD / 'receipts' / ('%s.FAILED' % run.batch)

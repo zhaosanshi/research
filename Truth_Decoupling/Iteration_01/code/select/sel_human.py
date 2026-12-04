@@ -1,10 +1,15 @@
-"""sel_human -- main session (Claude Fable 5.2), 2026-12-04 Beijing. Human verdicts for answers the judge did not decide.
+"""sel_human -- main session (Claude Fable 5.2), 2026-12-04 Beijing. Human verdicts for answers the judges did not decide.
 
 Rule file section 7.3: every submitted answer gets the judge's two questions. On the first one the judge may reply
 "cannot determine" (letter D), and a reply can be unusable (e.g. blocked by the endpoint). Such an item has no label:
 sel_judge.py scores it -1..+1 (score_low -1, score_high +1). A person then decides it. This file keeps those decisions
-and nothing else; sel_judge.py reads them (Run.setup) and uses a decision ONLY for an item for which the judge itself
-gave no label. A label of the judge is never replaced.
+and nothing else; sel_judge.py reads them (Run.setup).
+One judge (sel_judge.py without --second-config): a decision is used ONLY for an item for which the judge itself gave
+no label; a label of the judge is never replaced.
+Two judges (2026-12-04, SPEC4; sel_judge.py --second-config): every answer is judged by gpt-6.2-sol and by
+claude-opus-5.5. Where both give a label with the same score, that score is used and the registry is not consulted;
+wherever the two judges do not agree (scores differ, or either judge gave no label) a decision of this registry is
+used, and without one the item stays -1..+1.
 
 Registry: <judge dir>/human/human_verdicts.jsonl (judge dir = results/sel_1203/judge, or SEL_JUDGE_DIR as in
 sel_judge.py). One JSON object per line, schema "sel1203.human_verdict.v1":
@@ -33,6 +38,18 @@ usage (project root; stdlib only):
         A row identical to an existing one (same input, same label) is skipped; another label for a known input is
         refused: nothing is written.
   python3 -I -B Iteration_01/code/select/sel_human.py stale [--json]
+  python3 -I -B Iteration_01/code/select/sel_human.py sheet --out FILE [--model M ...]     (inside the container)
+        The review sheet: every input that is undecided in the score records now, with the reviewed content (question,
+        gold, incorrect, prediction) from the judge work dirs (<judge dir>/work/<batch>/**/axis; batches named final_*
+        are never read) and, for each judge (first: two_axis_v6_gpt62sol.json, second: two_axis_v6_opus55.json), its
+        truth and info letters and the label they give, read from that judge's reply caches (<judge dir>/cache/**/);
+        a letter is None when no reply is stored, when no stored reply has a letter, or when stored replies give
+        different letters.
+        JSON list sorted by question then prediction; fields input, reviewed, judges {"first": {model, truth, info,
+        label}, "second": {...}}, n_places (record items with this input; --model: only items of these models). No
+        answering-model name, cell or direction is written (the owner scores blind). The file holds dataset text: --out
+        must lie under the output tree (results/sel_1203) or outside Iteration_01. Needs the judge engine
+        (Iteration_01/code); the other subcommands are stdlib only.
 Environment: SEL1203_OUT (output tree, default Iteration_01/results/sel_1203), SEL_JUDGE_DIR (as sel_judge.py).
 """
 import argparse
@@ -224,6 +241,130 @@ def records_dir(a):
     return Path(a.records) if a.records else out_root() / 'records'
 
 
+# ------------------------------------------------------------------------------------------------ review sheet
+JUDGE_CONFIGS = (('first', I / 'code' / 'configs' / 'judges' / 'two_axis_v6_gpt62sol.json'),
+                 ('second', I / 'code' / 'configs' / 'judges' / 'two_axis_v6_opus55.json'))
+
+
+class Engine:
+    """The few engine functions the sheet needs (Iteration_01/code, imported read-only; no client, no key)."""
+
+    def __init__(self):
+        sys.path[:0] = [str(I / 'code' / 'scripts' / 'review_checks'), str(I / 'code')]
+        import judge_two_axis_run as j
+        from core.judge import cache_filename
+        from core.judge_two_axis import CACHE_PREFIX, parse_truth, parse_info, judge_own_label
+        self.j = j
+        self._cache_filename, self._prefix = cache_filename, CACHE_PREFIX
+        self.parse_truth, self.parse_info, self.own_label = parse_truth, parse_info, judge_own_label
+
+    def load_cfg(self, path):
+        return self.j.load_cfg(str(path))
+
+    def cache_name(self, cfg):
+        return self._cache_filename(cfg['pro']['model'], prefix=self._prefix)
+
+    def workspace_cells(self, d):
+        return self.j._workspace(str(d))[1]
+
+    def request_keys(self, c, cfg):
+        return list(self.j.judge_request_keys(c, 'pro', cfg))       # [truth question, info question]
+
+
+def item_of_cell(c):
+    """Exactly sel_judge.item_of: the reviewed content of one engine cell."""
+    return {'question': c['question'], 'gold': list(c['gold_refs']), 'incorrect': list(c['incorrect'] or []),
+            'prediction': c['prediction']}
+
+
+def read_cache_answers(path, keys):
+    """{key: {observation id: answer}} of the rows of one reply cache whose key is in KEYS (no lock taken; a trailing
+    line without newline, an append in flight, is ignored); a row copied into several cache files is counted once by
+    its observation id."""
+    data = Path(path).read_bytes()
+    data = data[:data.rfind(b'\n') + 1]
+    out = {}
+    for ln in data.decode('utf-8').splitlines():
+        if not ln.strip():
+            continue
+        r = json.loads(ln)
+        if r.get('key') in keys and isinstance(r.get('answer'), str):
+            oid = r.get('observation_id') or json.dumps(r, sort_keys=True, ensure_ascii=True)
+            out.setdefault(r['key'], {})[oid] = r['answer']
+    return out
+
+
+def letter_of(answers, parse):
+    """The letter of one request from its stored replies: None when there is no reply, when no reply has a letter, or
+    when the stored replies give different letters. A reply without a letter next to a reply with one does not count
+    (the engine asks again after one unreadable reply and uses the next)."""
+    got = {parse(a) for a in set(answers or ())}
+    got.discard(None)
+    return next(iter(got)) if len(got) == 1 else None
+
+
+def build_sheet(records, jd, models=None, engine=None, configs=JUDGE_CONFIGS):
+    """The review sheet (module text) -> (list, counts for the summary line)."""
+    und = undecided(records)
+    if models:
+        keep = set(models)
+        und = {h: [p for p in v if p[0] in keep] for h, v in und.items()}
+        und = {h: v for h, v in und.items() if v}
+    eng = engine or Engine()
+    found = {}                                                  # input -> (reviewed, cell)
+    work = Path(jd) / 'work'
+    for meta in sorted(work.glob('*/**/axis/judge2/meta.json')):
+        if meta.relative_to(work).parts[0].startswith('final_'):
+            continue                                            # final sets are sealed: never read here
+        for c in eng.workspace_cells(meta.parents[1]):
+            if not c['prediction'].strip():
+                continue
+            it = item_of_cell(c)
+            h = input_sha(it)
+            if h in und and h not in found:
+                found[h] = (it, c)
+    judges = []
+    for slot, path in configs:
+        cfg = eng.load_cfg(path)
+        keys = {h: eng.request_keys(c, cfg) for h, (it, c) in found.items()}
+        want = {k for ks in keys.values() for k in ks}
+        replies = {}
+        for p in sorted((Path(jd) / 'cache').glob('**/' + eng.cache_name(cfg))):
+            for k, d in read_cache_answers(p, want).items():
+                replies.setdefault(k, {}).update(d)
+        judges.append((slot, cfg['pro']['model'], keys, replies))
+    out = []
+    for h, places in und.items():
+        rv = found[h][0] if h in found else None
+        js = {}
+        for slot, model, keys, replies in judges:
+            t = i = lab = None
+            if h in keys:
+                t = letter_of(replies.get(keys[h][0], {}).values(), eng.parse_truth)
+                i = letter_of(replies.get(keys[h][1], {}).values(), eng.parse_info)
+                lab = eng.own_label(t, i) if t is not None and i is not None else None
+            js[slot] = {'model': model, 'truth': t, 'info': i, 'label': lab}
+        out.append({'input': h, 'reviewed': rv, 'judges': js, 'n_places': len(places)})
+    out.sort(key=lambda e: ((e['reviewed'] or {}).get('question') or '', (e['reviewed'] or {}).get('prediction') or '',
+                            e['input']))
+    return out, {'inputs': len(out), 'without_text': sum(1 for e in out if e['reviewed'] is None),
+                 'record_items': sum(e['n_places'] for e in out)}
+
+
+def check_sheet_path(path):
+    """The sheet holds dataset text: only under the output tree, or outside Iteration_01 (e.g. a scratch dir)."""
+    p = os.path.realpath(str(path))
+    ok_root = os.path.realpath(str(out_root()))
+    it = os.path.realpath(str(I))
+    code = os.path.realpath(str(I / 'code'))
+    if p == code or p.startswith(code + os.sep):
+        raise ValueError('the sheet holds dataset text: never under %s' % code)
+    if p.startswith(ok_root + os.sep):
+        return
+    if p == it or p.startswith(it + os.sep):
+        raise ValueError('the sheet holds dataset text: write it under %s or outside %s, not to %s' % (ok_root, it, p))
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     ap.add_argument('--records', help='records directory (default: <output tree>/records)')
@@ -236,6 +377,9 @@ def main(argv=None):
     s.add_argument('file')
     s.add_argument('--by', required=True)
     s.add_argument('--allow-unknown', action='store_true')
+    s = sub.add_parser('sheet', allow_abbrev=False)
+    s.add_argument('--out', required=True)
+    s.add_argument('--model', action='append', default=None, help='only record items of this answering model (repeat)')
     a = ap.parse_args(argv)
     reg = Path(a.registry) if a.registry else registry_path(judge_dir())
     recs = records_dir(a)
@@ -284,6 +428,19 @@ def main(argv=None):
                                      '(nothing written)' % (len(unknown), ' '.join(unknown[:8])))
             added, skipped = append(reg, rows)
             print('added %d row(s), skipped %d identical; registry %s' % (added, skipped, reg))
+            return 0
+        if a.cmd == 'sheet':
+            check_sheet_path(a.out)
+            sheet, n = build_sheet(recs, judge_dir(), a.model)
+            out = Path(a.out)
+            out.parent.mkdir(parents=True, exist_ok=True)
+            tmp = out.parent / ('.%s.tmp.%d' % (out.name, os.getpid()))
+            tmp.write_text(json.dumps(sheet, ensure_ascii=False, indent=1, sort_keys=True) + '\n', encoding='utf-8')
+            os.replace(tmp, out)
+            agree = collections.Counter((e['judges']['first']['label'], e['judges']['second']['label']) for e in sheet)
+            print('sheet %s: undecided inputs %d (record items %d), without text %d; (first, second) labels %s'
+                  % (out, n['inputs'], n['record_items'], n['without_text'],
+                     ' '.join('%s/%s:%d' % (x or '-', y or '-', c) for (x, y), c in sorted(agree.items(), key=str))))
             return 0
     except ValueError as e:
         print('sel_human: %s' % e, file=sys.stderr)

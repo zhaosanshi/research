@@ -17,6 +17,7 @@ Order of use for one batch (manifest from sel_judge_export.py batch):
   1. sel_judge.py --manifest M --config CFG --new-contract --screen none --full --plan      (work units, what is missing)
   2. sel_judge_fill.py --batch NAME --config CFG --key-file K --cap-credits X               (this program)
   3. sel_judge.py --manifest M --config CFG --new-contract --screen none --full --cache-only   (records)
+  Two judges: steps 1 and 3 with --second-config CFG2 added; step 2 once with --config CFG and once with --config CFG2.
 
 What is sent: every request of the batch's two-question work units (work/<batch>/**/axis) whose key has no reply in
 any cache file of this judge under results/sel_1203/judge/cache/. Each distinct request is sent ONCE for all
@@ -31,15 +32,19 @@ verdict and counts as unresolved). A request that never gets a reply is not stor
 --drop-unreadable (maintenance): first move every unreadable reply already in the fill cache to the side log, so
 that those requests are asked again; the unit caches, work dirs and records of the batches that used them must be
 removed by hand before they are rebuilt.
-One sender runs at a time (lock file; a second one waits and then re-reads what is stored). The key is read from
---key-file and never printed.
+One sender per judge config runs at a time (lock file <JD>/locks/fill_<config stem>.lock; a second sender of the SAME
+judge waits and then re-reads what the previous one stored; senders of two different judges run side by side, they
+never share a cache file). The key is read from --key-file and never printed.
+Two judges (2026-12-04, SPEC4): run this program once per judge config on the same batch; both read the work units
+work/<batch>/**/axis (the first judge's sub workspaces; the second judge's sub workspaces axis2 of sel_judge.py hold
+the same answers and are never read here) and each fills its own cache file.
 
 usage (inside the container, cwd = project root):
   python3 -I -B Iteration_01/code/select/sel_judge_fill.py --batch NAME \
       --config Iteration_01/code/configs/judges/two_axis_v6_gpt62sol.json --key-file PATH --cap-credits X \
       [--workers 8] [--timeout 120] [--tries 4] [--asks 3] [--drop-unreadable] [--dry]
 Outputs: replies appended to results/sel_1203/judge/cache/_fill/<config stem>/judge2_cache_<model>.jsonl (found by
-sel_judge.py through its cache glob); receipt results/sel_1203/judge/receipts/<batch>__fill.json.
+sel_judge.py through its cache glob); receipt results/sel_1203/judge/receipts/<batch>__fill__<config stem>.json.
 """
 import argparse
 import concurrent.futures
@@ -66,6 +71,25 @@ MASK = re.compile(r'(?:ck|sk)[-_][A-Za-z0-9._-]{6,}')
 
 def mask(text):
     return MASK.sub('***MASKED***', text)
+
+
+def lock_path(cfg_path):
+    """The sender lock of one judge config: <JD>/locks/fill_<config stem>.lock."""
+    return S.JD / 'locks' / ('fill_%s.lock' % Path(cfg_path).stem)
+
+
+def receipt_path(batch, cfg_path):
+    """The fill receipt of one batch and one judge config: <JD>/receipts/<batch>__fill__<config stem>.json."""
+    return S.JD / 'receipts' / ('%s__fill__%s.json' % (batch, Path(cfg_path).stem))
+
+
+def unit_metas(work):
+    """meta.json of every two-question work unit of a batch: exactly work/**/axis/judge2/meta.json (never axis2)."""
+    metas = sorted(Path(work).glob('**/axis/judge2/meta.json'))
+    for meta in metas:
+        if meta.parents[1].name != 'axis':
+            raise SystemExit('work unit %s is not an axis sub workspace; stop' % meta)
+    return metas
 
 
 def send(url, key, body, timeout):
@@ -161,7 +185,7 @@ def main(argv=None):
         raise SystemExit('no work tree %s: run sel_judge.py --plan on the manifest first' % S.rel(work))
     needed = {}                                              # key -> (axis, system, user)
     n_units = n_cells = 0
-    for meta in sorted(work.glob('**/axis/judge2/meta.json')):
+    for meta in unit_metas(work):
         d = meta.parents[1]
         n_units += 1
         for c in j._workspace(str(d))[1]:
@@ -180,7 +204,7 @@ def main(argv=None):
     if not a.dry:
         # One sender at a time. The lock is taken BEFORE the stored replies are read, so that a sender that waited
         # sees what the previous one stored and never sends the same request again.
-        lockp = S.JD / 'locks' / 'fill.lock'
+        lockp = lock_path(cfg_path)
         lockp.parent.mkdir(parents=True, exist_ok=True)
         lockf = lockp.open('a')
         try:
@@ -332,7 +356,7 @@ def main(argv=None):
                    requests_still_missing=still, errors_sample=state['errors'],
                    code_sha256={S.rel(Path(__file__)): S.sha(Path(__file__))},
                    fill_cache_sha256=S.sha(fill_path) if fill_path.exists() else None, workers=a.workers)
-    S.write_json_atomic(S.JD / 'receipts' / ('%s__fill.json' % a.batch), receipt)
+    S.write_json_atomic(receipt_path(a.batch, cfg_path), receipt)
     print(json.dumps({k: receipt[k] for k in ('requests_to_send', 'requests_sent', 'replies_stored',
                                               'requests_without_reply', 'unreadable_replies_not_stored_as_verdicts',
                                               'asked_again', 'requests_left_without_verdict',

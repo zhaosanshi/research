@@ -21,12 +21,15 @@ Subcommands (inside the container; python3 -I -B; paths relative to the project 
       Exported answers: every item of x, the E cell and the C cell (an unsubmitted answer is never sent: sel_judge's
       unit gives it 0 without a request); the pair cell: the row-4 items only (x not answered AND E not answered),
       every item with --all-items. Existing files are never overwritten with other content.
-  judge --manifest M --config CFG --new-contract --screen none --full (--plan | --cache-only)
+  judge --manifest M --config CFG [--second-config CFG2] --new-contract --screen none --full (--plan | --cache-only)
       --plan: sel_judge's work units in <JD>/work/<NAME>/ (what sel_judge_fill.py --batch NAME reads) and the plan
       <JD>/plans/<NAME>.json. --cache-only: the score records (refused before anything is written if any request has
       no cached reply: a first pass over all cells in plan mode), the receipt <JD>/receipts/<NAME>.json (+ .DONE / .FAILED) and a copy of the
       receipt in <OUT>/final/<MODEL>/judge/receipts/. Before any cell: the picks, the answers records, the judge inputs
       and (pair, row 4) the row-4 items and their basis are checked again against the manifest.
+      --second-config CFG2 (two judges, 2026-12-04, SPEC4): every answer is judged by both judges and the two labels
+      are combined as in sel_judge.py (same score -> that score; otherwise the human verdict of sel_human.py, else
+      unresolved -1..+1); --plan counts the missing requests per judge, --cache-only refuses if either judge lacks one.
 JD = SEL_JUDGE_DIR or Iteration_01/results/sel_1203/judge (sel_judge.py), i.e. the work dirs and the fill cache are the
 live judge's, so a request already answered for any cell or batch is never sent again (see the progress note, C1).
 
@@ -244,6 +247,10 @@ class FinalRun(S.Run):
                                        'missing_keys': self.counts['missing_keys'] - before.get('missing_keys', 0),
                                        'joint_new_inputs': self.counts['joint_new_inputs'] - before.get('joint_new_inputs', 0),
                                        'axis_keys': self.counts['axis_keys'] - before.get('axis_keys', 0)})
+                if getattr(self, 'E2', None) is not None:
+                    self.cells_out[-1].update(
+                        missing_keys_second=self.counts['missing_keys_second'] - before.get('missing_keys_second', 0),
+                        axis_keys_second=self.counts['axis_keys_second'] - before.get('axis_keys_second', 0))
                 return
             done, status = S.judge_in_batches(order, len(order), judge_scored, lambda done: False)
             need(status == 'complete' and list(done) == order, '%s: not every item was judged' % cell)
@@ -251,6 +258,8 @@ class FinalRun(S.Run):
         if getattr(self.a, 'plan', False):
             self.cells_out.append({'model': model, 'cell': cell, 'kind': ent['kind'], 'missing_keys': 0,
                                    'joint_new_inputs': 0, 'axis_keys': 0})
+            if getattr(self, 'E2', None) is not None:
+                self.cells_out[-1].update(missing_keys_second=0, axis_keys_second=0)
             return
         arec = next(r for r in self.ans.values() if r['cell'] == cell)
         bad = [q for q in items if items[q]['answered'] != arec['items'][q]['answered']]
@@ -299,7 +308,7 @@ def cmd_judge(a):
     check_records_dir(ctx, F.load_json(a.manifest))
     ns = SimpleNamespace(manifest=a.manifest, key_file=None, base_url=None, model=None, new_contract=True,
                          config=a.config, full=True, screen='none', cap_cny=None, cache_only=True, batch_size=200,
-                         offpeak=False, plan=a.plan)
+                         offpeak=False, plan=a.plan, second_config=a.second_config)
     run = FinalRun(ns, ctx)
     ents = sorted(run.m['entries'], key=lambda e: (e['cell'] != 'x', e['cell']))
     if a.plan:
@@ -309,10 +318,14 @@ def cmd_judge(a):
         cells = run.cells_out
         rep = {'schema': 'sel1203.judge_plan.v1', 'batch': run.batch, 'manifest': {'path': S.rel(run.manifest_path),
                'sha256': S.sha(run.manifest_path)}, 'time': S.stamp(), 'cells': cells,
-               'need_new_requests': [c['cell'] for c in cells if c['missing_keys']],
+               'need_new_requests': [c['cell'] for c in cells if c['missing_keys'] or c.get('missing_keys_second')],
                'missing_keys_total': sum(c['missing_keys'] for c in cells)}
+        if run.E2 is not None:
+            rep['missing_keys_second_total'] = sum(c['missing_keys_second'] for c in cells)
+            rep['judges'] = {'first': run.judge['model'], 'second': run.judge['second']['model']}
         S.write_json_atomic(S.JD / 'plans' / ('%s.json' % run.batch), rep)
-        run.say('PLAN', 'cells', len(cells), 'missing keys', rep['missing_keys_total'])
+        run.say('PLAN', 'cells', len(cells), 'missing keys', rep['missing_keys_total'],
+                *(('missing keys of the second judge', rep['missing_keys_second_total']) if run.E2 is not None else ()))
         return 0
     done = S.JD / 'receipts' / ('%s.DONE' % run.batch)
     failed = S.JD / 'receipts' / ('%s.FAILED' % run.batch)
@@ -327,10 +340,16 @@ def cmd_judge(a):
         for e in ents:
             run.cell(e)
         missing = sum(c['missing_keys'] for c in run.cells_out)
+        missing2 = sum(c.get('missing_keys_second', 0) for c in run.cells_out)
         run.a.plan = False
         run.cells_out, run.units, run.counts = [], [], collections.Counter()
-        need(not missing, 'cache-only: %d requests have no cached reply (send them with sel_judge_fill.py --batch %s); '
-             'no record was written' % (missing, run.batch))
+        if run.E2 is None:
+            need(not missing, 'cache-only: %d requests have no cached reply (send them with sel_judge_fill.py --batch %s); '
+                 'no record was written' % (missing, run.batch))
+        else:
+            need(not missing and not missing2, 'cache-only: %d requests of the first judge and %d of the second judge have '
+                 'no cached reply (send them with sel_judge_fill.py --batch %s, once per judge config); no record was '
+                 'written' % (missing, missing2, run.batch))
         for e in ents:
             run.cell(e)
     except BaseException as e:
@@ -362,6 +381,7 @@ def main(argv=None):
     p = sub.add_parser('judge', allow_abbrev=False)
     p.add_argument('--manifest', required=True)
     p.add_argument('--config', required=True)
+    p.add_argument('--second-config', default=None, help='the second judge (two judges, see the module text)')
     p.add_argument('--new-contract', action='store_true')
     p.add_argument('--screen', default=None, choices=('none',))
     p.add_argument('--full', action='store_true')

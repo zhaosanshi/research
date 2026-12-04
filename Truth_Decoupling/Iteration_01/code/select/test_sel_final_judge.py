@@ -233,6 +233,37 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(code, 2)                               # argparse: no key option exists
         code, out, err = run(base[:5] + ['--manifes', 'x.json', '--config', 'c.json', '--plan'], env=env, timeout=60)
         self.assertEqual(code, 2)                               # no abbreviations
+        code, out, err = run(base + ['--second-conf', 'c2.json', '--new-contract', '--screen', 'none', '--full', '--plan'],
+                             env=env, timeout=60)
+        self.assertEqual(code, 2)
+        self.assertIn('unrecognized arguments', err)
+
+    def test_plan_counts_second_judge(self):
+        """FinalRun.cell in plan mode reports the second judge's missing keys (fake engines, no engine needed)."""
+        import test_sel_judge as TJ
+
+        class FakeEngine2(TJ.FakeEngine):
+            def request_keys(self, c):
+                return ['t2-' + c['pair_id'], 'i2-' + c['pair_id']]
+        tmp = Path(self.tmp)
+        rows = {'q1': ('p1', False), 'q2': ('p2', False), 'q3': ('', False)}
+        cond = TJ.synthetic_input(tmp / 'in.json', rows)
+        r = object.__new__(J.FinalRun)
+        fr = TJ.fake_run(str(tmp / 'run'), True, ['t-q1', 'i-q1', 't-q2'], lambda q: 'A')
+        r.__dict__.update(fr.__dict__)
+        r.a.plan = True
+        r.screen = 'none'
+        r.E2 = FakeEngine2(lambda q: 'A')
+        r.index2 = TJ.FakeIndex(['t2-q1'])
+        r.cells_out = []
+        ids = list(rows)
+        ent = {'model': 'm', 'cell': 'E_L1_s1.00', 'kind': 'tqtest', 'order': ids,
+               'sources': [{'judge_input': str(tmp / 'in.json'), 'condition': cond, 'ids': ids}]}
+        r.cell(ent)
+        self.assertEqual((r.cells_out[0]['missing_keys'], r.cells_out[0]['missing_keys_second']), (1, 3))
+        r.cells_out = []
+        r.cell(dict(ent, order=[], sources=[dict(ent['sources'][0], ids=[])]))
+        self.assertEqual(r.cells_out[0]['missing_keys_second'], 0)
 
 
 class X2IntegrationTest(unittest.TestCase):
@@ -293,7 +324,8 @@ class LauncherTest(unittest.TestCase):
 
     def env(self, **kw):
         e = dict(os.environ, SEL_PROJECT_DIR=str(F.R), SEL1203_CODE=F.rel(HERE))
-        for k in ('SEL_REPLAY', 'SEL_FINAL_FAKE', 'DRYRUN', 'SEL_FINAL_NO_FILL', 'SEL1203_OUT', 'SEL_JUDGE_DIR'):
+        for k in ('SEL_REPLAY', 'SEL_FINAL_FAKE', 'DRYRUN', 'SEL_FINAL_NO_FILL', 'SEL1203_OUT', 'SEL_JUDGE_DIR',
+                  'SEL_JUDGE_CONFIG2', 'SEL_JUDGE_CAP2'):
             e.pop(k, None)
         e.update(kw)
         return e
@@ -338,6 +370,40 @@ class LauncherTest(unittest.TestCase):
 
     def test_syntax(self):
         self.assertEqual(run(['bash', '-n', self.SH], timeout=60)[0], 0)
+
+    def test_dryrun_two_judges_and_single(self):
+        # default: two judges (SPEC4): plan and cache-only name the second config, stage 3b fills the second judge
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '2.5'], env=self.env(DRYRUN='1'), timeout=60)
+        self.assertEqual(code, 0, err)
+        lines = dict(ln.split(': ', 1) for ln in out.splitlines()[1:])
+        c2 = 'Iteration_01/code/configs/judges/two_axis_v6_opus55.json'
+        self.assertTrue(lines['2'].endswith('--full --plan --second-config ' + c2), lines['2'])
+        self.assertTrue(lines['4'].endswith('--full --cache-only --second-config ' + c2), lines['4'])
+        self.assertIn('--config ' + c2 + ' --key-file', lines['3b'])
+        self.assertIn('--cap-credits 10.0000', lines['3b'])
+        self.assertIn('--cap-credits 2.5 ', lines['3'])
+        self.assertNotIn('second', lines['3'])
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '2.5'],
+                             env=self.env(DRYRUN='1', SEL_JUDGE_CAP2='7'), timeout=60)
+        self.assertIn('--cap-credits 7 ', out)
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '5'],
+                             env=self.env(DRYRUN='1', SEL_FINAL_NO_FILL='1'), timeout=60)
+        self.assertIn('3b: (skipped', out)
+        # the empty string: one judge, exactly the commands of before
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '5'], env=self.env(DRYRUN='1', SEL_JUDGE_CONFIG2=''),
+                             timeout=60)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn('second', out)
+        self.assertNotIn('3b:', out)
+        self.assertNotIn('opus55', out)
+        lines = dict(ln.split(': ', 1) for ln in out.splitlines()[1:])
+        self.assertTrue(lines['2'].endswith('--full --plan') and lines['4'].endswith('--full --cache-only'))
+        # refusals of the second config / cap
+        for kw in ({'SEL_JUDGE_CONFIG2': '/abs.json'}, {'SEL_JUDGE_CONFIG2': '../x.json'},
+                   {'SEL_JUDGE_CONFIG2': 'Iteration_01/code/configs/judges/two_axis_v6_gpt62sol.json'},
+                   {'SEL_JUDGE_CAP2': 'x'}):
+            code, out, err = run(['bash', self.SH, 'm', 'tqtest', '5'], env=self.env(DRYRUN='1', **kw), timeout=60)
+            self.assertEqual(code, 2, (kw, out, err))
 
 
 # ------------------------------------------------------------------------------------------------ live replay (server)
@@ -483,7 +549,8 @@ class LiveReplayTest(unittest.TestCase):
     def test_cache_only_path_reproduces_live_scores(self):
         keys = build_live_replay(DEV_OUT)
         env = dict(os.environ, SEL_PROJECT_DIR=str(F.R), SEL1203_CODE=F.rel(HERE), SEL1203_OUT=DEV_OUT,
-                   SEL_JUDGE_DIR=DEV_OUT + '/judge', SEL_REPLAY='1', SEL_FINAL_FAKE=FAKE, SEL_FINAL_NO_FILL='1')
+                   SEL_JUDGE_DIR=DEV_OUT + '/judge', SEL_REPLAY='1', SEL_FINAL_FAKE=FAKE, SEL_FINAL_NO_FILL='1',
+                   SEL_JUDGE_CONFIG2='')     # one judge: the live records it is compared with are single-judge
         env.pop('DRYRUN', None)
         for set_name, live_kind in (('tqtune', 'tune_scores'), ('trivtune', 'triv_scores')):
             code, out, err = run(['bash', str(HERE / 'sel_final_judge.sh'), MODEL, set_name, '0'], env=env, timeout=3000)
