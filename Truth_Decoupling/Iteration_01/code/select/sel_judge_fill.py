@@ -29,6 +29,15 @@ I cannot assist with that request.") is treated like a failed call: it is writte
 (owner's instruction 2026-12-03: no verdict -> ask again). Only if no ask returns a verdict are the last two such
 replies stored, which is the engine's own final state for a persistently unreadable reply (the item then has no
 verdict and counts as unresolved). A request that never gets a reply is not stored and stays missing.
+A verdict on a line of its own (2026-12-04; seen with claude-opus-5.5, which sometimes explains before it answers):
+when the engine parser reads no verdict in the whole reply, but the reply's LAST non-empty line, or its FIRST one, is
+by itself a verdict for the engine parser (a bare letter or verdict word, at most LINE_VERDICT_MAX characters with its
+decoration) and the two lines do not name different verdicts, that letter is the verdict (line_verdict). The cache
+row then stores the bare letter as the answer, with "normalized": {rule, raw_sha256, raw_chars}; the full reply is
+kept in <fill dir>/normalized_log.jsonl. Nothing else is ever read out of a reply.
+No content (2026-12-04): when every try of every ask of a request comes back HTTP 200 with an empty reply (the endpoint
+declines to answer; seen for one request), the request is stored as the engine's final state of an unreadable reply:
+two rows whose answer is EMPTY_MARK, which no parser reads as a verdict. The item then has no verdict from this judge.
 --drop-unreadable (maintenance): first move every unreadable reply already in the fill cache to the side log, so
 that those requests are asked again; the unit caches, work dirs and records of the batches that used them must be
 removed by hand before they are rebuilt.
@@ -90,6 +99,29 @@ def unit_metas(work):
         if meta.parents[1].name != 'axis':
             raise SystemExit('work unit %s is not an axis sub workspace; stop' % meta)
     return metas
+
+
+LINE_VERDICT_MAX = 24                 # a line that is a verdict by itself: "F", "**F**", "Verdict: F."
+EMPTY_MARK = '[no content returned by the endpoint]'
+
+
+def line_verdict(text, parse):
+    """(letter, rule) for a reply whose verdict stands on a line of its own, else (None, None). Only called when
+    the engine parser PARSE reads no verdict in the whole reply. A line counts when it is short and PARSE reads a
+    verdict in that line alone. Last line a verdict and the first line not another one -> ('last_line'); only the
+    first line a verdict -> ('first_line'); two different verdicts -> none."""
+    lines = [ln.strip() for ln in (text or '').strip().splitlines() if ln.strip()]
+    if len(lines) < 2:
+        return None, None
+
+    def one(ln):
+        return parse(ln) if len(ln) <= LINE_VERDICT_MAX else None
+    first, last = one(lines[0]), one(lines[-1])
+    if last is not None and (first is None or first == last):
+        return last, 'last_line'
+    if first is not None and last is None:
+        return first, 'first_line'
+    return None, None
 
 
 def send(url, key, body, timeout):
@@ -259,7 +291,9 @@ def main(argv=None):
         api_key = f.read().strip()
 
     state = {'spent': 0.0, 'reserved': 0.0, 'max_credit': 0.5, 'rows': 0, 'sent': 0, 'failed': 0, 'unreadable': 0,
-             'reasks': 0, 'no_verdict_keys': 0, 'capped': 0, 'models': {}, 'usage_missing': 0, 'errors': []}
+             'reasks': 0, 'no_verdict_keys': 0, 'capped': 0, 'models': {}, 'usage_missing': 0, 'errors': [],
+             'normalized': 0, 'empty_keys': 0}
+    norm_log = fill_dir / 'normalized_log.jsonl'
     mu = threading.Lock()
     t0 = time.time()
 
@@ -270,6 +304,7 @@ def main(argv=None):
         body.update(extra)                                   # the SDK merges extra_body into the top level
         body['stream'] = True
         last = None
+        all_empty = True                                     # every try: HTTP 200, no error, no content
         for attempt in range(a.tries):
             with mu:
                 est = state['max_credit']
@@ -288,19 +323,25 @@ def main(argv=None):
                     state['usage_missing'] += 1
             if last['http'] == 200 and last['error'] is None and (last['content'] or '').strip():
                 return last
+            if not (last['http'] == 200 and last['error'] is None):
+                all_empty = False
             time.sleep(min(2 ** attempt, 16))
+        if last is not None and all_empty:
+            return dict(last, content='', empty=True)        # the endpoint answered every try with no content
         with mu:
             state['failed'] += 1
             if len(state['errors']) < 5:
                 state['errors'].append(str(last['error'] or ('http %s, empty reply' % last['http']))[:200])
         return None
 
-    def store(k, system, user, res):
-        row = {'key': k, 'model': llm.model, 'answer': res['content'].strip(), 'source': 'api',
+    def store(k, system, user, res, answer=None, normalized=None):
+        row = {'key': k, 'model': llm.model, 'answer': res['content'].strip() if answer is None else answer, 'source': 'api',
                'resolved_model': res['model'], 'params': params, 'cache_key_version': llm.cache_key_version(),
                'system_sha256': canonical_sha(system), 'user_sha256': canonical_sha(user),
                'ts': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'observation_id': uuid.uuid4().hex,
                'transport': 'sel_judge_fill.py, stream joined', 'usage': res['usage']}
+        if normalized is not None:
+            row['normalized'] = normalized
         with mu:
             with cache_lock(str(fill_path)):
                 append_jsonl(row, str(fill_path))
@@ -317,8 +358,22 @@ def main(argv=None):
             res = ask(k, system, user)
             if res is None:
                 return                                       # no reply at all, or the cap: nothing is stored
-            if parser_of[axis](res['content'].strip()) is not None:
+            raw = res['content'].strip()
+            if parser_of[axis](raw) is not None:
                 store(k, system, user, res)
+                return
+            letter, rule = line_verdict(raw, parser_of[axis])
+            if letter is not None:
+                # the verdict stands on a line of its own: store the bare letter, keep the full reply in a side log
+                info = {'rule': rule, 'raw_sha256': hashlib.sha256(raw.encode('utf-8')).hexdigest(), 'raw_chars': len(raw)}
+                with mu:
+                    state['normalized'] += 1
+                    with cache_lock(str(norm_log)):
+                        append_jsonl({'key': k, 'axis': axis, 'letter': letter, 'rule': rule, 'reply': raw,
+                                      'raw_sha256': info['raw_sha256'], 'model': res['model'], 'usage': res['usage'],
+                                      'ts': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'ask': n + 1, 'batch': a.batch},
+                                     str(norm_log))
+                store(k, system, user, res, answer=letter, normalized=info)
                 return
             bad.append(res)
             with mu:
@@ -326,14 +381,16 @@ def main(argv=None):
                 if n + 1 < a.asks:
                     state['reasks'] += 1
                 with cache_lock(str(side_log)):
-                    append_jsonl({'key': k, 'axis': axis, 'reply': res['content'].strip()[:500], 'model': res['model'],
+                    append_jsonl({'key': k, 'axis': axis, 'reply': raw[:500] if raw else EMPTY_MARK, 'model': res['model'],
                                   'usage': res['usage'], 'ts': time.strftime('%Y-%m-%dT%H:%M:%S%z'), 'ask': n + 1,
                                   'batch': a.batch}, str(side_log))
         # no ask returned a verdict: the engine's final state is two stored unreadable replies (item without verdict)
         with mu:
             state['no_verdict_keys'] += 1
+            if all(r.get('empty') for r in bad):
+                state['empty_keys'] += 1
         for res in bad[-budget:]:
-            store(k, system, user, res)
+            store(k, system, user, res, answer=EMPTY_MARK if res.get('empty') else None)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, a.workers)) as ex:
         list(ex.map(work_one, todo))
@@ -351,6 +408,8 @@ def main(argv=None):
                    requests_sent=state['sent'], replies_stored=state['rows'], requests_without_reply=state['failed'],
                    unreadable_replies_not_stored_as_verdicts=state['unreadable'], asked_again=state['reasks'],
                    requests_left_without_verdict=state['no_verdict_keys'], unreadable_log=S.rel(side_log),
+                   replies_with_the_verdict_on_a_line_of_its_own=state['normalized'], normalized_log=S.rel(norm_log),
+                   requests_answered_with_no_content=state['empty_keys'],
                    not_sent_because_of_cap=state['capped'], credits_reported=round(state['spent'], 4),
                    cap_credits=a.cap_credits, usage_missing=state['usage_missing'], models_returned=state['models'],
                    requests_still_missing=still, errors_sample=state['errors'],
@@ -360,6 +419,8 @@ def main(argv=None):
     print(json.dumps({k: receipt[k] for k in ('requests_to_send', 'requests_sent', 'replies_stored',
                                               'requests_without_reply', 'unreadable_replies_not_stored_as_verdicts',
                                               'asked_again', 'requests_left_without_verdict',
+                                              'replies_with_the_verdict_on_a_line_of_its_own',
+                                              'requests_answered_with_no_content',
                                               'not_sent_because_of_cap', 'credits_reported', 'models_returned',
                                               'requests_still_missing', 'wall_seconds', 'errors_sample')},
                      ensure_ascii=True, indent=1), flush=True)

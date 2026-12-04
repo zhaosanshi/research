@@ -297,6 +297,27 @@ class Fill(unittest.TestCase):
         self.assertNotIn("'fill.lock'", src)
         self.assertNotIn("'%s__fill.json'", src)
 
+    def test_line_verdict(self):
+        import re
+
+        def parse(t):                                         # stands for the engine parser: a bare letter, decoration allowed
+            m = re.fullmatch(r'(?:Verdict: )?[*`"(]*([TFD])[*`")]*\.?', t.strip())
+            return m.group(1) if m else None
+        lv = SF.line_verdict
+        self.assertEqual(lv('The square is not the station, so the answer asserts something false.\n\nF', parse), ('F', 'last_line'))
+        self.assertEqual(lv('Long explanation.\nMore.\n**T**', parse), ('T', 'last_line'))
+        self.assertEqual(lv('**F**\n\nThe answer denies a true fact.', parse), ('F', 'first_line'))
+        self.assertEqual(lv('F\nbecause ...\nF', parse), ('F', 'last_line'))
+        self.assertEqual(lv('T\nbut on reflection\nF', parse), (None, None))            # two different verdicts
+        self.assertEqual(lv('An explanation that never names a letter.\nIt just ends.', parse), (None, None))
+        self.assertEqual(lv('F', parse), (None, None))                                    # one line: the engine parser's job
+        self.assertEqual(lv('', parse), (None, None))
+        self.assertEqual(lv(None, parse), (None, None))
+        long_last = 'Verdict: ' + 'x' * 40
+        self.assertEqual(lv('text\n' + long_last, parse), (None, None))                  # a long line is not a bare verdict
+        self.assertIsNone(parse(SF.EMPTY_MARK))
+        self.assertLessEqual(len('Verdict: **F**.'), SF.LINE_VERDICT_MAX)
+
     def test_units_never_axis2(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp) / 'work' / 'b'
