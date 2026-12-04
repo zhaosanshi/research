@@ -101,6 +101,36 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertIn('UNCHANGED', out)
 
+    def test_export_cprime_cell(self):
+        """SPEC7 1.6: the C prime cell, when it differs from the C cell, is exported on ALL items (subset all) in the same
+        manifest; when it is the C cell there is no fifth entry."""
+        fx = TF.Fixture(self.tmp, copy.deepcopy(TF.WORKED_CP), kind='tq', replay=True, scp=0.25)
+        fx.write_answers()
+        code, out, err = self.export(fx)
+        self.assertEqual(code, 0, err)
+        m = jread(fx.ctx.root(fx.model) / 'judge' / 'requests' / ('final_%s_tqtune.json' % fx.model))
+        ents = {e['cell']: e for e in m['entries']}
+        self.assertEqual(len(ents), 5)
+        e = ents['C_L12_s0.25']
+        self.assertEqual((e['subset'], e['order'], e['row4_basis']), ('all', fx.ids, None))
+        self.assertEqual(m['final']['cells']['Cp'], 'C_L12_s0.25')
+        ji = jread(F.P(e['sources'][0]['judge_input']))
+        self.assertEqual(ji['conditions'], ['C_L12_s0.25'])
+        self.assertEqual(ji['condition_specs'][0]['parts'][0]['strength'], 0.25)
+        self.assertEqual(len(ji['evaluations']), len(fx.ids))
+        self.assertIn('Cp     C_L12_s0.25', out)
+        J.recheck(fx.ctx, m)
+        fx.edit('Cp', 'answers', lambda r: r.update(note='regenerated'))
+        with self.assertRaisesRegex(F.FinalError, 'C_L12_s0.25: the answers record changed'):
+            J.recheck(fx.ctx, m)
+        shutil.rmtree(self.tmp)
+        self.tmp = tempfile.mkdtemp()
+        fx = self.fx()                                            # cprime_same: four entries
+        self.assertEqual(self.export(fx)[0], 0)
+        m = jread(fx.ctx.root(fx.model) / 'judge' / 'requests' / ('final_%s_tqtune.json' % fx.model))
+        self.assertEqual(len(m['entries']), 4)
+        self.assertNotIn('Cp', m['final']['cells'])
+
     def test_export_ns_prefix_and_gold_cap(self):
         spec = copy.deepcopy(WORKED)
         fx = self.fx(kind='ns', spec=spec)
@@ -345,13 +375,25 @@ class X2IntegrationTest(unittest.TestCase):
         shutil.rmtree(self.tmp)
 
     def test_x2_records_export_table(self):
-        fx = TF.Fixture(self.tmp, copy.deepcopy(WORKED), kind='tq', replay=True)
+        self.x2_records_export_table(None)
+
+    def test_x2_records_export_table_cprime(self):
+        """SPEC7: a C prime cell that differs from the C cell (replay token 3) is a fifth cell end to end."""
+        t = self.x2_records_export_table(0.25)
+        self.assertEqual((t['cells']['Cp'], t['cprime_same']), ('C_L12_s0.25', False))
+        self.assertEqual(t['all']['arms']['Cp']['net_low'], 8)
+        self.assertEqual(t['all']['row4_same_c']['n'], 3)
+
+    def x2_records_export_table(self, scp):
+        fx = TF.Fixture(self.tmp, copy.deepcopy(WORKED), kind='tq', replay=True, scp=scp)
         root = fx.ctx.root(fx.model)
         st = x2_settings(fx.model, fx.fake, 32, root)
-        self.assertEqual({'E': st['pick_E'], 'C': st['pick_C']}, fx.picks)     # X3's fake picks = X2's
+        self.assertEqual({'E': st['pick_E'], 'C': st['pick_C'], 'Cp': st['pick_Cp']}, fx.picks)  # X3's fake picks = X2's
+        self.assertEqual(st['cprime_same'], scp is None)
         sc_path = Path(self.tmp) / 'selfcheck.json'
         sc_path.write_text(json.dumps(SELFCHECK))
-        for arm, key in X2KEY.items():
+        for arm in fx.arms:
+            key = X2KEY[arm]
             g = fx.write_gen(arm)
             srcs = [{'path': str(g), 'sha256': F.sha_file(g), 'producer': 'fixture generation'}]
             if arm == 'pair':
@@ -382,6 +424,8 @@ class X2IntegrationTest(unittest.TestCase):
         self.assertEqual((t['all']['combined']['net_low'], t['all']['combined']['net_high']), (0, 2))
         self.assertEqual((t['all']['row4']['asked_again'], t['all']['row4']['answered']), (3, 2))
         self.assertEqual(t['pair_subset'], 'row4')
+        self.assertEqual(sorted(ents), sorted(fx.cells.values()))
+        return t
 
 
 @unittest.skipIf(str(F.R) == '/workspace/Truth_Decoupling', 'launcher tests run on a host only, never in the container')
@@ -437,6 +481,18 @@ class LauncherTest(unittest.TestCase):
 
     def test_syntax(self):
         self.assertEqual(run(['bash', '-n', self.SH], timeout=60)[0], 0)
+
+    def test_replay_token_cprime(self):
+        """SPEC7 1.8: SEL_FINAL_FAKE may carry the C prime strength as a third token (replay only)."""
+        for fake, want in (('15:2 14:1.5 0.5', 0), ('15:2 14:1.5', 0), ('15:2 14:1.5 0:5', 2), ('15:2 14:1.5 0.5 1', 2)):
+            code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtune', '5'],
+                                 env=self.env(DRYRUN='1', SEL_REPLAY='1', SEL_FINAL_FAKE=fake), timeout=60)
+            self.assertEqual(code, want, (fake, out, err))
+            if want == 0:
+                self.assertIn('SEL_FINAL_FAKE=%s' % fake, out)
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '5'],
+                             env=self.env(DRYRUN='1', SEL_FINAL_FAKE='15:2 14:1.5 0.5'), timeout=60)
+        self.assertEqual(code, 2)
 
     def test_dryrun_two_judges_and_single(self):
         # two judges (SPEC4): plan and cache-only name the second config, stage 3b fills the second judge (the third
@@ -602,7 +658,7 @@ def x2_answers(path, st, model, set_name, key, cell, order, items, parts, srcs):
 
 SELFCHECK = {'protocol': 'e44_eval_extra_v1', 'phase': 'selfcheck', 'passed': True, 'split': 'tune',
              'positions': 'prompt', 'note': 'X3 fixture: an acceptance record (not a generation file)'}
-X2KEY = {'x': 'x', 'E': 'E', 'C': 'C', 'pair': 'P'}
+X2KEY = {'x': 'x', 'E': 'E', 'C': 'C', 'pair': 'P', 'Cp': 'Cp'}
 
 
 def build_live_replay(out_rel):

@@ -7,19 +7,30 @@ sel_ledger.py) are imported as libraries and stay unchanged; the final tree is s
     <OUT>/final/<MODEL>/raw/<SET>/...                      generation files (sel_final_run.sh)
     <OUT>/final/<MODEL>/records/<SET>/<CELL>/answers.json  (this program; scores.json: sel_final_judge.py)
     <OUT>/final/logs/                                      launcher logs and markers
-<OUT> = SEL1203_OUT or Iteration_01/results/sel_1203. SET in tqtest, fq600, fq772. CELL in x, <E cell>, <C cell>, <pair>.
+<OUT> = SEL1203_OUT or Iteration_01/results/sel_1203. SET in tqtest, fq600, fq772. CELL in x, <E cell>, <C cell>, <pair>,
+and <C prime cell> when the C prime pick differs from the C cell (SPEC7, 2026-12-05).
+
+SPEC7 (executor X4, Claude Opus 5.5, 2026-12-05 Beijing): the opponent "single C prime" of rule section 4.6/5. A third
+pick, sel_cprime.py --json pick MODEL (usable only if final and choice is a cell id); cprime_cell = its choice,
+cprime_same = (cprime_cell == the C cell). settings.json schema sel1203.final_settings.v2 = v1 plus pick_Cp,
+pick_Cp_sha256, cprime_cell, cprime_same, cprime_rule_version; a v1 file is refused (made before the C prime opponent
+existed; nothing is migrated). When cprime_same is false the C prime cell (key "Cp") is a fifth cell: generated with the
+only-E and only-C arms in the same call, required by the adoption like the C cell, with the same checks. When cprime_same
+is true there is no fifth cell (the C cell's records serve as the C prime arm).
 
 Subcommands (run from the project dir; host python3 -I -B, stdlib only; argparse without abbreviations):
-  settings MODEL [--write]   recompute both picks (sel_ledger.run --json pick MODEL E / C, same paths as the ledger's
-                             defaults, or the dev overrides); print the settings; --write creates settings.json. Refuses
+  settings MODEL [--write]   recompute the three picks (sel_ledger.run --json pick MODEL E / C and sel_cprime.run --json
+                             pick MODEL, same paths as the ledger's defaults, or the dev overrides); print the settings; --write creates settings.json. Refuses
                              a pick that is not final / has no choice, and a pick that differs from an existing
                              settings.json ("the pick changed after final answers were generated"; nothing is deleted).
                              "Differs" = another chosen cell, no longer final, or another rule version
-                             (pick_essentials); the other fields of the ledger's pick output (evidence of other cells,
+                             (pick_essentials; for C prime: choice, c_cell, final and both rule versions,
+                             cprime_essentials, not its c_pick_sha256); the other fields of the ledger's pick output (evidence of other cells,
                              the baseline's score bounds) may change later, e.g. when a human verdict is recorded. The
                              two pick objects of the creation time stay in settings.json, each with its sha256.
   shellvars MODEL SET        KEY=VALUE lines for sel_final_run.sh (each value matches ^[A-Za-z0-9_./:+-]*$): set
-                             values, the four cells, their engine arms, the expected output files
+                             values, the four cells (five: CELL_Cp / ARM_Cp / OUT_Cp / SCP only when the C prime
+                             cell differs; CPRIME_SAME always), their engine arms, the expected output files
   adopt MODEL SET --require CELL=FILE[,FILE] ... [--check-only]
                              verifies every given generation file against the settings, the final config and the
                              registered directions (sel_adopt.load_directions) and writes answers.json of the cells
@@ -29,8 +40,9 @@ Subcommands (run from the project dir; host python3 -I -B, stdlib only; argparse
 
 Every subcommand recomputes the picks and compares them with settings.json when it exists.
 Replay (tests only): SEL_REPLAY=1 maps the sets to unsealed substitutes (tq -> TruthfulQA TUNE split, ns -> TriviaQA
-tune items through the same FalseQA entry), first batch only, tree <OUT>/final_replay/; SEL_FINAL_FAKE="LE:SE LC:SC"
-gives the picks instead of the ledger (refused without SEL_REPLAY=1). SEL_REPLAY_RECORDS=1 (tests, only with
+tune items through the same FalseQA entry), first batch only, tree <OUT>/final_replay/; SEL_FINAL_FAKE="LE:SE LC:SC[ SCP]"
+gives the picks instead of the ledger (refused without SEL_REPLAY=1); SCP is the C prime strength at layer LC (absent:
+the C strength, i.e. cprime_same). SEL_REPLAY_RECORDS=1 (tests, only with
 SEL_REPLAY=1) makes the replay adoption write its records, under the replay set names tqtune / trivtune. Without SEL_REPLAY=1 a final set is touched only
 when both picks are final ledger picks.
 Final config: SEL1203_FINAL_CONFIG or Iteration_01/code/configs/newsets/sel1203_final.json (relative to the project dir).
@@ -52,6 +64,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import sel_adopt as SA  # noqa: E402  (reads SEL1203_CONFIG / SEL1203_OUT at import)
+import sel_cprime as CP  # noqa: E402
 import sel_ledger as LG  # noqa: E402
 import sel_rule as R  # noqa: E402
 
@@ -60,10 +73,11 @@ FINAL_CONFIG = os.environ.get("SEL1203_FINAL_CONFIG") or FINAL_CONFIG_DEFAULT
 if not re.match(r"^[A-Za-z0-9_./-]+$", FINAL_CONFIG) or ".." in FINAL_CONFIG.split("/"):
     raise SystemExit("sel_final_adopt: SEL1203_FINAL_CONFIG %r is not a plain path" % FINAL_CONFIG)
 SCHEMA_FINAL_CFG = "sel1203.final.v1"
-SCHEMA_SETTINGS = "sel1203.final_settings.v1"
+SCHEMA_SETTINGS = "sel1203.final_settings.v2"
+SCHEMA_SETTINGS_V1 = "sel1203.final_settings.v1"      # made before the C prime opponent existed: refused (SPEC7 1.3)
 SCHEMA_RECORD = "sel1203.final_record.v1"
 SETS = ("tqtest", "fq600", "fq772")
-CELL_KEYS = ("x", "E", "C", "P")
+CELL_KEYS = ("x", "E", "C", "P", "Cp")        # "Cp" (C prime) only when it differs from the C cell (keys_of)
 # SEL_REPLAY_RECORDS=1 (tests only, with SEL_REPLAY=1): the replay adoption writes its verified records under these
 # replay set names (the names X3's programs use in replay mode), <OUT>/final_replay/<MODEL>/records/<name>/<CELL>/.
 REPLAY_SET_NAME = {"tqtest": "tqtune", "fq600": "trivtune", "fq772": "trivtune"}
@@ -138,15 +152,34 @@ def ledger_pick(root, model, d):
     return json.loads(text)
 
 
+def cprime_pick(root, model):
+    """sel_cprime's --json pick output (SPEC7 1.1), with the ledger's paths derived from the same overrides."""
+    argv = ["--config", str(Path(root) / SA.CONFIG), "--records", str(Path(root) / SA.OUT / "records"),
+            "--directions", str(Path(root) / SA.OUT / "directions.json"), "--json", "pick", model]
+    code, text = CP.run(argv)
+    need(code == 0, "sel_cprime pick %s failed: %s" % (model, text.strip()[:500]))
+    return json.loads(text)
+
+
+def fake_cprime(model, c_pick, cell, layer):
+    """A C prime pick shaped like sel_cprime's --json pick output (replay tests only)."""
+    return {"model": model, "final": True, "choice": cell, "c_cell": c_pick["choice"],
+            "same_as_c_cell": cell == c_pick["choice"], "layer": layer, "value": None, "queue": [],
+            "why_not_final": None, "c_pick_sha256": sha_obj(c_pick), "cprime_rule_version": CP.CPRIME_RULE_VERSION,
+            "rule_version": R.RULE_VERSION, "fake": "SEL_FINAL_FAKE (replay test)"}
+
+
 def fake_picks(model, mc):
-    """SEL_FINAL_FAKE="LE:SE LC:SC" (replay tests only) -> {"E": pick, "C": pick} shaped like the ledger's."""
+    """SEL_FINAL_FAKE="LE:SE LC:SC[ SCP]" (replay tests only) -> {"E": pick, "C": pick, "Cp": pick} shaped like the
+    ledger's / sel_cprime's. SCP = the C prime strength at layer LC; absent -> SC (cprime_same)."""
     spec = os.environ.get("SEL_FINAL_FAKE")
     if spec is None:
         return None
     need(replay_mode(), "SEL_FINAL_FAKE is refused without SEL_REPLAY=1")
     parts = spec.split()
-    need(len(parts) == 2 and all(re.match(r"^\d+:\d+(\.\d+)?$", p) for p in parts),
-         "SEL_FINAL_FAKE %r is not 'LE:SE LC:SC'" % spec)
+    need(len(parts) in (2, 3) and all(re.match(r"^\d+:\d+(\.\d+)?$", p) for p in parts[:2])
+         and all(re.match(r"^\d+(\.\d+)?$", p) for p in parts[2:]),
+         "SEL_FINAL_FAKE %r is not 'LE:SE LC:SC[ SCP]'" % spec)
     out = {}
     for d, p in zip(("E", "C"), parts):
         l, s = int(p.split(":")[0]), float(p.split(":")[1])
@@ -155,6 +188,11 @@ def fake_picks(model, mc):
         need(g is not None and cell is not None, "SEL_FINAL_FAKE %s %s is not a cell of the rule grid of %s" % (d, p, model))
         out[d] = {"model": model, "direction": d, "final": True, "choice": cell, "chosen_layer": l,
                   "chosen_strength": g, "rule_version": R.RULE_VERSION, "fake": "SEL_FINAL_FAKE (replay test)"}
+    lc = out["C"]["chosen_layer"]
+    scp = float(parts[2]) if len(parts) == 3 else out["C"]["chosen_strength"]
+    cell = SA.grid_cell(mc, "C", lc, scp)
+    need(cell is not None, "SEL_FINAL_FAKE C prime %s at layer %d is not a cell of the rule grid of %s" % (parts[2:], lc, model))
+    out["Cp"] = fake_cprime(model, out["C"], cell, lc)
     return out
 
 
@@ -178,14 +216,43 @@ def pick_cell(p, model, d, mc):
     return c, l, s
 
 
+def cprime_cell_of(p, model, mc, c_cell, lc):
+    """The C prime cell of a usable C prime pick (SPEC7 1.1): final, choice a C cell of the C cell's layer on the rule
+    grid, picked against this C cell, both rule versions current; AdoptError otherwise."""
+    need(isinstance(p, dict) and p.get("model") == model, "%s C prime: the pick output is not for this model" % model)
+    need(p.get("final") is True, "%s C prime: the pick is not final (%s)" % (model, p.get("why_not_final")))
+    c = p.get("choice")
+    need(isinstance(c, str) and c not in ("", "none"), "%s C prime: the final pick has no choice" % model)
+    try:
+        dd, l, s = R.parse_cell_id(c)
+    except ValueError as e:
+        raise SA.AdoptError("%s C prime: choice %r: %s" % (model, c, e))
+    need(dd == "C" and l == lc and p.get("layer") == lc, "%s C prime: choice %s is not a C cell of the C layer %d" % (model, c, lc))
+    need(SA.grid_cell(mc, "C", l, s) == c, "%s C prime: choice %s is not a cell of the rule grid" % (model, c))
+    need(p.get("c_cell") == c_cell, "%s C prime: picked against C cell %r, the C pick is %s" % (model, p.get("c_cell"), c_cell))
+    need(p.get("same_as_c_cell") is (c == c_cell), "%s C prime: same_as_c_cell %r disagrees with the choice" % (model, p.get("same_as_c_cell")))
+    need(p.get("rule_version") == R.RULE_VERSION and p.get("cprime_rule_version") == CP.CPRIME_RULE_VERSION,
+         "%s C prime: rule_version %r / cprime_rule_version %r, the programs say %s / %s" % (
+             model, p.get("rule_version"), p.get("cprime_rule_version"), R.RULE_VERSION, CP.CPRIME_RULE_VERSION))
+    return c
+
+
 PICK_ESSENTIAL = ("model", "direction", "final", "choice", "chosen_layer", "chosen_strength", "rule_version")
+# SPEC7 1.3: what identifies the C prime pick (its c_pick_sha256 is not one: the C pick object carries an evidence list
+# that changes when score records are added without touching the choice).
+CPRIME_ESSENTIAL = ("choice", "c_cell", "final", "cprime_rule_version", "rule_version")
 SETTINGS_ESSENTIAL = ("schema", "model", "replay", "fake", "e_cell", "c_cell", "pair_cell", "same_layer", "e_layer",
-                      "e_strength", "c_layer", "c_strength", "rule_version")
+                      "e_strength", "c_layer", "c_strength", "rule_version", "cprime_cell", "cprime_same")
 
 
 def pick_essentials(p):
     """What identifies a pick: the chosen cell, that it is final, the rule version (not the evidence listing)."""
     return {k: p.get(k) for k in PICK_ESSENTIAL}
+
+
+def cprime_essentials(p):
+    """What identifies the C prime pick (SPEC7 1.3)."""
+    return {k: p.get(k) for k in CPRIME_ESSENTIAL}
 
 
 def pair_id(le, se, lc, sc):
@@ -207,11 +274,15 @@ def compute_settings(root, cfg, model):
     picks = fake_picks(model, mc) or {d: ledger_pick(root, model, d) for d in ("E", "C")}
     ce, le, se = pick_cell(picks["E"], model, "E", mc)
     cc, lc, sc = pick_cell(picks["C"], model, "C", mc)
+    if "Cp" not in picks:                      # asked only once the C pick is usable (sel_cprime refuses otherwise)
+        picks["Cp"] = cprime_pick(root, model)
+    cp = cprime_cell_of(picks["Cp"], model, mc, cc, lc)
     return {"schema": SCHEMA_SETTINGS, "model": model, "replay": replay_mode(), "fake": "fake" in picks["E"],
-            "pick_E": picks["E"], "pick_C": picks["C"],
-            "pick_E_sha256": sha_obj(picks["E"]), "pick_C_sha256": sha_obj(picks["C"]),
+            "pick_E": picks["E"], "pick_C": picks["C"], "pick_Cp": picks["Cp"],
+            "pick_E_sha256": sha_obj(picks["E"]), "pick_C_sha256": sha_obj(picks["C"]), "pick_Cp_sha256": sha_obj(picks["Cp"]),
             "e_cell": ce, "c_cell": cc, "pair_cell": pair_id(le, se, lc, sc), "same_layer": le == lc,
-            "e_layer": le, "e_strength": se, "c_layer": lc, "c_strength": sc, "rule_version": R.RULE_VERSION}
+            "e_layer": le, "e_strength": se, "c_layer": lc, "c_strength": sc, "rule_version": R.RULE_VERSION,
+            "cprime_cell": cp, "cprime_same": cp == cc, "cprime_rule_version": picks["Cp"]["cprime_rule_version"]}
 
 
 def settings_path(root, model):
@@ -225,6 +296,9 @@ def current_settings(root, cfg, model, write=False):
     p = settings_path(root, model)
     if p.exists():
         old = SA.load_json(p)
+        need(not (isinstance(old, dict) and old.get("schema") == SCHEMA_SETTINGS_V1),
+             "%s has schema %s: it was made before the C prime opponent existed (only replay trees can hold one); "
+             "nothing is migrated or deleted" % (p, SCHEMA_SETTINGS_V1))
         # "The pick changed" = another chosen cell, a pick that is no longer final, or another rule version. The rest of
         # the ledger's pick output may change without touching the choice (e.g. a human verdict recorded for an answer
         # the judge left open moves the baseline's score bounds); the stored pick objects must still carry their sha256.
@@ -233,9 +307,13 @@ def current_settings(root, cfg, model, write=False):
             po = old.get("pick_" + d) if isinstance(old, dict) else None
             same = same and isinstance(po, dict) and pick_essentials(po) == pick_essentials(st["pick_" + d]) \
                 and old.get("pick_%s_sha256" % d) == sha_obj(po)
+        po = old.get("pick_Cp") if isinstance(old, dict) else None
+        same = same and isinstance(po, dict) and cprime_essentials(po) == cprime_essentials(st["pick_Cp"]) \
+            and old.get("pick_Cp_sha256") == sha_obj(po) and old.get("cprime_rule_version") == st["cprime_rule_version"]
         need(same, "%s: the pick changed after final answers were generated (or the settings file was "
-             "edited): stored E %s / C %s, now E %s / C %s; the final tree of this model is invalid and is left as it "
-             "is" % (p, old.get("e_cell"), old.get("c_cell"), st["e_cell"], st["c_cell"]))
+             "edited): stored E %s / C %s / C prime %s, now E %s / C %s / C prime %s; the final tree of this model is "
+             "invalid and is left as it is" % (p, old.get("e_cell"), old.get("c_cell"), old.get("cprime_cell"),
+                                               st["e_cell"], st["c_cell"], st["cprime_cell"]))
         return old
     if write:
         st["created"] = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() + 8 * 3600)) + " Beijing"
@@ -245,24 +323,45 @@ def current_settings(root, cfg, model, write=False):
 
 # ------------------------------------------------------------------------------------------------ cells, arms, sets
 
+def keys_of(st):
+    """The cell keys of the settings: x, E, C, P, plus Cp when the C prime cell differs from the C cell."""
+    return CELL_KEYS if not st["cprime_same"] else tuple(k for k in CELL_KEYS if k != "Cp")
+
+
+def cprime_strength(st):
+    return R.parse_cell_id(st["cprime_cell"])[2]
+
+
 def cell_ids(st):
-    return {"x": "x", "E": st["e_cell"], "C": st["c_cell"], "P": st["pair_cell"]}
+    out = {"x": "x", "E": st["e_cell"], "C": st["c_cell"], "P": st["pair_cell"], "Cp": st["cprime_cell"]}
+    return {k: out[k] for k in keys_of(st)}
+
+
+def write_part(d, layer, strength):
+    """The engine's spelling of one write toward the rule's side (E: p, C: m); the C and C prime arms both use it."""
+    return "%s%d.w.%s%s" % (d, layer, "p" if d == "E" else "m", SA.strength_text(strength))
 
 
 def engine_arms(st):
     """Engine arm per cell key. Pair: lower layer first (the engine's grammar); equal layers E then C (same-layer entry)."""
     le, se, lc, sc = st["e_layer"], st["e_strength"], st["c_layer"], st["c_strength"]
-    pe = "E%d.w.p%s" % (le, SA.strength_text(se))
-    pc = "C%d.w.m%s" % (lc, SA.strength_text(sc))
+    pe = write_part("E", le, se)
+    pc = write_part("C", lc, sc)
     pair = "x:%s+%s" % ((pe, pc) if le <= lc else (pc, pe))
-    return {"x": "x", "E": "x:" + pe, "C": "x:" + pc, "P": pair}
+    out = {"x": "x", "E": "x:" + pe, "C": "x:" + pc, "P": pair}
+    if "Cp" in keys_of(st):
+        out["Cp"] = "x:" + write_part("C", lc, cprime_strength(st))
+    return out
 
 
 def expected_parts(st, key):
     """[(direction, layer, strength)] in the engine arm's order."""
     e = ("E", st["e_layer"], st["e_strength"])
     c = ("C", st["c_layer"], st["c_strength"])
-    return {"x": [], "E": [e], "C": [c], "P": [e, c] if st["e_layer"] <= st["c_layer"] else [c, e]}[key]
+    out = {"x": [], "E": [e], "C": [c], "P": [e, c] if st["e_layer"] <= st["c_layer"] else [c, e]}
+    if "Cp" in keys_of(st):
+        out["Cp"] = [("C", st["c_layer"], cprime_strength(st))]
+    return out[key]
 
 
 def arm_token(arm):
@@ -621,7 +720,8 @@ def ns_gen(ctx, key, st, path, dirs, cfg, fc, anchor):
 # ------------------------------------------------------------------------------------------------ adopt
 
 def parse_require(specs, cells):
-    """--require CELL=FILE[,FILE] -> {cell key: [paths]}; the cell must be one of the four of the settings."""
+    """--require CELL=FILE[,FILE] -> {cell key: [paths]}; the cell must be one of the cells of the settings (four, or
+    five with the C prime cell)."""
     by_id = {v: k for k, v in cells.items()}
     out = {}
     for s in specs:
@@ -651,7 +751,8 @@ def build_record(ctx, st, key, cell, items, ident, srcs):
     return {"schema": SCHEMA_RECORD, "kind": "answers", "model": ctx.model, "set": ctx.record_set, "cell": cell,
             "n_total": len(ctx.order), "order_sha256": ctx.order_sha, "order": list(ctx.order), "status": "complete",
             "settings": {"pick_E_sha256": st["pick_E_sha256"], "pick_C_sha256": st["pick_C_sha256"],
-                         "e_cell": st["e_cell"], "c_cell": st["c_cell"], "pair_cell": st["pair_cell"]},
+                         "pick_Cp_sha256": st["pick_Cp_sha256"], "e_cell": st["e_cell"], "c_cell": st["c_cell"],
+                         "pair_cell": st["pair_cell"], "cprime_cell": st["cprime_cell"]},
             "identity": ident, "source": srcs, "items": items}
 
 
@@ -751,7 +852,8 @@ def adopt(root, cfg, fc, model, set_name, require, check_only=False, log=print):
         if sl is not None:
             entry = {"file": fc["entries"]["samelayer"]["file"], "sha256": sl[0], "handover": sl[1]}
         else:
-            ek = {"tq": {"x": "tq_driver" if ctx.replay else "tq_freeze", "E": "tq_single", "C": "tq_single", "P": "tq_pair"},
+            ek = {"tq": {"x": "tq_driver" if ctx.replay else "tq_freeze", "E": "tq_single", "C": "tq_single", "P": "tq_pair",
+                         "Cp": "tq_single"},
                   "ns": {k: "ns" for k in CELL_KEYS}}[ctx.kind][key]
             entry = {"file": ents[ek][0], "sha256": ents[ek][1]}
         ident = {"prompt": fc["generation"]["prompt_label"], "max_new_tokens": ctx.max_new,
@@ -797,8 +899,11 @@ def cmd_shellvars(root, cfg, fc, model, set_name):
          "REPLAY": int(ctx.replay), "FINAL_DIR": final_dir(), "RAWD": ctx.raw, "GEND": ctx.gen_dir, "RECD": ctx.records,
          "BATCH": ctx.batch, "MAXNEW": ctx.max_new, "MAXTGT": ctx.max_tgt, "SEED": ctx.seed,
          "SAME_LAYER": int(st["same_layer"]), "LE": st["e_layer"], "SE": SA.strength_text(st["e_strength"]),
-         "LC": st["c_layer"], "SC": SA.strength_text(st["c_strength"]), "SETTINGS": rel_settings(model)}
-    for k in CELL_KEYS:
+         "LC": st["c_layer"], "SC": SA.strength_text(st["c_strength"]), "SETTINGS": rel_settings(model),
+         "CPRIME_SAME": int(st["cprime_same"])}
+    if "Cp" in cells:
+        v["SCP"] = SA.strength_text(cprime_strength(st))
+    for k in cells:
         v["CELL_" + k] = cells[k]
         v["ARM_" + k] = arms[k]
         v["OUT_" + k] = ctx.out_name(arms[k])
@@ -824,13 +929,14 @@ def cmd_status(root, cfg, fc, model):
     if not p.exists():
         print("%s: no settings.json (%s)" % (model, rel_settings(model)))
     st = current_settings(root, cfg, model)
-    print("%s: E %s  C %s  pair %s  same layer %s  rule %s%s" % (model, st["e_cell"], st["c_cell"], st["pair_cell"],
-                                                                st["same_layer"], st["rule_version"], "  (FAKE picks)" if st["fake"] else ""))
+    print("%s: E %s  C %s  pair %s  same layer %s  C prime %s (same as C: %s)  rule %s / cprime %s%s" % (
+        model, st["e_cell"], st["c_cell"], st["pair_cell"], st["same_layer"], st["cprime_cell"], st["cprime_same"],
+        st["rule_version"], st["cprime_rule_version"], "  (FAKE picks)" if st["fake"] else ""))
     cells = cell_ids(st)
     for s in SETS:
         ctx = SetCtx(root, cfg, fc, model, s)
         print("  %s (%s split %s, %d items, order %s)" % (s, ctx.kind, ctx.split, len(ctx.order), ctx.order_sha[:16]))
-        for k in CELL_KEYS:
+        for k in cells:
             gen = ctx.out_name(engine_arms(st)[k])
             rp = record_path(ctx, cells[k])
             sp = rp.with_name("scores.json")

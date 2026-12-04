@@ -10,17 +10,18 @@ no key option and runs only in --plan / --cache-only mode (sel_judge.Run refuses
 
 Subcommands (inside the container; python3 -I -B; paths relative to the project dir):
   export MODEL SET [--all-items] [--name NAME] [--dry]
-      Checks the picks against settings.json (sel_final.check_settings: both final, unchanged), the four answers
-      records (complete, cells of the picks, same order), the set's question file, and for every cell the answer
+      Checks the picks against settings.json (sel_final.check_settings: the three picks final, unchanged), the four
+      answers records (five with the C prime cell when it differs from the C cell; complete, cells of the picks, same
+      order), the set's question file, and for every cell the answer
       texts of the generation files the answers record names (sel_final.answer_texts: sha256, writes, the text rule
       gives the record's "answered"). Writes one judge input per cell
           <OUT>/final/<MODEL>/judge/inputs/<SET>/<CELL>__<all|row4>.json
       (engine layout: completed, model, conditions [one], condition_specs, evaluations with pair_id, question, gold,
       incorrect, best_answer, outputs, finished, rule_abstain) and the batch manifest (sel_judge.py format plus a
       "final" block) <OUT>/final/<MODEL>/judge/requests/<NAME>.json; NAME = final_<MODEL>_<SET>[_all].
-      Exported answers: every item of x, the E cell and the C cell (an unsubmitted answer is never sent: sel_judge's
-      unit gives it 0 without a request); the pair cell: the row-4 items only (x not answered AND E not answered),
-      every item with --all-items. Existing files are never overwritten with other content.
+      Exported answers: every item of x, the E cell, the C cell and the C prime cell (SPEC7 1.6: subset all, same
+      batch, same judges; an unsubmitted answer is never sent: sel_judge's unit gives it 0 without a request); the pair
+      cell: the row-4 items only (x not answered AND E not answered), every item with --all-items. Existing files are never overwritten with other content.
   judge --manifest M --config CFG [--second-config CFG2] --new-contract --screen none --full (--plan | --cache-only)
       --plan: sel_judge's work units in <JD>/work/<NAME>/ (what sel_judge_fill.py --batch NAME reads) and the plan
       <JD>/plans/<NAME>.json. --cache-only: the score records (refused before anything is written if any request has

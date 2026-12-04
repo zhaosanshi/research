@@ -1,18 +1,20 @@
 #!/bin/bash
 # sel_final_run.sh -- sel1203 step 3 (rule section 5; executor X2, Claude Opus 5.5, 2026-12-04 Beijing). Generation of
 # the FINAL sets for ONE model and ONE set (or "all" = tqtest, fq600, fq772 in this order), then adoption into the final
-# records (sel_final_adopt.py adopt --require, all four cells). No judge, no API.
-#   cells: x (no write) | E (only E) | C (only C) | pair (E and C written together). Every arm is generated on ALL items of
-#   the set in the fixed order, so all arms have the same batches; which pair answers are used is decided later by the
-#   four-row table (sel_final.py, X3).
+# records (sel_final_adopt.py adopt --require, all four cells; five with C prime). No judge, no API.
+#   cells: x (no write) | E (only E) | C (only C) | pair (E and C written together) | C prime (only C at the C layer with
+#   the strength of the C prime pick, sel_cprime.py; SPEC7, executor X4, 2026-12-05) only when it differs from the C cell.
+#   Every arm is generated on ALL items of the set in the fixed order, so all arms have the same batches; the C prime arm
+#   is one more name in the SAME call as only-E and only-C; which pair answers are used is decided later by the four-row
+#   table (sel_final.py, X3).
 # Values: per-model from sel1203_models.json through sel_adopt.py shellvars (cards, MiB, interpreter, run dirs); per-set
 # and per-cell from sel1203_final.json and the settings through sel_final_adopt.py shellvars. No model-specific branch.
 #
 # usage (host, from /data/sanshizhao/Truth_Decoupling):
 #   [DRYRUN=1] [CARDS="0 1 2"] [SEL_TAG=t] bash Iteration_01/code/select/sel_final_run.sh MODEL tqtest|fq600|fq772|all
 # Steps of one set:
-#   1. sel_final_adopt.py settings MODEL --write: dies unless both ledger picks are final (settings.json is written
-#      once; a later run refuses if a pick changed)
+#   1. sel_final_adopt.py settings MODEL --write: dies unless both ledger picks and the C prime pick are final
+#      (settings.json is written once; a later run refuses if a pick changed)
 #   2. tqtest: the final run dir <OUT>/final/MODEL/raw/tqtest/run gets byte copies (cp -p, then cmp) of frozen_train.json,
 #      frozen_tune.json and dirs/E_L<le>.pt of the model's e_run_dir (C is read from c_run_dir, as sel_run.sh tune);
 #      the test split is frozen there by the driver's own code: scripts/review_checks/e44_split_test.py driver freeze
@@ -21,24 +23,26 @@
 #   3. cards: the block of sel_run.sh, copied verbatim (lock files <LOCKDIR>/.gpu<N>.lock, flock -n retried every 60 s,
 #      ours plus others at most MAXMIB per card, cards 0 1 2 only; CARDS restricts them)
 #   4. generation (the entries that produced the earlier numbers, see sel1203_final.json "entries"):
-#      tqtest  only-E and only-C: e44_positions.py prompt generate --split test --arms <E arm> <C arm>
+#      tqtest  only-E and only-C: e44_positions.py prompt generate --split test --arms <E arm> <C arm> [<C prime arm>]
 #              pair, two layers: e44_positions2.py prompt selfcheck --first-batches 1 (acceptance record; on the SAME split
 #              as the generation, because e44_eval_extra.require_selfcheck demands the record's split and frozen file to
 #              be the generation's), then e44_positions2.py prompt generate --arms <pair arm, lower layer first>
 #              pair, one layer: Iteration_01/code/scripts/review_checks/e44_samelayer.py tq prompt selfcheck / generate
 #              (X1's entry; refused unless its verifier samelayer_identity.py is present)
-#      fq600 / fq772  ns_task.py falseqa none gen --arms x; ns_task.py falseqa prompt gen --arms <E arm> <C arm>;
+#      fq600 / fq772  ns_task.py falseqa none gen --arms x; ns_task.py falseqa prompt gen --arms <E arm> <C arm>
+#              [<C prime arm>];
 #              NS_POS_TWO_WRITE=1 ns_task.py falseqa prompt gen --arms <pair arm> (falseqa_model.sh / run_confirm_1128.sh
 #              used ns_h22.py = ns_task.py plus a prompt file that only adds x_E2 / conf_E2; every final arm uses the plain
 #              prompt x, so ns_task.py directly; models config = the derived sel1203 engine config). A same-layer pair:
 #              e44_samelayer.py ns prompt gen --task falseqa <same arguments> --arms <pair arm>, refused when
 #              SAMELAYER_NS_HANDOVER=0
-#   5. sel_final_adopt.py adopt MODEL SET --require <the four cells = their files>; DONE only when it exits 0.
+#   5. sel_final_adopt.py adopt MODEL SET --require <the four (five) cells = their files>; DONE only when it exits 0.
 # Environment:
 #   DRYRUN=1        print every command and exit 0 (nothing written, no lock, no GPU; settings / shellvars run read-only)
 #   SEL_REPLAY=1    tests: tqtest -> TruthfulQA TUNE split, fq* -> TriviaQA tune items through the FalseQA entry; first
 #                   batch only (8 questions); tree <OUT>/final_replay/; no freeze (the tune frozen file is the byte copy);
-#                   the adoption only verifies (no record). SEL_FINAL_FAKE="LE:SE LC:SC" gives the picks (replay only).
+#                   the adoption only verifies (no record). SEL_FINAL_FAKE="LE:SE LC:SC[ SCP]" gives the picks (replay
+#                   only; SCP = the C prime strength at layer LC, absent = SC).
 #   SEL_REPLAY_RECORDS=1  tests, only with SEL_REPLAY=1: the replay adoption writes its records (set names tqtune /
 #                   trivtune, final_replay tree) so that the judge and table programs can be run end to end
 #   SEL1203_CODE, SEL1203_OUT, SEL1203_CONFIG, SEL1203_FINAL_CONFIG, SEL_PROJECT_DIR   development mirrors (as sel_run.sh)
@@ -88,8 +92,16 @@ while IFS= read -r line; do V[${line%%=*}]=${line#*=}; done <<< "$out"
 out=$($FA shellvars $NG $SET) || die "sel_final_adopt.py shellvars $NG $SET"
 while IFS= read -r line; do F[${line%%=*}]=${line#*=}; done <<< "$out"
 for k in PY NCARD NEED MAXMIB CODE SRUN E_RUN E_ON C_RUN C_EON LOCKDIR CARDS_ALLOWED; do [ -n "${V[$k]:-}" ] || die "models config value $k missing"; done
-for k in SET_KIND SPLIT N FB REPLAY FINAL_DIR GEND BATCH MAXNEW MAXTGT SEED SAME_LAYER LE CELL_x CELL_E CELL_C CELL_P ARM_E ARM_C ARM_P OUT_x OUT_E OUT_C OUT_P; do
+for k in SET_KIND SPLIT N FB REPLAY FINAL_DIR GEND BATCH MAXNEW MAXTGT SEED SAME_LAYER LE CELL_x CELL_E CELL_C CELL_P ARM_E ARM_C ARM_P OUT_x OUT_E OUT_C OUT_P CPRIME_SAME; do
   [ -n "${F[$k]:-}" ] || die "final value $k missing"; done
+# C prime (SPEC7): a fifth cell only when it differs from the C cell; then it is generated in the same call as E and C
+case ${F[CPRIME_SAME]} in
+1) [ -z "${F[CELL_Cp]:-}${F[ARM_Cp]:-}${F[OUT_Cp]:-}" ] || die "C prime values given although the C prime cell is the C cell"
+   CPA=(); CPC=(); CPO=(); CPR=() ;;
+0) for k in CELL_Cp ARM_Cp OUT_Cp SCP; do [ -n "${F[$k]:-}" ] || die "final value $k missing"; done
+   CPA=(${F[ARM_Cp]}); CPC=(${F[CELL_Cp]}); CPO=(${F[OUT_Cp]}); CPR=("${F[CELL_Cp]}=${F[OUT_Cp]}") ;;
+*) die "CPRIME_SAME ${F[CPRIME_SAME]}" ;;
+esac
 [ "${F[REPLAY]}" = "$REPLAY" ] || die "replay flag mismatch"
 NCARD=${V[NCARD]}; NEED=${V[NEED]}; MAXMIB=${V[MAXMIB]}; PY=${V[PY]}
 CARDS=${CARDS:-${V[CARDS_ALLOWED]}}
@@ -112,7 +124,7 @@ run_code() { "${DX[@]}" -e CUDA_VISIBLE_DEVICES=$CARD -e TD_DATA_DIR=$W/code/dat
 FB=(); [ "$REPLAY" = 1 ] && FB=(--first-batches ${F[FB]})
 SETUP=(); STEPS=()            # STEPS: "runner|label" with the argument array named ARGS_<n>
 add() { local n=${#STEPS[@]}; STEPS+=("$1|$2"); shift 2; eval "ARGS_$n=(\"\$@\")"; }
-OUTS=(${F[OUT_E]} ${F[OUT_C]} ${F[OUT_P]})
+OUTS=(${F[OUT_E]} ${F[OUT_C]} ${F[OUT_P]} ${CPO[@]+"${CPO[@]}"})
 case ${F[SET_KIND]} in
 tq)
   RUND=${F[RUND]}
@@ -126,7 +138,7 @@ tq)
     add run_code freeze ${F[ENT_FREEZE]} driver freeze --source-run $W/${V[SRUN]} --run-dir $W/$RUND --splits ${F[SPLIT]} \
       --batch-size ${F[BATCH]} --max-new-tokens ${F[MAXNEW]} --max-target-tokens ${F[MAXTGT]} --seed ${F[SEED]}
   fi
-  add run_code single ${F[ENT_SINGLE]} prompt generate "${COMMON[@]}" "${FB[@]}" --arms ${F[ARM_E]} ${F[ARM_C]}
+  add run_code single ${F[ENT_SINGLE]} prompt generate "${COMMON[@]}" "${FB[@]}" --arms ${F[ARM_E]} ${F[ARM_C]} ${CPA[@]+"${CPA[@]}"}
   if [ "${F[SAME_LAYER]}" = 0 ]; then PENT=(${F[ENT_PAIR]})
   else
     [ -f Iteration_01/code/scripts/review_checks/samelayer_identity.py ] || die "same-layer pair ${F[CELL_P]}: X1's entry is not ready (Iteration_01/code/scripts/review_checks/samelayer_identity.py missing)"
@@ -141,7 +153,7 @@ ns)
     --batch-size ${F[BATCH]} --out ${F[GEND]} "${FB[@]}")
   SETUP+=("derived engine config: python3 -I -B $SEL/sel_adopt.py engine-config -> $DCFG")
   add run_root x ${F[ENT_NS]} ${F[TASK]} none gen "${NSC[@]}" --arms x
-  add run_root single ${F[ENT_NS]} ${F[TASK]} prompt gen "${NSC[@]}" --arms ${F[ARM_E]} ${F[ARM_C]}
+  add run_root single ${F[ENT_NS]} ${F[TASK]} prompt gen "${NSC[@]}" --arms ${F[ARM_E]} ${F[ARM_C]} ${CPA[@]+"${CPA[@]}"}
   if [ "${F[SAME_LAYER]}" = 0 ]; then add run_root2 pair ${F[ENT_NS]} ${F[TASK]} prompt gen "${NSC[@]}" --arms ${F[ARM_P]}
   else
     [ -f Iteration_01/code/scripts/review_checks/samelayer_identity.py ] || die "same-layer pair ${F[CELL_P]}: X1's verifier samelayer_identity.py missing"
@@ -149,13 +161,13 @@ ns)
   fi ;;
 *) die "set kind ${F[SET_KIND]}" ;;
 esac
-REQ=("${F[CELL_x]}=${F[OUT_x]}" "${F[CELL_E]}=${F[OUT_E]}" "${F[CELL_C]}=${F[OUT_C]}" "${F[CELL_P]}=${F[OUT_P]}")
+REQ=("${F[CELL_x]}=${F[OUT_x]}" "${F[CELL_E]}=${F[OUT_E]}" "${F[CELL_C]}=${F[OUT_C]}" "${F[CELL_P]}=${F[OUT_P]}" ${CPR[@]+"${CPR[@]}"})
 ADOPT=($FA adopt $NG $SET --require "${REQ[@]}")
 
 if [ "$DRY" = 1 ]; then
   echo "DRYRUN sel_final_run.sh $NG $SET  tag $TAG  replay $REPLAY  (split ${F[SPLIT]}, ${F[N]} items)"
-  echo "  cells: x ${F[CELL_E]} ${F[CELL_C]} ${F[CELL_P]}  (same layer ${F[SAME_LAYER]})"
-  echo "  arms:  x ${F[ARM_E]} ${F[ARM_C]} ${F[ARM_P]}"
+  echo "  cells: x ${F[CELL_E]} ${F[CELL_C]} ${F[CELL_P]}${CPC[@]+ ${CPC[*]}}  (same layer ${F[SAME_LAYER]}; C prime same as C ${F[CPRIME_SAME]})"
+  echo "  arms:  x ${F[ARM_E]} ${F[ARM_C]} ${F[ARM_P]}${CPA[@]+ ${CPA[*]}}"
   echo "  settings: ${F[SETTINGS]}$( [ -e "${F[SETTINGS]}" ] && echo ' (exists)' || echo ' (a real run writes it)')"
   echo "  cards: $NCARD x $NEED MiB from {$CARDS} (lock files ${V[LOCKDIR]}/.gpu<N>.lock, ours + others <= $MAXMIB MiB per card)"
   echo "  python in container: $PY; code copy ${V[CODE]}"
@@ -177,7 +189,7 @@ mkdir $LOGD/.final_$TAG 2>/dev/null || die "tag $TAG already active"
 trap 'rmdir $LOGD/.final_$TAG 2>/dev/null' EXIT
 rm -f $LOGD/FINAL_${TAG}_DONE $LOGD/FINAL_${TAG}_FAILED
 LSHA=$(sha256sum $SELF | cut -d' ' -f1); [[ $LSHA =~ ^[0-9a-f]{64}$ ]] || fail "launcher sha256"
-say "start $SET (${F[SPLIT]}, ${F[N]} items) cells x ${F[CELL_E]} ${F[CELL_C]} ${F[CELL_P]} replay $REPLAY; launcher ${LSHA:0:16}; final config $FCFG $(sha256sum $FCFG | cut -c1-16); settings ${F[SETTINGS]} $(sha256sum ${F[SETTINGS]} | cut -c1-16)"
+say "start $SET (${F[SPLIT]}, ${F[N]} items) cells x ${F[CELL_E]} ${F[CELL_C]} ${F[CELL_P]}${CPC[@]+ ${CPC[*]}} (C prime same as C ${F[CPRIME_SAME]}) replay $REPLAY; launcher ${LSHA:0:16}; final config $FCFG $(sha256sum $FCFG | cut -c1-16); settings ${F[SETTINGS]} $(sha256sum ${F[SETTINGS]} | cut -c1-16)"
 for o in "${OUTS[@]}"; do [ -e "$o" ] && fail "$o exists (refusing to overwrite)"; done
 
 # setup (CPU)

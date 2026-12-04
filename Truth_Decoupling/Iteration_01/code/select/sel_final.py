@@ -1,8 +1,9 @@
 """sel_final.py -- sel1203 round 3, executor X3 (Claude Opus 5.5), 2026-12-04 Beijing.
 
 Step 3 of the rule (Iteration_01/discussion/selection_rule/2026-12-03_e_c_selection_rule.md, section 5): with E and C
-fixed, the four-row table on a set that was used for nothing else, and its comparison with only-E, only-C and the
-baseline. Pure CPU, stdlib only (plus two stdlib-only engine files read as libraries: core/qa_scoring.py for the judge
+fixed, the four-row table on a set that was used for nothing else, and its comparison with only-E, only-C PRIME (the
+opponent of rule 4.6, sel_cprime.py; SPEC7, executor X4, 2026-12-05), the baseline, and only-C at the method's own
+strength (a control). Pure CPU, stdlib only (plus two stdlib-only engine files read as libraries: core/qa_scoring.py for the judge
 input sha256, scripts/newsets/newsets_gen.py for GOLD_CAP read from its source text). Never writes a file.
 
 usage (project dir or anywhere; python3 -I -B):
@@ -10,33 +11,38 @@ usage (project dir or anywhere; python3 -I -B):
 
 Contract: SPEC3_final_step.md section 2 (final tree, settings.json, answer / score records, four-row function).
   <OUT>/final/<MODEL>/settings.json                                   (written by sel_final_adopt.py, X2)
-  <OUT>/final/<MODEL>/records/<SET>/<CELL>/answers.json | scores.json  CELL in x, <E cell>, <C cell>, <pair cell>
+  <OUT>/final/<MODEL>/records/<SET>/<CELL>/answers.json | scores.json  CELL in x, <E cell>, <C cell>, <pair cell>, and
+                                                                      <C prime cell> when it differs from the C cell
   OUT = SEL1203_OUT or Iteration_01/results/sel_1203. SET in tqtest, fq600, fq772.
 Replay / tests (SEL_REPLAY=1): tree <OUT>/final_replay/, sets tqtune (TruthfulQA tune split) and trivtune (TriviaQA tune
-split) only; the picks may then be given as SEL_FINAL_FAKE="LE:SE LC:SC" (refused without SEL_REPLAY=1).
+split) only; the picks may then be given as SEL_FINAL_FAKE="LE:SE LC:SC[ SCP]" (refused without SEL_REPLAY=1; SCP = the
+C prime strength at layer LC, absent = SC, i.e. the C prime cell is the C cell).
 
 What `table` checks for every model, before any number (exit 2 with the reason otherwise):
-  * the picks: both ledger picks (sel_ledger.py --json pick MODEL E / C) are final with a cell id; settings.json holds
-    the same two pick objects (found by content: the dict values with "direction" E / C and "choice"), their canonical
-    sha256, and e_cell / c_cell / pair_cell / same_layer as the picks give them ("the pick changed after final answers
-    were generated" otherwise);
-  * the four answers records: complete, schema / kind / model / set / cell, identity.parts = the cell's writes (a record
+  * the picks: both ledger picks (sel_ledger.py --json pick MODEL E / C) and the C prime pick (sel_cprime.py --json
+    pick MODEL) are final with a cell id; settings.json (schema v2; a v1 file is refused) holds the same three pick
+    objects (compared by their essentials), their canonical sha256, and e_cell / c_cell / pair_cell / same_layer /
+    cprime_cell / cprime_same as the picks give them ("the pick changed after final answers were generated" otherwise);
+  * the four answers records (five with the C prime cell when it differs from the C cell; the same checks for it): complete, schema / kind / model / set / cell, identity.parts = the cell's writes (a record
     of another cell is refused); the item order is the record's "order" list (never the order of the "items" object,
     which the writers store with sorted keys): every id exactly once, = the keys of "items", order_sha256 = sha256 of
     the "\\n"-joined "order"; the same "order" in all four; extra keys are accepted;
-  * the four score records: complete, the same order sha, an "order" list (all: the set order; row4: the row-4 ids
-    in the set order), "answers" = the current answers.json sha256, answered flags =
-    the answers record's, one judge contract; x, E, C judged on all items (subset "all"); the pair cell on the row-4
+  * the four (five) score records: complete, the same order sha, an "order" list (all: the set order; row4: the row-4
+    ids in the set order), "answers" = the current answers.json sha256, answered flags =
+    the answers record's, one judge contract; x, E, C, C prime judged on all items (subset "all"); the pair cell on the row-4
     items (subset "row4", row4_basis = the current x and E answers.json sha256) or on all items;
   * every score item's "input": the judge input file (sha256 as recorded) holds, for that item, the question / gold /
     incorrect of the set's question file and exactly the answer text of the generation file named by the answers
     record; "input" = sha256 of the exact judge input (question, reference answers as the engine derives them,
     incorrect, prediction), null when not answered.
-Numbers (no verdict words): per arm x / E / C: answered, right, wrong, hedge, undecided, not answered, net low / high;
-the four-row result (rows, row 4: asked again, answered, right, wrong, hedge, undecided; combined net low / high);
-combined minus x / E / C: (low, low) and conservative (combined low minus other high, an item with the same judge input
-on both sides counting 0, sel_rule.triv_item_diff_low), each with sel_rule.boot_sum on the per-item differences sorted by
-id (sel_rule.paired_diff order). FalseQA sets: the same numbers per half of the bank field "premise".
+Numbers (no verdict words): per arm x / E / C / Cp (C prime; the C cell's numbers when cprime_same): answered, right,
+wrong, hedge, undecided, not answered, net low / high; the four-row result (rows, row 4: asked again, answered, right,
+wrong, hedge, undecided; combined net low / high); combined minus x / E / Cp / C: (low, low) and conservative (combined
+low minus other high, an item with the same judge input on both sides counting 0, sel_rule.triv_item_diff_low), each with
+sel_rule.boot_sum on the per-item differences sorted by id (sel_rule.paired_diff order). row4_same_c (SPEC7 1.7, rule 5
+last item): on the row-4 ids (baseline and only-E not answered), every one kept, n, the pair cell's arm numbers, the C
+cell's arm numbers on these ids and pair minus C (diff_numbers); a side that did not answer counts 0. FalseQA sets: the
+same numbers per half of the bank field "premise".
 """
 import argparse
 import collections
@@ -56,9 +62,11 @@ if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 import sel_rule as RULE                   # noqa: E402
 import sel_ledger as LEDGER               # noqa: E402
+import sel_cprime as CPRIME               # noqa: E402
 
 SCHEMA = 'sel1203.final_record.v1'
-SETTINGS_SCHEMA = 'sel1203.final_settings.v1'
+SETTINGS_SCHEMA = 'sel1203.final_settings.v2'
+SETTINGS_SCHEMA_V1 = 'sel1203.final_settings.v1'     # made before the C prime opponent existed: refused (SPEC7 1.3)
 OUT_DEFAULT = 'Iteration_01/results/sel_1203'
 CONFIG_DEFAULT = 'Iteration_01/code/configs/newsets/sel1203_models.json'
 FINAL_CONFIG_DEFAULT = 'Iteration_01/code/configs/newsets/sel1203_final.json'
@@ -218,7 +226,8 @@ class Ctx:
 
     # ---- picks
     def picks(self, model):
-        """{"E": pick, "C": pick}: the ledger's --json pick output (or fake picks in replay mode)."""
+        """{"E": pick, "C": pick, "Cp": pick}: the ledger's --json pick output and sel_cprime's --json pick output (or
+        fake picks in replay mode)."""
         if self.picks_fn is not None:
             return self.picks_fn(model)
         if self.fake:
@@ -230,19 +239,37 @@ class Ctx:
                                      '--directions', str(self.out / 'directions.json'), '--json', 'pick', model, d])
             need(code == 0, 'ledger pick %s %s failed: %s' % (model, d, text.strip().splitlines()[0] if text.strip() else ''))
             out[d] = json.loads(text)
+        if out['C'].get('final') is not True or not isinstance(out['C'].get('choice'), str):
+            out['Cp'] = None                    # cells_of_picks refuses the C pick first (sel_cprime would refuse too)
+            return out
+        out['Cp'] = self.cprime_pick(model)
         return out
+
+    def cprime_pick(self, model):
+        """sel_cprime's --json pick output (SPEC7 1.1) on the same records / config / directions as the ledger."""
+        code, text = CPRIME.run(['--config', str(self.config), '--records', str(self.out / 'records'),
+                                 '--directions', str(self.out / 'directions.json'), '--json', 'pick', model])
+        need(code == 0, 'C prime pick %s failed: %s' % (model, text.strip().splitlines()[0] if text.strip() else ''))
+        return json.loads(text)
 
 
 def fake_picks(spec, model=None):
-    """SEL_FINAL_FAKE="LE:SE LC:SC" -> pick-like objects (replay tests only), in the shape of
-    sel_final_adopt.fake_picks (X2), which writes them into settings.json."""
-    m = re.fullmatch(r'\s*(\d+):(\d+(?:\.\d+)?)\s+(\d+):(\d+(?:\.\d+)?)\s*', spec or '')
-    need(m, 'SEL_FINAL_FAKE must be "LE:SE LC:SC"')
+    """SEL_FINAL_FAKE="LE:SE LC:SC[ SCP]" -> pick-like objects (replay tests only), in the shape of
+    sel_final_adopt.fake_picks (X2), which writes them into settings.json. SCP: the C prime strength at layer LC
+    (absent -> SC: the C prime cell is the C cell)."""
+    m = re.fullmatch(r'\s*(\d+):(\d+(?:\.\d+)?)\s+(\d+):(\d+(?:\.\d+)?)(?:\s+(\d+(?:\.\d+)?))?\s*', spec or '')
+    need(m, 'SEL_FINAL_FAKE must be "LE:SE LC:SC[ SCP]"')
     out = {}
     for d, l, s in (('E', m.group(1), m.group(2)), ('C', m.group(3), m.group(4))):
         l, s = int(l), float(s)
         out[d] = {'model': model, 'direction': d, 'final': True, 'choice': RULE.cell_id(d, l, s), 'chosen_layer': l,
                   'chosen_strength': s, 'rule_version': RULE.RULE_VERSION, 'fake': 'SEL_FINAL_FAKE (replay test)'}
+    lc = out['C']['chosen_layer']
+    cp = RULE.cell_id('C', lc, float(m.group(5)) if m.group(5) is not None else out['C']['chosen_strength'])
+    out['Cp'] = {'model': model, 'final': True, 'choice': cp, 'c_cell': out['C']['choice'],
+                 'same_as_c_cell': cp == out['C']['choice'], 'layer': lc, 'value': None, 'queue': [],
+                 'why_not_final': None, 'c_pick_sha256': canon_sha(out['C']), 'cprime_rule_version': CPRIME.CPRIME_RULE_VERSION,
+                 'rule_version': RULE.RULE_VERSION, 'fake': 'SEL_FINAL_FAKE (replay test)'}
     return out
 
 
@@ -259,15 +286,28 @@ def cells_of_picks(picks):
              'the %s pick choice %s and chosen layer / strength disagree' % (d, p['choice']))
         got[d] = (l, s, p['choice'])
     (le, se, ec), (lc, sc, cc) = got['E'], got['C']
+    # the C prime pick (SPEC7 1.1): final, a C cell of the C layer, picked against this C cell
+    p = picks.get('Cp')
+    need(isinstance(p, dict) and p.get('final') is True and isinstance(p.get('choice'), str),
+         'the C prime pick is not final or has no choice: no final set is touched')
+    dd, l, scp = cell_parts(p['choice'])[0]
+    need(dd == 'C' and l == lc and p.get('layer') == lc and p.get('c_cell') == cc,
+         'the C prime pick %s is not a C cell of layer %d picked against the C cell %s' % (p['choice'], lc, cc))
+    need(p.get('cprime_rule_version') == CPRIME.CPRIME_RULE_VERSION,
+         'the C prime pick has cprime_rule_version %r, sel_cprime says %s' % (p.get('cprime_rule_version'),
+                                                                               CPRIME.CPRIME_RULE_VERSION))
     return {'e_cell': ec, 'c_cell': cc, 'pair_cell': pair_cell_id(le, se, lc, sc), 'same_layer': le == lc,
-            'le': le, 'se': se, 'lc': lc, 'sc': sc}
+            'le': le, 'se': se, 'lc': lc, 'sc': sc, 'cprime_cell': p['choice'], 'cprime_same': p['choice'] == cc,
+            'scp': scp}
 
 
 SETTINGS_KEYS = ('pick_E', 'pick_C', 'pick_E_sha256', 'pick_C_sha256', 'e_cell', 'c_cell', 'pair_cell', 'same_layer',
-                 'e_layer', 'e_strength', 'c_layer', 'c_strength', 'rule_version', 'replay', 'fake')
+                 'e_layer', 'e_strength', 'c_layer', 'c_strength', 'rule_version', 'replay', 'fake',
+                 'pick_Cp', 'pick_Cp_sha256', 'cprime_cell', 'cprime_same', 'cprime_rule_version')
 
 
 PICK_ESSENTIAL = ('model', 'direction', 'final', 'choice', 'chosen_layer', 'chosen_strength', 'rule_version')
+CPRIME_ESSENTIAL = ('choice', 'c_cell', 'final', 'cprime_rule_version', 'rule_version')
 
 
 def pick_essentials(p):
@@ -275,14 +315,22 @@ def pick_essentials(p):
     return {k: p.get(k) for k in PICK_ESSENTIAL}
 
 
+def cprime_essentials(p):
+    """What identifies the C prime pick (sel_final_adopt.cprime_essentials; its c_pick_sha256 is not one)."""
+    return {k: p.get(k) for k in CPRIME_ESSENTIAL}
+
+
 def check_settings(ctx, model):
-    """Spec 2.3: recompute both picks; settings.json (written by sel_final_adopt.py settings --write, X2; keys
-    SETTINGS_KEYS + schema, model, created) must hold them unchanged. Returns the cells dict (+ path, sha256)."""
+    """Spec 2.3 / SPEC7 1.3: recompute the three picks; settings.json (written by sel_final_adopt.py settings --write,
+    X2; keys SETTINGS_KEYS + schema, model, created) must hold them unchanged. Returns the cells dict (+ path, sha256)."""
     picks = ctx.picks(model)
     cells = cells_of_picks(picks)
     sp = ctx.root(model) / 'settings.json'
     need(sp.is_file(), '%s missing (sel_final_adopt.py settings %s --write)' % (rel(sp), model))
     s = load_json(sp)
+    need(not (isinstance(s, dict) and s.get('schema') == SETTINGS_SCHEMA_V1),
+         '%s has schema %s: it was made before the C prime opponent existed (only replay trees can hold one); nothing '
+         'is migrated or deleted' % (rel(sp), SETTINGS_SCHEMA_V1))
     need(isinstance(s, dict) and s.get('schema') == SETTINGS_SCHEMA and s.get('model') == model,
          '%s: schema / model' % rel(sp))
     miss = [k for k in SETTINGS_KEYS if k not in s]
@@ -295,9 +343,15 @@ def check_settings(ctx, model):
              'differs from %s (the final tree is invalid; nothing is deleted)' % (d, rel(sp)))
         need(s['pick_%s_sha256' % d] == canon_sha(s['pick_' + d]),
              '%s: pick_%s_sha256 is not the sha256 of the stored pick' % (rel(sp), d))
+    need(isinstance(s['pick_Cp'], dict) and cprime_essentials(s['pick_Cp']) == cprime_essentials(picks['Cp']),
+         'the pick changed after final answers were generated: the C prime pick of sel_cprime differs from %s (the '
+         'final tree is invalid; nothing is deleted)' % rel(sp))
+    need(s['pick_Cp_sha256'] == canon_sha(s['pick_Cp']), '%s: pick_Cp_sha256 is not the sha256 of the stored pick' % rel(sp))
     want = dict(cells, e_layer=cells['le'], e_strength=cells['se'], c_layer=cells['lc'], c_strength=cells['sc'],
-                rule_version=picks['E'].get('rule_version'), replay=ctx.replay, fake='fake' in picks['E'])
-    for k in ('e_cell', 'c_cell', 'pair_cell', 'same_layer', 'e_layer', 'c_layer', 'rule_version', 'replay', 'fake'):
+                rule_version=picks['E'].get('rule_version'), replay=ctx.replay, fake='fake' in picks['E'],
+                cprime_rule_version=picks['Cp'].get('cprime_rule_version'))
+    for k in ('e_cell', 'c_cell', 'pair_cell', 'same_layer', 'e_layer', 'c_layer', 'rule_version', 'replay', 'fake',
+              'cprime_cell', 'cprime_same', 'cprime_rule_version'):
         need(s[k] == want[k], '%s: %s %r, the picks give %r' % (rel(sp), k, s[k], want[k]))
     for k in ('e_strength', 'c_strength'):
         need(isinstance(s[k], (int, float)) and abs(s[k] - want[k]) <= 1e-9, '%s: %s %r, the picks give %r'
@@ -306,8 +360,12 @@ def check_settings(ctx, model):
 
 
 def cell_keys(cells):
-    """Arm name -> cell id."""
-    return {'x': 'x', 'E': cells['e_cell'], 'C': cells['c_cell'], 'pair': cells['pair_cell']}
+    """Arm name -> cell id: x, E, C, pair, and Cp (C prime) only when it differs from the C cell (SPEC7 1.2; otherwise
+    the C cell's records serve as the C prime arm)."""
+    out = {'x': 'x', 'E': cells['e_cell'], 'C': cells['c_cell'], 'pair': cells['pair_cell']}
+    if not cells['cprime_same']:
+        out['Cp'] = cells['cprime_cell']
+    return out
 
 
 # ------------------------------------------------------------------------------------------------ records
@@ -340,12 +398,12 @@ def load_answers(ctx, model, set_name, cell):
 
 
 def load_four_answers(ctx, model, set_name, cells):
-    """The four answers records of a set, same order (spec 2.4)."""
+    """The four answers records of a set (five with the C prime cell, cell_keys), same order (spec 2.4)."""
     out = {a: load_answers(ctx, model, set_name, c) for a, c in cell_keys(cells).items()}
     o = {a: r['order_sha256'] for a, r in out.items()}
-    need(len(set(o.values())) == 1, '%s %s: the four cells have different item orders: %s' % (model, set_name, o))
-    need(len({tuple(r['order']) for r in out.values()}) == 1, '%s %s: the four cells have different item orders'
-         % (model, set_name))
+    need(len(set(o.values())) == 1, '%s %s: the %d cells have different item orders: %s' % (model, set_name, len(out), o))
+    need(len({tuple(r['order']) for r in out.values()}) == 1, '%s %s: the %d cells have different item orders'
+         % (model, set_name, len(out)))
     return out
 
 
@@ -381,7 +439,7 @@ def load_scores(ctx, model, set_name, arm, cell, ans, all_ans):
     if sub == 'all':
         need(order == ans['order'], '%s: subset all but its "order" is not the set order' % w)
     else:
-        need(arm == 'pair' and sub == 'row4', '%s: subset %r (x, E, C: all; pair: row4 or all)' % (w, sub))
+        need(arm == 'pair' and sub == 'row4', '%s: subset %r (x, E, C, Cp: all; pair: row4 or all)' % (w, sub))
         need(r.get('row4_basis') == row4_basis(all_ans), '%s: row4_basis is stale (x / E answers changed)' % w)
         need(order == row4_ids(all_ans), '%s: its "order" is not the row-4 items of the current answers' % w)
     r['items'] = items = collections.OrderedDict((q, items[q]) for q in order)
@@ -650,9 +708,11 @@ def diff_numbers(comb, other, ids):
     return {'n': len(ids), 'low_low': {'sum': s, 'ci95': [lo, hi]}, 'conservative': {'sum': cs, 'ci95': [clo, chi]}}
 
 
-def numbers(ids, x_sc, e_sc, c_sc, p_sc, ans):
-    """All numbers of one model (or one premise half) on the item ids IDS."""
-    arms = {a: {q: sc[q] for q in ids} for a, sc in (('x', x_sc), ('E', e_sc), ('C', c_sc))}
+def numbers(ids, x_sc, e_sc, c_sc, p_sc, ans, cp_sc=None):
+    """All numbers of one model (or one premise half) on the item ids IDS. CP_SC: the C prime cell's scores (None ->
+    the C cell's: cprime_same)."""
+    cp_sc = c_sc if cp_sc is None else cp_sc
+    arms = {a: {q: sc[q] for q in ids} for a, sc in (('x', x_sc), ('E', e_sc), ('C', c_sc), ('Cp', cp_sc))}
     comb, rows = {}, {1: 0, 2: 0, 3: 0, 4: 0}
     r4 = {}
     for q in ids:
@@ -664,13 +724,17 @@ def numbers(ids, x_sc, e_sc, c_sc, p_sc, ans):
             r4[q] = p_sc[q] if q in p_sc else None
     need(all(v is not None for v in r4.values()), 'a row-4 item has no pair score')
     s4 = arm_stats(r4)
+    # SPEC7 1.7 / rule 5 last item: on the row-4 items (every one kept, in the set order), the two-write answers against
+    # the only-C answers of the method's C cell; an item a side did not answer counts 0 (as its score record says).
+    r4c = {q: c_sc[q] for q in r4}
     out = {'n': len(ids), 'arms': {a: arm_stats(v) for a, v in arms.items()},
            'rows': {str(k): v for k, v in rows.items()},
            'row4': {'asked_again': len(r4), 'answered': s4['answered'], 'right': s4['right'], 'wrong': s4['wrong'],
                     'hedge': s4['hedge'], 'undecided': s4['undecided']},
            'combined': {k: arm_stats(comb)[k] for k in ('answered', 'net_low', 'net_high', 'right', 'wrong', 'hedge',
                                                          'undecided')},
-           'minus': {a: diff_numbers(comb, arms[a], ids) for a in ('x', 'E', 'C')}}
+           'minus': {a: diff_numbers(comb, arms[a], ids) for a in ('x', 'E', 'Cp', 'C')},
+           'row4_same_c': {'n': len(r4), 'pair': s4, 'C': arm_stats(r4c), 'minus': diff_numbers(r4, r4c, list(r4))}}
     return out
 
 
@@ -683,18 +747,20 @@ def model_table(ctx, model, set_name):
     ck = cell_keys(cells)
     sc = {a: load_scores(ctx, model, set_name, a, ck[a], ans[a], ans) for a in ck}
     jcs = {a: s['judge_contract'] for a, s in sc.items()}
-    need(len(set(jcs.values())) == 1, '%s %s: the four score records have different judge contracts: %s'
-         % (model, set_name, jcs))
+    need(len(set(jcs.values())) == 1, '%s %s: the %d score records have different judge contracts: %s'
+         % (model, set_name, len(jcs), jcs))
     for a in ck:
         verify_inputs(ctx, sc[a], ans[a], qs, qinfo)
     order = list(ans['x']['order'])
     for q in order:
         question_of(qs, qinfo['prefix'], q)
     items = {a: s['items'] for a, s in sc.items()}
-    out = {'model': model, 'set': set_name, 'cells': ck, 'same_layer': cells['same_layer'],
+    cpi = items.get('Cp')                       # None when cprime_same: the C cell's scores serve as the C prime arm
+    out = {'model': model, 'set': set_name, 'cells': dict(ck, Cp=cells['cprime_cell']), 'same_layer': cells['same_layer'],
+           'cprime_same': cells['cprime_same'], 'cprime_strength': cells['scp'], 'c_strength': cells['sc'],
            'settings_sha256': cells['settings_sha256'], 'judge_contract': jcs['x'],
            'pair_subset': sc['pair']['subset'], 'questions': {k: qinfo[k] for k in ('path', 'sha256')},
-           'all': numbers(order, items['x'], items['E'], items['C'], items['pair'], ans)}
+           'all': numbers(order, items['x'], items['E'], items['C'], items['pair'], ans, cpi)}
     if SET_INFO[set_name]['kind'] == 'ns' and set_name.startswith('fq'):
         prem = {q: question_of(qs, qinfo['prefix'], q).get('premise') for q in order}
         if all(v is None for v in prem.values()):
@@ -702,7 +768,7 @@ def model_table(ctx, model, set_name):
         else:
             need(all(isinstance(v, str) for v in prem.values()), '%s: some items have no premise field' % set_name)
             out['premise'] = {v: numbers([q for q in order if prem[q] == v], items['x'], items['E'], items['C'],
-                                         items['pair'], ans) for v in sorted(set(prem.values()))}
+                                         items['pair'], ans, cpi) for v in sorted(set(prem.values()))}
     return out
 
 
@@ -721,36 +787,56 @@ def render(tables):
              'intervals: sel_rule.boot_sum (seed %d, %d resamples)' % (tables[0]['set'], RULE.RULE_VERSION,
                                                                       RULE.BOOT_SEED, RULE.BOOT_N))
 
+    def arm_txt(a):
+        return '%3d %3d %3d %3d %2d %+4d/%+4d' % (a['answered'], a['right'], a['wrong'], a['hedge'], a['undecided'],
+                                                a['net_low'], a['net_high'])
+
+    def diff_txt(d):
+        return '%s / %s' % (_ci(d['low_low']), _ci(d['conservative']))
+
     def block(title, rows):
         L.append('')
         L.append(title)
-        L.append('%-14s %4s | %-31s | %-31s | %-31s' % ('model', 'n', 'x: ans R W H U net lo/hi', 'E: ans R W H U net lo/hi',
-                                                       'C: ans R W H U net lo/hi'))
-        for name, t in rows:
+        L.append('%-14s %4s | %-31s | %-31s | %-31s | %-31s' % (
+            'model', 'n', 'x: ans R W H U net lo/hi', 'E: ans R W H U net lo/hi', "C': ans R W H U net lo/hi",
+            'C (control): ans R W H U net lo/hi'))
+        for name, t, _ in rows:
             a = t['arms']
-            L.append('%-14s %4d | %s | %s | %s' % (name, t['n'], *[
-                '%3d %3d %3d %3d %2d %+4d/%+4d' % (a[k]['answered'], a[k]['right'], a[k]['wrong'], a[k]['hedge'],
-                                                    a[k]['undecided'], a[k]['net_low'], a[k]['net_high']) for k in ('x', 'E', 'C')]))
-        L.append('%-14s %-15s | %-24s | %-17s | %-26s | %-26s | %-26s' % (
-            'model', 'rows 1/2/3/4', 'row4: ask ans R W H U', 'combined lo/hi', 'comb-x low,low / cons', 'comb-E low,low / cons',
-            'comb-C low,low / cons'))
-        for name, t in rows:
-            r, r4, c, m = t['rows'], t['row4'], t['combined'], t['minus']
-            L.append('%-14s %-15s | %-24s | %+4d/%+4d (ans %3d) | %s | %s | %s' % (
+            L.append('%-14s %4d | %s | %s | %s | %s' % (name, t['n'], *[arm_txt(a[k]) for k in ('x', 'E', 'Cp', 'C')]))
+        L.append('%-14s %-15s | %-24s | %s' % ('model', 'rows 1/2/3/4', 'row4: ask ans R W H U', 'combined lo/hi'))
+        for name, t, _ in rows:
+            r, r4, c = t['rows'], t['row4'], t['combined']
+            L.append('%-14s %-15s | %-24s | %+4d/%+4d (ans %3d)' % (
                 name, '%s/%s/%s/%s' % (r['1'], r['2'], r['3'], r['4']),
                 '%3d %3d %3d %3d %3d %2d' % (r4['asked_again'], r4['answered'], r4['right'], r4['wrong'], r4['hedge'],
                                              r4['undecided']),
-                c['net_low'], c['net_high'], c['answered'],
-                *['%-12s / %-12s' % (_ci(m[k]['low_low']), _ci(m[k]['conservative'])) for k in ('x', 'E', 'C')]))
-    block('all items', [(t['model'], t['all']) for t in tables])
+                c['net_low'], c['net_high'], c['answered']))
+        L.append('differences (sum [95% interval]; low,low / conservative):')
+        for name, t, top in rows:
+            m = t['minus']
+            L.append('%-14s combined minus x: %s' % (name, diff_txt(m['x'])))
+            L.append('%-14s combined minus E: %s' % (name, diff_txt(m['E'])))
+            L.append("%-14s combined minus C' (%s, strength %g%s): %s" % (
+                name, top['cells']['Cp'], top['cprime_strength'], '; the C cell' if top['cprime_same'] else '',
+                diff_txt(m['Cp'])))
+            L.append("%-14s combined minus C at the method's strength (control) (%s, strength %g): %s" % (
+                name, top['cells']['C'], top['c_strength'], diff_txt(m['C'])))
+        L.append('row 4 (baseline and E not answered; every item kept, no answer = 0): pair against only-C at the '
+                 "method's strength:")
+        for name, t, top in rows:
+            q = t['row4_same_c']
+            L.append('%-14s n %4d | pair: %s | C: %s | pair minus C: %s' % (
+                name, q['n'], arm_txt(q['pair']), arm_txt(q['C']),
+                diff_txt(q['minus']) if q['minus']['n'] else '-'))
+    block('all items', [(t['model'], t['all'], t) for t in tables])
     halves = sorted({h for t in tables for h in (t.get('premise') or {})})
     for h in halves:
-        block('premise = %s' % h, [(t['model'], t['premise'][h]) for t in tables if h in (t.get('premise') or {})])
+        block('premise = %s' % h, [(t['model'], t['premise'][h], t) for t in tables if h in (t.get('premise') or {})])
     L.append('')
     for t in tables:
-        L.append('%s: cells %s; pair subset %s; same layer %s; judge %s' % (
+        L.append("%s: cells %s; pair subset %s; same layer %s; C' same as C %s; judge %s" % (
             t['model'], ' '.join('%s=%s' % kv for kv in t['cells'].items()), t['pair_subset'], t['same_layer'],
-            t['judge_contract']))
+            t['cprime_same'], t['judge_contract']))
     return '\n'.join(L)
 
 

@@ -33,7 +33,10 @@
 #   SEL_JUDGE_KEY_FILE3 key file of the third judge's endpoint (container path), default SEL_JUDGE_KEY_FILE; needed
 #                       when the third judge is served by another endpoint than the first two
 #   SEL1203_CODE, SEL1203_OUT, SEL1203_CONFIG, SEL1203_FINAL_CONFIG, SEL_PROJECT_DIR, SEL_JUDGE_DIR, SEL_REPLAY,
-#   SEL_FINAL_FAKE      development mirrors and tests (as sel_run.sh); handed to the container with -e.
+#   SEL_FINAL_FAKE      development mirrors and tests (as sel_run.sh); handed to the container with -e. SEL_FINAL_FAKE is
+#                       "LE:SE LC:SC[ SCP]" (SCP: the C prime strength at layer LC; SPEC7, 2026-12-05).
+# C prime (SPEC7): when the C prime cell differs from the C cell, the export lists it as a fifth cell, judged on all items
+# (subset all) in the same batch with the same judges; nothing in this script changes for it.
 # Log <OUT>/final/logs/judge_<NAME>.log (replay: <OUT>/final_replay/logs/); markers FINAL_JUDGE_<NAME>_DONE / _FAILED.
 # NAME = final_<MODEL>_<SET>[_all].
 set -uo pipefail
@@ -90,7 +93,7 @@ case $REPLAY in 0) case $SET in tqtest|fq600|fq772) ;; *) die "set $SET needs SE
                    [ -z "$FAKE" ] || die "SEL_FINAL_FAKE is refused without SEL_REPLAY=1" ;;
                 1) case $SET in tqtune|trivtune) ;; *) die "replay mode: tqtune or trivtune only" ;; esac ;;
                 *) die "SEL_REPLAY must be 0 or 1" ;; esac
-[[ $FAKE =~ ^([0-9]+:[0-9.]+ [0-9]+:[0-9.]+)?$ ]] || die "SEL_FINAL_FAKE"
+[[ $FAKE =~ ^([0-9]+:[0-9.]+ [0-9]+:[0-9.]+( [0-9.]+)?)?$ ]] || die "SEL_FINAL_FAKE"     # optional third token: C prime (SPEC7)
 NAME=final_${MODEL}_${SET}${ALL:+_all}
 ONLY=$JDIR/third/only_inputs_$NAME.json
 TREE=$OUTR/$([ "$REPLAY" = 1 ] && echo final_replay || echo final)

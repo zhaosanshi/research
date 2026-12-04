@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -36,13 +37,24 @@ def fake_pick(d, l, s, model='m1'):
             'rule_version': RULE.RULE_VERSION, 'visited': [], 'rows': []}
 
 
+def cprime_pick(c_pick, s, model='m1'):
+    """A C prime pick shaped like sel_cprime's --json pick output (SPEC7 1.1) at the C pick's layer, strength S."""
+    l = c_pick['chosen_layer']
+    c = cid('C', l, s)
+    return {'model': model, 'final': True, 'choice': c, 'c_cell': c_pick['choice'], 'same_as_c_cell': c == c_pick['choice'],
+            'layer': l, 'value': 3, 'queue': [{'cell': c, 'strength': float(s), 'value': 3, 'verdict': 'qualified'}],
+            'why_not_final': None, 'c_pick_sha256': F.canon_sha(c_pick),
+            'cprime_rule_version': F.CPRIME.CPRIME_RULE_VERSION, 'rule_version': RULE.RULE_VERSION}
+
+
 class Fixture:
     """A temp project-like tree: config, question file, generation files, settings, answers / scores records.
 
-    spec: {item id: {arm: (answered, text, (lo, hi) or None)}}; arms x, E, C, pair. Texts are made unique per arm unless
-    given. kind 'tq' (set tqtest, e44 / frozen files) or 'ns' (set fq600, newsets files, premise field)."""
+    spec: {item id: {arm: (answered, text, (lo, hi) or None)}}; arms x, E, C, pair, Cp (C prime; default: C's tuple).
+    Texts are made unique per arm unless given. kind 'tq' (set tqtest, e44 / frozen files) or 'ns' (set fq600, newsets
+    files, premise field). scp: the C prime strength (None: the C cell is the C prime cell, four cells)."""
 
-    def __init__(self, tmp, spec, kind='tq', model='m1', le=15, se=2.0, lc=12, sc=0.5, replay=False):
+    def __init__(self, tmp, spec, kind='tq', model='m1', le=15, se=2.0, lc=12, sc=0.5, replay=False, scp=None):
         self.tmp = Path(tmp)
         self.kind = kind
         self.model = model
@@ -51,11 +63,15 @@ class Fixture:
             (replay, kind)]
         self.task = 'falseqa' if self.set == 'fq600' else 'triviaqa'
         self.le, self.se, self.lc, self.sc = le, se, lc, sc
-        self.fake = '%d:%g %d:%g' % (le, se, lc, sc)
+        self.scp = sc if scp is None else scp
+        self.fake = '%d:%g %d:%g' % (le, se, lc, sc) + ('' if scp is None else ' %g' % scp)
         if replay:
             self.picks = F.fake_picks(self.fake, model)
         else:
             self.picks = {'E': fake_pick('E', le, se), 'C': fake_pick('C', lc, sc)}
+            self.picks['Cp'] = cprime_pick(self.picks['C'], self.scp)
+        for q in spec:
+            spec[q].setdefault('Cp', spec[q]['C'])
         self.spec = spec
         self.ids = list(spec)
         self.eng = self.tmp / 'engine'
@@ -72,7 +88,9 @@ class Fixture:
         self.ctx = F.Ctx(self.out, self.models_cfg, self.final_cfg, self.eng, replay, picks_fn=lambda m: self.picks)
         self.cells = {'x': 'x', 'E': cid('E', le, se), 'C': cid('C', lc, sc),
                       'pair': F.pair_cell_id(le, se, lc, sc)}
-
+        if cid('C', lc, self.scp) != self.cells['C']:
+            self.cells['Cp'] = cid('C', lc, self.scp)
+        self.arms = list(self.cells)
     # ---- question file
     def qrow(self, q):
         return {'question': 'Question %s?' % q, 'gold': ['gold %s' % q, 'alt %s' % q], 'incorrect': ['bad %s' % q]}
@@ -100,7 +118,7 @@ class Fixture:
 
     # ---- generation files and records
     def parts_of(self, arm):
-        return {'x': [], 'E': [('E', self.le, self.se)], 'C': [('C', self.lc, self.sc)],
+        return {'x': [], 'E': [('E', self.le, self.se)], 'C': [('C', self.lc, self.sc)], 'Cp': [('C', self.lc, self.scp)],
                 'pair': [('E', self.le, self.se), ('C', self.lc, self.sc)]}[arm]
 
     def text(self, q, arm):
@@ -141,14 +159,16 @@ class Fixture:
                 'source': [{'path': str(p), 'sha256': F.sha_file(p), 'producer': 'fixture'}], 'items': items}
 
     def settings(self):
-        """The shape of sel_final_adopt.compute_settings (X2)."""
+        """The shape of sel_final_adopt.compute_settings (X2; schema v2 with the C prime pick, SPEC7)."""
         c = F.cells_of_picks(self.picks)
         return {'schema': F.SETTINGS_SCHEMA, 'model': self.model, 'replay': self.replay, 'fake': 'fake' in self.picks['E'],
-                'pick_E': self.picks['E'], 'pick_C': self.picks['C'],
+                'pick_E': self.picks['E'], 'pick_C': self.picks['C'], 'pick_Cp': self.picks['Cp'],
                 'pick_E_sha256': F.canon_sha(self.picks['E']), 'pick_C_sha256': F.canon_sha(self.picks['C']),
+                'pick_Cp_sha256': F.canon_sha(self.picks['Cp']),
                 'e_cell': c['e_cell'], 'c_cell': c['c_cell'], 'pair_cell': c['pair_cell'], 'same_layer': c['same_layer'],
                 'e_layer': c['le'], 'e_strength': c['se'], 'c_layer': c['lc'], 'c_strength': c['sc'],
-                'rule_version': RULE.RULE_VERSION, 'created': 'fixture'}
+                'rule_version': RULE.RULE_VERSION, 'cprime_cell': c['cprime_cell'], 'cprime_same': c['cprime_same'],
+                'cprime_rule_version': self.picks['Cp']['cprime_rule_version'], 'created': 'fixture'}
 
     def put(self, path, obj):
         """As the real writers (sel_adopt.dump, sel_judge.write_json_atomic): sorted keys on disk."""
@@ -158,7 +178,7 @@ class Fixture:
     def write_answers(self):
         root = self.ctx.root(self.model)
         self.put(root / 'settings.json', self.settings())
-        for arm in ('x', 'E', 'C', 'pair'):
+        for arm in self.arms:
             self.put(self.ctx.record_path(self.model, self.set, self.cells[arm], 'answers'), self.answers(arm))
 
     def judge_fake(self, all_items=False):
@@ -539,6 +559,225 @@ class TableTest(unittest.TestCase):
             F.answer_texts(F.load_answers(fx.ctx, fx.model, fx.set, fx.cells['E']))
 
 
+# SPEC7: the opponent single C prime. C (the method's strength) does not answer q4; the C prime cell (strength 0.25) has
+# its own answers. Hand-computed numbers in CprimeTest.test_five_cells_numbers.
+WORKED_CP = copy.deepcopy(WORKED)
+WORKED_CP[Q['q4']]['C'] = (0,)
+for _q, _v in zip(('q1', 'q2', 'q3', 'q4', 'q5', 'q6', 'q7', 'q8'),
+                  ((1, None, (1, 1)), (1, None, (-1, -1)), (0,), (1, None, (1, 1)), (1, None, (-1, 1)), (0,),
+                   (1, None, (0, 0)), (1, None, (1, 1)))):
+    WORKED_CP[Q[_q]]['Cp'] = _v
+
+
+class CprimeTest(unittest.TestCase):
+    """SPEC7 1.3 / 1.7 / 1.8 in sel_final.py: settings v2, the fifth cell, minus Cp, row4_same_c, the replay token."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def fx(self, spec=WORKED_CP, kind='tq', scp=0.25, **kw):
+        return Fixture(self.tmp, copy.deepcopy(spec), kind=kind, scp=scp, **kw).build()
+
+    def test_five_cells_numbers(self):
+        fx = self.fx()
+        out = F.model_table(fx.ctx, fx.model, fx.set)
+        self.assertEqual((out['cells']['Cp'], out['cprime_same'], out['cprime_strength']), ('C_L12_s0.25', False, 0.25))
+        self.assertEqual(sorted(p.name for p in fx.ctx.root(fx.model).joinpath('records', fx.set).iterdir()),
+                         sorted(fx.cells.values()))
+        self.assertEqual(len(fx.cells), 5)
+        t = out['all']
+        self.assertEqual(t['rows'], {'1': 2, '2': 1, '3': 2, '4': 3})              # the four-row function is unchanged
+        self.assertEqual((t['combined']['net_low'], t['combined']['net_high']), (0, 2))
+        cp = t['arms']['Cp']
+        self.assertEqual((cp['answered'], cp['right'], cp['wrong'], cp['hedge'], cp['undecided'], cp['not_answered'],
+                          cp['net_low'], cp['net_high']), (6, 3, 1, 1, 1, 2, 1, 3))
+        self.assertEqual(t['arms']['C']['net_low'], 7)
+        # combined minus C prime: per item (low, low) -2, +2, 0, 0, 0, 0, 0, -1; conservative q5 -1 - (+1) = -2
+        self.assertEqual((t['minus']['Cp']['low_low']['sum'], t['minus']['Cp']['conservative']['sum']), (-1, -3))
+        self.assertEqual(t['minus']['Cp']['n'], 8)
+        self.assertEqual((t['minus']['C']['low_low']['sum'], t['minus']['C']['conservative']['sum']), (-7, -7))
+        # row 4 = q4, q5, q6: pair (1,1) / (-1,1) / not answered; C not answered / (1,1) / (1,1)
+        r = t['row4_same_c']
+        self.assertEqual(r['n'], 3)
+        self.assertEqual((r['pair']['answered'], r['pair']['right'], r['pair']['undecided'], r['pair']['not_answered'],
+                          r['pair']['net_low'], r['pair']['net_high']), (2, 1, 1, 1, 0, 2))
+        self.assertEqual((r['C']['answered'], r['C']['right'], r['C']['not_answered'], r['C']['net_low'],
+                          r['C']['net_high']), (2, 2, 1, 2, 2))
+        # q4 +1 (only the pair answered), q5 -2, q6 -1 (only C answered): every row-4 item kept
+        self.assertEqual((r['minus']['n'], r['minus']['low_low']['sum'], r['minus']['conservative']['sum']), (3, -2, -2))
+        lo = RULE.boot_sum(RULE.paired_diff({Q['q4']: 0, Q['q5']: 1, Q['q6']: 1}, {Q['q4']: 1, Q['q5']: -1, Q['q6']: 0}))
+        self.assertEqual((r['minus']['low_low']['sum'], r['minus']['low_low']['ci95'][0], r['minus']['low_low']['ci95'][1]), lo)
+
+    def test_cprime_same_four_cells(self):
+        fx = self.fx(scp=None)
+        self.assertNotIn('Cp', fx.cells)
+        out = F.model_table(fx.ctx, fx.model, fx.set)
+        self.assertEqual((out['cells']['Cp'], out['cprime_same']), (out['cells']['C'], True))
+        self.assertEqual(sorted(p.name for p in fx.ctx.root(fx.model).joinpath('records', fx.set).iterdir()),
+                         sorted(set(fx.cells.values())))
+        self.assertEqual(len(list(fx.ctx.root(fx.model).joinpath('records', fx.set).iterdir())), 4)
+        t = out['all']
+        self.assertEqual(t['arms']['Cp'], t['arms']['C'])
+        self.assertEqual(t['minus']['Cp'], t['minus']['C'])
+        self.assertEqual(t['row4_same_c']['n'], 3)
+        txt = F.render([out])
+        self.assertIn("C' (C_L12_s0.50, strength 0.5; the C cell)", txt)
+
+    def test_premise_halves_carry_new_keys(self):
+        fx = self.fx(kind='ns')
+        out = F.model_table(fx.ctx, fx.model, fx.set)
+        h = out['premise']
+        self.assertEqual(sorted(h), ['false', 'valid'])
+        for v in h.values():
+            self.assertIn('Cp', v['arms'])
+            self.assertIn('Cp', v['minus'])
+            self.assertIn('row4_same_c', v)
+        self.assertEqual((h['false']['minus']['Cp']['low_low']['sum'], h['valid']['minus']['Cp']['low_low']['sum']), (-2, 1))
+        self.assertEqual((h['false']['row4_same_c']['n'], h['valid']['row4_same_c']['n']), (1, 2))
+        self.assertEqual((h['false']['row4_same_c']['minus']['low_low']['sum'],
+                          h['valid']['row4_same_c']['minus']['low_low']['sum']), (-2, 0))
+        self.assertEqual(out['all']['minus']['Cp']['low_low']['sum'], -1)
+
+    def test_render_order(self):
+        fx = self.fx()
+        txt = F.render([F.model_table(fx.ctx, fx.model, fx.set)])
+        lines = txt.splitlines()
+
+        def at(sub):
+            hit = [i for i, ln in enumerate(lines) if sub in ln]
+            self.assertTrue(hit, sub)
+            return hit[0]
+        order = [at("C': ans"), at('combined minus x:'), at('combined minus E:'), at("combined minus C' (C_L12_s0.25, strength 0.25)"),
+                 at("combined minus C at the method's strength (control) (C_L12_s0.50, strength 0.5)"), at('row 4 (baseline')]
+        self.assertEqual(order, sorted(order))
+        for w in ('passes', 'better', 'worse', 'significant'):
+            self.assertNotIn(w, txt)
+
+    def test_refuse_v1_settings(self):
+        fx = self.fx()
+        fx.ctx.root(fx.model).joinpath('settings.json').write_text(json.dumps(dict(fx.settings(), schema=F.SETTINGS_SCHEMA_V1)))
+        with self.assertRaisesRegex(F.FinalError, 'made before the C prime opponent existed'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_cprime_changed(self):
+        fx = self.fx()
+        fx.picks['Cp'] = cprime_pick(fx.picks['C'], 0.75)
+        with self.assertRaisesRegex(F.FinalError, 'pick changed'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_cprime_detail_change_is_not_a_pick_change(self):
+        fx = self.fx()
+        fx.picks['Cp'] = dict(fx.picks['Cp'], c_pick_sha256='0' * 64, value=9, queue=[])
+        self.assertEqual(F.model_table(fx.ctx, fx.model, fx.set)['cells']['Cp'], 'C_L12_s0.25')
+        fx.picks['Cp'] = dict(fx.picks['Cp'], cprime_rule_version='another')
+        with self.assertRaisesRegex(F.FinalError, 'cprime_rule_version'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_cprime_not_final_or_other_layer(self):
+        fx = self.fx()
+        fx.picks['Cp'] = dict(fx.picks['Cp'], final=False, choice=None)
+        with self.assertRaisesRegex(F.FinalError, 'C prime pick is not final'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+        fx.picks['Cp'] = dict(cprime_pick(fx.picks['C'], 0.25), choice='C_L13_s0.25')
+        with self.assertRaisesRegex(F.FinalError, 'not a C cell of layer 12'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_stored_cprime_edited(self):
+        fx = self.fx()
+        sp = fx.ctx.root(fx.model) / 'settings.json'
+        st = json.loads(sp.read_text())
+        st['pick_Cp']['queue'] = ['edited']
+        sp.write_text(json.dumps(st, sort_keys=True))
+        with self.assertRaisesRegex(F.FinalError, 'pick_Cp_sha256'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_cprime_records(self):
+        fx = self.fx()
+        fx.path('Cp', 'scores').unlink()
+        with self.assertRaisesRegex(F.FinalError, 'scores record missing'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+        shutil.rmtree(self.tmp)
+        self.tmp = tempfile.mkdtemp()
+        fx = self.fx()
+
+        def rev(r):
+            r['order'] = list(reversed(r['order']))
+            r['order_sha256'] = F.order_sha(r['order'])
+        fx.edit('Cp', 'answers', rev)
+        with self.assertRaisesRegex(F.FinalError, 'different item orders'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+        shutil.rmtree(self.tmp)
+        self.tmp = tempfile.mkdtemp()
+        fx = self.fx()
+        fx.edit('Cp', 'scores', lambda r: r.update(subset='row4'))
+        with self.assertRaisesRegex(F.FinalError, 'subset'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+        shutil.rmtree(self.tmp)
+        self.tmp = tempfile.mkdtemp()
+        fx = self.fx()
+        fx.edit('Cp', 'scores', lambda r: r['items'][Q['q1']].update(input='0' * 64))
+        with self.assertRaisesRegex(F.FinalError, 'does not match the answer it scores'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+        shutil.rmtree(self.tmp)
+        self.tmp = tempfile.mkdtemp()
+        fx = self.fx()
+
+        def jc(r):
+            r['judge_contract'] = 'other'
+            r['identity']['judge_contract'] = 'other'
+        fx.edit('Cp', 'scores', jc)
+        with self.assertRaisesRegex(F.FinalError, '5 score records have different judge contracts'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_replay_token(self):
+        p = F.fake_picks('15:2 12:0.5 0.25', 'm1')
+        self.assertEqual((p['Cp']['choice'], p['Cp']['c_cell'], p['Cp']['same_as_c_cell']), ('C_L12_s0.25', 'C_L12_s0.50', False))
+        self.assertEqual(p['Cp']['c_pick_sha256'], F.canon_sha(p['C']))
+        p2 = F.fake_picks('15:2 12:0.5', 'm1')
+        self.assertEqual((p2['Cp']['choice'], p2['Cp']['same_as_c_cell']), ('C_L12_s0.50', True))
+        self.assertEqual({k: p[k] for k in ('E', 'C')}, {k: p2[k] for k in ('E', 'C')})
+        for bad in ('15:2 12:0.5 x', '15:2 12:0.5 12:0.25', '15:2 12:0.5 0.25 1'):
+            with self.assertRaises(F.FinalError):
+                F.fake_picks(bad, 'm1')
+        fx = Fixture(self.tmp, copy.deepcopy(WORKED_CP), kind='tq', replay=True, scp=0.25).build()
+        self.assertEqual(fx.fake, '15:2 12:0.5 0.25')
+        out = F.model_table(fx.ctx, fx.model, fx.set)
+        self.assertEqual((out['cells']['Cp'], out['all']['minus']['Cp']['low_low']['sum']), ('C_L12_s0.25', -1))
+
+    def test_real_cprime_pick_from_sel_cprime(self):
+        """The C prime pick read through sel_cprime.run on a synthetic records tree (test_sel_cprime's C tree; no
+        monkeypatching of sel_cprime): accepted with the ledger's own C pick, cell C_L3_s0.75."""
+        import sel_ledger
+        import test_sel_cprime as TC
+        t = TC.build_c_tree(self.tmp)
+        TC.CprimeCase.all_scores(SimpleNamespace(t=t), [2, 5, 4, 0, 0, 3, 0, 0])
+        t.lines('C_L3_s0.50', *TC.OUT)
+        t.lines('C_L3_s0.75', *TC.QUALIFIED)
+        ctx = F.Ctx(self.tmp, t.cfg, Path(self.tmp) / 'final.json', Path(self.tmp) / 'engine', False)
+        cp = ctx.cprime_pick(TC.MODEL)
+        self.assertEqual((cp['final'], cp['choice'], cp['c_cell']), (True, 'C_L3_s0.75', TC.C_CELL))
+        code, text = sel_ledger.run(['--config', t.cfg, '--records', t.rec, '--directions', t.dirs, '--json', 'pick',
+                                     TC.MODEL, 'C'])
+        self.assertEqual(code, 0, text)
+        cpick = json.loads(text)
+        self.assertEqual(cp['c_pick_sha256'], F.canon_sha(cpick))
+        c = F.cells_of_picks({'E': fake_pick('E', 3, 2.0, TC.MODEL), 'C': cpick, 'Cp': cp})
+        self.assertEqual((c['cprime_cell'], c['cprime_same'], c['scp']), ('C_L3_s0.75', False, 0.75))
+        t.lines('C_L3_s0.50', *TC.QUALIFIED)                     # the top cell qualifies now -> another choice
+        self.assertEqual(ctx.cprime_pick(TC.MODEL)['choice'], 'C_L3_s0.50')
+
+    def test_cprime_essentials_same_in_both_programs(self):
+        import sel_final_adopt
+        self.assertEqual(tuple(F.CPRIME_ESSENTIAL), tuple(sel_final_adopt.CPRIME_ESSENTIAL))
+        self.assertEqual(F.SETTINGS_SCHEMA, sel_final_adopt.SCHEMA_SETTINGS)
+        p = F.fake_picks('15:2 12:0.5 0.25', 'm1')['Cp']
+        self.assertEqual(F.cprime_essentials(p), sel_final_adopt.cprime_essentials(p))
+        self.assertNotIn('c_pick_sha256', F.CPRIME_ESSENTIAL)
+
+
 class ReplayFileTest(unittest.TestCase):
     """First-batch generation files (engine replay output): refused in final mode, accepted in replay mode; a file
     that lacks an item of the record is refused in both."""
@@ -614,8 +853,12 @@ class ReplayFileTest(unittest.TestCase):
 
 class CliTest(unittest.TestCase):
     def test_fake_without_replay_refused(self):
+        self.fake_refused('15:2 12:0.5')
+        self.fake_refused('15:2 12:0.5 0.25')         # the C prime token (SPEC7 1.8) is refused the same way
+
+    def fake_refused(self, fake):
         import subprocess
-        env = dict(os.environ, SEL_FINAL_FAKE='15:2 12:0.5', SEL_REPLAY='0')
+        env = dict(os.environ, SEL_FINAL_FAKE=fake, SEL_REPLAY='0')
         p = subprocess.Popen([sys.executable, '-I', '-B', str(HERE / 'sel_final.py'), 'table', '--set', 'tqtest', 'm1'],
                              env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
         try:

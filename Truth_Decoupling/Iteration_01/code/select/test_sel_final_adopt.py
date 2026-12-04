@@ -62,6 +62,16 @@ def pick(d, l, s, final=True, choice=True):
             "chosen_strength": s, "rule_version": R.RULE_VERSION, "rows": [], "visited": []}
 
 
+def cpick(c, s):
+    """A C prime pick shaped like sel_cprime's --json pick output (SPEC7 1.1) at the C pick C's layer, strength S."""
+    l = c["chosen_layer"]
+    cell = R.cell_id("C", l, s)
+    return {"model": M, "final": True, "choice": cell, "c_cell": c["choice"], "same_as_c_cell": cell == c["choice"],
+            "layer": l, "value": 5, "queue": [{"cell": cell, "strength": s, "value": 5, "verdict": "qualified"}],
+            "why_not_final": None, "c_pick_sha256": F.sha_obj(c), "cprime_rule_version": F.CP.CPRIME_RULE_VERSION,
+            "rule_version": R.RULE_VERSION}
+
+
 def text_of(i, cell):
     k = int(i[1:])
     if cell == "x":
@@ -130,6 +140,10 @@ class Fix:
         self.fc = fc
         wj(r, F.FINAL_CONFIG, fc)
         self.picks = {"E": pick("E", 4, 2.0), "C": pick("C", 6, 0.5)}
+        self.scp = None          # C prime strength; None -> the C pick's strength (cprime_same); picks["Cp"] overrides
+
+    def cprime(self):
+        return self.picks.get("Cp") or cpick(self.picks["C"], self.scp if self.scp is not None else self.picks["C"]["chosen_strength"])
 
     def frozen_obj(self, split, ids, ident=ISHA, xtext=None):
         return {"phase": "freeze", "split": split, "pilot": False, "completed": True, "execution_complete": True,
@@ -217,10 +231,13 @@ class Base(unittest.TestCase):
         self.f = Fix()
         self._orig = F.ledger_pick
         F.ledger_pick = lambda root, model, d: json.loads(json.dumps(self.f.picks[d]))
+        self._orig_cp = F.cprime_pick
+        F.cprime_pick = lambda root, model: json.loads(json.dumps(self.f.cprime()))
         self._orig_sl = F.samelayer_module
 
     def tearDown(self):
         F.ledger_pick = self._orig
+        F.cprime_pick = self._orig_cp
         F.samelayer_module = self._orig_sl
         shutil.rmtree(self.f.root, ignore_errors=True)
 
@@ -238,10 +255,11 @@ class Base(unittest.TestCase):
             shutil.copy(src, dst)
         else:
             wj(self.f.root, ctx.frozen, self.f.frozen_obj("test", TEST))
-        g = {k: self.f.tq_gen(ctx, k, st) for k in ("E", "C", "P")}
+        keys = [k for k in F.keys_of(st) if k != "x"]
+        g = {k: self.f.tq_gen(ctx, k, st) for k in keys}
         if not st["same_layer"]:
             self.f.selfcheck(ctx, st)
-        req = ["x=%s" % ctx.frozen] + ["%s=%s" % (F.cell_ids(st)[k], g[k]) for k in ("E", "C", "P")]
+        req = ["x=%s" % ctx.frozen] + ["%s=%s" % (F.cell_ids(st)[k], g[k]) for k in keys]
         return ctx, st, g, req
 
 
@@ -493,8 +511,8 @@ class TestAdoptTQ(Base):
             self.assertEqual(rc, 0, err)
             self.assertEqual(out.count(" same:"), 4, out)
             ctx = self.ctx("fq600")
-            g = {k: self.f.ns_gen(ctx, k, st) for k in F.CELL_KEYS}
-            rc, out, err = run(self.f, "adopt", M, "fq600", "--require", *["%s=%s" % (F.cell_ids(st)[k], g[k]) for k in F.CELL_KEYS])
+            g = {k: self.f.ns_gen(ctx, k, st) for k in F.keys_of(st)}
+            rc, out, err = run(self.f, "adopt", M, "fq600", "--require", *["%s=%s" % (F.cell_ids(st)[k], g[k]) for k in F.keys_of(st)])
             self.assertEqual(rc, 0, err)
             r = json.loads((Path(self.f.root) / SA.OUT / "final_replay" / M / "records" / "trivtune" / "x" / "answers.json").read_text())
             self.assertEqual((r["set"], r["order"]), ("trivtune", TRIV[:8]))
@@ -598,8 +616,8 @@ class TestAdoptNS(Base):
         run(self.f, "settings", M, "--write")
         st = self.f.settings()
         ctx = self.ctx(s)
-        g = {k: self.f.ns_gen(ctx, k, st) for k in F.CELL_KEYS}
-        return ctx, st, g, ["%s=%s" % (F.cell_ids(st)[k], g[k]) for k in F.CELL_KEYS]
+        g = {k: self.f.ns_gen(ctx, k, st) for k in F.keys_of(st)}
+        return ctx, st, g, ["%s=%s" % (F.cell_ids(st)[k], g[k]) for k in F.keys_of(st)]
 
     def test_happy(self):
         for s, ids in (("fq600", FQ6), ("fq772", FQ7)):
@@ -649,9 +667,9 @@ class TestAdoptNS(Base):
             st = self.f.settings()
             self.assertEqual(ctx.out_name("x"), "%s/s%s.x.json" % (ctx.gen_dir, F.order_sha(TRIV[:8])[:12]))
             self.assertIn("final_replay", ctx.gen_dir)
-            g = {k: self.f.ns_gen(ctx, k, st) for k in F.CELL_KEYS}
+            g = {k: self.f.ns_gen(ctx, k, st) for k in F.keys_of(st)}
             run(self.f, "settings", M, "--write")
-            rc, out, err = run(self.f, "adopt", M, "fq772", "--require", *["%s=%s" % (F.cell_ids(st)[k], g[k]) for k in F.CELL_KEYS])
+            rc, out, err = run(self.f, "adopt", M, "fq772", "--require", *["%s=%s" % (F.cell_ids(st)[k], g[k]) for k in F.keys_of(st)])
             self.assertEqual(rc, 0, err)
             self.assertEqual(out.count("checked"), 4)
 
@@ -677,6 +695,285 @@ class TestShellvarsStatus(Base):
         rc, out, err = run(self.f, "status", M)
         self.assertEqual(rc, 0, err)
         self.assertIn("complete n 12 order same", out)
+
+
+class TestCprime(Base):
+    """SPEC7: the third pick (single C prime), settings v2, the fifth cell, the replay token."""
+
+    def test_settings_v2_and_recheck(self):
+        self.f.scp = 0.25
+        rc, out, err = run(self.f, "settings", M, "--write")
+        self.assertEqual(rc, 0, err)
+        st = json.loads((Path(self.f.root) / F.rel_settings(M)).read_text())
+        self.assertEqual(st["schema"], "sel1203.final_settings.v2")
+        self.assertEqual(st["pick_Cp"], self.f.cprime())
+        self.assertEqual(st["pick_Cp_sha256"], F.sha_obj(self.f.cprime()))
+        self.assertEqual((st["cprime_cell"], st["cprime_same"], st["cprime_rule_version"]),
+                         ("C_L6_s0.25", False, F.CP.CPRIME_RULE_VERSION))
+        self.assertEqual(run(self.f, "settings", M)[0], 0)
+        # another evidence listing / c_pick_sha256 with the same choice is NOT a changed pick
+        self.f.picks["Cp"] = dict(cpick(self.f.picks["C"], 0.25), c_pick_sha256="0" * 64, value=7, queue=[])
+        rc, out, err = run(self.f, "settings", M)
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(json.loads(out)["pick_Cp_sha256"], st["pick_Cp_sha256"])       # the stored settings are returned
+        # another choice is
+        self.f.picks["Cp"] = cpick(self.f.picks["C"], 0.75)
+        rc, _, err = run(self.f, "settings", M)
+        self.assertEqual(rc, 2)
+        self.assertIn("the pick changed after final answers were generated", err)
+        self.assertIn("C prime C_L6_s0.25", err)
+        # the C prime pick turning out to be the C cell is a change too (cprime_same)
+        self.f.picks["Cp"] = cpick(self.f.picks["C"], 0.5)
+        self.assertEqual(run(self.f, "settings", M)[0], 2)
+        # a stored C prime pick that no longer has its sha256 (file edited)
+        self.f.picks.pop("Cp")
+        sp = Path(self.f.root) / F.rel_settings(M)
+        keep = sp.read_text()
+        s2 = json.loads(keep)
+        s2["pick_Cp"]["queue"] = ["edited"]
+        sp.write_text(json.dumps(s2, sort_keys=True))
+        rc, _, err = run(self.f, "settings", M)
+        self.assertEqual(rc, 2)
+        self.assertIn("the settings file was", err)
+        sp.write_text(keep)
+        self.assertEqual(run(self.f, "settings", M)[0], 0)
+
+    def test_v1_settings_refused(self):
+        run(self.f, "settings", M, "--write")
+        sp = Path(self.f.root) / F.rel_settings(M)
+        s1 = json.loads(sp.read_text())
+        s1["schema"] = "sel1203.final_settings.v1"
+        for k in ("pick_Cp", "pick_Cp_sha256", "cprime_cell", "cprime_same", "cprime_rule_version"):
+            s1.pop(k)
+        sp.write_text(json.dumps(s1, sort_keys=True))
+        for argv in (("settings", M), ("settings", M, "--write"), ("shellvars", M, "tqtest")):
+            rc, _, err = run(self.f, *argv)
+            self.assertEqual(rc, 2, argv)
+            self.assertIn("made before the C prime opponent existed", err)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+        self.assertEqual(json.loads(sp.read_text())["schema"], "sel1203.final_settings.v1")    # nothing migrated
+
+    def test_cprime_pick_refusals(self):
+        c = self.f.picks["C"]
+        for p, why in ((dict(cpick(c, 0.25), final=False, choice=None), "not final"),
+                       (dict(cpick(c, 0.25), choice=None), "no choice"),
+                       (dict(cpick(c, 0.25), choice="C_L5_s0.25"), "not a C cell of the C layer 6"),
+                       (dict(cpick(c, 0.25), choice="C_L6_s0.30"), "rule grid"),
+                       (dict(cpick(c, 0.25), c_cell="C_L6_s1.00"), "picked against"),
+                       (dict(cpick(c, 0.25), same_as_c_cell=True), "same_as_c_cell"),
+                       (dict(cpick(c, 0.25), cprime_rule_version="old"), "cprime_rule_version"),
+                       (dict(cpick(c, 0.25), model="m2"), "not for this model")):
+            self.f.picks["Cp"] = p
+            rc, _, err = run(self.f, "settings", M, "--write")
+            self.assertEqual(rc, 2, why)
+            self.assertIn(why, err)
+            self.assertFalse((Path(self.f.root) / F.rel_settings(M)).exists())
+
+    def test_cells_arms_parts(self):
+        st = self.f.settings()
+        self.assertTrue(st["cprime_same"])
+        self.assertEqual(sorted(F.cell_ids(st)), sorted(("x", "E", "C", "P")))
+        self.assertNotIn("Cp", F.engine_arms(st))
+        self.f.scp = 0.25
+        st = self.f.settings()
+        self.assertEqual(F.cell_ids(st)["Cp"], "C_L6_s0.25")
+        self.assertEqual(F.engine_arms(st)["Cp"], "x:C6.w.m0.25")
+        self.assertEqual(F.engine_arms(st)["C"], "x:C6.w.m0.5")
+        self.assertEqual(F.expected_parts(st, "Cp"), [("C", 6, 0.25)])
+
+    def test_shellvars(self):
+        run(self.f, "settings", M, "--write")
+        rc, out, err = run(self.f, "shellvars", M, "tqtest")
+        self.assertEqual(rc, 0, err)
+        v = dict(l.split("=", 1) for l in out.strip().split("\n"))
+        self.assertEqual(v["CPRIME_SAME"], "1")
+        for k in ("CELL_Cp", "ARM_Cp", "OUT_Cp", "SCP"):
+            self.assertNotIn(k, v)
+        self.tearDown()
+        self.setUp()
+        self.f.scp = 0.25
+        run(self.f, "settings", M, "--write")
+        for s in F.SETS:
+            rc, out, err = run(self.f, "shellvars", M, s)
+            self.assertEqual(rc, 0, err)
+            v = dict(l.split("=", 1) for l in out.strip().split("\n"))
+            self.assertEqual((v["CPRIME_SAME"], v["CELL_Cp"], v["ARM_Cp"], v["SCP"]), ("0", "C_L6_s0.25", "x:C6.w.m0.25", "0.25"))
+            self.assertEqual(v["OUT_Cp"], self.ctx(s).out_name("x:C6.w.m0.25"))
+            for x in v.values():
+                self.assertRegex(x, r"^[A-Za-z0-9_./:+-]*$")
+
+    def test_adopt_five_cells_tq(self):
+        self.f.scp = 0.25
+        run(self.f, "settings", M, "--write")
+        ctx, st, g, req = self.tq_all()
+        self.assertEqual(len(req), 5)
+        # a missing C prime generation file: exit 5, nothing written
+        keep = (Path(self.f.root) / g["Cp"]).read_text()
+        (Path(self.f.root) / g["Cp"]).unlink()
+        rc, _, err = run(self.f, "adopt", M, "tqtest", "--require", *req)
+        self.assertEqual(rc, 5, err)
+        self.assertIn("C_L6_s0.25", err)
+        self.assertFalse(any((Path(self.f.root) / ctx.records).glob("*/answers.json")))
+        (Path(self.f.root) / g["Cp"]).write_text(keep)
+        # the C prime file with the C cell's strength: refused like any C file
+        a = json.loads(keep)
+        a["parts"][0]["beta"] = -0.5
+        (Path(self.f.root) / g["Cp"]).write_text(json.dumps(a))
+        rc, _, err = run(self.f, "adopt", M, "tqtest", "--require", req[4])
+        self.assertEqual(rc, 4, err)
+        self.assertIn("is not C layer 6 strength 0.25", err)
+        (Path(self.f.root) / g["Cp"]).write_text(keep)
+        # another item order in the C prime file
+        a = json.loads(keep)
+        a["rows"] = a["rows"][::-1]
+        (Path(self.f.root) / g["Cp"]).write_text(json.dumps(a))
+        self.assertEqual(run(self.f, "adopt", M, "tqtest", "--require", req[4])[0], 4)
+        (Path(self.f.root) / g["Cp"]).write_text(keep)
+        rc, out, err = run(self.f, "adopt", M, "tqtest", "--require", *req)
+        self.assertEqual(rc, 0, err)
+        recs = {p.parent.name: json.loads(p.read_text()) for p in (Path(self.f.root) / ctx.records).glob("*/answers.json")}
+        self.assertEqual(sorted(recs), sorted(F.cell_ids(st).values()))
+        r = recs["C_L6_s0.25"]
+        self.assertEqual(r["identity"]["parts"], [{"direction": "C", "layer": 6, "strength": 0.25,
+                                                   "direction_sha256": self.f.dirs["C"]["6"]["sha256"]}])
+        self.assertEqual(r["identity"]["entry"]["file"], "codecopy/scripts/review_checks/e44_positions.py")
+        self.assertEqual(r["source"][0]["producer"], "e44_positions.py prompt generate")
+        self.assertEqual(r["settings"]["cprime_cell"], "C_L6_s0.25")
+        self.assertEqual(r["settings"]["pick_Cp_sha256"], st["pick_Cp_sha256"])
+        self.assertEqual({x["order_sha256"] for x in recs.values()}, {F.order_sha(TEST)})
+
+    def test_adopt_five_cells_ns(self):
+        self.f.scp = 1.0
+        run(self.f, "settings", M, "--write")
+        st = self.f.settings()
+        ctx = self.ctx("fq600")
+        g = {k: self.f.ns_gen(ctx, k, st) for k in F.keys_of(st)}
+        self.assertEqual(len(g), 5)
+        req = ["%s=%s" % (F.cell_ids(st)[k], g[k]) for k in F.keys_of(st)]
+        rc, out, err = run(self.f, "adopt", M, "fq600", "--require", *req)
+        self.assertEqual(rc, 0, err)
+        r = json.loads((Path(self.f.root) / ctx.records / "C_L6_s1.00" / "answers.json").read_text())
+        self.assertEqual((r["identity"]["entry"]["file"], r["order"]), ("nsd/ns_task.py", FQ6))
+        self.assertTrue(g["Cp"].endswith("/gen/x--C6-w-m1-at-prompt.json"), g["Cp"])
+
+    def test_replay_token(self):
+        F.ledger_pick = F.cprime_pick = None                       # replay + fake never calls the ledger / sel_cprime
+        with env(SEL_REPLAY="1", SEL_FINAL_FAKE="4:2 6:0.5 0.25"):
+            rc, out, err = run(self.f, "settings", M, "--write")
+            self.assertEqual(rc, 0, err)
+            st = json.loads(out.split("\nsettings: ")[0])
+            self.assertEqual((st["cprime_cell"], st["cprime_same"], st["pick_Cp"]["c_cell"]), ("C_L6_s0.25", False, "C_L6_s0.50"))
+            self.assertEqual(st["pick_Cp"]["c_pick_sha256"], F.sha_obj(st["pick_C"]))
+            ctx, st2, g, req = self.tq_all(st=self.f.settings(), replay=True)
+            rc, out, err = run(self.f, "adopt", M, "tqtest", "--require", *req)
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(out.count("checked"), 5)
+        with env(SEL_REPLAY="1", SEL_FINAL_FAKE="4:2 6:0.5"):
+            st = F.fake_picks(M, self.f.mc)
+            self.assertEqual((st["Cp"]["choice"], st["Cp"]["same_as_c_cell"]), ("C_L6_s0.50", True))
+        for bad in ("4:2 6:0.5 0.3", "4:2 6:0.5 6:0.25", "4:2 6:0.5 0.25 1", "4:2 6:0.5 x"):
+            with env(SEL_REPLAY="1", SEL_FINAL_FAKE=bad):
+                rc, _, err = run(self.f, "settings", M)
+                self.assertEqual(rc, 2, bad)
+        with env(SEL_REPLAY=None, SEL_FINAL_FAKE="4:2 6:0.5 0.25"):
+            rc, _, err = run(self.f, "settings", M)
+            self.assertEqual(rc, 2)
+            self.assertIn("refused without SEL_REPLAY=1", err)
+
+
+class TestCprimeReal(Base):
+    """compute_settings with the real sel_cprime.run (not monkeypatched) on test_sel_cprime's synthetic C tree."""
+
+    def test_real_cprime_pick(self):
+        import test_sel_cprime as TC
+        os.makedirs(self.f.root + "/toy")
+        t = TC.build_c_tree(self.f.root + "/toy")
+        TC.CprimeCase.all_scores(J_NS(t=t), [2, 5, 4, 0, 0, 3, 0, 0])
+        t.lines("C_L3_s0.50", *TC.OUT)
+        t.lines("C_L3_s0.75", *TC.QUALIFIED)
+        saved = (SA.CONFIG, SA.OUT)
+        try:
+            SA.CONFIG, SA.OUT = "toy/models.json", "toy"
+            cp = self._orig_cp(self.f.root, TC.MODEL)
+            cpick_ledger = self._orig(self.f.root, TC.MODEL, "C")
+        finally:
+            SA.CONFIG, SA.OUT = saved
+        self.assertEqual((cp["final"], cp["choice"], cp["c_cell"], cp["same_as_c_cell"]), (True, "C_L3_s0.75", TC.C_CELL, False))
+        self.assertEqual(cp["c_pick_sha256"], F.sha_obj(cpick_ledger))
+        mc = {"n_layers": 8}
+        self.assertEqual(F.cprime_cell_of(cp, TC.MODEL, mc, TC.C_CELL, 3), "C_L3_s0.75")
+        with self.assertRaises(SA.AdoptError):
+            F.cprime_cell_of(cp, TC.MODEL, mc, "C_L3_s1.00", 3)
+
+
+def J_NS(**kw):
+    from types import SimpleNamespace
+    return SimpleNamespace(**kw)
+
+
+def run_group(cmd, env=None, timeout=120):
+    """Subprocess in its own process group; the whole group is killed on timeout. Returns (code, out, err)."""
+    import signal
+    import subprocess
+    p = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+    try:
+        out, err = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        p.communicate()
+        raise
+    return p.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
+
+
+PROJECT = HERE.parents[2]
+LAUNCH_MODEL = "qwen3.5-9b"
+
+
+def _bash4():
+    try:
+        return run_group(["bash", "-c", "[ ${BASH_VERSINFO[0]} -ge 4 ]"], timeout=30)[0] == 0
+    except OSError:
+        return False
+
+
+@unittest.skipIf(str(PROJECT) == "/workspace/Truth_Decoupling", "launcher tests run on a host only, never in the container")
+@unittest.skipUnless((PROJECT / SA.CONFIG_DEFAULT).is_file() and (PROJECT / "Iteration_01/results/sel_1203").is_dir()
+                     and _bash4(), "server host only (live models config, bash 4)")
+class TestLauncherDry(unittest.TestCase):
+    """sel_final_run.sh DRYRUN in replay mode with fake picks (SPEC7 1.4): nothing is written, no GPU; the C prime arm
+    appears in the same generation call as only-E and only-C, and in the adoption, only when it differs."""
+
+    def dry(self, fake, set_name="tqtest"):
+        e = dict(os.environ, SEL_PROJECT_DIR=str(PROJECT), SEL1203_CODE=os.path.relpath(str(HERE), str(PROJECT)),
+                 SEL1203_OUT=os.path.relpath(str(PROJECT / "Iteration_01/results/sel_1203/dev_X4/launcher_dry"), str(PROJECT)),
+                 SEL_REPLAY="1", SEL_FINAL_FAKE=fake, DRYRUN="1")
+        for k in ("SEL_REPLAY_RECORDS", "SEL1203_CONFIG", "SEL1203_FINAL_CONFIG", "CARDS", "SEL_TAG"):
+            e.pop(k, None)
+        return run_group(["bash", str(HERE / "sel_final_run.sh"), LAUNCH_MODEL, set_name], env=e, timeout=300)
+
+    def test_dry_same_and_differs(self):
+        for set_name in ("tqtest", "fq600"):
+            rc, out, err = self.dry("15:2 14:1.5", set_name)
+            self.assertEqual(rc, 0, err)
+            single = [ln for ln in out.splitlines() if ln.startswith("  single:")]
+            self.assertEqual(len(single), 1, out)
+            self.assertTrue(single[0].endswith("--arms x:E15.w.p2 x:C14.w.m1.5"), single[0])
+            self.assertNotIn("C_L14_s0.50", out)
+            self.assertIn("C prime same as C 1", out)
+            rc, out, err = self.dry("15:2 14:1.5 0.5", set_name)
+            self.assertEqual(rc, 0, err)
+            single = [ln for ln in out.splitlines() if ln.startswith("  single:")]
+            self.assertTrue(single[0].endswith("--arms x:E15.w.p2 x:C14.w.m1.5 x:C14.w.m0.5"), single[0])
+            adopt = [ln for ln in out.splitlines() if ln.startswith("  adopt:")][0]
+            self.assertEqual(adopt.count("="), 5, adopt)
+            self.assertIn(" C_L14_s0.50=", adopt)
+            self.assertIn("C prime same as C 0", out)
+            self.assertEqual(len([ln for ln in out.splitlines() if ln.startswith("  output:")]), 4 + (1 if set_name == "fq600" else 0))
+        self.assertFalse((PROJECT / "Iteration_01/results/sel_1203/dev_X4/launcher_dry").exists())
+
+    def test_dry_bad_token(self):
+        rc, out, err = self.dry("15:2 14:1.5 0.3")
+        self.assertEqual(rc, 2, (out, err))
 
 
 class TestRealConfig(unittest.TestCase):
