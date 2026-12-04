@@ -503,6 +503,13 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(code, 0, err)
         lines = dict(ln.split(': ', 1) for ln in out.splitlines()[1:])
         self.assertIn('--cap-credits 7 ', lines['3d'])
+        # the third judge's own key file (another endpoint); the first two senders keep theirs
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '2.5'],
+                             env=self.env(DRYRUN='1', SEL_JUDGE_CONFIG3=c3, SEL_JUDGE_KEY_FILE3='/w/k3'), timeout=60)
+        self.assertEqual(code, 0, err)
+        l3 = dict(ln.split(': ', 1) for ln in out.splitlines()[1:])
+        self.assertIn('--key-file /w/k3 ', l3['3d'])
+        self.assertNotIn('/w/k3', l3['3'] + l3['3b'])
         self.assertIn('--out x/jd/third/only_inputs_final_qwen3.5-9b_tqtest.json', lines['3c'])
         code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '5'],
                              env=self.env(DRYRUN='1', SEL_JUDGE_CONFIG3=c3, SEL_FINAL_NO_FILL='1'), timeout=60)
@@ -519,6 +526,7 @@ class LauncherTest(unittest.TestCase):
             self.assertNotIn('3c:', out)
         for kw in ({'SEL_JUDGE_CONFIG3': '/abs.json'}, {'SEL_JUDGE_CONFIG3': '../x.json'}, {'SEL_JUDGE_CONFIG3': c1},
                    {'SEL_JUDGE_CONFIG3': c2}, {'SEL_JUDGE_CONFIG3': c3, 'SEL_JUDGE_CAP3': 'x'},
+                   {'SEL_JUDGE_CONFIG3': c3, 'SEL_JUDGE_KEY_FILE3': 'rel/k'},
                    {'SEL_JUDGE_CONFIG3': 'a b.json'}):
             code, out, err = run(['bash', self.SH, 'm', 'tqtest', '5'], env=self.env(DRYRUN='1', **kw), timeout=60)
             self.assertEqual(code, 2, (kw, out, err))

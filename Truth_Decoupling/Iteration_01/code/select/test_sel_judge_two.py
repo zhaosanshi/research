@@ -363,6 +363,10 @@ class BatchScript(unittest.TestCase):
         self.assertIn('--out $ONLY', lines[4])
         self.assertIn('--only-inputs $ONLY', lines[5])
         self.assertIn('--cap-credits $CAP3', lines[5])
+        self.assertIn('--key-file $KEYF3 ', lines[5])                    # the third judge's own key file
+        self.assertIn('KEYF3=${SEL_JUDGE_KEY_FILE3:-$KEYF}\n', s)
+        for i in (2, 3):
+            self.assertIn('--key-file $KEYF ', lines[i])
         for i in (4, 6):
             self.assertIn('--config $CFG --second-config $CFG2 --third-config $CFG3', lines[i])
         self.assertIn('CFG3=${SEL_JUDGE_CONFIG3-}\n', s)                # off unless a third config is named

@@ -30,6 +30,8 @@
 #                       model is not fixed yet, 2026-12-04); ignored, with a note in the log, when SEL_JUDGE_CONFIG2
 #                       is empty
 #   SEL_JUDGE_CAP3      credits cap of the third judge's sender (stage 3d), default CAP_CREDITS
+#   SEL_JUDGE_KEY_FILE3 key file of the third judge's endpoint (container path), default SEL_JUDGE_KEY_FILE; needed
+#                       when the third judge is served by another endpoint than the first two
 #   SEL1203_CODE, SEL1203_OUT, SEL1203_CONFIG, SEL1203_FINAL_CONFIG, SEL_PROJECT_DIR, SEL_JUDGE_DIR, SEL_REPLAY,
 #   SEL_FINAL_FAKE      development mirrors and tests (as sel_run.sh); handed to the container with -e.
 # Log <OUT>/final/logs/judge_<NAME>.log (replay: <OUT>/final_replay/logs/); markers FINAL_JUDGE_<NAME>_DONE / _FAILED.
@@ -78,9 +80,11 @@ if [ -n "$CFG3" ]; then
   [ "$CFG3" != "$CFG" ] && [ "$CFG3" != "$CFG2" ] || die "the third judge config is the first or the second one"
   CAP3=${SEL_JUDGE_CAP3:-$CAP}
   [[ $CAP3 =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "cap of the third judge"
+  KEYF3=${SEL_JUDGE_KEY_FILE3:-$KEYF}
+  [[ $KEYF3 =~ ^/[A-Za-z0-9._/-]+$ ]] || die "key file of the third judge"
   THIRD=(--third-config $CFG3)
 else
-  CAP3=; THIRD=()
+  CAP3=; THIRD=(); KEYF3=
 fi
 case $REPLAY in 0) case $SET in tqtest|fq600|fq772) ;; *) die "set $SET needs SEL_REPLAY=1" ;; esac
                    [ -z "$FAKE" ] || die "SEL_FINAL_FAKE is refused without SEL_REPLAY=1" ;;
@@ -101,7 +105,7 @@ C2=("${D[@]}" $SEL/sel_final_judge.py judge --manifest $MAN --config $CFG --new-
 C3=("${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG --key-file $KEYF --cap-credits $CAP --workers $WORKERS)
 C3B=("${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG2 --key-file $KEYF --cap-credits $CAP2 --workers $WORKERS)
 C3C=("${D[@]}" $SEL/sel_third.py plan --batch $NAME --config $CFG --second-config $CFG2 --third-config $CFG3 --out $ONLY)
-C3D=("${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG3 --only-inputs $ONLY --key-file $KEYF --cap-credits $CAP3
+C3D=("${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG3 --only-inputs $ONLY --key-file $KEYF3 --cap-credits $CAP3
      --workers $WORKERS)
 C3E=("${D[@]}" $SEL/sel_third.py decide --batch $NAME --config $CFG --second-config $CFG2 --third-config $CFG3)
 C4=("${D[@]}" $SEL/sel_final_judge.py judge --manifest $MAN --config $CFG --new-contract --screen none --full --cache-only

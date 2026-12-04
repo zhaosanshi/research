@@ -1,7 +1,7 @@
 """One-off (2026-12-04, main session): a records view for the ledger = the live records of MODEL with the rehearsed
 two-judge score records in place of the live single-judge ones. Relative symlinks only, under
 results/sel_1203/dev_main/two_reh/merged; nothing live is written.
-usage (host): merge_view.py MODEL"""
+usage (host): merge_view.py MODEL [REHEARSAL_DIR_NAME]   (default two_reh)"""
 import os
 import shutil
 import sys
@@ -9,8 +9,10 @@ import sys
 I = "/data/sanshizhao/Truth_Decoupling/Iteration_01"
 model = sys.argv[1]
 live = I + "/results/sel_1203/records/" + model
-reh = I + "/results/sel_1203/dev_main/two_reh/records/" + model
-root = I + "/results/sel_1203/dev_main/two_reh/merged"
+RD = sys.argv[2] if len(sys.argv) > 2 else "two_reh"
+assert RD.replace("_", "").isalnum()
+reh = I + "/results/sel_1203/dev_main/" + RD + "/records/" + model
+root = I + "/results/sel_1203/dev_main/" + RD + "/merged"
 dst = root + "/" + model
 assert os.path.isdir(live) and os.path.isdir(reh)
 if os.path.isdir(dst):

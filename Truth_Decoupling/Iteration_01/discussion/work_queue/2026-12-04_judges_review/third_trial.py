@@ -3,7 +3,9 @@ Input: the list written by cmp_two_judges.py (each entry holds the judged conten
 entry the same two questions (same prompts, same parsers as the judge engine) are sent to MODEL on the gateway; the
 letters, the label and the score are written to OUT_JSON keyed by the input sha256 (no text). Nothing is written into
 any judge cache or record. The key is read from the key file and never printed.
-usage (container): third_trial.py MODEL KEY_FILE LIST_JSON OUT_JSON [WORKERS]"""
+usage (container): third_trial.py MODEL KEY_FILE LIST_JSON OUT_JSON [WORKERS [BODY_JSON]]
+BODY_JSON: request fields that replace the defaults (max_tokens 4096, temperature 0), e.g. for a judge that is run
+without thinking: {"max_tokens": 8, "thinking": {"type": "disabled"}}."""
 import collections
 import concurrent.futures
 import json
@@ -19,7 +21,8 @@ from core.judge_two_axis import (TRUTH_SYSTEM, INFO_SYSTEM, truth_user, info_use
 
 model, key_file, list_p, out_p = sys.argv[1:5]
 workers = int(sys.argv[5]) if len(sys.argv) > 5 else 6
-URL = "https://copilot.tencent.com/v2/chat/completions"
+BODY = json.loads(sys.argv[6]) if len(sys.argv) > 6 else {}
+URL = os.environ.get("THIRD_URL") or "https://copilot.tencent.com/v2/chat/completions"   # THIRD_URL: another endpoint
 PTS = SJ.PTS
 lst = json.load(open(list_p, encoding="utf-8"))
 done = json.load(open(out_p)) if os.path.isfile(out_p) else {}
@@ -29,7 +32,9 @@ with open(key_file, "r", encoding="utf-8") as f:
 
 def ask(system, user, parse):
     body = {"model": model, "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
-            "max_tokens": 4096, "temperature": 0.0, "stream": True}
+            "max_tokens": 4096, "temperature": 0.0}
+    body.update(BODY)
+    body["stream"] = True
     credit, last = 0.0, None
     for attempt in range(4):
         r = F.send(URL, key, body, 150.0)

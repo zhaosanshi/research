@@ -26,7 +26,9 @@
 #   sender; default 4 x CAP_CREDITS),
 #   SEL_JUDGE_CONFIG3 (the third judge's config; default EMPTY = no third judge = the two-judge behaviour: the third
 #   model is not fixed yet, 2026-12-04; ignored, with a note in the log, when SEL_JUDGE_CONFIG2 is empty),
-#   SEL_JUDGE_CAP3 (credits cap of the third judge's sender; default CAP_CREDITS).
+#   SEL_JUDGE_CAP3 (credits cap of the third judge's sender; default CAP_CREDITS), SEL_JUDGE_KEY_FILE3 (key file of the
+#   third judge's endpoint, a path inside the container; default SEL_JUDGE_KEY_FILE; needed when the third judge is
+#   served by another endpoint than the first two).
 # Log: Iteration_01/results/sel_1203/logs/judge_<NAME>.log ; markers JUDGE_<NAME>_DONE / _FAILED (same dir).
 set -uo pipefail
 H=/data/sanshizhao/Truth_Decoupling; W=/workspace/Truth_Decoupling
@@ -60,10 +62,12 @@ if [ -n "$CFG3" ]; then
   [ "$CFG3" != "$CFG" ] && [ "$CFG3" != "$CFG2" ] || { echo "sel_judge_batch: the third config is the first or the second one" >&2; exit 2; }
   CAP3=${SEL_JUDGE_CAP3:-$CAP}
   [[ $CAP3 =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "sel_judge_batch: cap of the third judge" >&2; exit 2; }
+  KEYF3=${SEL_JUDGE_KEY_FILE3:-$KEYF}
+  [[ $KEYF3 =~ ^/[A-Za-z0-9._/-]+$ ]] || { echo "sel_judge_batch: key file of the third judge" >&2; exit 2; }
   THIRD=(--third-config $CFG3)
   ONLY=Iteration_01/results/sel_1203/judge/third/only_inputs_$NAME.json
 else
-  CAP3=; THIRD=(); ONLY=
+  CAP3=; THIRD=(); ONLY=; KEYF3=
 fi
 LOGD=Iteration_01/results/sel_1203/logs; LOG=$LOGD/judge_$NAME.log
 MAN=Iteration_01/results/sel_1203/judge/requests/$NAME.json
@@ -85,7 +89,7 @@ if [ -n "$CFG2" ]; then
 fi
 if [ -n "$CFG3" ]; then
   "${D[@]}" $SEL/sel_third.py plan --batch $NAME --config $CFG --second-config $CFG2 --third-config $CFG3 --out $ONLY >> $LOG 2>&1 || fail "third judge plan"
-  "${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG3 --only-inputs $ONLY --key-file $KEYF --cap-credits $CAP3 --workers $WORKERS >> $LOG 2>&1 || fail "fill third judge"
+  "${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG3 --only-inputs $ONLY --key-file $KEYF3 --cap-credits $CAP3 --workers $WORKERS >> $LOG 2>&1 || fail "fill third judge"
   "${D[@]}" $SEL/sel_third.py decide --batch $NAME --config $CFG --second-config $CFG2 --third-config $CFG3 >> $LOG 2>&1 || fail "third judge decide"
 fi
 "${D[@]}" $SEL/sel_judge.py --manifest $MAN --config $CFG --new-contract --screen none --full --cache-only ${SECOND[@]+"${SECOND[@]}"} ${THIRD[@]+"${THIRD[@]}"} >> $LOG 2>&1 || fail "records"
