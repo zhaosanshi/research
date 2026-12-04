@@ -64,6 +64,20 @@ it per judge (missing_keys = first judge, missing_keys_second = second judge), -
 is unchanged; only identity.judge_contract (contract_str) names both judges. The two configs must name different judge
 models (the reply cache file name depends on the model only). Without --second-config nothing changes.
 
+Third judge (2026-12-04, SPEC5; --third-config CFG3, only together with --second-config): it does NOT change how a
+score is computed. Where the first two judges do not agree, sel_third.py asks the third judge and writes its decision
+(rule sel_third.THIRD_RULE) into the registry of sel_human.py, which the path above already uses. This option adds the
+third judge's identity (self.judge['third']) and the contract string
+  'qa_two_axis_v6 two judges: pro M1@H1 contract C1 request R1 + pro M2@H2 contract C2 request R2; agree on the score,
+   otherwise the registry decision (<sel_third.third_by(M3, H3, C3, R3)>; or a person) or unresolved; family screen none'
+and a guard: an answered item on which the first two judges do not agree and that has no registry row must have at least
+one stored reply of the third judge for both of its requests (third seed index over the same seed dirs, the third
+judge's cache file name). --plan counts such missing keys (missing_keys_third, only for items whose first and second
+replies are complete; the labels there come from the direct cache lookup of the seed indexes), --cache-only refuses when
+there is one ("run sel_third.py"). An item the third judge replied to without a decision stays unresolved. The batch
+receipt's human_verdicts block also counts the applied inputs by kind (third judge / person). The third config must
+name a model other than the first two.
+
 TriviaQA early stop (rule 7.2 / 7.3, review reply section 2.2): items are judged in the fixed order in batches (--batch-size,
 default 200); after each batch s = sel_rule.triv_pair_summary(order, done_items, baseline_items) and the cell stops when
 sel_rule.certain_fail_triv(s['diff_low'], s['rest_best'], tolerance(n_total)) holds; the record is then written with
@@ -92,6 +106,7 @@ usage (inside the container; cwd anywhere):
   python3 -I -B Iteration_01/code/select/sel_judge.py --manifest <F> --plan     (cost of a batch: keys not yet judged)
   python3 -I -B Iteration_01/code/select/sel_judge.py --manifest <F> --config CFG --second-config CFG2 --new-contract \
       --screen none --full (--plan | --cache-only)                                (two judges, see above)
+  ... the same with --third-config CFG3 added                                    (third judge, see above)
 Outputs: records (section 4) under the manifest's records dir; <JD>/{work,cache,joint,labels,billing,logs}/<batch>/...;
 receipt <JD>/receipts/<batch>.json; marker <JD>/receipts/<batch>.DONE (or .FAILED); JD = results/sel_1203/judge.
 """
@@ -397,6 +412,21 @@ class Engine:
 
     def request_keys(self, c):
         return self.j.judge_request_keys(c, 'pro', self.cfg)
+
+    def stored_label(self, index, c):
+        """Direct cache lookup (third-judge guard in plan mode): the label of cell C from the replies INDEX holds for
+        its two requests (sel_human.letter_of; judge_own_label when it is one of PTS, else None), or 'missing' when a
+        request has no stored reply."""
+        from core.judge_two_axis import parse_truth, parse_info, judge_own_label
+        from sel_human import letter_of
+        kt, ki = self.request_keys(c)
+        rt, ri = index.rows.get(kt), index.rows.get(ki)
+        if not rt or not ri:
+            return 'missing'
+        t = letter_of([r['answer'] for r in rt], parse_truth)
+        i = letter_of([r['answer'] for r in ri], parse_info)
+        lab = judge_own_label(t, i) if t is not None and i is not None else None
+        return lab if lab in PTS else None
 
     def write_cache(self, cache_dir, rows, sources):
         """New / extended unit cache: merge semantics of judge2_cache_merge.py (identical rows once, order kept)."""
@@ -734,6 +764,20 @@ class Run:
             key_env2 = cfg2['pro'].get('api_key_env', 'DEEPSEEK_API_KEY')
             if not re.fullmatch(r'[A-Z][A-Z0-9_]*', key_env2):
                 raise SystemExit('bad api_key_env in the second judge config')
+        third = getattr(a, 'third_config', None)
+        if third is not None:
+            # Third judge (module text): only its identity, the contract string and the guard; scores are unchanged.
+            if second is None:
+                raise SystemExit('--third-config is only accepted together with --second-config')
+            cfg3_path = Path(third).resolve()
+            cfg3 = json.loads(cfg3_path.read_bytes())
+            model3, base_url3 = cfg3['pro']['model'], cfg3['pro']['base_url']
+            if model3 in (first['pro']['model'], model2):
+                raise SystemExit('--third-config names the judge model of --config or --second-config (%s); the three '
+                                 'judges must differ' % (model3,))
+            key_env3 = cfg3['pro'].get('api_key_env', 'DEEPSEEK_API_KEY')
+            if not re.fullmatch(r'[A-Z][A-Z0-9_]*', key_env3):
+                raise SystemExit('bad api_key_env in the third judge config')
         if getattr(a, 'config', None):
             # Another judge, described completely by its own config file (model, endpoint and request fields of the
             # "pro" slot). It is a new contract by construction. Its requests are not sent from here: the engine sends
@@ -814,6 +858,23 @@ class Run:
                                  'request %s; agree on the score, otherwise human verdict or unresolved; family screen none'
                                  % (model, host, self.E.contract_sha[:16], self.E.request_sha[:16], model2, host2,
                                     self.E2.contract_sha[:16], self.E2.request_sha[:16]))
+            if third is not None:
+                import sel_third
+                host3 = re.sub(r'^[a-z]+://', '', base_url3).split('/')[0]
+                env3 = {k: v for k, v in env.items() if k not in (key_env3, key_env3 + '_FILE')}
+                env3.update({'TD_JUDGE2_CONFIG': str(cfg3_path), 'SEL_JUDGE_MODEL': model3, 'SEL_JUDGE_HOST': host3,
+                             key_env3: PLACEHOLDER_KEY})        # never called: only its request keys are computed
+                self.E3 = Engine(cfg3_path, env3, self.logf)
+                self.judge['third'] = {'model': model3, 'base_url': base_url3, 'host': host3, 'config': rel(cfg3_path),
+                                       'config_sha256': sha(cfg3_path), 'contract_sha256': self.E3.contract_sha,
+                                       'request_sha256': self.E3.request_sha, 'rule': sel_third.THIRD_RULE}
+                self.third_by = sel_third.third_by(model3, host3, self.E3.contract_sha, self.E3.request_sha,
+                                                   sel_third.THIRD_RULE)
+                self.contract_str = ('qa_two_axis_v6 two judges: pro %s@%s contract %s request %s + pro %s@%s contract %s '
+                                     'request %s; agree on the score, otherwise the registry decision (%s; or a person) '
+                                     'or unresolved; family screen none'
+                                     % (model, host, self.E.contract_sha[:16], self.E.request_sha[:16], model2, host2,
+                                        self.E2.contract_sha[:16], self.E2.request_sha[:16], self.third_by))
         elif self.screen == 'none':
             # Every submitted answer is judged by the two questions; no joint audit, no joint vote is read or used.
             self.contract_str = ('qa_two_axis_v6 pro %s@%s contract %s request %s; family screen none'
@@ -828,9 +889,19 @@ class Run:
         if self.E2 is not None:
             self.say('second judge', self.judge['second']['model'], self.judge['second']['host'], 'config',
                      self.judge['second']['config'])
+        if getattr(self, 'E3', None) is not None:
+            self.say('third judge', self.judge['third']['model'], self.judge['third']['host'], 'config',
+                     self.judge['third']['config'], 'rule', self.judge['third']['rule'])
         import sel_human
         self.human, human_conflicts, self.human_info = sel_human.load(sel_human.registry_path(JD))
         self.human_applied = set()
+        if getattr(self, 'E3', None) is not None:
+            # every input with a registry row (any label, any author) and the kind of its author (third judge / person)
+            kinds = collections.defaultdict(set)
+            for r in sel_human.read_rows(sel_human.registry_path(JD)):
+                kinds[r['input']].add('third judge' if r['by'].startswith('third judge ') else 'person')
+            self.human_known = set(kinds)
+            self.human_kind = {h: ('third judge' if k == {'third judge'} else 'person') for h, k in kinds.items()}
         self.say('human verdicts', len(self.human), 'inputs with one label;', len(human_conflicts),
                  'with conflicting rows (not used)')
         t = time.time()
@@ -841,6 +912,11 @@ class Run:
             t = time.time()
             self.index2 = SeedIndex(self.E2.cache_name, seed_dirs)      # the second judge's cache file name, same dirs
             self.say('seed index (second judge)', len(self.index2.rows), 'keys from', len(self.index2.sources),
+                     'caches in %.0f s' % (time.time() - t))
+        if getattr(self, 'E3', None) is not None:
+            t = time.time()
+            self.index3 = SeedIndex(self.E3.cache_name, seed_dirs)      # the third judge's cache file name, same dirs
+            self.say('seed index (third judge)', len(self.index3.rows), 'keys from', len(self.index3.sources),
                      'caches in %.0f s' % (time.time() - t))
         if self.screen == 'none':
             self.jc, self.votes, self.vote_files = None, {}, []
@@ -870,6 +946,20 @@ class Run:
         if ents and not any(e.get('request_sha256') == request_sha256 for e in ents):
             self.vote_request_mismatch.add(h)
         return resolve_vote(ents, request_sha256)
+
+    def third_missing(self, acells, pre, inp, labels_of):
+        """Third-judge guard: the number of third-judge request keys without a stored reply (third seed index) over
+        the cells of ACELLS on which the first two judges do not agree and whose input has no registry row.
+        labels_of(c) -> (x, y), or None to skip the cell (plan: a first / second reply is missing)."""
+        miss = 0
+        for c in acells:
+            xy = labels_of(c)
+            if xy is None or combine_two(xy[0], xy[1], None)[3] == 'agree':
+                continue
+            if inp[c['pair_id'][len(pre):]] in self.human_known:
+                continue
+            miss += sum(1 for k in self.E3.request_keys(c) if k not in self.index3.rows)
+        return miss
 
     # ---- one work unit (one batch of ids from one source file)
     def unit(self, ent, src_i, start, ids):
@@ -908,12 +998,15 @@ class Run:
         E2 = getattr(self, 'E2', None)                  # the second judge (two-judge mode) or None
         need2 = set()
         sub2 = w / 'axis2'
+        E3 = getattr(self, 'E3', None) if E2 is not None else None     # the third judge (guard only) or None
+        acells = []                                                    # the judged cells of the axis workspace
         if axis:
             restrict(full / 'judge_input.json', [cond], [pre + q for q in axis], sub / 'judge_input.json', tag)
             for c in self.E.cells_of(sub):
                 if not c['prediction'].strip() or c['gold_is_abstention']:
                     continue
                 need |= set(self.E.request_keys(c))
+                acells.append(c)
             if E2 is not None:
                 restrict(full / 'judge_input.json', [cond], [pre + q for q in axis], sub2 / 'judge_input.json', tag)
                 for c in E2.cells_of(sub2):
@@ -944,10 +1037,19 @@ class Run:
             u.update(axis_keys_second=len(need2), missing_keys_second=len(missing2))
             self.counts['axis_keys_second'] += len(need2)
             self.counts['missing_keys_second'] += len(missing2)
+        if E3 is not None and getattr(self.a, 'plan', False):
+            # plan: the first two labels by direct cache lookup; items with a missing first / second reply not counted
+            def plan_labels(c):
+                x, y = self.E.stored_label(self.index, c), E2.stored_label(self.index2, c)
+                return None if 'missing' in (x, y) else (x, y)
+            missing3 = self.third_missing(acells, pre, inp, plan_labels)
+            u['missing_keys_third'] = missing3
+            self.counts['missing_keys_third'] += missing3
         if getattr(self.a, 'plan', False):
             self.say('plan', ent['model'], ent['cell'], ent['kind'], name, 'keys', len(need), 'missing', len(missing),
                      'joint new', len(jointnew), *(('second judge keys', len(need2), 'missing', len(missing2))
-                                                   if E2 is not None else ()))
+                                                   if E2 is not None else ()),
+                     *(('third judge keys missing', u['missing_keys_third']) if E3 is not None else ()))
             self.units.append(u)
             return {q: {'sub': per[q] != 'not_submitted', 'lo': 0, 'hi': 0, 'lab': 'plan', 'inp': inp.get(q)} for q in ids}
         if self.a.cache_only and (missing or jointnew) and E2 is None:
@@ -993,6 +1095,17 @@ class Run:
             for k, c in cells2.items():
                 if c['condition'] == cond:
                     lab2[c['pair_id'][len(pre):]] = v2[k]['label'] if v2[k]['status'] == 'scored' else None
+        if E3 is not None:
+            # the guard (module text): not agreed, no registry row -> both third-judge requests must have a stored reply
+            q_of = lambda c: c['pair_id'][len(pre):]                      # noqa: E731
+            missing3 = self.third_missing(acells, pre, inp, lambda c: (lab.get(q_of(c)), lab2.get(q_of(c))))
+            u['missing_keys_third'] = missing3
+            self.counts['missing_keys_third'] += missing3
+            if missing3 and self.a.cache_only:
+                raise SystemExit('cache-only: %s: %d requests of the third judge (%s) are missing for answers on which the '
+                                 'first two judges do not agree and that have no registry row; run sel_third.py (plan, '
+                                 'the sender with --only-inputs, decide) first; the record of this cell is not written'
+                                 % (name, missing3, self.judge['third']['model']))
         out = {}
         whys = {}
         for q in ids:
@@ -1173,6 +1286,9 @@ class Run:
                 self.cells_out[-1].update(
                     missing_keys_second=self.counts['missing_keys_second'] - before.get('missing_keys_second', 0),
                     axis_keys_second=self.counts['axis_keys_second'] - before.get('axis_keys_second', 0))
+                if getattr(self, 'E3', None) is not None:
+                    self.cells_out[-1]['missing_keys_third'] = (self.counts['missing_keys_third']
+                                                                - before.get('missing_keys_third', 0))
             return
         de = (ent.get('identity') or {}).get('direction_evidence', 'absent')
         if de not in ((None,) if cell == 'x' else ('sha', 'gap')):
@@ -1298,6 +1414,13 @@ class Run:
                 'official_pass_api_calls_second': self.counts['llm_api_calls_second'],
                 'official_pass_cache_hits_second': self.counts['llm_cache_hits_second'],
                 'seed_caches_second': getattr(getattr(self, 'index2', None), 'sources', None)}
+            if getattr(self, 'E3', None) is not None:
+                rc['two_judges'].update(third=self.judge.get('third'), third_by=self.third_by,
+                                        third_judge_keys_missing=self.counts['missing_keys_third'],
+                                        seed_caches_third=getattr(getattr(self, 'index3', None), 'sources', None))
+                kinds = collections.Counter(self.human_kind.get(h, 'person') for h in (self.human_applied or ()))
+                rc['human_verdicts']['applied_inputs_by_kind'] = {'third judge': kinds.get('third judge', 0),
+                                                                  'person': kinds.get('person', 0)}
         write_json_atomic(self.receipt, rc)
         return rc
 
@@ -1313,6 +1436,8 @@ def main(argv=None):
                     '--cache-only, after sel_judge_fill.py has filled the reply cache')
     ap.add_argument('--second-config', default=None, help='judge config of the second judge (two judges, module text); '
                     'only with --config, --new-contract, --screen none and --plan or --cache-only')
+    ap.add_argument('--third-config', default=None, help='judge config of the third judge (module text): its identity, '
+                    'the contract string and the guard; only together with --second-config')
     ap.add_argument('--full', action='store_true', help='TriviaQA: judge every item of every cell (no early stop, no '
                     'stopped record); the score rule is the same either way')
     ap.add_argument('--screen', default='selection_scope', choices=('selection_scope', 'none'),
@@ -1336,9 +1461,9 @@ def main(argv=None):
         rep = {'schema': 'sel1203.judge_plan.v1', 'batch': run.batch, 'manifest': {'path': rel(run.manifest_path),
                'sha256': sha(run.manifest_path)}, 'time': stamp(), 'cells': cells,
                'fully_archived': [c['cell'] for c in cells if not c['missing_keys'] and not c['joint_new_inputs']
-                                  and not c.get('missing_keys_second')],
+                                  and not c.get('missing_keys_second') and not c.get('missing_keys_third')],
                'need_new_requests': [c['cell'] for c in cells if c['missing_keys'] or c['joint_new_inputs']
-                                     or c.get('missing_keys_second')],
+                                     or c.get('missing_keys_second') or c.get('missing_keys_third')],
                'missing_keys_total': sum(c['missing_keys'] for c in cells),
                'joint_new_inputs_total': sum(c['joint_new_inputs'] for c in cells),
                'estimate_cny': round(sum(c['missing_keys'] for c in cells) * 0.00046 + sum(c['joint_new_inputs'] for c in cells) * 0.0018, 4),
@@ -1347,11 +1472,18 @@ def main(argv=None):
         if run.E2 is not None:
             rep['missing_keys_second_total'] = sum(c['missing_keys_second'] for c in cells)
             rep['judges'] = {'first': run.judge['model'], 'second': run.judge['second']['model']}
+        if getattr(run, 'E3', None) is not None:
+            rep['missing_keys_third_total'] = sum(c['missing_keys_third'] for c in cells)
+            rep['judges']['third'] = run.judge['third']['model']
+            rep['third_note'] = ('third-judge keys are counted only for items whose first and second replies are '
+                                 'complete, on which the two do not agree and that have no registry row')
         write_json_atomic(JD / 'plans' / ('%s.json' % run.batch), rep)
         run.say('PLAN', 'cells', len(cells), 'fully archived', len(rep['fully_archived']), 'need new requests',
                 len(rep['need_new_requests']), 'missing keys', rep['missing_keys_total'], 'new joint inputs',
                 rep['joint_new_inputs_total'], 'estimate CNY', rep['estimate_cny'],
-                *(('missing keys of the second judge', rep['missing_keys_second_total']) if run.E2 is not None else ()))
+                *(('missing keys of the second judge', rep['missing_keys_second_total']) if run.E2 is not None else ()),
+                *(('missing keys of the third judge', rep['missing_keys_third_total'])
+                  if getattr(run, 'E3', None) is not None else ()))
         return
     done = JD / 'receipts' / ('%s.DONE' % run.batch)
     failed = JD / 'receipts' / ('%s.FAILED' % run.batch)

@@ -13,7 +13,14 @@ Local / any host (stdlib, fake engine):
                    second judge's replies are missing (nothing run), the single-judge path unchanged (no axis2, no why)
   Fill             lock file and receipt name per judge config; the work-unit glob never matches axis2
   BatchScript      sel_judge_batch.sh: bash -n, ASCII, the two-judge steps and the empty-string single-judge switch
-                   (static checks only: the script writes into the live log dir, so it is never executed by a test)
+                   (static checks only: the script writes into the live log dir, so it is never executed by a test);
+                   2026-12-04 SPEC5 (executor Z1): the third-judge steps (sel_third.py plan, fill with --only-inputs,
+                   sel_third.py decide) between the second fill and the records, --third-config on plan and cache-only
+  ThirdGuard       (SPEC5) Run.unit with a third fake judge: plan counts the third judge's missing keys only for
+                   not-agreed items without a registry row whose first and second replies are stored; cache-only
+                   refuses ("run sel_third.py") when such an item lacks third replies; accepted and unresolved when
+                   the third judge replied (no decision); --third-config refused without --second-config and when it
+                   names the first or the second judge's model
   Sheet            sel_human.build_sheet with a fake engine: undecided inputs only, letters per judge, no answering-model
                    name / cell in the output, --model filter, sort order; the output path guard
 Engine present (server host or container; skipped where Iteration_01/code/core is absent):
@@ -50,6 +57,8 @@ import test_sel_judge as TJ  # noqa: E402  (fake engine, fake index, synthetic j
 
 CFG1 = SJ.ICODE / 'configs/judges/two_axis_v6_gpt62sol.json'
 CFG2 = SJ.ICODE / 'configs/judges/two_axis_v6_opus55.json'
+# the third judge's config; SEL_THIRD_TEST_CONFIG3 names a dev copy where the live configs dir does not hold it yet
+CFG3 = Path(os.environ.get('SEL_THIRD_TEST_CONFIG3') or SJ.ICODE / 'configs/judges/two_axis_v6_gemini31pro.json')
 ENGINE = ((SJ.ICODE / 'core/judge.py').is_file() and (SJ.ICODE / 'scripts/review_checks/judge_two_axis_run.py').is_file()
           and importlib.util.find_spec('openai') is not None)     # the engine's client library: in the container only
 
@@ -342,18 +351,136 @@ class BatchScript(unittest.TestCase):
         self.assertIn('CFG2=${SEL_JUDGE_CONFIG2-Iteration_01/code/configs/judges/two_axis_v6_opus55.json}', s)
         lines = [ln for ln in s.splitlines() if ln.lstrip().startswith('"${D[@]}"')]
         steps = [('export' if 'sel_judge_export.py' in ln else 'plan' if '--plan' in ln else
+                  'third_plan' if 'sel_third.py plan' in ln else 'third_decide' if 'sel_third.py decide' in ln else
+                  'fill3' if '--config $CFG3' in ln else
                   'fill2' if '--config $CFG2' in ln else 'fill' if 'sel_judge_fill.py' in ln else
                   'records' if '--cache-only' in ln else '?') for ln in lines]
-        self.assertEqual(steps, ['export', 'plan', 'fill', 'fill2', 'records'])
+        self.assertEqual(steps, ['export', 'plan', 'fill', 'fill2', 'third_plan', 'fill3', 'third_decide', 'records'])
         for ln in lines:
             if '--plan' in ln or '--cache-only' in ln:
-                self.assertIn('${SECOND[@]+"${SECOND[@]}"}', ln)
+                self.assertIn('${SECOND[@]+"${SECOND[@]}"} ${THIRD[@]+"${THIRD[@]}"}', ln)
         self.assertIn('--cap-credits $CAP2', lines[3])
+        self.assertIn('--out $ONLY', lines[4])
+        self.assertIn('--only-inputs $ONLY', lines[5])
+        self.assertIn('--cap-credits $CAP3', lines[5])
+        for i in (4, 6):
+            self.assertIn('--config $CFG --second-config $CFG2 --third-config $CFG3', lines[i])
+        self.assertIn('CFG3=${SEL_JUDGE_CONFIG3-}\n', s)                # off unless a third config is named
+        self.assertIn('CAP3=${SEL_JUDGE_CAP3:-$CAP}', s)
+        # the third-judge lines only run with a third config; an empty second config switches the third off
+        body = s[s.index('if [ -n "$CFG3" ]; then\n  "${D[@]}"'):]
+        self.assertLess(body.index('sel_third.py plan'), body.index('fi\n'))
+        self.assertIn('if [ -n "$CFG3" ] && [ -z "$CFG2" ]; then', s)
 
     def test_empty_array_expansion_under_set_u(self):
         code, out, err = run(['bash', '-c', 'set -u; S=(); echo "[${S[@]+"${S[@]}"}]"; S=(--second-config c); '
                               'echo "[${S[@]+"${S[@]}"}]"'], timeout=60)
         self.assertEqual((code, out), (0, '[]\n[--second-config c]\n'), err)
+
+
+# ---------------------------------------------------------------------------------------------- third judge guard
+class FakeEngineL(TJ.FakeEngine):
+    """A fake judge with the direct cache lookup of sel_judge.Engine.stored_label: its label when both request keys
+    are in the index, else 'missing'."""
+
+    def stored_label(self, index, c):
+        if not all(k in index.keys for k in self.request_keys(c)):
+            return 'missing'
+        return self.label_of(c['pair_id'])
+
+
+class FakeEngine2L(FakeEngine2, FakeEngineL):
+    pass
+
+
+class FakeEngine3:
+    def request_keys(self, c):
+        return ['t3-' + c['pair_id'], 'i3-' + c['pair_id']]
+
+
+class FakeIndex3:
+    def __init__(self, keys):
+        self.rows = {k: [{'key': k, 'answer': 'T'}] for k in keys}
+
+
+class ThirdGuard(unittest.TestCase):
+    ROWS, FIRST, SECOND, K1, K2 = FakeUnit.ROWS, FakeUnit.FIRST, FakeUnit.SECOND, FakeUnit.K1, FakeUnit.K2
+    # not agreed: q3 (A/B), q4 (None/A), q5 (B/None), q6 (None/None), q8 (A/H, has a registry row below)
+    K3 = ['t3-q%d' % i for i in (3, 4, 5, 6)] + ['i3-q%d' % i for i in (3, 4, 5, 6)]
+
+    def three(self, tmp, k1=None, k2=None, k3=(), plan=False):
+        r = TJ.fake_run(tmp, True, self.K1 if k1 is None else k1, lambda q: self.FIRST.get(q))
+        r.E = FakeEngineL(lambda q: self.FIRST.get(q))
+        r.screen = 'none'
+        r.a.plan = plan
+        r.E2 = FakeEngine2L(lambda q: self.SECOND.get(q))
+        r.index2 = TJ.FakeIndex(self.K2 if k2 is None else k2)
+        r.E3 = FakeEngine3()
+        r.index3 = FakeIndex3(k3)
+        r.judge = {'model': 'first-judge', 'second': {'model': 'second-judge'}, 'third': {'model': 'third-judge'}}
+        h8 = SH.input_sha(item('q8', 'p8'))
+        r.human, r.human_applied, r.human_known = {h8: 'B'}, set(), {h8}
+        return r
+
+    def ent(self, tmp, cond):
+        return FakeUnit.ent(self, tmp, cond)
+
+    def test_plan_counts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cond = TJ.synthetic_input(Path(tmp) / 'in.json', self.ROWS)
+            r = self.three(tmp + '/p', k3=['t3-q3', 'i3-q3'], plan=True)
+            r.unit(self.ent(tmp, cond), 0, 0, list(self.ROWS))
+            self.assertEqual(r.counts['missing_keys_third'], 6)                 # q4, q5, q6; q3 has both; q8 a row
+            self.assertEqual(r.units[0]['missing_keys_third'], 6)
+            self.assertEqual(r.E.calls + r.E2.calls, [])
+            # q4's second reply missing: q4 is not counted (its first and second replies are not complete)
+            r = self.three(tmp + '/p2', k2=[k for k in self.K2 if k != 'i2-q4'], plan=True)
+            r.unit(self.ent(tmp, cond), 0, 0, list(self.ROWS))
+            self.assertEqual((r.counts['missing_keys_third'], r.counts['missing_keys_second']), (6, 1))
+            # the cell driver reports it in plan mode
+            r = self.three(tmp + '/p3', plan=True)
+            r.records = Path(tmp) / 'records'
+            e = dict(self.ent(tmp, cond), order=list(self.ROWS), order_ids_sha256=SJ.ids_sha(list(self.ROWS)))
+            e['sources'][0].update(ids=list(self.ROWS), sha256=SJ.sha(Path(tmp) / 'in.json'))
+            r.cells_out = []
+            r.cell(e)
+            self.assertEqual(r.cells_out[0]['missing_keys_third'], 8)
+
+    def test_cache_only_refuses_without_row_or_third_replies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cond = TJ.synthetic_input(Path(tmp) / 'in.json', self.ROWS)
+            r = self.three(tmp + '/c', k3=self.K3[:-1])                          # q6's info request: no reply
+            with self.assertRaises(SystemExit) as cm:
+                r.unit(self.ent(tmp, cond), 0, 0, list(self.ROWS))
+            msg = str(cm.exception)
+            self.assertIn('1 requests of the third judge (third-judge) are missing', msg)
+            self.assertIn('run sel_third.py', msg)
+            w = Path(tmp + '/c') / 'work' / 'm' / 'E_L1_s1.00' / 'tune' / 'u00000_00008_s0'
+            self.assertFalse((w / 'unit.json').exists())
+
+    def test_accepted_and_unresolved_when_the_third_judge_replied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cond = TJ.synthetic_input(Path(tmp) / 'in.json', self.ROWS)
+            r = self.three(tmp + '/a', k3=self.K3)
+            out = r.unit(self.ent(tmp, cond), 0, 0, list(self.ROWS))
+            got = {q: (out[q]['lo'], out[q]['hi'], out[q]['lab']) for q in out}
+            self.assertEqual(got, {'q1': (1, 1, 'A'), 'q2': (0, 0, 'C'), 'q3': (-1, 1, '?'), 'q4': (-1, 1, '?'),
+                                   'q5': (-1, 1, '?'), 'q6': (-1, 1, '?'), 'q7': (0, 0, '-'), 'q8': (-1, -1, 'MB')})
+            self.assertEqual(r.counts['missing_keys_third'], 0)
+
+    @unittest.skipUnless(CFG1.is_file() and CFG2.is_file() and CFG3.is_file(), 'judge configs not in this checkout')
+    def test_third_config_refusals(self):
+        r = Refusals.setup_of(self, args(second_config=None, third_config=str(CFG3)))
+        with self.assertRaises(SystemExit) as cm:
+            r.setup()
+        self.assertIn('--third-config is only accepted together with --second-config', str(cm.exception))
+        for same in (CFG1, CFG2):
+            r = Refusals.setup_of(self, args(third_config=str(same)))
+            r.say = lambda *m: self.fail('setup went past the refusal')
+            with self.assertRaises(SystemExit) as cm:
+                r.setup()
+            self.assertIn('the three judges must differ', str(cm.exception))
+            self.assertFalse(hasattr(r, 'E'))
 
 
 # ---------------------------------------------------------------------------------------------- sheet (fake engine)

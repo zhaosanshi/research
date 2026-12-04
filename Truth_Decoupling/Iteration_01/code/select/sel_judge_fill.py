@@ -47,11 +47,16 @@ never share a cache file). The key is read from --key-file and never printed.
 Two judges (2026-12-04, SPEC4): run this program once per judge config on the same batch; both read the work units
 work/<batch>/**/axis (the first judge's sub workspaces; the second judge's sub workspaces axis2 of sel_judge.py hold
 the same answers and are never read here) and each fills its own cache file.
+--only-inputs FILE (2026-12-04, SPEC5, the third judge): FILE is a JSON list of judge input sha256 (64 hex; written by
+sel_third.py plan: the answers on which the first two judges do not agree). With it, a request is needed only if it
+belongs to an answered cell whose judge input sha256 (sel_judge.sha_b(sel_judge.enc(sel_judge.item_of(cell)))) is in
+the list; an empty list sends nothing and exits 0. The receipt gets "only_inputs": {file, sha256, n, n_in_batch}
+(n_in_batch = listed inputs found among the batch's answered cells). Without the option nothing changes.
 
 usage (inside the container, cwd = project root):
   python3 -I -B Iteration_01/code/select/sel_judge_fill.py --batch NAME \
       --config Iteration_01/code/configs/judges/two_axis_v6_gpt62sol.json --key-file PATH --cap-credits X \
-      [--workers 8] [--timeout 120] [--tries 4] [--asks 3] [--drop-unreadable] [--dry]
+      [--workers 8] [--timeout 120] [--tries 4] [--asks 3] [--drop-unreadable] [--only-inputs FILE] [--dry]
 Outputs: replies appended to results/sel_1203/judge/cache/_fill/<config stem>/judge2_cache_<model>.jsonl (found by
 sel_judge.py through its cache glob); receipt results/sel_1203/judge/receipts/<batch>__fill__<config stem>.json.
 """
@@ -176,6 +181,8 @@ def main(argv=None):
     ap.add_argument('--asks', type=int, default=3, help='asks per request until a reply is a verdict (at least 2)')
     ap.add_argument('--drop-unreadable', action='store_true', help='maintenance: move unreadable replies out of the '
                     'fill cache into the side log before planning (see the module text)')
+    ap.add_argument('--only-inputs', default=None, help='JSON list of judge input sha256: send only the requests of '
+                    'answers with these inputs (the third judge, see the module text)')
     ap.add_argument('--dry', action='store_true', help='count what would be sent; send nothing, read no key')
     a = ap.parse_args(argv)
     if not re.fullmatch(r'[A-Za-z0-9_.-]+', a.batch):
@@ -184,6 +191,17 @@ def main(argv=None):
         raise SystemExit('a real run needs --key-file and a positive --cap-credits (or use --dry)')
     if a.asks < 2:
         raise SystemExit('--asks must be at least 2')
+    only = None
+    if a.only_inputs is not None:
+        only_p = Path(a.only_inputs)
+        try:
+            only_l = json.loads(only_p.read_bytes())
+        except (OSError, ValueError) as e:
+            raise SystemExit('--only-inputs %s: %s' % (only_p, e))
+        if not isinstance(only_l, list) or not all(isinstance(h, str) and re.fullmatch(r'[0-9a-f]{64}', h) for h in only_l):
+            raise SystemExit('--only-inputs %s: must be a JSON list of 64-hex judge input sha256' % only_p)
+        only = set(only_l)
+        only_seen = set()
 
     sys.path[:0] = [str(S.ICODE / 'scripts/review_checks'), str(S.ICODE)]
     import judge_two_axis_run as j
@@ -223,6 +241,11 @@ def main(argv=None):
         for c in j._workspace(str(d))[1]:
             if not c['prediction'].strip() or c['gold_is_abstention']:
                 continue
+            if only is not None:
+                h = S.sha_b(S.enc(S.item_of(c)))
+                if h not in only:
+                    continue
+                only_seen.add(h)
             n_cells += 1
             users = (truth_user(c['question'], c['gold_refs'], c['prediction'], c['incorrect'] or None),
                      info_user(c['question'], c['prediction']))
@@ -283,6 +306,8 @@ def main(argv=None):
             'units': n_units, 'answers': n_cells, 'requests_needed': len(needed),
             'requests_already_stored': len(needed) - len(todo), 'requests_to_send': len(todo),
             'cache_files_read': len(cache_files), 'fill_cache': S.rel(fill_path)}
+    if only is not None:
+        plan['only_inputs'] = {'file': str(only_p), 'sha256': S.sha(only_p), 'n': len(only), 'n_in_batch': len(only_seen)}
     print(json.dumps(plan, ensure_ascii=True, indent=1), flush=True)
     if a.dry or not todo:
         return plan

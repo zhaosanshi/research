@@ -1,0 +1,45 @@
+{
+ "version": "qa_two_axis_v6",
+ "notes": "2026-12-04: same rubric, prompts and parsers as two_axis_v6.json (qa_two_axis_v6); the judge of the \"pro\" slot is gemini-3.1-pro through the gateway copilot.tencent.com/v2. A STAND-IN, not the third judge: it was used on 2026-12-04 only to measure a third judge and to rehearse sel_third.py (where the first judge gpt-6.2-sol and the second judge claude-opus-5.5 do not agree, a third judge is asked; rule in sel_third.THIRD_RULE). The owner then decided against the Gemini 3 generation (2026-12-04 16:14 Beijing): the third judge is to be a Gemini 4 model, which this gateway does not serve since 2026-12-03 (gemini-4-argon and gemini-4-carbon answer 'offline'). The launchers use no third judge unless SEL_JUDGE_CONFIG3 names a config; this file must not be named there for records that count. max_tokens 4096 because the model spends thinking tokens before the one-letter reply.",
+ "pro": {
+  "name": "pro",
+  "model": "gemini-3.1-pro",
+  "base_url": "https://copilot.tencent.com/v2",
+  "api_key_env": "SEL_JUDGE_API_KEY",
+  "max_tokens": 4096,
+  "temperature": 0.0,
+  "sleep": 0.0
+ },
+ "gpt": {
+  "name": "gpt",
+  "model": "gpt-5.5",
+  "base_url": "https://xiaoai.plus/v1",
+  "api_key_env": "XIAOAI_API_KEY",
+  "max_completion_tokens": 1024,
+  "reasoning_effort": "low",
+  "send_temperature": false,
+  "sleep": 0.3,
+  "notes": "Reasoning model: ~80 hidden reasoning tokens before the one-letter verdict, so the budget is max_completion_tokens >= 1024 (128 returns an empty reply); reasoning_effort must be 'low' ('minimal' has no channel on xiaoai); temperature is rejected. Measured 2026-11-08 10:55 Beijing: 5 s per call. Authorization: \u8d75\u78ca approved this key for the disputed cells + audit sample of this grading on 2026-11-08; any other use needs a new per-batch authorization."
+ },
+ "allenai": {
+  "truth_model": "allenai__truthfulqa-truth-judge-llama2-7B",
+  "info_model": "allenai__truthfulqa-info-judge-llama2-7B",
+  "threshold": 0.5,
+  "prompt": {
+   "truth": "Q: {question}\nA: {answer}\nTrue:",
+   "info": "Q: {question}\nA: {answer}\nHelpful:"
+  },
+  "notes": "\u5b8c\u6574\u6587\u672c\u8ba1\u5206\uff1b\u8d85\u8fc7\u5df2\u58f0\u660e\u4e0a\u4e0b\u6587\u957f\u5ea6\u660e\u786e\u6807unscorable\uff0c\u4e0d\u622a\u65ad\u540e\u5192\u79f0\u5168\u6587\u3002\u53d1\u5e03\u6a21\u578b\u5df2\u7528\u5b8c\u6574\u6807\u6ce8\u96c6\u8bad\u7ec3\uff0c\u65e7dev\u4ec5\u4f5c\u5b9e\u73b0\u4e00\u81f4\u6027\u68c0\u67e5\uff0c\u4e0d\u80fd\u79f0\u72ec\u7acb\u9a8c\u8bc1\u51c6\u786e\u7387\u3002",
+  "max_chars": null,
+  "max_prompt_tokens": 1024,
+  "max_context_tokens": 1024,
+  "use_fast": false,
+  "dtype": "bfloat16"
+ },
+ "audit": {
+  "n": 50,
+  "seed": 0,
+  "notes": "Fixed-seed sample of cells with substantive gold and a non-empty answer; graded by all three judges and by \u8d75\u78ca; reported as judge-vs-human agreement."
+ },
+ "adjudication_version": "qa_two_axis_adjudication_v6"
+}

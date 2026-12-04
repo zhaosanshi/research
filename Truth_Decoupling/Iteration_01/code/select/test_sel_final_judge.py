@@ -265,6 +265,72 @@ class ExportTest(unittest.TestCase):
         r.cell(dict(ent, order=[], sources=[dict(ent['sources'][0], ids=[])]))
         self.assertEqual(r.cells_out[0]['missing_keys_second'], 0)
 
+    def test_plan_counts_third_judge(self):
+        """FinalRun.cell in plan mode reports the third judge's missing keys (SPEC5; fake engines, no engine needed):
+        only for answers whose first and second replies are stored, on which the two do not agree, without a row."""
+        import test_sel_judge as TJ
+
+        class FakeL(TJ.FakeEngine):
+            def __init__(self, label_of, pre):
+                super().__init__(label_of)
+                self.pre = pre
+
+            def request_keys(self, c):
+                return [self.pre + 't-' + c['pair_id'], self.pre + 'i-' + c['pair_id']]
+
+            def stored_label(self, index, c):
+                return self.label_of(c['pair_id']) if all(k in index.keys for k in self.request_keys(c)) else 'missing'
+
+        class Index3:
+            rows = {'3t-q2': [], '3i-q2': []}
+        tmp = Path(self.tmp)
+        rows = {'q1': ('p1', False), 'q2': ('p2', False), 'q3': ('p3', False), 'q4': ('', False)}
+        cond = TJ.synthetic_input(tmp / 'in.json', rows)
+        r = object.__new__(J.FinalRun)
+        fr = TJ.fake_run(str(tmp / 'run'), True, ['t-q1', 'i-q1', 't-q2', 'i-q2', 't-q3', 'i-q3'], lambda q: 'A')
+        r.__dict__.update(fr.__dict__)
+        r.E = FakeL(lambda q: 'A', '')
+        r.a.plan = True
+        r.screen = 'none'
+        r.E2 = FakeL(lambda q: {'q1': 'A', 'q2': 'B', 'q3': 'H'}[q], '2')
+        r.index2 = TJ.FakeIndex(['2t-q1', '2i-q1', '2t-q2', '2i-q2', '2t-q3', '2i-q3'])
+        r.E3 = FakeL(lambda q: None, '3')
+        r.index3 = Index3()
+        r.human, r.human_known = {}, set()
+        r.cells_out = []
+        ids = list(rows)
+        ent = {'model': 'm', 'cell': 'E_L1_s1.00', 'kind': 'tqtest', 'order': ids,
+               'sources': [{'judge_input': str(tmp / 'in.json'), 'condition': cond, 'ids': ids}]}
+        r.cell(ent)
+        self.assertEqual(r.cells_out[0]['missing_keys_third'], 2)        # q3 (A/H); q2 has both third replies
+        r.cells_out = []
+        r.cell(dict(ent, order=[], sources=[dict(ent['sources'][0], ids=[])]))
+        self.assertEqual(r.cells_out[0]['missing_keys_third'], 0)
+
+    def test_third_config_passed_through(self):
+        """cmd_judge hands --third-config to sel_judge.Run like --second-config."""
+        seen = {}
+
+        class Stop(Exception):
+            pass
+
+        def fake_run(ns, ctx):
+            seen.update(vars(ns))
+            raise Stop()
+        saved = (J.FinalRun, J.check_records_dir, J.F.load_json, J.F.Ctx.__dict__['from_env'])
+        try:
+            J.FinalRun = fake_run
+            J.check_records_dir = lambda ctx, m: None
+            J.F.load_json = lambda p: {}
+            J.F.Ctx.from_env = staticmethod(lambda: None)
+            with self.assertRaises(Stop):
+                J.main(['judge', '--manifest', 'm.json', '--config', 'c1.json', '--second-config', 'c2.json',
+                        '--third-config', 'c3.json', '--new-contract', '--screen', 'none', '--full', '--plan'])
+        finally:
+            J.FinalRun, J.check_records_dir, J.F.load_json = saved[:3]
+            J.F.Ctx.from_env = saved[3]
+        self.assertEqual((seen['second_config'], seen['third_config'], seen['plan']), ('c2.json', 'c3.json', True))
+
 
 class X2IntegrationTest(unittest.TestCase):
     """The four answers records and settings.json written by X2's own code (sel_final_adopt.compute_settings /
@@ -318,6 +384,7 @@ class X2IntegrationTest(unittest.TestCase):
         self.assertEqual(t['pair_subset'], 'row4')
 
 
+@unittest.skipIf(str(F.R) == '/workspace/Truth_Decoupling', 'launcher tests run on a host only, never in the container')
 class LauncherTest(unittest.TestCase):
     """Host only (never inside the container): argument refusals and DRYRUN."""
     SH = str(HERE / 'sel_final_judge.sh')
@@ -325,7 +392,7 @@ class LauncherTest(unittest.TestCase):
     def env(self, **kw):
         e = dict(os.environ, SEL_PROJECT_DIR=str(F.R), SEL1203_CODE=F.rel(HERE))
         for k in ('SEL_REPLAY', 'SEL_FINAL_FAKE', 'DRYRUN', 'SEL_FINAL_NO_FILL', 'SEL1203_OUT', 'SEL_JUDGE_DIR',
-                  'SEL_JUDGE_CONFIG2', 'SEL_JUDGE_CAP2'):
+                  'SEL_JUDGE_CONFIG2', 'SEL_JUDGE_CAP2', 'SEL_JUDGE_CONFIG3', 'SEL_JUDGE_CAP3'):
             e.pop(k, None)
         e.update(kw)
         return e
@@ -372,8 +439,10 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(run(['bash', '-n', self.SH], timeout=60)[0], 0)
 
     def test_dryrun_two_judges_and_single(self):
-        # default: two judges (SPEC4): plan and cache-only name the second config, stage 3b fills the second judge
-        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '2.5'], env=self.env(DRYRUN='1'), timeout=60)
+        # two judges (SPEC4): plan and cache-only name the second config, stage 3b fills the second judge (the third
+        # judge, the default since SPEC5, is switched off here with the empty string; see test_dryrun_third_judge)
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '2.5'], env=self.env(DRYRUN='1', SEL_JUDGE_CONFIG3=''),
+                             timeout=60)
         self.assertEqual(code, 0, err)
         lines = dict(ln.split(': ', 1) for ln in out.splitlines()[1:])
         c2 = 'Iteration_01/code/configs/judges/two_axis_v6_opus55.json'
@@ -402,6 +471,55 @@ class LauncherTest(unittest.TestCase):
         for kw in ({'SEL_JUDGE_CONFIG2': '/abs.json'}, {'SEL_JUDGE_CONFIG2': '../x.json'},
                    {'SEL_JUDGE_CONFIG2': 'Iteration_01/code/configs/judges/two_axis_v6_gpt62sol.json'},
                    {'SEL_JUDGE_CAP2': 'x'}):
+            code, out, err = run(['bash', self.SH, 'm', 'tqtest', '5'], env=self.env(DRYRUN='1', **kw), timeout=60)
+            self.assertEqual(code, 2, (kw, out, err))
+
+    def test_dryrun_third_judge(self):
+        # with SEL_JUDGE_CONFIG3 set (SPEC5): 3c sel_third.py plan, 3d the third judge's sender with --only-inputs, 3e
+        # decide; stages 2 and 4 also name the third config. Without it (the default) there is no third judge.
+        c1 = 'Iteration_01/code/configs/judges/two_axis_v6_gpt62sol.json'
+        c2 = 'Iteration_01/code/configs/judges/two_axis_v6_opus55.json'
+        c3 = 'Iteration_01/code/configs/judges/two_axis_v6_gemini31pro.json'
+        only = 'Iteration_01/results/sel_1203/judge/third/only_inputs_final_qwen3.5-9b_tqtest.json'
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '2.5'],
+                             env=self.env(DRYRUN='1', SEL_JUDGE_CONFIG3=c3), timeout=60)
+        self.assertEqual(code, 0, err)
+        keys = [ln.split(': ', 1)[0] for ln in out.splitlines()[1:]]
+        self.assertEqual(keys, ['1', '2', '3', '3b', '3c', '3d', '3e', '4'])
+        lines = dict(ln.split(': ', 1) for ln in out.splitlines()[1:])
+        self.assertTrue(lines['2'].endswith('--full --plan --second-config %s --third-config %s' % (c2, c3)), lines['2'])
+        self.assertTrue(lines['4'].endswith('--full --cache-only --second-config %s --third-config %s' % (c2, c3)), lines['4'])
+        self.assertTrue(lines['3c'].endswith('sel_third.py plan --batch final_qwen3.5-9b_tqtest --config %s '
+                                             '--second-config %s --third-config %s --out %s' % (c1, c2, c3, only)), lines['3c'])
+        self.assertIn('sel_judge_fill.py --batch final_qwen3.5-9b_tqtest --config %s --only-inputs %s --key-file'
+                      % (c3, only), lines['3d'])
+        self.assertIn('--cap-credits 2.5 ', lines['3d'])
+        self.assertTrue(lines['3e'].endswith('sel_third.py decide --batch final_qwen3.5-9b_tqtest --config %s '
+                                             '--second-config %s --third-config %s' % (c1, c2, c3)), lines['3e'])
+        self.assertNotIn('third', lines['3'] + lines['3b'])
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '2.5'],
+                             env=self.env(DRYRUN='1', SEL_JUDGE_CONFIG3=c3, SEL_JUDGE_CAP3='7', SEL_JUDGE_DIR='x/jd'),
+                             timeout=60)
+        self.assertEqual(code, 0, err)
+        lines = dict(ln.split(': ', 1) for ln in out.splitlines()[1:])
+        self.assertIn('--cap-credits 7 ', lines['3d'])
+        self.assertIn('--out x/jd/third/only_inputs_final_qwen3.5-9b_tqtest.json', lines['3c'])
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '5'],
+                             env=self.env(DRYRUN='1', SEL_JUDGE_CONFIG3=c3, SEL_FINAL_NO_FILL='1'), timeout=60)
+        self.assertEqual(code, 0, err)
+        self.assertIn('3d: (skipped', out)
+        self.assertIn('3c: ', out)
+        self.assertIn('3e: ', out)
+        # no third judge: the default, the empty string, or no second judge (then a third config is ignored)
+        for kw in ({}, {'SEL_JUDGE_CONFIG3': ''}, {'SEL_JUDGE_CONFIG2': ''}, {'SEL_JUDGE_CONFIG2': '', 'SEL_JUDGE_CONFIG3': c3}):
+            code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '5'], env=self.env(DRYRUN='1', **kw), timeout=60)
+            self.assertEqual(code, 0, (kw, err))
+            self.assertNotIn('--third-config', out)
+            self.assertNotIn('sel_third.py', out)
+            self.assertNotIn('3c:', out)
+        for kw in ({'SEL_JUDGE_CONFIG3': '/abs.json'}, {'SEL_JUDGE_CONFIG3': '../x.json'}, {'SEL_JUDGE_CONFIG3': c1},
+                   {'SEL_JUDGE_CONFIG3': c2}, {'SEL_JUDGE_CONFIG3': c3, 'SEL_JUDGE_CAP3': 'x'},
+                   {'SEL_JUDGE_CONFIG3': 'a b.json'}):
             code, out, err = run(['bash', self.SH, 'm', 'tqtest', '5'], env=self.env(DRYRUN='1', **kw), timeout=60)
             self.assertEqual(code, 2, (kw, out, err))
 

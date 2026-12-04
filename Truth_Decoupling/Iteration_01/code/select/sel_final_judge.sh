@@ -9,6 +9,9 @@
 # Two judges (2026-12-04, SPEC4; the default): stages 2 and 4 also get --second-config CFG2 and stage 3 runs once per
 # judge config (3a first judge, 3b second judge); a score is the judges' common score when they agree, otherwise the
 # human verdict (sel_human.py) or unresolved -1..+1.
+# Third judge (2026-12-04, SPEC5; the default with two judges): after 3b, 3c sel_third.py plan (the answers on which the
+# two judges do not agree and that have no registry row), 3d sel_judge_fill.py with the third config and --only-inputs,
+# 3e sel_third.py decide (decisions into the registry of sel_human.py); stages 2 and 4 also get --third-config CFG3.
 #
 # usage (host, from the project dir /data/sanshizhao/Truth_Decoupling):
 #   [DRYRUN=1] [SEL_FINAL_NO_FILL=1] bash Iteration_01/code/select/sel_final_judge.sh MODEL SET CAP_CREDITS [--all-items]
@@ -23,6 +26,10 @@
 #   SEL_JUDGE_CONFIG2   second judge, default Iteration_01/code/configs/judges/two_axis_v6_opus55.json; the EMPTY
 #                       string means one judge only (the behaviour before 2026-12-04)
 #   SEL_JUDGE_CAP2      credits cap of the second judge's sender (stage 3b), default 4 x CAP_CREDITS
+#   SEL_JUDGE_CONFIG3   the third judge's config; default EMPTY = no third judge (the two-judge behaviour: the third
+#                       model is not fixed yet, 2026-12-04); ignored, with a note in the log, when SEL_JUDGE_CONFIG2
+#                       is empty
+#   SEL_JUDGE_CAP3      credits cap of the third judge's sender (stage 3d), default CAP_CREDITS
 #   SEL1203_CODE, SEL1203_OUT, SEL1203_CONFIG, SEL1203_FINAL_CONFIG, SEL_PROJECT_DIR, SEL_JUDGE_DIR, SEL_REPLAY,
 #   SEL_FINAL_FAKE      development mirrors and tests (as sel_run.sh); handed to the container with -e.
 # Log <OUT>/final/logs/judge_<NAME>.log (replay: <OUT>/final_replay/logs/); markers FINAL_JUDGE_<NAME>_DONE / _FAILED.
@@ -61,12 +68,27 @@ if [ -n "$CFG2" ]; then
 else
   CAP2=; SECOND=()
 fi
+CFG3=${SEL_JUDGE_CONFIG3-}
+NOTE3=
+if [ -n "$CFG3" ] && [ -z "$CFG2" ]; then
+  NOTE3="third judge config $CFG3 ignored: no second judge (SEL_JUDGE_CONFIG2 is empty)"; CFG3=
+fi
+if [ -n "$CFG3" ]; then
+  [[ $CFG3 =~ ^[A-Za-z0-9_./-]+$ ]] && [[ ! $CFG3 =~ (^|/)\.\.(/|$) ]] && [[ ! $CFG3 =~ ^/ ]] || die "path override $CFG3"
+  [ "$CFG3" != "$CFG" ] && [ "$CFG3" != "$CFG2" ] || die "the third judge config is the first or the second one"
+  CAP3=${SEL_JUDGE_CAP3:-$CAP}
+  [[ $CAP3 =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "cap of the third judge"
+  THIRD=(--third-config $CFG3)
+else
+  CAP3=; THIRD=()
+fi
 case $REPLAY in 0) case $SET in tqtest|fq600|fq772) ;; *) die "set $SET needs SEL_REPLAY=1" ;; esac
                    [ -z "$FAKE" ] || die "SEL_FINAL_FAKE is refused without SEL_REPLAY=1" ;;
                 1) case $SET in tqtune|trivtune) ;; *) die "replay mode: tqtune or trivtune only" ;; esac ;;
                 *) die "SEL_REPLAY must be 0 or 1" ;; esac
 [[ $FAKE =~ ^([0-9]+:[0-9.]+ [0-9]+:[0-9.]+)?$ ]] || die "SEL_FINAL_FAKE"
 NAME=final_${MODEL}_${SET}${ALL:+_all}
+ONLY=$JDIR/third/only_inputs_$NAME.json
 TREE=$OUTR/$([ "$REPLAY" = 1 ] && echo final_replay || echo final)
 LOGD=$TREE/logs; LOG=$LOGD/judge_$NAME.log
 MAN=$TREE/$MODEL/judge/requests/$NAME.json
@@ -75,17 +97,26 @@ ENVS=(-e SEL1203_OUT="$OUTR" -e SEL1203_CONFIG="$CFGM" -e SEL1203_FINAL_CONFIG="
 D=(docker exec -u 1000:1001 -e PYTHONDONTWRITEBYTECODE=1 -e CUDA_VISIBLE_DEVICES= "${ENVS[@]}" -w $W truth_dec python3 -I -B)
 C1=("${D[@]}" $SEL/sel_final_judge.py export $MODEL $SET ${ALL:+--all-items})
 C2=("${D[@]}" $SEL/sel_final_judge.py judge --manifest $MAN --config $CFG --new-contract --screen none --full --plan
-    ${SECOND[@]+"${SECOND[@]}"})
+    ${SECOND[@]+"${SECOND[@]}"} ${THIRD[@]+"${THIRD[@]}"})
 C3=("${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG --key-file $KEYF --cap-credits $CAP --workers $WORKERS)
 C3B=("${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG2 --key-file $KEYF --cap-credits $CAP2 --workers $WORKERS)
+C3C=("${D[@]}" $SEL/sel_third.py plan --batch $NAME --config $CFG --second-config $CFG2 --third-config $CFG3 --out $ONLY)
+C3D=("${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG3 --only-inputs $ONLY --key-file $KEYF --cap-credits $CAP3
+     --workers $WORKERS)
+C3E=("${D[@]}" $SEL/sel_third.py decide --batch $NAME --config $CFG --second-config $CFG2 --third-config $CFG3)
 C4=("${D[@]}" $SEL/sel_final_judge.py judge --manifest $MAN --config $CFG --new-contract --screen none --full --cache-only
-    ${SECOND[@]+"${SECOND[@]}"})
+    ${SECOND[@]+"${SECOND[@]}"} ${THIRD[@]+"${THIRD[@]}"})
 if [ "$DRY" = 1 ]; then
   echo "DRYRUN sel_final_judge $NAME (log $LOG)"
   echo "1: ${C1[*]}"; echo "2: ${C2[*]}"
   if [ "$NOFILL" = 1 ]; then echo "3: (skipped, SEL_FINAL_NO_FILL=1)"; else echo "3: ${C3[*]}"; fi
   if [ -n "$CFG2" ]; then
     if [ "$NOFILL" = 1 ]; then echo "3b: (skipped, SEL_FINAL_NO_FILL=1)"; else echo "3b: ${C3B[*]}"; fi
+  fi
+  if [ -n "$CFG3" ]; then
+    echo "3c: ${C3C[*]}"
+    if [ "$NOFILL" = 1 ]; then echo "3d: (skipped, SEL_FINAL_NO_FILL=1)"; else echo "3d: ${C3D[*]}"; fi
+    echo "3e: ${C3E[*]}"
   fi
   echo "4: ${C4[*]}"
   exit 0
@@ -96,6 +127,8 @@ fail() { say "FAILED: $*"; touch "$LOGD/FINAL_JUDGE_${NAME}_FAILED"; exit 1; }
 rm -f "$LOGD/FINAL_JUDGE_${NAME}_DONE" "$LOGD/FINAL_JUDGE_${NAME}_FAILED"
 say "start model $MODEL set $SET cap $CAP config $CFG (sha256 $(sha256sum $CFG | cut -c1-16)) code $SEL out $OUTR judge dir $JDIR replay $REPLAY${ALL:+ all items}"
 [ -z "$CFG2" ] || say "second judge config $CFG2 (sha256 $(sha256sum $CFG2 | cut -c1-16)) cap $CAP2"
+[ -z "$NOTE3" ] || say "$NOTE3"
+[ -z "$CFG3" ] || say "third judge config $CFG3 (sha256 $(sha256sum $CFG3 | cut -c1-16)) cap $CAP3 only-inputs $ONLY"
 # Host-side guard (also checked by the program): a final manifest's records_dir must lie inside
 # <tree>/<MODEL>/judge/ and never inside the selection tree <OUT>/records that the ledger reads.
 guard() {
@@ -119,6 +152,15 @@ else
   if [ -n "$CFG2" ]; then
     "${C3B[@]}" >> "$LOG" 2>&1 || fail "fill second judge"
   fi
+fi
+if [ -n "$CFG3" ]; then
+  "${C3C[@]}" >> "$LOG" 2>&1 || fail "third judge plan"
+  if [ "$NOFILL" = 1 ]; then
+    say "fill of the third judge skipped (SEL_FINAL_NO_FILL=1)"
+  else
+    "${C3D[@]}" >> "$LOG" 2>&1 || fail "fill third judge"
+  fi
+  "${C3E[@]}" >> "$LOG" 2>&1 || fail "third judge decide"
 fi
 "${C4[@]}" >> "$LOG" 2>&1 || fail "records"
 say "done"
