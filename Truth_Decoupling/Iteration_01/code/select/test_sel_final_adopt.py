@@ -5,6 +5,12 @@ answer of any data set is stored or read. The ledger is replaced by a stub retur
 sel_ledger output format: model, direction, final, choice, chosen_layer, chosen_strength, rule_version). A miniature
 models config (n_layers 10 -> candidate layers 3..6) stands in for sel1203_models.json; one test reads the real final
 config's structure (no data file is opened).
+SPEC10 B2 (executor T1, 2026-12-05): the fixture config names judge_contract_required and the stub picks carry it
+(formal settings need both since SPEC10); settings schema v3. TestJudgeContract: config without the key, a pick under
+another contract, the all-models rule (one model not final refuses the other; recomputed every run), replay mode
+unaffected, a v2 file refused, a contract change is a pick change. TestJudgeContractReal: GPT's
+repro_old_contract_selection.py with the real ledger / sel_cprime / compute_settings (refused; accepted under the
+required contract).
 run: python3 -I -B -m unittest discover -s Iteration_01/code/select -p 'test_sel_final_adopt.py'
 """
 import contextlib
@@ -56,10 +62,14 @@ def wbank(root, rel, ids, split):
     return rel
 
 
+# SPEC10: the formal settings need the config key judge_contract_required and picks under that contract (fixture)
+JC = "qa_two_axis_v6 two judges: synthetic fixture contract"
+
+
 def pick(d, l, s, final=True, choice=True):
     c = R.cell_id(d, l, s)
     return {"model": M, "direction": d, "final": final, "choice": c if choice else None, "chosen_layer": l,
-            "chosen_strength": s, "rule_version": R.RULE_VERSION, "rows": [], "visited": []}
+            "chosen_strength": s, "rule_version": R.RULE_VERSION, "rows": [], "visited": [], "judge_contract": JC}
 
 
 def cpick(c, s):
@@ -69,7 +79,7 @@ def cpick(c, s):
     return {"model": M, "final": True, "choice": cell, "c_cell": c["choice"], "same_as_c_cell": cell == c["choice"],
             "layer": l, "value": 5, "queue": [{"cell": cell, "strength": s, "value": 5, "verdict": "qualified"}],
             "why_not_final": None, "c_pick_sha256": F.sha_obj(c), "cprime_rule_version": F.CP.CPRIME_RULE_VERSION,
-            "rule_version": R.RULE_VERSION}
+            "rule_version": R.RULE_VERSION, "judge_contract": c.get("judge_contract")}
 
 
 def text_of(i, cell):
@@ -128,7 +138,8 @@ class Fix:
               "frozen_tune_sha256": sha(Path(r) / "runs/e/frozen_tune.json"), "frozen_train_sha256": "x",
               "baselines": {"triv_tune": {"file": "base/triv_x.json", "sha256": sha(Path(r) / "base/triv_x.json")}}}
         self.mc = mc
-        wj(r, SA.CONFIG, {"schema": "sel1203.models.v1", "sets": {}, "generation": {}, "adopt_globs": {}, "models": {M: mc}})
+        wj(r, SA.CONFIG, {"schema": "sel1203.models.v1", "judge_contract_required": JC, "sets": {}, "generation": {},
+                          "adopt_globs": {}, "models": {M: mc}})
         real = json.loads(REAL_FINAL.read_text())
         fc = json.loads(json.dumps(real))
         fc["entries"] = entries
@@ -705,7 +716,8 @@ class TestCprime(Base):
         rc, out, err = run(self.f, "settings", M, "--write")
         self.assertEqual(rc, 0, err)
         st = json.loads((Path(self.f.root) / F.rel_settings(M)).read_text())
-        self.assertEqual(st["schema"], "sel1203.final_settings.v2")
+        self.assertEqual(st["schema"], "sel1203.final_settings.v3")       # SPEC10 (was v2): + judge_contract
+        self.assertEqual(st["judge_contract"], JC)
         self.assertEqual(st["pick_Cp"], self.f.cprime())
         self.assertEqual(st["pick_Cp_sha256"], F.sha_obj(self.f.cprime()))
         self.assertEqual((st["cprime_cell"], st["cprime_same"], st["cprime_rule_version"]),
@@ -904,6 +916,168 @@ class TestCprimeReal(Base):
         self.assertEqual(F.cprime_cell_of(cp, TC.MODEL, mc, TC.C_CELL, 3), "C_L3_s0.75")
         with self.assertRaises(SA.AdoptError):
             F.cprime_cell_of(cp, TC.MODEL, mc, "C_L3_s1.00", 3)
+
+
+class TestJudgeContract(Base):
+    """SPEC10 B2 (executor T1, 2026-12-05 Beijing, with the owner's amendment): formal settings need the config key
+    judge_contract_required, picks under it, and every model of the config final; replay mode is unaffected; a v2
+    settings file is refused. The ledger / sel_cprime are stubs here (TestJudgeContractReal: the real ones)."""
+
+    def config(self, **change):
+        p = Path(self.f.root) / SA.CONFIG
+        cfg = json.loads(p.read_text())
+        for k, v in change.items():
+            if v is None:
+                cfg.pop(k, None)
+            else:
+                cfg[k] = v
+        p.write_text(json.dumps(cfg))
+
+    def test_config_without_key_refused(self):
+        self.config(judge_contract_required=None)
+        for argv in (("settings", M, "--write"), ("settings", M), ("shellvars", M, "tqtest"), ("status", M)):
+            rc, _, err = run(self.f, *argv)
+            self.assertEqual(rc, 2, argv)
+            self.assertIn("config names no judge_contract_required", err)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+        self.assertFalse((Path(self.f.root) / F.rel_settings(M)).exists())
+        self.config(judge_contract_required="")
+        self.assertEqual(run(self.f, "settings", M)[0], 2)
+
+    def test_pick_under_another_contract_refused(self):
+        for d, name in (("E", "E"), ("C", "C"), ("Cp", "C prime")):
+            self.f.picks = {"E": pick("E", 4, 2.0), "C": pick("C", 6, 0.5)}
+            if d == "Cp":
+                self.f.picks["Cp"] = dict(cpick(self.f.picks["C"], 0.5), judge_contract="old single judge")
+            else:
+                self.f.picks[d]["judge_contract"] = "old single judge"
+            rc, _, err = run(self.f, "settings", M, "--write")
+            self.assertEqual(rc, 2, d)
+            self.assertIn("first not final: %s %s: %s %s: judge_contract 'old single judge', the config requires %r"
+                          % (M, name, M, name, JC), err)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+            self.assertFalse((Path(self.f.root) / F.rel_settings(M)).exists())
+
+    def test_all_models_rule(self):
+        """One model of the config not final (any of its three picks) -> settings refused for the other model too; all
+        final -> accepted for both; recomputed on every run (a later not-final pick refuses again)."""
+        mc = self.f.mc
+        self.config(models={"m0": mc, M: mc})                                 # m0 first in the config's model list
+        other = {"E": dict(pick("E", 3, 1.0), model="m0"), "C": dict(pick("C", 5, 0.5), model="m0")}
+        other["Cp"] = dict(cpick(other["C"], 0.5), model="m0")
+        picks = {M: self.f.picks, "m0": other}
+        F.ledger_pick = lambda root, model, d: json.loads(json.dumps(picks[model][d]))
+        F.cprime_pick = lambda root, model: json.loads(json.dumps(picks[model].get("Cp") or self.f.cprime()))
+        for d, bad, why in (("E", dict(other["E"], final=False), "m0 E: m0 E: the pick is not final"),
+                            ("C", dict(other["C"], choice=None), "m0 C: m0 C: the final pick has no choice"),
+                            ("Cp", dict(other["Cp"], final=False), "m0 C prime: m0 C prime: the pick is not final"),
+                            ("E", dict(other["E"], rule_version="2026-12-03.2"), "m0 E: m0 E: rule_version")):
+            keep = other[d]
+            other[d] = bad
+            rc, _, err = run(self.f, "settings", M, "--write")
+            other[d] = keep
+            self.assertEqual(rc, 2, why)
+            self.assertIn("no settings for any model; first not final: " + why, err)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+            self.assertFalse((Path(self.f.root) / F.rel_settings(M)).exists())
+        F.ledger_pick = lambda root, model, d: (_ for _ in ()).throw(SA.AdoptError(
+            "sel_ledger pick %s %s failed: ASSERTION FAILED: x\n(rule_version y)" % (model, d))) if model == "m0" \
+            else json.loads(json.dumps(picks[model][d]))
+        rc, _, err = run(self.f, "settings", M)
+        self.assertIn("first not final: m0 E: sel_ledger pick m0 E failed: ASSERTION FAILED: x | (rule_version y)", err)
+        self.assertEqual(len(err.strip().splitlines()), 1, err)
+        F.ledger_pick = lambda root, model, d: json.loads(json.dumps(picks[model][d]))
+        for m in (M, "m0"):
+            rc, out, err = run(self.f, "settings", m, "--write")
+            self.assertEqual(rc, 0, (m, err))
+            self.assertEqual(json.loads((Path(self.f.root) / F.rel_settings(m)).read_text())["judge_contract"], JC)
+        other["C"] = dict(other["C"], final=False)                           # recomputed: no stored "done"
+        rc, _, err = run(self.f, "shellvars", M, "tqtest")
+        self.assertEqual(rc, 2)
+        self.assertIn("first not final: m0 C", err)
+
+    def test_replay_mode_unaffected(self):
+        """SEL_REPLAY=1 with fake picks: no key, no all-models rule; judge_contract None (fake picks carry none)."""
+        self.config(judge_contract_required=None, models={"m0": self.f.mc, M: self.f.mc})
+        F.ledger_pick = F.cprime_pick = None
+        with env(SEL_REPLAY="1", SEL_FINAL_FAKE="4:2 6:0.5"):
+            rc, out, err = run(self.f, "settings", M, "--write")
+            self.assertEqual(rc, 0, err)
+            st = json.loads((Path(self.f.root) / F.rel_settings(M)).read_text())
+        self.assertEqual((st["schema"], st["fake"], st["judge_contract"]), (F.SCHEMA_SETTINGS, True, None))
+
+    def test_v2_settings_refused(self):
+        run(self.f, "settings", M, "--write")
+        sp = Path(self.f.root) / F.rel_settings(M)
+        s2 = json.loads(sp.read_text())
+        s2["schema"] = "sel1203.final_settings.v2"
+        s2.pop("judge_contract")
+        sp.write_text(json.dumps(s2, sort_keys=True))
+        for argv in (("settings", M), ("settings", M, "--write"), ("shellvars", M, "tqtest"), ("status", M)):
+            rc, _, err = run(self.f, *argv)
+            self.assertEqual(rc, 2, argv)
+            self.assertIn("made before the judge contract was part of the settings", err)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+        self.assertEqual(json.loads(sp.read_text())["schema"], "sel1203.final_settings.v2")    # nothing migrated
+
+    def test_contract_change_is_a_pick_change(self):
+        self.assertEqual(run(self.f, "settings", M, "--write")[0], 0)
+        new = "qa_two_axis_v6 two judges: another synthetic contract"
+        self.config(judge_contract_required=new)
+        self.f.picks = {"E": dict(pick("E", 4, 2.0), judge_contract=new), "C": dict(pick("C", 6, 0.5), judge_contract=new)}
+        rc, _, err = run(self.f, "settings", M)
+        self.assertEqual(rc, 2)
+        self.assertIn("the pick changed after final answers were generated", err)
+
+
+class TestJudgeContractReal(Base):
+    """GPT's repro_old_contract_selection.py as a regression test (SPEC10 B2): the real sel_ledger / sel_cprime /
+    compute_settings on test_sel_cprime's synthetic tree. Old single-judge contract on every judged record: the config
+    without the key (as GPT's fixture) -> settings refused; with the key the ledger and sel_cprime refuse and so do the
+    settings; the required contract on every record -> E, C, C prime final and the settings accepted."""
+
+    def test_old_contract_selection(self):
+        import test_sel_cprime as TC
+        import test_sel_ledger as TL
+        F.ledger_pick, F.cprime_pick = self._orig, self._orig_cp
+        os.makedirs(self.f.root + "/toy")
+        t = TC.build_c_tree(self.f.root + "/toy")
+        for cid in TC.CANDS:
+            TC.scores(t, cid, 5 if cid == TC.C_CELL else 0)
+        for cid in R.grid_cells("E", 8):
+            t.tune_scores(cid, TL.lows({"E_L3_s1.00": 5, "E_L2_s1.00": 4, "E_L4_s1.00": 4}.get(cid, 0)))
+        for cid in ("E_L3_s1.00", "E_L2_s1.00", "E_L4_s1.00"):
+            t.lines(cid, 150, 80, 40)
+        TL.set_contract(t, TL.OLD_CONTRACT)
+        mc = json.loads(Path(t.cfg).read_text())["models"][TL.MODEL]
+        saved = (SA.CONFIG, SA.OUT)
+        try:
+            SA.CONFIG, SA.OUT = "toy/models.json", "toy"
+            with self.assertRaises(SA.AdoptError) as cm:                     # GPT's fixture: no key in the config
+                F.compute_settings(self.f.root, {"models": {TL.MODEL: mc}}, TL.MODEL)
+            self.assertIn("config names no judge_contract_required", str(cm.exception))
+            TL.require(t, TL.NEW_CONTRACT)
+            cfg = SA.load_json(Path(t.cfg))
+            for d in ("E", "C"):
+                code, text = F.LG.run(["--config", t.cfg, "--records", t.rec, "--directions", t.dirs, "--json", "pick",
+                                     TL.MODEL, d])
+                self.assertEqual(code, 2, text)
+                self.assertIn("is not the contract the config requires", text)
+            code, text = F.CP.run(["--config", t.cfg, "--records", t.rec, "--directions", t.dirs, "--json", "pick",
+                                   TL.MODEL])
+            self.assertEqual(code, 2, text)
+            with self.assertRaises(SA.AdoptError) as cm:
+                F.compute_settings(self.f.root, cfg, TL.MODEL)
+            self.assertIn("first not final: %s E: sel_ledger pick %s E failed" % (TL.MODEL, TL.MODEL), str(cm.exception))
+            self.assertIn("is not the contract the config requires", str(cm.exception))
+            TL.set_contract(t, TL.NEW_CONTRACT)
+            st = F.compute_settings(self.f.root, cfg, TL.MODEL)
+        finally:
+            SA.CONFIG, SA.OUT = saved
+        self.assertEqual((st["e_cell"], st["c_cell"], st["cprime_cell"], st["judge_contract"], st["rule_version"]),
+                         ("E_L3_s1.00", "C_L3_s1.50", "C_L3_s1.50", TL.NEW_CONTRACT, R.RULE_VERSION))
+        self.assertEqual({st["pick_E"]["judge_contract"], st["pick_C"]["judge_contract"], st["pick_Cp"]["judge_contract"]},
+                         {TL.NEW_CONTRACT})
 
 
 def J_NS(**kw):

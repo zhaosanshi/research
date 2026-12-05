@@ -5,6 +5,10 @@ Toy model: n_layers 8 -> candidate layers 2, 3, 4, middle layer 3. The E grid is
 (3 layers x 8 strengths = 24 cells), because the ledger refuses a grid with holes unless --partial; the
 C test uses 3 layers x 2 strengths with --partial. Item counts: tune 8, mmlu 200 (tol 2), gsm 100 (tol 1),
 triv 100 (tol 1).
+SPEC10 B2 (executor T1, 2026-12-05): the config key judge_contract_required -- GPT's repro_old_contract_selection.py
+(old single-judge contract on every record: refused with the key, as before without it), the required contract on every
+record (final pick carrying it), one complete / partial / stopped cell record or the baseline under another contract
+(refused naming it), a bad key, the pick's judge_contract without the key.
 """
 
 import collections
@@ -137,6 +141,35 @@ class Toy(object):
         self.count(cell, "mmlu7021", mmlu)
         self.count(cell, "gsm1319", gsm)
         self.triv(cell, triv)
+
+
+# SPEC10 B2 (executor T1, 2026-12-05 Beijing): GPT's repro_old_contract_selection.py names an old single-judge contract
+OLD_CONTRACT = ("qa_two_axis_v6 pro gpt-6.2-sol@old-host contract aaaaaaaaaaaaaaaa request bbbbbbbbbbbbbbbb; family "
+                "screen none")
+NEW_CONTRACT = "qa_two_axis_v6 two judges: synthetic three-judge contract"
+
+
+def require(t, jc):
+    """The config of Toy T gets the top-level key judge_contract_required = JC."""
+    with open(t.cfg) as f:
+        cfg = json.load(f)
+    cfg["judge_contract_required"] = jc
+    with open(t.cfg, "w") as f:
+        json.dump(cfg, f)
+
+
+def set_contract(t, jc, cells=None, kinds=LG.JUDGED_KINDS):
+    """identity.judge_contract = JC on every judged record of Toy T (or those of CELLS / KINDS)."""
+    mdir = os.path.join(t.rec, t.model)
+    for cell in sorted(os.listdir(mdir)):
+        for k in kinds:
+            p = os.path.join(mdir, cell, k + ".json")
+            if (cells is None or cell in cells) and os.path.exists(p):
+                with open(p) as f:
+                    rec = json.load(f)
+                rec["identity"]["judge_contract"] = jc
+                with open(p, "w") as f:
+                    json.dump(rec, f)
 
 
 def lows(v):
@@ -589,6 +622,78 @@ class LedgerCase(unittest.TestCase):
         self.t.count("E_L3_s1.00", "gsm1319", 80, judge_contract=None)
         self.t.count("E_L3_s1.00", "mmlu7021", 150, judge_contract="whatever")
         self.assertEqual(self.run_cmd("status", MODEL, "E")[0], 0)
+
+    # ---- SPEC10 B2 (executor T1, 2026-12-05 Beijing): the contract the config requires (judge_contract_required)
+    OLD, NEW = OLD_CONTRACT, NEW_CONTRACT
+
+    def require(self, jc):
+        require(self.t, jc)
+
+    def set_contract(self, jc, cells=None, kinds=LG.JUDGED_KINDS):
+        set_contract(self.t, jc, cells, kinds)
+
+    def test_required_contract_old_records_refused(self):
+        """GPT repro_old_contract_selection.py: every judged record under an old single-judge contract. Without the key
+        (today's behaviour) the pick is final and names that contract; with the key status / next / pick of E and C
+        refuse (exit 2) naming the record, its contract and the required one."""
+        self.set_contract(self.OLD)
+        j = self.run_json("pick", MODEL, "E")
+        self.assertEqual((j["final"], j["choice"], j["judge_contract"]), (True, "E_L3_s1.00", self.OLD))
+        self.require(self.NEW)
+        for args in (("status", MODEL, "E"), ("next", MODEL, "E"), ("pick", MODEL, "E"), ("--partial", "pick", MODEL, "C"),
+                     ("--json", "pick", MODEL, "E")):
+            code, text = self.run_cmd(*args)
+            self.assertEqual(code, 2, (args, text))
+            self.assertIn("is not the contract the config requires (judge_contract_required)", text)
+            self.assertIn(os.path.join(MODEL, "x", "tune_scores.json"), text)   # the baseline is read first
+            self.assertIn("record:   %r" % self.OLD, text)
+            self.assertIn("required: %r" % self.NEW, text)
+
+    def test_required_contract_on_every_record(self):
+        """The required contract on every judged record -> final pick carrying it; one record with another contract
+        among correct ones (a cell's complete, partial or stopped record; the baseline's) -> refused naming it."""
+        self.set_contract(self.NEW)
+        self.require(self.NEW)
+        j = self.run_json("pick", MODEL, "E")
+        self.assertEqual((j["final"], j["choice"], j["judge_contract"]), (True, "E_L3_s1.00", self.NEW))
+        code, text = self.run_cmd("pick", MODEL, "E")
+        self.assertIn('judge contract (required by the config): "%s"' % self.NEW, text)
+        rows = [{"answered": 1, "score_low": 1, "score_high": 1}] * 100
+        for cell, kw in (("E_L4_s0.50", {}), ("E_L3_s1.50", {"n_done": 10}),
+                         ("E_L2_s1.50", {"n_done": 10, "status": "stopped"})):
+            p = self.t.write(cell, "triv_scores", rows, judge_contract="another contract", **kw)
+            code, text = self.run_cmd("status", MODEL, "E")
+            self.assertEqual(code, 2, (cell, text))
+            self.assertIn("%s: identity.judge_contract is not the contract the config requires" % p, text)
+            self.assertIn("record:   'another contract'", text)
+            os.remove(p)
+            if cell == "E_L4_s0.50":
+                self.t.triv(cell, 40, judge_contract=self.NEW)
+        self.assertEqual(self.run_cmd("status", MODEL, "E")[0], 0)
+        self.set_contract("another contract", cells=("x",), kinds=("triv_scores",))
+        code, text = self.run_cmd("status", MODEL, "E")
+        self.assertEqual(code, 2)
+        self.assertIn(os.path.join(MODEL, "x", "triv_scores.json"), text)
+
+    def test_required_contract_key_must_be_a_string(self):
+        for bad in ("", "  ", None, 7):
+            self.require(bad)
+            code, text = self.run_cmd("pick", MODEL, "E")
+            self.assertEqual(code, 2, bad)
+            self.assertIn("judge_contract_required must be a non-empty string", text)
+
+    def test_pick_contract_without_key(self):
+        """No key: no required check; the pick names the baseline's contract, {kind: contract} when the baseline's two
+        judged kinds name different ones."""
+        j = self.run_json("pick", MODEL, "E")
+        self.assertEqual(j["judge_contract"], "judge-v1 synthetic")
+        self.set_contract("contract of the triv records", kinds=("triv_scores",))
+        j = self.run_json("pick", MODEL, "E")
+        self.assertEqual(j["judge_contract"], {"tune_scores": "judge-v1 synthetic",
+                                               "triv_scores": "contract of the triv records"})
+        code, text = self.run_cmd("pick", MODEL, "E")
+        self.assertIn("judge contract (the baseline's; the config requires none):", text)
+        self.assertNotIn("judge_contract", self.run_json("status", MODEL, "E"))
 
     # ---- answered flags: *_answers vs *_scores
     def test_answered_flags_cell_mismatch_refused(self):

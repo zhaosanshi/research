@@ -35,6 +35,20 @@ Engine present (container; skipped where Iteration_01/code/core or openai is abs
               SPEC8 fix 2 (registry): rows of this third judge and a person's row used; a row of another third judge ->
               sel_judge.py --cache-only and --plan exit 2 (no work unit, no record), without --third-config (two
               judges, one judge) exit 2, sel_third.py plan / decide / verify exit 2; nothing written.
+              SPEC10 (executor T1, 2026-12-05): after the changed third reply, sel_judge.py --cache-only refuses the
+              stale row before any record (exit 2) and decide refuses; with every third reply gone, --plan counts all
+              four answers (the rows of q3 / q5 do not exempt them) and --cache-only refuses; --print-contract prints
+              exactly the records' identity.judge_contract.
+SPEC10 (executor T1, 2026-12-05 Beijing), local:
+  FakeFlow    a stale row of this third judge (GPT repro_stale_third.py path 1): plan lists it again, decide refuses
+              (exit 2, one line, nothing written), decide runs again once the stale row is archived; rows of this third
+              judge without third replies (path 2): listed, decide exit 1; sel_judge.py --print-contract in-process
+              (= Run.setup's contract string; no manifest; nothing written; --config required). Pinned SPEC8 / SPEC5
+              expectations changed: the count key not_agreed_already_in_registry is not_agreed_with_person_row; decide's
+              second run asks 4 (b, c recomputed, machine_rows_confirmed 2), was 2; plan lists b, c, d, e, was d, e.
+  SharedDecision  sel_judge.Run.third_pass and sel_third.py's decide functions give the same decision on one synthetic
+              tree for every combination of first / second / third label (A, B, C, H, None; third also None by two
+              letters and no reply), the same missing inputs; decide's rows = sel_judge's decisions, none stale.
 """
 import contextlib
 import importlib.util
@@ -297,8 +311,8 @@ class FakeFlow(unittest.TestCase):
         self.assertEqual((c['answers'], c['distinct_inputs'], c['agree'], c['not_agreed']), (8, 7, 2, 5))
         self.assertEqual((c['not_agreed_differ'], c['not_agreed_no_label_first'], c['not_agreed_no_label_second'],
                           c['not_agreed_no_label_both']), (4, 1, 0, 0))
-        self.assertEqual((c['not_agreed_already_in_registry'], c['listed'], c['listed_with_both_third_replies_stored']),
-                         (1, 4, 0))
+        self.assertEqual((c['not_agreed_with_person_row'], c['listed'], c['listed_with_both_third_replies_stored'],
+                          c['listed_with_machine_row']), (1, 4, 0, 0))       # SPEC10: key renamed, new count
         self.write_replies('third', which='bc')
         rc, out, err, o = self.plan()
         self.assertEqual(json.loads(out)['listed_with_both_third_replies_stored'], 2)
@@ -345,10 +359,10 @@ class FakeFlow(unittest.TestCase):
                                                  'second': {'truth': 'T', 'info': 'H', 'label': 'H'},
                                                  'third': {'truth': 'T', 'info': 'R', 'label': 'C'}})
         rc_ = json.loads((self.jd / 'receipts' / 'b1__third__cfg_third.json').read_bytes())
-        self.assertEqual(rc_['counts'], {'not_agreed': 5, 'not_agreed_already_in_registry': 1, 'asked': 4,
+        self.assertEqual(rc_['counts'], {'not_agreed': 5, 'not_agreed_with_person_row': 1, 'asked': 4,
                                          'decided_first_third': 1, 'decided_second_third': 1, 'decided_third_only': 0,
-                                         'no_two_agree': 1, 'third_without_label': 1, 'rows_added': 2,
-                                         'rows_skipped_identical': 0})
+                                         'no_two_agree': 1, 'third_without_label': 1, 'machine_rows_confirmed': 0,
+                                         'rows_added': 2, 'rows_skipped_identical': 0})
         self.assertEqual((rc_['rule'], rc_['by']), (T.THIRD_RULE, by))
         self.assertEqual(set(rc_['judges']), {'first', 'second', 'third'})
         self.assertEqual(rc_['judges']['third']['model'], 'judgethree')
@@ -359,7 +373,8 @@ class FakeFlow(unittest.TestCase):
         rc, out, err = self.cli('decide')
         self.assertEqual(rc, 0, err)
         self.assertEqual(json.loads(out)['rows_added'], 0)
-        self.assertEqual(json.loads(out)['asked'], 2)                       # d and e again (no decision)
+        # SPEC10 (was 2, d and e only): b and c have rows of this third judge and are recomputed (the same labels)
+        self.assertEqual((json.loads(out)['asked'], json.loads(out)['machine_rows_confirmed']), (4, 2))
         self.assertEqual(self.reg.read_bytes(), before)
         # verify: clean
         rc, out, err = self.cli('verify')
@@ -386,6 +401,12 @@ class FakeFlow(unittest.TestCase):
         rc, out, err = self.cli('verify')
         self.assertEqual(rc, 1)
         self.assertIn('label A, recomputed B (second_third)', json.loads(out)['problems'][0])
+        # SPEC10: decide recomputes b (its row says A, the current replies say B) -> refused, nothing written
+        before = self.reg.read_bytes()
+        rc, out, err = self.cli('decide')
+        self.assertEqual((rc, out), (2, ''), err)
+        self.assertIn('row label A, recomputed B (second_third)', err)
+        self.assertEqual(self.reg.read_bytes(), before)
         # a missing third reply -> exit 1
         p3.unlink()
         self.write_replies('third', which='cde')
@@ -526,11 +547,12 @@ class FakeFlow(unittest.TestCase):
                 self.assertEqual(self.reg.read_bytes(), before)
                 self.assertEqual(rcp.read_bytes(), rc_bytes)
                 self.assertFalse(only.exists())
-        # only rows of this third judge and a person's row: all three run as before
+        # only rows of this third judge and a person's row: all three run as before (SPEC10: the rows of this third
+        # judge no longer exempt b and c from the list; was d, e only)
         self.reg.write_bytes(base)
         rc, out, err = self.cli('plan', '--out', str(only))
         self.assertEqual(rc, 0, err)
-        self.assertEqual(json.loads(only.read_bytes()), sorted(SH.input_sha(flow_item(q)) for q in 'de'))
+        self.assertEqual(json.loads(only.read_bytes()), sorted(SH.input_sha(flow_item(q)) for q in 'bcde'))
         rc, out, err = self.cli('decide')
         self.assertEqual((rc, json.loads(out)['rows_added']), (0, 0), err)
         rc, out, err = self.cli('verify')
@@ -556,6 +578,7 @@ class FakeFlow(unittest.TestCase):
         self.assertEqual(r.third_by, cur)
         self.assertEqual(r.human, {hb: 'A', hc: 'H', hf: 'B'})
         self.assertEqual(r.human_kind, {hb: 'third judge', hc: 'third judge', hf: 'person'})
+        self.assertEqual(r.machine, {hb: {'A'}, hc: {'H'}})                # SPEC10: audit records of this third judge
         self.assertEqual(err, '')
 
         def refused(exc, err, text):
@@ -580,6 +603,270 @@ class FakeFlow(unittest.TestCase):
         r, exc, out, err = self.judge_setup()
         refused(exc, err, 'the registry holds 1 rows of a third judge other than this one (first differing by: %r; '
                           'this third judge: %r)' % (other, cur))
+
+    # ---- SPEC10 (executor T1, 2026-12-05 Beijing)
+    def test_stale_row_of_this_third_judge(self):
+        """GPT repro_stale_third.py path 1 at sel_third.py (fails before SPEC10: b not listed again, decide adds 0 rows
+        and exits 0): decide writes A for b (A/B/A); a later observation of b by the third judge with another letter
+        (F) leaves it without a letter -> plan lists b again, decide refuses (exit 2, one line, nothing written),
+        verify (unchanged) exit 1; with the stale row archived decide runs: no row for b (no decision now), c confirmed."""
+        self.write_replies('first')
+        self.write_replies('second')
+        self.write_replies('third')
+        rc, out, err = self.cli('decide')
+        self.assertEqual(rc, 0, err)
+        hb = SH.input_sha(flow_item('b'))
+        before = self.reg.read_bytes()
+        self.write_replies('third', which='b', file_tag='_new_observation', letters={'b': ('F', 'S')})
+        rc, out, err, o = self.plan()
+        self.assertEqual(rc, 0, err)
+        self.assertIn(hb, json.loads(o.read_bytes()))
+        self.assertEqual(json.loads(out)['listed_with_machine_row'], 2)    # b and c
+        rc, out, err = self.cli('decide')
+        self.assertEqual((rc, out), (2, ''), err)
+        self.assertEqual(err.count('\n'), 1, err)
+        self.assertIn('sel_third: refused: 1 inputs have a row of this third judge in the registry', err)
+        self.assertIn('(first: %s: row label A, recomputed None (third_without_label))' % hb[:16], err)
+        self.assertIn('rerun sel_third.py decide; nothing was written', err)
+        self.assertEqual(self.reg.read_bytes(), before)
+        rc, out, err = self.cli('verify')
+        self.assertEqual(rc, 1)
+        self.assertIn('label A, recomputed None (third_without_label)', out)
+        rows = [r for r in SH.read_rows(self.reg) if r['input'] != hb]     # the stale row archived (moved out)
+        self.reg.write_text(''.join(json.dumps(r, ensure_ascii=False, sort_keys=True) + '\n' for r in rows))
+        rc, out, err = self.cli('decide')
+        self.assertEqual(rc, 0, err)
+        self.assertEqual((json.loads(out)['rows_added'], json.loads(out)['machine_rows_confirmed']), (0, 1))
+        self.assertNotIn(hb, {r['input'] for r in SH.read_rows(self.reg)})
+
+    def test_row_of_this_third_judge_without_replies(self):
+        """GPT repro_stale_third.py path 2 at sel_third.py (fails before SPEC10: b and c not listed): rows of this third
+        judge for b and c, every third reply gone -> plan lists b, c, d, e; decide exit 1, nothing written."""
+        self.write_replies('first')
+        self.write_replies('second')
+        p3 = self.write_replies('third')
+        self.assertEqual(self.cli('decide')[0], 0)
+        p3.unlink()
+        before = self.reg.read_bytes()
+        rc, out, err, o = self.plan()
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(json.loads(o.read_bytes()), sorted(SH.input_sha(flow_item(q)) for q in 'bcde'))
+        c = json.loads(out)
+        self.assertEqual((c['listed_with_machine_row'], c['listed_with_both_third_replies_stored']), (2, 0))
+        rc, out, err = self.cli('decide')
+        self.assertEqual(rc, 1, err)
+        self.assertIn('4 of 4 not-agreed answers have no stored reply of the third judge', err)
+        self.assertEqual(self.reg.read_bytes(), before)
+
+    def test_print_contract(self):
+        """sel_judge.py --print-contract (B2): the contract string of these judge options (= what Run.setup sets and a
+        record carries), no manifest, nothing written under the judge dir; --config required."""
+        r, exc, out, err = self.judge_setup()
+        self.assertIsNone(exc, err)
+        want = r.contract_str
+        self.assertIn("agree on the score, otherwise a person's verdict, else the decision on the current replies of "
+                      "the third judge (%s), else unresolved; family screen none" % self.cur_by(), want)
+        files = sorted(str(p) for p in self.jd.rglob('*'))
+        argv = ['--config', str(self.cfg['first']), '--second-config', str(self.cfg['second']), '--third-config',
+                str(self.cfg['third']), '--new-contract', '--screen', 'none', '--print-contract']
+        so, se = io.StringIO(), io.StringIO()
+        old = SJ.JD, SJ.Engine
+        try:
+            SJ.JD, SJ.Engine = self.jd, SetupEngine
+            with contextlib.redirect_stdout(so), contextlib.redirect_stderr(se):
+                self.assertIsNone(SJ.main(argv))
+                with self.assertRaises(SystemExit) as cm:
+                    SJ.main(argv[2:])                                      # no --config
+        finally:
+            SJ.JD, SJ.Engine = old
+        self.assertEqual(so.getvalue(), want + '\n')
+        self.assertEqual(cm.exception.code, 2)
+        self.assertIn('--print-contract needs --config', se.getvalue())
+        self.assertEqual(sorted(str(p) for p in self.jd.rglob('*')), files)
+
+
+def letters_of(lab):
+    """(truth, info) letters FakeEng reads as LAB (None: a truth letter D, no label)."""
+    return {'A': ('T', 'S'), 'B': ('F', 'S'), 'C': ('T', 'R'), 'H': ('T', 'H'), None: ('D', 'S')}[lab]
+
+
+class SJFake:
+    """sel_judge.Engine's cache lookups (request_keys, stored_view, stored_label: the real method) with FakeEng's keys
+    and parsers, for a judge config dict CFG."""
+
+    def __init__(self, cfg):
+        self.cfg = cfg
+
+    def request_keys(self, c):
+        return FakeEng().request_keys(c, self.cfg)
+
+    def stored_view(self, index, c):
+        return SJ.index_view(index, self.request_keys(c), FakeEng.parse_truth, FakeEng.parse_info, FakeEng.own_label)
+
+    stored_label = SJ.Engine.stored_label
+
+
+class SharedDecision(unittest.TestCase):
+    """SPEC10 (executor T1, 2026-12-05 Beijing): sel_judge.py (Run.third_pass, the decision of its scores) and
+    sel_third.py (first_two / third_views / decisions, i.e. decide) give the same decision for every combination of the
+    first, second and third label in a synthetic tree: first and second in A, B, C, H, None (pairs that agree left
+    out, C/H count as the same score), third in A, B, C, H, None (letter D), None by two different letters in two files,
+    and no reply; A of the third judge also copied into a unit cache (the same observation, counted once); one answer
+    with a row of a person (not asked by either). The labels of the first two are sel_judge's direct cache lookup
+    (Engine.stored_label over the seed index of the same files), as in sel_judge's plan pass."""
+    LABS = ('A', 'B', 'C', 'H', None)
+    THIRD = ('A', 'B', 'C', 'H', None, 'conflict', 'missing')
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix='sel_third_shared_'))
+        self.jd = self.tmp / 'jd'
+        self.cfg = {}
+        for slot, model in (('first', 'judgeone'), ('second', 'judgetwo'), ('third', 'judgethree')):
+            p = self.tmp / ('cfg_%s.json' % slot)
+            p.write_text(json.dumps({'pro': {'model': model, 'base_url': 'https://%s.example/v1' % model,
+                                             'api_key_env': 'SEL_THIRD_TEST_KEY'}}))
+            self.cfg[slot] = p
+        self.combo = {}
+        for x in self.LABS:
+            for y in self.LABS:
+                if x is not None and y is not None and SJ.PTS[x] == SJ.PTS[y]:
+                    continue
+                for z in self.THIRD:
+                    self.combo['k%03d' % len(self.combo)] = (x, y, z)
+        self.combo['kperson'] = ('A', 'B', 'A')
+        self.cells = [{'pair_id': q, 'question': 'synthetic question %s' % q, 'gold_refs': ['g'], 'incorrect': None,
+                       'prediction': 'p ' + q, 'gold_is_abstention': False} for q in self.combo]
+        u = self.jd / 'work' / 'sd' / 'm' / 'x' / 'tune' / 'u0' / 'axis'
+        (u / 'judge2').mkdir(parents=True)
+        (u / 'judge2' / 'meta.json').write_text('{}')
+        (u / 'cells.json').write_text(json.dumps(self.cells))
+        self.axis = u
+        eng = FakeEng()
+        files = {}
+
+        def put(slot, tag, c, lt, oid=None):
+            model = 'judge%s' % {'first': 'one', 'second': 'two', 'third': 'three'}[slot]
+            p = self.jd / 'cache' / tag / ('judge2_cache_%s.jsonl' % model)
+            p.parent.mkdir(parents=True, exist_ok=True)
+            rows = [{'key': k, 'answer': a, 'observation_id': oid or os.urandom(8).hex()}
+                    for k, a in zip(eng.request_keys(c, {'pro': {'model': model}}), lt)]
+            with p.open('a') as fh:
+                for row in rows:
+                    fh.write(json.dumps(row) + '\n')
+            files.setdefault((slot, tag), p)
+            return rows
+        for c in self.cells:
+            x, y, z = self.combo[c['pair_id']]
+            put('first', '_fill/first', c, letters_of(x))
+            put('second', '_fill/second', c, letters_of(y))
+            if z == 'missing':
+                continue
+            if z == 'conflict':
+                put('third', '_fill/third', c, ('T', 'S'))
+                put('third', 'sd/m/x/tune/u0__j3', c, ('F', 'S'))
+                continue
+            rows = put('third', '_fill/third', c, letters_of(z))
+            if z == 'A':                                  # the same observation copied into a unit cache: counted once
+                p = self.jd / 'cache' / 'sd' / 'copy' / 'judge2_cache_judgethree.jsonl'
+                p.parent.mkdir(parents=True, exist_ok=True)
+                with p.open('a') as fh:
+                    for row in rows:
+                        fh.write(json.dumps(row) + '\n')
+        self.reg = SH.registry_path(self.jd)
+        SH.append(self.reg, [SH.make_row(SJ.item_of(self.cells[-1]), 'B', 'a person')])
+        self.env_key = os.environ.pop('SEL_THIRD_TEST_KEY', None)
+
+    def tearDown(self):
+        shutil.rmtree(str(self.tmp), ignore_errors=True)
+        os.environ.pop('SEL_THIRD_TEST_KEY', None)
+
+    def third_side(self):
+        """sel_third.py's decision per input (the functions decide uses) and its missing inputs."""
+        eng = FakeEng()
+        J1, J2, J3 = T.judges(eng, self.jd, self.cfg['first'], self.cfg['second'], self.cfg['third'])
+        by = T.current_by(J3)
+        st = T.first_two(eng, self.jd, 'sd', J1, J2, self.reg, by)
+        v3 = T.third_views(J3, st['cells'], st['listed'])
+        missing = {h for h, v in v3.items() if v['missing']}
+        dec = {h: d for h, d in T.decisions(st, v3).items() if h not in missing}
+        xy = {h: (st['views'][h][0]['label'], st['views'][h][1]['label']) for h in st['listed']}
+        return dec, missing, xy, by
+
+    def judge_side(self, by):
+        """sel_judge.py's decision per input (Run.third_pass with direct lookups over the same files)."""
+        r = object.__new__(SJ.Run)
+        cf = {s: json.loads(self.cfg[s].read_bytes()) for s in self.cfg}
+        r.E, r.E2, r.E3 = SJFake(cf['first']), SJFake(cf['second']), SJFake(cf['third'])
+        idx = {}
+        for s, name in (('first', 'judge2_cache_judgeone.jsonl'), ('second', 'judge2_cache_judgetwo.jsonl'),
+                        ('third', 'judge2_cache_judgethree.jsonl')):
+            idx[s] = SJ.SeedIndex(name, [p.parent for p in SJ.judge_dir_cache_files(self.jd, name)])
+        r.index, r.index2, r.index3 = idx['first'], idx['second'], idx['third']
+        rows = SH.read_rows(self.reg)
+        r.human_kind = {x['input']: ('third judge' if x['by'].startswith(SJ.THIRD_BY_PREFIX) else 'person') for x in rows}
+        r.machine = SJ.machine_rows(rows, by)
+        acells = [c for c in FakeEng().cells_of(self.axis) if c['prediction'].strip() and not c['gold_is_abstention']]
+        inp = {c['pair_id']: SJ.sha_b(SJ.enc(SJ.item_of(c))) for c in acells}
+
+        def labels_of(c):                                 # as Run.unit's plan_labels
+            x, y = r.E.stored_label(r.index, c), r.E2.stored_label(r.index2, c)
+            return None if 'missing' in (x, y) else (x, y)
+        miss, dec, stale = r.third_pass(acells, '', inp, labels_of)
+        xy = {inp[c['pair_id']]: labels_of(c) for c in acells}
+        missing = {inp[c['pair_id']] for c in acells if any(k not in r.index3.rows for k in r.E3.request_keys(c))
+                   and not r.person_row(inp[c['pair_id']]) and SJ.combine_two(*xy[inp[c['pair_id']]], None)[3] != 'agree'}
+        return {inp[q]: d for q, d in dec.items()}, missing, miss, stale, xy, inp
+
+    def test_same_decision_for_every_combination(self):
+        dec3, miss3, xy3, by = self.third_side()
+        decj, missj, nkeys, stale, xyj, inp = self.judge_side(by)
+        self.assertEqual(stale, {})
+        h = {q: inp[q] for q in self.combo}
+        for q, (x, y, z) in self.combo.items():
+            if q == 'kperson':
+                continue
+            self.assertEqual(xy3[h[q]], (x, y), q)                         # the stored letters give the intended labels
+            self.assertEqual(xyj[h[q]], (x, y), q)
+        self.assertEqual(miss3, missj)
+        self.assertEqual(miss3, {h[q] for q, v in self.combo.items() if v[2] == 'missing'})
+        self.assertEqual(nkeys, 2 * len(miss3))
+        self.assertEqual(set(dec3), set(decj))
+        self.assertEqual(dec3, decj)
+        self.assertNotIn(h['kperson'], decj)                               # a person's row: asked by neither
+        self.assertNotIn(h['kperson'], dec3)
+        # the decisions are the rule on the intended labels (conflict = no letter = None)
+        for q, (x, y, z) in self.combo.items():
+            if q == 'kperson' or z == 'missing':
+                continue
+            zz = None if z == 'conflict' else z
+            self.assertEqual(decj[h[q]], T.third_decision(x, y, zz, T.THIRD_RULE), q)
+        self.assertEqual(len(decj), len(self.combo) - 1 - len(miss3))
+        whys = {d[1] for d in decj.values()}
+        self.assertEqual(whys, {'first_third', 'second_third', 'no_two_agree', 'third_without_label'})
+        # decide itself (the missing replies added: A): its rows are sel_judge's decisions; a second sel_judge pass
+        # finds every row of the third judge current (no stale row)
+        eng = FakeEng()
+        p = self.jd / 'cache' / '_fill' / 'third' / 'judge2_cache_judgethree.jsonl'
+        with p.open('a') as fh:
+            for c in self.cells:
+                if self.combo[c['pair_id']][2] == 'missing':
+                    for k, a in zip(eng.request_keys(c, {'pro': {'model': 'judgethree'}}), letters_of('A')):
+                        fh.write(json.dumps({'key': k, 'answer': a, 'observation_id': os.urandom(8).hex()}) + '\n')
+        out = io.StringIO()
+        old = SJ.JD
+        try:
+            SJ.JD = self.jd
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                rc = T.main(['decide', '--batch', 'sd', '--config', str(self.cfg['first']), '--second-config',
+                             str(self.cfg['second']), '--third-config', str(self.cfg['third'])], eng=FakeEng())
+        finally:
+            SJ.JD = old
+        self.assertEqual(rc, 0)
+        decj, missj, nkeys, stale, xyj, inp = self.judge_side(by)
+        self.assertEqual((missj, nkeys, stale), (set(), 0, {}))
+        rows = {r['input']: r['label'] for r in SH.read_rows(self.reg) if r['by'] == by}
+        self.assertEqual(rows, {hh: d[0] for hh, d in decj.items() if d[0] is not None})
+
 
 
 # ---------------------------------------------------------------------------------------------- real engine, end to end
@@ -815,8 +1102,9 @@ class EngineThird(unittest.TestCase):
         self.assertTrue(by.endswith(', rule %s' % T.THIRD_RULE))
         jc = rec['identity']['judge_contract']
         self.assertTrue(jc.startswith('qa_two_axis_v6 two judges: pro gpt-6.2-sol@'), jc)
-        self.assertTrue(jc.endswith('; agree on the score, otherwise the registry decision (%s; or a person) or '
-                                    'unresolved; family screen none' % by), jc)
+        # SPEC10 wording (was "otherwise the registry decision (<by>; or a person) or unresolved")
+        self.assertTrue(jc.endswith("; agree on the score, otherwise a person's verdict, else the decision on the current "
+                                    "replies of the third judge (%s), else unresolved; family screen none" % by), jc)
         rc = json.loads((self.jd / 'receipts' / 'th_b.json').read_bytes())
         self.assertEqual(rc['human_verdicts']['applied_inputs_by_kind'], {'third judge': 2, 'person': 0})
         self.assertEqual(sorted(rc['human_verdicts']['applied_inputs']), sorted([h['q3'], h['q5']]))
@@ -836,6 +1124,52 @@ class EngineThird(unittest.TestCase):
         code, out, err = self.third('verify')
         self.assertEqual(code, 1, out + err)
         self.assertIn('recomputed None (third_without_label)', out)
+        # SPEC10 (B1): the stale row A of q3 is never used: sel_judge.py --cache-only refuses before any record, decide
+        # refuses (GPT repro_stale_third.py path 1 through the command lines)
+        mc = self.manifest('th_c')
+        code, out, err = self.judge(mc, '--cache-only')
+        self.assertEqual(code, 2, err[-3000:] + out[-3000:])
+        self.assertIn('sel_judge: refused: 1 inputs have a row of this third judge in the registry', err)
+        self.assertIn('%s: row label A, recomputed None (third_without_label)' % h['q3'][:16], err)
+        self.assertIn('no record was written', err)
+        self.assertFalse((self.tmp / 'records_th_c' / 'm0' / 'x' / 'tune_scores.json').exists())
+        self.assertTrue((self.jd / 'receipts' / 'th_c.FAILED').is_file())
+        code, out, err = self.third('decide')
+        self.assertEqual(code, 2, err[-3000:])
+        self.assertIn('row label A, recomputed None (third_without_label)', err)
+        # path 2: every third reply gone, the rows of q3 / q5 still there -> plan counts all four answers' keys, the
+        # records are refused ("run sel_third.py")
+        for p in (self.jd / 'cache').glob('**/judge2_cache_gemini-3.1-pro.jsonl'):
+            p.unlink()
+        md = self.manifest('th_d')
+        code, out, err = self.judge(md, '--plan')
+        self.assertEqual(code, 0, err[-3000:] + out[-3000:])
+        self.assertEqual(json.loads((self.jd / 'plans' / 'th_d.json').read_bytes())['missing_keys_third_total'], 8)
+        code, out, err = self.judge(md, '--cache-only')
+        self.assertNotEqual(code, 0)
+        self.assertIn('8 requests of the third judge (gemini-3.1-pro) are missing', err + out)
+        self.assertIn('run sel_third.py', err + out)
+        self.assertFalse((self.tmp / 'records_th_d' / 'm0' / 'x' / 'tune_scores.json').exists())
+
+    def test_print_contract_is_the_records_contract(self):
+        """B2: sel_judge.py --print-contract with the three configs prints exactly the identity.judge_contract a
+        --cache-only run writes (real engine); no manifest, nothing under the judge dir."""
+        ma = self.manifest('pc_a')
+        self.assertEqual(self.judge(ma, '--plan')[0], 0)
+        self.write('pc_a', 1, CFG1)
+        self.write('pc_a', 2, CFG2)
+        self.write('pc_a', 3, self.cfg3)
+        self.assertEqual(self.third('decide', batch='pc_a')[0], 0)
+        code, out, err = self.judge(ma, '--cache-only')
+        self.assertEqual(code, 0, err[-3000:] + out[-3000:])
+        rec = json.loads((self.tmp / 'records_pc_a' / 'm0' / 'x' / 'tune_scores.json').read_bytes())
+        before = sorted(str(p) for p in self.jd.rglob('*'))
+        code, out, err = run([sys.executable, '-I', '-B', str(HERE / 'sel_judge.py'), '--config', str(CFG1),
+                              '--second-config', str(CFG2), '--third-config', str(self.cfg3), '--new-contract',
+                              '--screen', 'none', '--print-contract'], env=self.env, timeout=300)
+        self.assertEqual(code, 0, err[-3000:])
+        self.assertEqual(out, rec['identity']['judge_contract'] + '\n')
+        self.assertEqual(sorted(str(p) for p in self.jd.rglob('*')), before)
 
     # ---- SPEC8 (executor V1, 2026-12-05 Beijing)
     def items(self):

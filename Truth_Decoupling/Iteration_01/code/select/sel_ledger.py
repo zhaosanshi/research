@@ -15,6 +15,15 @@ final prints "NOT FINAL" and no choice; with --json the field "final" is false a
 
 Records: <records>/<model>/<cell>/<kind>.json, baseline cell "x"; item orders in
 <records>/<model>/_orders/<order>.json (tune_* share tune.json, triv_* share triv.json).
+
+Judge contract (SPEC10 B2, 2026-12-05, executor T1, as amended by the owner the same day): every judged record
+(tune_scores, triv_scores) of a cell must name the same identity.judge_contract as the baseline's record of its kind
+(as before). When the config has the top-level key "judge_contract_required" (the string sel_judge.py --print-contract
+prints for the three judges), every judged record read (baseline and cells; complete, partial, stopped) must name
+exactly that string, otherwise LedgerError naming the record, its contract and the required one; without the key there
+is no such check (rehearsals, synthetic trees). The pick output carries "judge_contract": the required string when the
+key is set, otherwise the contract of the baseline's judged records (one string when they agree; {kind: contract} when
+the baseline's tune_scores and triv_scores name different ones; null without any).
 """
 
 import argparse
@@ -121,6 +130,36 @@ def load_sizes(config_path, model):
     return {"tune": n_at("models", model, "tune_roster", "n"), "mmlu7021": n_at("sets", "mmlu7021", "n"),
             "gsm1319": n_at("sets", "gsm1319", "n"),
             "triv": n_at("sets", "triv_tune", "n") + n_at("sets", "triv_sel808", "n")}
+
+
+def load_required_contract(config_path):
+    """The config's top-level "judge_contract_required" (module text): None without the key, else a non-empty string."""
+    cfg = load_json(config_path)
+    if "judge_contract_required" not in cfg:
+        return None
+    jc = cfg["judge_contract_required"]
+    need(isinstance(jc, str) and jc.strip() != "",
+         "%s: judge_contract_required must be a non-empty string, got %r" % (config_path, jc))
+    return jc
+
+
+def check_required_contract(rec, kind, required):
+    """Judged kinds, when the config requires a contract (module text): the record names exactly that contract."""
+    if rec is None or required is None or kind not in JUDGED_KINDS:
+        return
+    jc = rec["identity"].get("judge_contract")
+    need(jc == required, "%s: identity.judge_contract is not the contract the config requires (judge_contract_required)"
+         ":\n  record:   %r\n  required: %r" % (rec["_path"], jc, required))
+
+
+def baseline_contract(base):
+    """The judge contract of the baseline's judged records (module text): one string, {kind: contract} when they
+    differ, None when there is no judged baseline record."""
+    got = {k: base[k]["identity"].get("judge_contract") for k in JUDGED_KINDS if base.get(k) is not None}
+    if not got:
+        return None
+    vals = {json.dumps(v, sort_keys=True) for v in got.values()}
+    return next(iter(got.values())) if len(vals) == 1 else got
 
 
 def check_sizes(orders, sizes, model_dir):
@@ -353,6 +392,7 @@ def build(model, direction, records_dir, config_path, partial=False, directions_
     Refuses (LedgerError) when any grid cell lacks its value, unless partial is True.
     """
     need(direction in R.DIRECTIONS, "DIR must be E or C, got %r" % direction)
+    required = load_required_contract(config_path)
     n_layers = load_n_layers(config_path, model)
     mid = R.middle_layer(n_layers)
     sizes = load_sizes(config_path, model)
@@ -366,6 +406,7 @@ def build(model, direction, records_dir, config_path, partial=False, directions_
         if b is not None:
             need(b["identity"].get("direction_sha256") is None,
                  "%s: baseline must have direction_sha256 null" % b["_path"])
+            check_required_contract(b, k, required)
     check_answered_agree(base, BASELINE)
 
     vkind = VALUE_KIND[direction]
@@ -376,6 +417,7 @@ def build(model, direction, records_dir, config_path, partial=False, directions_
         recs = {k: load_record(model_dir, model, cid, k, orders) for k in KINDS}
         for k, r in recs.items():
             if r is not None:
+                check_required_contract(r, k, required)
                 check_identity(r, base[k], k)
         check_same_direction_file(recs, cid)
         check_registry(recs, cid, reg_model, directions_path)
@@ -420,6 +462,8 @@ def build(model, direction, records_dir, config_path, partial=False, directions_
             "value_kind": vkind, "grid_size": len(grid), "missing_value": missing_value,
             "queue_partial": bool(missing_value), "ignored_outside_grid": extra,
             "baseline": base_sum, "baseline_triv_note": triv_note,
+            "judge_contract_required": required,
+            "judge_contract": required if required is not None else baseline_contract(base),
             "queue": queue, "states": states, "verdicts": verdicts, "recs": all_recs}
 
 
@@ -466,7 +510,7 @@ def cmd_next(L):
 def cmd_pick(L):
     """pick: rule 4.4 when the walk is final; otherwise "not final" with the pending list and no choice."""
     w = walk_result(L)
-    out = {"final": w["final"],
+    out = {"final": w["final"], "judge_contract": L["judge_contract"],
            "visited": [{"cell": c, "verdict": v, "evidence": evidence_of(L, c)} for c, v in w["visited"]],
            "skipped_same_layer": w["skipped"], "stopped_at_three_layers": w["stopped_at_three"],
            "pending": [{"cell": cid, "missing": missing_checks(L, cid)} for cid in w["pending"]]}
@@ -530,6 +574,9 @@ def render_text(cmd, L, out):
             lines.append("%-14s missing: %s" % (r["cell"], "; ".join(
                 "%s (%s)" % (m["kind"], m["reason"]) for m in r["missing"])))
     else:
+        lines.append("judge contract%s: %s" % (" (required by the config)" if L["judge_contract_required"] is not None
+                                               else " (the baseline's; the config requires none)",
+                                               json.dumps(out["judge_contract"])))
         for v in out["visited"]:
             lines.append("visited %-14s %-9s direction evidence: %s" % (v["cell"], v["verdict"], " ".join(
                 "%s=%s" % (k, "-" if e is None else e) for k, e in sorted(v["evidence"].items()))))

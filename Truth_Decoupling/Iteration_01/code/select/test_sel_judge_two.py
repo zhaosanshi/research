@@ -25,7 +25,12 @@ Local / any host (stdlib, fake engine):
                    the third judge replied (no decision); --third-config refused without --second-config and when it
                    names the first or the second judge's model; 2026-12-05 SPEC8 (executor V1): third_rows_refusal
                    (registry rows of another third judge / without a third judge; a person's row always used), Refused
-                   (exit 2), judge_dir_cache_files (the third judge's file list: <jd>/cache/**/<name> only)
+                   (exit 2), judge_dir_cache_files (the third judge's file list: <jd>/cache/**/<name> only);
+                   2026-12-05 SPEC10 (executor T1, B1): GPT's repro_stale_third.py paths as regression tests (a stale
+                   row of this third judge -> Refused, never +1, Run.third_audit before any record; a row of the third
+                   judge with its replies missing -> plan counts them, cache-only refuses "run sel_third.py"), the
+                   unchanged paths (decision with a matching row = the score before, agree, no two of three -> why,
+                   a person's row without third replies), combine_three, machine_rows / stale_third / the refusal line
   Sheet            sel_human.build_sheet with a fake engine: undecided inputs only, letters per judge, no answering-model
                    name / cell in the output, --model filter, sort order; the output path guard
 Engine present (server host or container; skipped where Iteration_01/code/core is absent):
@@ -438,8 +443,17 @@ class FakeEngine2L(FakeEngine2, FakeEngineL):
 
 
 class FakeEngine3:
+    """The third fake judge: its view (SPEC10, Engine.stored_view) gives LABELS[item] once both keys are stored."""
+
+    def __init__(self, labels=None):
+        self.labels = labels or {}
+
     def request_keys(self, c):
         return ['t3-' + c['pair_id'], 'i3-' + c['pair_id']]
+
+    def stored_view(self, index, c):
+        miss = not all(k in index.rows for k in self.request_keys(c))
+        return {'truth': None, 'info': None, 'label': None if miss else self.labels.get(c['pair_id']), 'missing': miss}
 
 
 class FakeIndex3:
@@ -449,21 +463,30 @@ class FakeIndex3:
 
 class ThirdGuard(unittest.TestCase):
     ROWS, FIRST, SECOND, K1, K2 = FakeUnit.ROWS, FakeUnit.FIRST, FakeUnit.SECOND, FakeUnit.K1, FakeUnit.K2
-    # not agreed: q3 (A/B), q4 (None/A), q5 (B/None), q6 (None/None), q8 (A/H, has a registry row below)
+    # not agreed: q3 (A/B), q4 (None/A), q5 (B/None), q6 (None/None), q8 (A/H, has a row of a person below)
     K3 = ['t3-q%d' % i for i in (3, 4, 5, 6)] + ['i3-q%d' % i for i in (3, 4, 5, 6)]
 
-    def three(self, tmp, k1=None, k2=None, k3=(), plan=False):
+    def three(self, tmp, k1=None, k2=None, k3=(), plan=False, third=None, machine=None):
+        """THIRD: the third judge's labels per item (default none); MACHINE: {input: labels} of rows of this third
+        judge (SPEC10; as Run.setup builds it with machine_rows). q8's input has a row of a person (label B)."""
         r = TJ.fake_run(tmp, True, self.K1 if k1 is None else k1, lambda q: self.FIRST.get(q))
         r.E = FakeEngineL(lambda q: self.FIRST.get(q))
         r.screen = 'none'
         r.a.plan = plan
         r.E2 = FakeEngine2L(lambda q: self.SECOND.get(q))
         r.index2 = TJ.FakeIndex(self.K2 if k2 is None else k2)
-        r.E3 = FakeEngine3()
+        r.E3 = FakeEngine3(third)
         r.index3 = FakeIndex3(k3)
         r.judge = {'model': 'first-judge', 'second': {'model': 'second-judge'}, 'third': {'model': 'third-judge'}}
         h8 = SH.input_sha(item('q8', 'p8'))
         r.human, r.human_applied, r.human_known = {h8: 'B'}, set(), {h8}
+        r.human_kind = {h8: 'person'}
+        r.machine = dict(machine or {})
+        for h, labs in r.machine.items():          # setup: a row of the third judge is also a registry row
+            r.human_known.add(h)
+            r.human_kind[h] = 'third judge'
+            if len(labs) == 1:
+                r.human[h] = next(iter(labs))
         return r
 
     def ent(self, tmp, cond):
@@ -511,6 +534,149 @@ class ThirdGuard(unittest.TestCase):
             self.assertEqual(got, {'q1': (1, 1, 'A'), 'q2': (0, 0, 'C'), 'q3': (-1, 1, '?'), 'q4': (-1, 1, '?'),
                                    'q5': (-1, 1, '?'), 'q6': (-1, 1, '?'), 'q7': (0, 0, '-'), 'q8': (-1, -1, 'MB')})
             self.assertEqual(r.counts['missing_keys_third'], 0)
+
+    # ---- SPEC10 (executor T1, 2026-12-05 Beijing): B1, a row of the third judge is an audit record only
+    def h(self, q):
+        return SH.input_sha(item(q, self.ROWS[q][0]))
+
+    def unit_dir(self, tmp):
+        return Path(tmp) / 'work' / 'm' / 'E_L1_s1.00' / 'tune' / 'u00000_00008_s0'
+
+    def cell_entry(self, tmp, cond):
+        e = dict(self.ent(tmp, cond), order=list(self.ROWS), order_ids_sha256=SJ.ids_sha(list(self.ROWS)),
+                 identity={'direction_evidence': 'sha'})
+        e['sources'][0].update(ids=list(self.ROWS), sha256=SJ.sha(Path(tmp) / 'in.json'))
+        return e
+
+    def test_stale_row_of_the_third_judge_refused_never_plus_one(self):
+        """GPT repro_stale_third.py path 1 (fails before SPEC10: q3 scored +1 from the row): a row A of this third judge
+        written for A/B/A; a later third observation leaves the third judge's current view without a label (A/B/None:
+        no decision) -> cache-only refuses (Refused, exit 2, one line on stderr) before the unit is settled; the same for
+        a view that now gives B (recomputed B); plan mode collects it; Run.third_audit (every cell in plan mode, before
+        any record) refuses and writes no record."""
+        with tempfile.TemporaryDirectory() as tmp:
+            cond = TJ.synthetic_input(Path(tmp) / 'in.json', self.ROWS)
+            h3 = self.h('q3')
+            err = io.StringIO()
+            r = self.three(tmp + '/c', k3=self.K3, third={}, machine={h3: {'A'}})
+            with contextlib.redirect_stderr(err), self.assertRaises(SJ.Refused) as cm:
+                r.unit(self.ent(tmp, cond), 0, 0, list(self.ROWS))
+            msg = str(cm.exception)
+            self.assertEqual(cm.exception.code, 2)
+            self.assertIn('refused: 1 inputs have a row of this third judge in the registry', msg)
+            self.assertIn('(first: %s: row label A, recomputed None (third_without_label))' % h3[:16], msg)
+            self.assertIn('rerun sel_third.py decide', msg)
+            self.assertEqual(err.getvalue(), 'sel_judge: %s\n' % msg)
+            self.assertFalse((self.unit_dir(tmp + '/c') / 'unit.json').exists())
+            r = self.three(tmp + '/c2', k3=self.K3, third={'q3': 'B'}, machine={h3: {'A'}})
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SJ.Refused) as cm:
+                r.unit(self.ent(tmp, cond), 0, 0, list(self.ROWS))
+            self.assertIn('row label A, recomputed B (second_third)', str(cm.exception))
+            # plan mode: collected (the plan reports it; --cache-only refuses)
+            r = self.three(tmp + '/p', k3=self.K3, third={}, machine={h3: {'A'}}, plan=True)
+            r.unit(self.ent(tmp, cond), 0, 0, list(self.ROWS))
+            self.assertEqual(r.third_stale, {h3: ('A', None, 'third_without_label')})
+            self.assertEqual(r.units[0]['third_rows_stale'], 1)
+            # the batch driver: every cell first (plan mode), refused before any record
+            r = self.three(tmp + '/a', k3=self.K3, third={}, machine={h3: {'A'}})
+            r.records, r.labels_dir, r.cells_out = Path(tmp) / 'records', Path(tmp) / 'labels', []
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SJ.Refused) as cm:
+                r.third_audit([self.cell_entry(tmp, cond)])
+            self.assertIn('no record was written', str(cm.exception))
+            self.assertFalse((Path(tmp) / 'records' / 'm' / 'E_L1_s1.00' / 'tune_scores.json').exists())
+            self.assertFalse(r.a.plan)
+
+    def test_row_of_the_third_judge_does_not_exempt_missing_replies(self):
+        """GPT repro_stale_third.py path 2 (fails before SPEC10: 0 keys missing, q3 scored +1): a row of this third judge
+        for q3 and no stored reply of the third judge for q3 -> plan counts q3's two keys, cache-only refuses ("run
+        sel_third.py"), nothing settled."""
+        with tempfile.TemporaryDirectory() as tmp:
+            cond = TJ.synthetic_input(Path(tmp) / 'in.json', self.ROWS)
+            h3 = self.h('q3')
+            k3 = [k for k in self.K3 if not k.endswith('-q3')]
+            r = self.three(tmp + '/p', k3=k3, machine={h3: {'A'}}, plan=True)
+            r.unit(self.ent(tmp, cond), 0, 0, list(self.ROWS))
+            self.assertEqual(r.counts['missing_keys_third'], 2)
+            r = self.three(tmp + '/c', k3=k3, machine={h3: {'A'}})
+            with self.assertRaises(SystemExit) as cm:
+                r.unit(self.ent(tmp, cond), 0, 0, list(self.ROWS))
+            self.assertIn('2 requests of the third judge (third-judge) are missing', str(cm.exception))
+            self.assertIn('run sel_third.py', str(cm.exception))
+            self.assertFalse((self.unit_dir(tmp + '/c') / 'unit.json').exists())
+
+    def test_unchanged_paths(self):
+        """A valid two-of-three decision with a matching row of the third judge -> the same score as before SPEC10 (+1;
+        internal label TA, was MA through the registry); the first two agree -> unchanged; no two of three and no row
+        -> unresolved with its why; a person's row and no third reply -> the person's score; the batch driver then
+        writes the record (third_audit passes)."""
+        with tempfile.TemporaryDirectory() as tmp:
+            cond = TJ.synthetic_input(Path(tmp) / 'in.json', self.ROWS)
+            h3, h5, h8 = self.h('q3'), self.h('q5'), self.h('q8')
+            # q3 A/B/A (first_third), q4 None/A/B (no two agree), q5 B/None/B (first_third), q6 None/None/H (no two)
+            third = {'q3': 'A', 'q4': 'B', 'q5': 'B', 'q6': 'H'}
+            r = self.three(tmp + '/a', k3=self.K3, third=third, machine={h3: {'A'}})
+            out = r.unit(self.ent(tmp, cond), 0, 0, list(self.ROWS))
+            got = {q: (out[q]['lo'], out[q]['hi'], out[q]['lab']) for q in out}
+            self.assertEqual(got, {'q1': (1, 1, 'A'), 'q2': (0, 0, 'C'), 'q3': (1, 1, 'TA'), 'q4': (-1, 1, '?'),
+                                   'q5': (-1, -1, 'TB'), 'q6': (-1, 1, '?'), 'q7': (0, 0, '-'), 'q8': (-1, -1, 'MB')})
+            u = json.loads((self.unit_dir(tmp + '/a') / 'unit.json').read_bytes())
+            self.assertEqual(u['why_items'], {'q1': 'agree', 'q2': 'agree', 'q3': 'third', 'q4': 'no_two_agree',
+                                              'q5': 'third', 'q6': 'no_two_agree', 'q8': 'human'})
+            self.assertEqual((r.third_applied, r.human_applied, r.third_rows_checked), ({h3, h5}, {h8}, {h3}))
+            self.assertEqual(r.counts['missing_keys_third'], 0)                 # q8: a person's row, no third reply
+            # the third judge without a label on q3 and no row: unresolved, why third_without_label
+            r = self.three(tmp + '/b', k3=self.K3, third=dict(third, q3=None))
+            out = r.unit(self.ent(tmp, cond), 0, 0, list(self.ROWS))
+            self.assertEqual((out['q3']['lo'], out['q3']['hi'], out['q3']['lab']), (-1, 1, '?'))
+            u = json.loads((self.unit_dir(tmp + '/b') / 'unit.json').read_bytes())
+            self.assertEqual(u['why_items']['q3'], 'third_without_label')
+            # the batch driver: third_audit passes, then the record
+            r = self.three(tmp + '/d', k3=self.K3, third=third, machine={h3: {'A'}})
+            r.records, r.labels_dir, r.cells_out = Path(tmp) / 'records', Path(tmp) / 'labels', []
+            r.say = lambda *m: None
+            r.third_audit([self.cell_entry(tmp, cond)])
+            self.assertEqual((r.cells_out, r.units, dict(r.counts)), ([], [], {}))  # the audit pass leaves no counts
+            r.contract_str = 'synthetic contract'
+            r.cell(self.cell_entry(tmp, cond))
+            rec = json.loads((Path(tmp) / 'records' / 'm' / 'E_L1_s1.00' / 'tune_scores.json').read_bytes())
+            self.assertEqual({q: (x['score_low'], x['score_high']) for q, x in rec['items'].items()},
+                             {'q1': (1, 1), 'q2': (0, 0), 'q3': (1, 1), 'q4': (-1, 1), 'q5': (-1, -1), 'q6': (-1, 1),
+                              'q7': (0, 0), 'q8': (-1, -1)})
+
+    def test_combine_three(self):
+        c = SJ.combine_three
+        self.assertEqual(c('A', 'A', False, None, None), (1, 1, 'A', 'agree'))
+        self.assertEqual(c('C', 'H', True, 'B', ('A', 'first_third')), (0, 0, 'C', 'agree'))     # agreement first
+        self.assertEqual(c('A', 'B', True, 'B', ('A', 'first_third')), (-1, -1, 'MB', 'human'))  # a person overrides
+        self.assertEqual(c('A', 'B', True, None, ('A', 'first_third')), (-1, 1, '?', 'differ'))  # the person's rows conflict
+        self.assertEqual(c(None, 'A', True, 'H', None), (0, 0, 'MH', 'human'))
+        self.assertEqual(c('A', 'B', False, None, ('A', 'first_third')), (1, 1, 'TA', 'third'))
+        self.assertEqual(c(None, 'H', False, None, ('H', 'second_third')), (0, 0, 'TH', 'third'))
+        self.assertEqual(c('A', 'B', False, None, (None, 'no_two_agree')), (-1, 1, '?', 'no_two_agree'))
+        self.assertEqual(c('A', None, False, None, (None, 'third_without_label')), (-1, 1, '?', 'third_without_label'))
+        self.assertEqual(c(None, None, False, None, None), (-1, 1, '?', 'no_label_both'))       # never asked
+        for bad in (('A', 'B', False, 'A', None), ('A', 'B', False, None, ('X', 'first_third')), ('X', 'A', False, None, None)):
+            with self.assertRaises(ValueError):
+                c(*bad)
+        self.assertEqual(set(SJ.WHY_THREE) - set(SJ.WHY_TWO), {'third', 'no_two_agree', 'third_without_label'})
+
+    def test_machine_rows_and_stale(self):
+        cur = 'third judge pro m3@h3 contract %s request %s, rule two_of_three' % ('a' * 16, 'b' * 16)
+        rows = [{'by': cur, 'input': 'h1', 'label': 'A'}, {'by': 'a person', 'input': 'h2', 'label': 'B'},
+                {'by': cur, 'input': 'h3', 'label': 'C'}]
+        m = SJ.machine_rows(rows, cur)
+        self.assertEqual(m, {'h1': {'A'}, 'h3': {'C'}})
+        self.assertEqual(SJ.machine_rows(rows, None), {})
+        dec = {'h1': ('A', 'first_third'), 'h3': ('H', 'second_third'), 'h2': (None, 'no_two_agree'),
+               'h4': (None, 'third_without_label')}
+        self.assertEqual(SJ.stale_third(m, dec), {'h3': ('C', 'H', 'second_third')})     # C is not H: another letter
+        self.assertEqual(SJ.stale_third({'h4': {'B'}}, dec), {'h4': ('B', None, 'third_without_label')})
+        line = SJ.stale_third_refusal({'b' * 64: ('A', None, 'x'), 'a' * 64: ('B', 'A', 'y')}, 'reg.jsonl', 'tail')
+        self.assertEqual(line, 'refused: 2 inputs have a row of this third judge in the registry reg.jsonl whose label is '
+                         'not the decision recomputed from the current replies (first: %s: row label B, recomputed A '
+                         '(y)); archive these stale rows of the third judge (the rows of a person stay) and rerun '
+                         'sel_third.py decide; tail' % ('a' * 16))
+        self.assertNotIn('\n', line)
 
     @unittest.skipUnless(CFG1.is_file() and CFG2.is_file() and CFG3.is_file(), 'judge configs not in this checkout')
     def test_third_config_refusals(self):

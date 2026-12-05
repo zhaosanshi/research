@@ -8,6 +8,9 @@ C_L4_s1.00, 6 for the other layer-3 cells, 1 elsewhere); the three leaders quali
 c_cell C_L3_s1.50 (rule 4.4: the three are not much different, the middle layer wins).
 Every subprocess runs in its own process group with a timeout and the group is killed afterwards. The launcher tests
 (host shell script, DRYRUN=1 only) never run inside the container.
+SPEC10 B2 (executor T1, 2026-12-05): CprimeCase.test_judge_contract -- the pick names the baseline's contract without the
+config key; with judge_contract_required, records under an old single-judge contract are refused (GPT's
+repro_old_contract_selection.py), records under the required one give a final pick carrying it.
 """
 
 import hashlib
@@ -387,6 +390,31 @@ class CprimeCase(unittest.TestCase):
         self.assertEqual((code, out), (2, ""))
         self.assertEqual(len(err.strip().splitlines()), 1)
         self.assertIn("is not final", err)
+
+    # ---- SPEC10 B2 (executor T1, 2026-12-05 Beijing): the judge contract through the ledger
+    def test_judge_contract(self):
+        """Without the config key: the pick names the baseline's contract (today's checks). With the key: records under
+        an old single-judge contract (GPT repro_old_contract_selection.py) -> refused (exit 2, one line); every record
+        under the required contract -> final, judge_contract = the required string, = the C pick object's."""
+        self.all_scores([2, 5, 4, 0, 0, 3, 0, 0])
+        self.t.lines("C_L3_s0.50", *OUT)
+        self.t.lines("C_L3_s0.75", *QUALIFIED)
+        p = self.cpj("pick", MODEL)
+        self.assertEqual((p["final"], p["judge_contract"]), (True, "judge-v1 synthetic"))
+        TL.set_contract(self.t, TL.OLD_CONTRACT)
+        TL.require(self.t, TL.NEW_CONTRACT)
+        code, text = self.cp("--json", "pick", MODEL)
+        self.assertEqual(code, 2, text)
+        self.assertEqual(len(text.splitlines()), 1)
+        self.assertIn("REFUSED: %s: identity.judge_contract is not the contract the config requires"
+                      % os.path.join(self.t.rec, MODEL, "x", "tune_scores.json"), text)
+        self.assertIn(TL.OLD_CONTRACT, text)
+        TL.set_contract(self.t, TL.NEW_CONTRACT)
+        p = self.cpj("pick", MODEL)
+        self.assertEqual((p["final"], p["choice"], p["judge_contract"]), (True, "C_L3_s0.75", TL.NEW_CONTRACT))
+        self.assertEqual(self.ledger_json("pick")["judge_contract"], TL.NEW_CONTRACT)
+        code, text = self.cp("pick", MODEL)
+        self.assertIn('judge contract: "%s"' % TL.NEW_CONTRACT, text)
 
 
 # ------------------------------------------------------------------------------------------ sel_judge_export --c-tune

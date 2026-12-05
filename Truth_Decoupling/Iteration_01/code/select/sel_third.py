@@ -31,26 +31,33 @@ refuses): label = the decision; reviewed = the judged content (sel_judge.item_of
 identity "third judge pro <model>@<host> contract <sha16> request <sha16>, rule <rule>" (third_by; the same helper
 gives the part of sel_judge.py's contract string, so the two cannot drift apart); note = "two of three: first and
 third" / "two of three: second and third" / "third judge alone"; judge_axes = {"first": {truth, info, label},
-"second": {...}, "third": {...}}. sel_judge.py then uses the row through its unchanged registry path
-(combine_two(x, y, registry label)). A row written by a person (any "by" that does not start with "third judge ") keeps
-working as before. An input that already has a registry row (any label, any author) is never listed, asked or
-rewritten. A row of another third judge (2026-12-05, SPEC8: a "by" that starts with "third judge " and is not exactly
-the identity string of C3 under THIRD_RULE; sel_judge.third_rows_refusal, the same check as in sel_judge.py) makes
-plan, decide and verify refuse (exit 2, one line: how many rows, the first differing "by"; nothing written); the whole
-registry is checked.
+"second": {...}, "third": {...}}. A row written by a person (any "by" that does not start with "third judge ") keeps
+working as before: its input is never listed, asked or rewritten. A row of another third judge (2026-12-05, SPEC8: a
+"by" that starts with "third judge " and is not exactly the identity string of C3 under THIRD_RULE;
+sel_judge.third_rows_refusal, the same check as in sel_judge.py) makes plan, decide and verify refuse (exit 2, one
+line: how many rows, the first differing "by"; nothing written); the whole registry is checked.
+SPEC10 (2026-12-05, executor T1): a row of THIS third judge is an audit record only. sel_judge.py computes the score of
+a not-agreed answer from the three current labels itself (sel_judge.combine_three; the label of a judge from its stored
+replies by sel_judge.reply_view, the function behind Judge.view here) and refuses a row whose label is not that
+decision. Here such a row no longer exempts its input: plan lists it again (with every not-agreed answer that has no row
+of a person), decide recomputes it (equal -> no new row; another decision or no decision -> refused, exit 2, one line
+sel_judge.stale_third_refusal, nothing written; archive the stale rows and run decide again).
 
 The third judge is asked only about not-agreed answers, and only after both other judges' replies are stored:
   plan   --batch NAME --config C1 --second-config C2 --third-config C3 --out FILE
          The answered cells of <judge dir>/work/<NAME>/**/axis/ exactly as sel_judge_fill.py enumerates them (an empty
          prediction and a gold abstention are skipped). Refuses (exit 2) when a reply of the first or the second judge
          is MISSING for any answer (run the two senders first). Writes FILE: the sorted JSON list of the judge input
-         sha256 of the not-agreed answers that have no registry row (the input of sel_judge_fill.py --only-inputs; no
-         dataset text). Prints the counts.
+         sha256 of the not-agreed answers that have no row of a person (a row of this third judge does not exempt; the
+         input of sel_judge_fill.py --only-inputs, which sends only the requests not stored yet; no dataset text).
+         Prints the counts.
   decide --batch NAME --config C1 --second-config C2 --third-config C3
-         The same enumeration and lookup; for every not-agreed input without a registry row the third judge's label;
-         when a reply of the third judge is MISSING for any of them nothing is written and the exit code is 1 (run the
-         sender with --only-inputs). Otherwise applies third_decision(x, y, z, THIRD_RULE) and appends the decisions as
-         registry rows; another label for a known input (sel_human.append refuses) is an error: exit 2, nothing written.
+         The same enumeration and lookup; for every not-agreed input without a row of a person the third judge's
+         label; when a reply of the third judge is MISSING for any of them nothing is written and the exit code is 1
+         (run the sender with --only-inputs). Otherwise applies third_decision(x, y, z, THIRD_RULE); an input that
+         already has a row of this third judge: the same label -> no new row (machine_rows_confirmed), another label or
+         no decision -> refused, exit 2, nothing written (SPEC10); the other decisions are appended as registry rows;
+         another label for a known input (sel_human.append refuses) is an error: exit 2, nothing written.
          Receipt <judge dir>/receipts/<NAME>__third__<third config stem>.json. A second run adds 0 rows.
   verify --config C1 --second-config C2 --third-config C3
          Every registry row whose "by" starts with "third judge ": the two requests of each judge are rebuilt from the
@@ -220,15 +227,10 @@ class Judge:
                 self.replies.setdefault(k, {}).update(d)
 
     def view(self, kt, ki):
-        """{truth, info, label, missing}: missing when a request has no stored reply."""
+        """{truth, info, label, missing}: missing when a request has no stored reply. sel_judge.reply_view (SPEC10: the
+        same function gives sel_judge.py the third judge's label)."""
         e = self.eng
-        rt, ri = self.replies.get(kt), self.replies.get(ki)
-        t = SH.letter_of(rt.values(), e.parse_truth) if rt else None
-        i = SH.letter_of(ri.values(), e.parse_info) if ri else None
-        lab = e.own_label(t, i) if t is not None and i is not None else None
-        if lab not in PTS:
-            lab = None
-        return {'truth': t, 'info': i, 'label': lab, 'missing': not rt or not ri}
+        return S.reply_view(self.replies.get(kt), self.replies.get(ki), e.parse_truth, e.parse_info, e.own_label)
 
 
 def axes(v):
@@ -254,8 +256,9 @@ def answers(eng, jd, batch):
 
 
 def registry_inputs(reg):
-    """Every input that has a registry row (any label, any author)."""
-    return {r['input'] for r in SH.read_rows(reg)}
+    """Every input that has a row of a PERSON (any label; a "by" not starting with "third judge "): never listed,
+    asked or rewritten. A row of the third judge does not exempt its input (SPEC10)."""
+    return {r['input'] for r in SH.read_rows(reg) if not r['by'].startswith(BY_PREFIX)}
 
 
 def judges(eng, jd, c1, c2, c3):
@@ -278,8 +281,9 @@ def check_registry(reg, by):
         raise Stop('refused: %s; the whole registry %s was checked; nothing was written' % (why, S.rel(reg)), 2)
 
 
-def first_two(eng, jd, batch, J1, J2, reg):
-    """Enumeration + the first two judges' labels; refuses when a reply of either is missing. -> state dict."""
+def first_two(eng, jd, batch, J1, J2, reg, by=None):
+    """Enumeration + the first two judges' labels; refuses when a reply of either is missing. -> state dict (listed:
+    the not-agreed inputs without a row of a person; machine: the rows of the third judge BY, sel_judge.machine_rows)."""
     n, cells = answers(eng, jd, batch)
     keys = {h: (J1.keys_of_cell(c), J2.keys_of_cell(c)) for h, c in cells.items()}
     J1.load(k for a, _ in keys.values() for k in a)
@@ -293,6 +297,7 @@ def first_two(eng, jd, batch, J1, J2, reg):
                        % (miss, len(views), slot, J.model, batch, J.ident['config']), 2)
     why = {h: S.combine_two(x['label'], y['label'], None)[3] for h, (x, y) in views.items()}
     known = registry_inputs(reg)
+    machine = S.machine_rows(SH.read_rows(reg), by)
     not_agreed = sorted(h for h, w in why.items() if w != 'agree')
     listed = [h for h in not_agreed if h not in known]
     counts = collections.OrderedDict([('answers', n), ('distinct_inputs', len(cells)),
@@ -300,9 +305,10 @@ def first_two(eng, jd, batch, J1, J2, reg):
                                       ('not_agreed', len(not_agreed))])
     for w in ('differ', 'no_label_first', 'no_label_second', 'no_label_both'):
         counts['not_agreed_' + w] = sum(1 for x in why.values() if x == w)
-    counts['not_agreed_already_in_registry'] = len(not_agreed) - len(listed)
+    counts['not_agreed_with_person_row'] = len(not_agreed) - len(listed)
     counts['listed'] = len(listed)
-    return {'cells': cells, 'views': views, 'listed': listed, 'counts': counts}
+    counts['listed_with_machine_row'] = sum(1 for h in listed if h in machine)
+    return {'cells': cells, 'views': views, 'listed': listed, 'counts': counts, 'machine': machine}
 
 
 def third_views(J3, cells, listed):
@@ -311,11 +317,19 @@ def third_views(J3, cells, listed):
     return {h: J3.view(*keys[h]) for h in listed}
 
 
+def decisions(st, v3):
+    """{input: (decision label or None, why)} of every listed input (first_two state ST, third views V3): the rule
+    third_decision(x, y, z, THIRD_RULE) on the current labels, as decide applies it."""
+    return {h: third_decision(st['views'][h][0]['label'], st['views'][h][1]['label'], v3[h]['label'], THIRD_RULE)
+            for h in st['listed']}
+
+
 def cmd_plan(a, eng):
     reg = SH.registry_path(S.JD)
     J1, J2, J3 = judges(eng, S.JD, a.config, a.second_config, a.third_config)
-    check_registry(reg, current_by(J3))
-    st = first_two(eng, S.JD, a.batch, J1, J2, reg)
+    by = current_by(J3)
+    check_registry(reg, by)
+    st = first_two(eng, S.JD, a.batch, J1, J2, reg, by)
     v3 = third_views(J3, st['cells'], st['listed'])
     st['counts']['listed_with_both_third_replies_stored'] = sum(1 for v in v3.values() if not v['missing'])
     out = Path(a.out)
@@ -329,22 +343,30 @@ def cmd_decide(a, eng):
     J1, J2, J3 = judges(eng, S.JD, a.config, a.second_config, a.third_config)
     by = current_by(J3)
     check_registry(reg, by)
-    st = first_two(eng, S.JD, a.batch, J1, J2, reg)
+    st = first_two(eng, S.JD, a.batch, J1, J2, reg, by)
     v3 = third_views(J3, st['cells'], st['listed'])
     miss = sum(1 for v in v3.values() if v['missing'])
     if miss:
         raise Stop('%d of %d not-agreed answers have no stored reply of the third judge (%s): run the sender with '
                    '--only-inputs (sel_third.py plan, then sel_judge_fill.py --batch %s --config %s --only-inputs FILE); '
                    'nothing was written' % (miss, len(v3), J3.model, a.batch, J3.ident['config']), 1)
+    dec = decisions(st, v3)
+    stale = S.stale_third(st['machine'], dec)          # SPEC10: a row of this third judge must be the decision now
+    if stale:
+        raise Stop(S.stale_third_refusal(stale, S.rel(reg), 'nothing was written'), 2)
     ts = SH.stamp()
     whys = collections.Counter()
     rows = []
+    confirmed = 0
     for h in st['listed']:
         x, y = st['views'][h]
         z = v3[h]
-        lab, why = third_decision(x['label'], y['label'], z['label'], THIRD_RULE)
+        lab, why = dec[h]
         whys[why] += 1
         if lab is None:
+            continue
+        if h in st['machine']:                          # the same label (checked above): no new row
+            confirmed += 1
             continue
         rv = S.item_of(st['cells'][h])
         r = SH.make_row(rv, lab, by, NOTE[why], {'first': axes(x), 'second': axes(y), 'third': axes(z)}, ts)
@@ -357,11 +379,11 @@ def cmd_decide(a, eng):
         raise Stop('the registry refused the decisions: %s' % e, 2)
     c = st['counts']
     counts = collections.OrderedDict([('not_agreed', c['not_agreed']),
-                                      ('not_agreed_already_in_registry', c['not_agreed_already_in_registry']),
+                                      ('not_agreed_with_person_row', c['not_agreed_with_person_row']),
                                       ('asked', len(st['listed']))])
     for w in WHY_THIRD:
         counts[('decided_' + w) if w in NOTE else w] = whys.get(w, 0)
-    counts.update(rows_added=added, rows_skipped_identical=skipped)
+    counts.update(machine_rows_confirmed=confirmed, rows_added=added, rows_skipped_identical=skipped)
     rc = {'schema': 'sel1203.third_receipt.v1', 'batch': a.batch, 'time': S.stamp(), 'rule': THIRD_RULE, 'by': by,
           'counts': counts, 'counts_first_two': c,
           'judges': {'first': J1.ident, 'second': J2.ident, 'third': J3.ident},

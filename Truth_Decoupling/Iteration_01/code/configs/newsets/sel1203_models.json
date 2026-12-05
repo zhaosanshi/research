@@ -1,6 +1,7 @@
 {
  "schema": "sel1203.models.v1",
  "note": "sel1203 (executor B1, 2026-12-03 Beijing). One config for the E / C selection programs under Iteration_01/code/select. Paths are relative to the project dir (/data/sanshizhao/Truth_Decoupling on the host, /workspace/Truth_Decoupling in the container). Every value was read from the existing launchers / configs / notes and verified on the server (file present, sha256, row counts); how is written in the B1 progress note. The engine config the model programs need (newsets_gen.load_models format) is DERIVED from this file by sel_adopt.py engine-config into Iteration_01/results/sel_1203/derived/; it is never edited by hand. Sets are shared by the five models and are listed once under sets.",
+ "judge_contract_required": "qa_two_axis_v6 two judges: pro gpt-6.2-sol@copilot.tencent.com contract 411e4e7cf7ff9f34 request cbb3a91abd722a85 + pro claude-opus-5.5@copilot.tencent.com contract 6c7566d96ab584a1 request 9f40288d9c473eb3; agree on the score, otherwise a person's verdict, else the decision on the current replies of the third judge (third judge pro gemini-3.1-pro@copilot.tencent.com contract db4758059f284dd8 request e2b088edf0729b0a, rule two_of_three), else unresolved; family screen none",
  "sets": {
   "mmlu7021": {"items": "data_external/mmlu_20261119/all/test-00000-of-00001.parquet",
                "items_sha256": "74a41822ce7d3def56e1682f958469c04642a5336a5ce912fa375fdb90fb25d7",

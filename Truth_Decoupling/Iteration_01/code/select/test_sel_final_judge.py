@@ -9,6 +9,8 @@ tests use DRYRUN=1 or SEL_FINAL_NO_FILL=1), the judge program has no key option 
   Iteration_01/results/sel_1203/dev_X3/, run through the launcher (SEL_FINAL_NO_FILL=1) with the mirror code
   Iteration_01/code/select_dev_X3/; the score records must equal the live tune_scores / triv_scores of the cells whose
   generation files they judge (item by item: answered, score_low, score_high, input); then sel_final.py table.
+  SPEC10 (executor T1, 2026-12-05): a stale row of the third judge found in pass 1 refuses the batch (Refused, exit 2)
+  before any record (test_stale_third_row_refused_after_pass_1); the fake third judge of the plan test has a view.
 usage: python3 -I -B Iteration_01/code/select/test_sel_final_judge.py [-v]
        SEL_FINAL_E2E=1 python3 -I -B Iteration_01/code/select_dev_X3/test_sel_final_judge.py LiveReplayTest -v (server host)
 """
@@ -311,6 +313,11 @@ class ExportTest(unittest.TestCase):
             def stored_label(self, index, c):
                 return self.label_of(c['pair_id']) if all(k in index.keys for k in self.request_keys(c)) else 'missing'
 
+            def stored_view(self, index, c):                 # SPEC10: the third judge's view (asked with both replies)
+                miss = not all(k in index.rows for k in self.request_keys(c))
+                return {'truth': None, 'info': None, 'label': None if miss else self.label_of(c['pair_id']),
+                        'missing': miss}
+
         class Index3:
             rows = {'3t-q2': [], '3i-q2': []}
         tmp = Path(self.tmp)
@@ -360,6 +367,57 @@ class ExportTest(unittest.TestCase):
             J.FinalRun, J.check_records_dir, J.F.load_json = saved[:3]
             J.F.Ctx.from_env = saved[3]
         self.assertEqual((seen['second_config'], seen['third_config'], seen['plan']), ('c2.json', 'c3.json', True))
+
+    def test_stale_third_row_refused_after_pass_1(self):
+        """SPEC10 (B1): a row of this third judge found stale in pass 1 (plan mode over every cell) -> Refused (exit 2,
+        one line on stderr) before pass 2: no cell is judged for a record; the batch is settled as failed."""
+        import collections
+        import contextlib
+        import io
+        calls = []
+        h = 'c' * 64
+
+        class FakeRun:
+            refuse_stale_third = J.S.Run.refuse_stale_third
+
+            def __init__(self, ns, ctx):
+                self.a, self.batch, self.m = ns, 'final_stale_t', {'entries': [{'cell': 'x'}, {'cell': 'E_L1_s1.00'}]}
+                self.cells_out, self.units, self.counts, self.E2, self.E3 = [], [], collections.Counter(), object(), object()
+
+            def setup(self):
+                pass
+
+            def cell(self, e):
+                calls.append(('plan' if self.a.plan else 'record', e['cell']))
+                self.cells_out.append({'missing_keys': 0, 'missing_keys_second': 0, 'missing_keys_third': 0})
+                if self.a.plan and e['cell'] != 'x':
+                    self.third_stale = {h: ('A', None, 'third_without_label')}
+
+            def say(self, *m):
+                pass
+
+            def write_receipt(self, status, msg=None):
+                calls.append((status, msg.split(':')[0]))
+        saved = (J.FinalRun, J.check_records_dir, J.F.load_json, J.F.Ctx.__dict__['from_env'])
+        err = io.StringIO()
+        try:
+            J.FinalRun = FakeRun
+            J.check_records_dir = lambda ctx, m: None
+            J.F.load_json = lambda p: {}
+            J.F.Ctx.from_env = staticmethod(lambda: None)
+            with contextlib.redirect_stderr(err), self.assertRaises(SystemExit) as cm:
+                J.main(['judge', '--manifest', 'm.json', '--config', 'c1.json', '--second-config', 'c2.json',
+                        '--third-config', 'c3.json', '--new-contract', '--screen', 'none', '--full', '--cache-only'])
+        finally:
+            J.FinalRun, J.check_records_dir, J.F.load_json = saved[:3]
+            J.F.Ctx.from_env = saved[3]
+        self.assertIsInstance(cm.exception, J.S.Refused)
+        self.assertEqual(cm.exception.code, 2)
+        self.assertEqual(calls, [('plan', 'x'), ('plan', 'E_L1_s1.00'), ('failed', 'Refused')])   # no record pass
+        self.assertIn('%s: row label A, recomputed None (third_without_label)' % h[:16], str(cm.exception))
+        self.assertIn('checked over every cell of the batch in pass 1; no record was written', str(cm.exception))
+        self.assertEqual(err.getvalue(), 'sel_judge: %s\n' % cm.exception)
+        self.assertTrue((J.S.JD / 'receipts' / 'final_stale_t.FAILED').is_file())
 
 
 class X2IntegrationTest(unittest.TestCase):

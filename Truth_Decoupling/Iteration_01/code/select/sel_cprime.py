@@ -25,6 +25,10 @@ Exit 0 = answered; 2 = refusal, one line on stderr. Every output names CPRIME_RU
 c_pick_sha256 = sha256 of the C pick object, i.e. exactly what `sel_ledger.py --json pick MODEL C` prints (rebuilt here
 from the one ledger build with the key list of sel_ledger.run), in the canonical form of sel_final_adopt.canon:
 json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True), utf-8.
+
+Judge contract (SPEC10 B2, executor T1, 2026-12-05): the ledger build applies sel_ledger's contract checks (with the
+config key judge_contract_required every judged record must name it); the pick output carries "judge_contract" as the
+ledger's pick does (the required string, otherwise the baseline's contract).
 """
 
 import argparse
@@ -190,6 +194,7 @@ def cmd_pick(C):
             "queue": [{"cell": r["cell"], "strength": r["strength"], "value": r["value"], "verdict": r["verdict"]}
                       for r in C["rows"]],
             "why_not_final": None if final else "; ".join(reasons),
+            "judge_contract": C["ledger"]["judge_contract"],
             "c_pick_sha256": sha_obj(C["c_pick_object"]),
             "cprime_rule_version": CPRIME_RULE_VERSION, "rule_version": R.RULE_VERSION}
 
@@ -225,6 +230,7 @@ def render_text(cmd, C, out):
         for q in out["queue"]:
             lines.append("queue %-14s value %5s  %s" % (q["cell"], "-" if q["value"] is None else q["value"], q["verdict"]))
         lines.append("c_pick_sha256 %s" % out["c_pick_sha256"])
+        lines.append("judge contract: %s" % json.dumps(out["judge_contract"]))
         if out["final"]:
             lines.append("FINAL CHOICE: %s (value %d; same as c_cell: %s)" % (
                 out["choice"], out["value"], "yes" if out["same_as_c_cell"] else "no"))

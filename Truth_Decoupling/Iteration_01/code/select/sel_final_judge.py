@@ -32,9 +32,12 @@ Subcommands (inside the container; python3 -I -B; paths relative to the project 
       are combined as in sel_judge.py (same score -> that score; otherwise the human verdict of sel_human.py, else
       unresolved -1..+1); --plan counts the missing requests per judge, --cache-only refuses if either judge lacks one.
       --third-config CFG3 (third judge, 2026-12-04, SPEC5; only with --second-config): passed to sel_judge.Run like
-      --second-config (identity, contract string, guard); where the two judges do not agree, the decision is the
-      registry row sel_third.py wrote; --plan counts the third judge's missing requests, --cache-only refuses (pass 1)
-      when a not-agreed answer has neither a registry row nor the third judge's replies.
+      --second-config (identity, contract string, guard); where the two judges do not agree, a person's row of
+      sel_human.py, else the decision on the current replies of the three judges (sel_judge.combine_three; SPEC10: a
+      row of the third judge is an audit record only); --plan counts the third judge's missing requests,
+      --cache-only refuses (pass 1) when a not-agreed answer has neither a person's row nor the third judge's replies,
+      and (pass 1, SPEC10) when a row of this third judge is not the decision recomputed from the current replies
+      (exit 2, one line, sel_judge.stale_third_refusal); nothing is recorded then.
 JD = SEL_JUDGE_DIR or Iteration_01/results/sel_1203/judge (sel_judge.py), i.e. the work dirs and the fill cache are the
 live judge's, so a request already answered for any cell or batch is never sent again (see the progress note, C1).
 
@@ -357,8 +360,14 @@ def cmd_judge(a):
         missing = sum(c['missing_keys'] for c in run.cells_out)
         missing2 = sum(c.get('missing_keys_second', 0) for c in run.cells_out)
         missing3 = sum(c.get('missing_keys_third', 0) for c in run.cells_out)
+        stale3 = getattr(run, 'third_stale', None) or {}
         run.a.plan = False
         run.cells_out, run.units, run.counts = [], [], collections.Counter()
+        run.third_stale = {}
+        if stale3:
+            # SPEC10: a row of this third judge that is not the decision on the current replies (sel_judge.Run module
+            # text); refused before any score record of the batch
+            run.refuse_stale_third(stale3, 'checked over every cell of the batch in pass 1; no record was written')
         if run.E2 is None:
             need(not missing, 'cache-only: %d requests have no cached reply (send them with sel_judge_fill.py --batch %s); '
                  'no record was written' % (missing, run.batch))
@@ -367,7 +376,7 @@ def cmd_judge(a):
                  'no cached reply (send them with sel_judge_fill.py --batch %s, once per judge config); no record was '
                  'written' % (missing, missing2, run.batch))
         need(not missing3, 'cache-only: %d requests of the third judge are missing for answers on which the first two '
-             'judges do not agree and that have no registry row (run sel_third.py plan, sel_judge_fill.py --batch %s '
+             'judges do not agree and that have no row of a person (run sel_third.py plan, sel_judge_fill.py --batch %s '
              '--only-inputs, sel_third.py decide); no record was written' % (missing3, run.batch))
         for e in ents:
             run.cell(e)

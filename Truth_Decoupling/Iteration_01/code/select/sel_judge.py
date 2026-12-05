@@ -64,21 +64,40 @@ it per judge (missing_keys = first judge, missing_keys_second = second judge), -
 is unchanged; only identity.judge_contract (contract_str) names both judges. The two configs must name different judge
 models (the reply cache file name depends on the model only). Without --second-config nothing changes.
 
-Third judge (2026-12-04, SPEC5; --third-config CFG3, only together with --second-config): it does NOT change how a
-score is computed. Where the first two judges do not agree, sel_third.py asks the third judge and writes its decision
-(rule sel_third.THIRD_RULE) into the registry of sel_human.py, which the path above already uses. This option adds the
-third judge's identity (self.judge['third']) and the contract string
+Third judge (2026-12-04, SPEC5; --third-config CFG3, only together with --second-config; 2026-12-05 SPEC10, executor
+T1: the decision is computed here from the current replies, a registry row of the third judge is an audit record only).
+Where the first two judges do not agree (combine_two is not 'agree') the score of a submitted answer is (combine_three):
+  a row of a PERSON for its input (any "by" not starting with THIRD_BY_PREFIX) -> combine_two(x, y, registry label)
+    exactly as before (internal label "M" + letter; no third reply needed);
+  otherwise sel_third.third_decision(x, y, z, sel_third.THIRD_RULE) on the three CURRENT labels: x, y the first two
+    judges' labels of this run, z the third judge's label from its stored replies (reply_view: the one function behind
+    sel_third.Judge.view too) -> a decision: its score, internal label "T" + letter, why "third"; no decision:
+    unresolved -1..+1 with the why of third_decision ("no_two_agree", "third_without_label").
+The third judge's replies are REQUIRED for every such answer without a person's row (a third-judge row does not exempt
+it): --plan counts the missing keys (missing_keys_third, only for items whose first and second replies are complete;
+the labels there come from the direct cache lookup of the seed indexes), --cache-only refuses when there is one ("run
+sel_third.py"). A registry row of THIS third judge (by == self.third_by) is compared with the decision recomputed from
+the current replies; a row whose label differs, or a row where no decision is recomputed, makes the run refuse (Refused,
+exit 2, one line: how many inputs, the first with its row label and the recomputed result, and to archive the stale
+rows and rerun sel_third.py decide). With --cache-only every cell of the manifest is first passed through in plan mode
+(as sel_final_judge.py's pass 1; nothing is recorded) and the refusal comes before any record is written; the real pass
+checks again with the engine's labels (a difference there could only come from the engine's label differing from the
+direct cache lookup, and would refuse with the records of earlier cells already written). A third-judge row of an input
+whose first two judges now agree, or that has a person's row, is not checked (sel_third.py verify lists the former).
+The third judge's index is read from exactly the files sel_third.py reads (judge_dir_cache_files: every <output
+root>/cache/**/<the third judge's cache file name>), never from the seed dirs of the manifest (2026-12-05, SPEC8: those
+hold archived replies of the same config from before 2026-12-03, all void, which sel_third.py never reads). Contract
+string (SPEC10 wording; the SPEC5 wording "otherwise the registry decision" named the old way and is refused by the
+required contract of the selection programs):
   'qa_two_axis_v6 two judges: pro M1@H1 contract C1 request R1 + pro M2@H2 contract C2 request R2; agree on the score,
-   otherwise the registry decision (<sel_third.third_by(M3, H3, C3, R3)>; or a person) or unresolved; family screen none'
-and a guard: an answered item on which the first two judges do not agree and that has no registry row must have at least
-one stored reply of the third judge for both of its requests. The third judge's index is read from exactly the files
-sel_third.py reads (judge_dir_cache_files: every <output root>/cache/**/<the third judge's cache file name>), never from
-the seed dirs of the manifest (2026-12-05, SPEC8: those hold archived replies of the same config from before
-2026-12-03, all void, which sel_third.py never reads). --plan counts such missing keys (missing_keys_third, only for
-items whose first and second replies are complete; the labels there come from the direct cache lookup of the seed
-indexes), --cache-only refuses when there is one ("run sel_third.py"). An item the third judge replied to without a
-decision stays unresolved. The batch receipt's human_verdicts block also counts the applied inputs by kind (third
-judge / person). The third config must name a model other than the first two.
+   otherwise a person's verdict, else the decision on the current replies of the third judge
+   (<sel_third.third_by(M3, H3, C3, R3)>), else unresolved; family screen none'
+The batch receipt's human_verdicts block counts the applied inputs by kind (third judge = recomputed decisions /
+person). The third config must name a model other than the first two.
+--print-contract (SPEC10, B2): with the judge options of a run (--config, --second-config, --third-config,
+--new-contract, --screen; --config is required), print the exact contract string such a run writes into
+identity.judge_contract and exit 0; no manifest is read, no work unit, plan, registry or record is written. The
+selection programs require it (sel1203_models.json judge_contract_required).
 
 Registry rows of a third judge (2026-12-05, SPEC8): a row whose "by" starts with THIRD_BY_PREFIX ("third judge ") was
 written by sel_third.py decide. With --third-config every such row must have exactly this run's third judge identity
@@ -118,6 +137,8 @@ usage (inside the container; cwd anywhere):
   python3 -I -B Iteration_01/code/select/sel_judge.py --manifest <F> --config CFG --second-config CFG2 --new-contract \
       --screen none --full (--plan | --cache-only)                                (two judges, see above)
   ... the same with --third-config CFG3 added                                    (third judge, see above)
+  python3 -I -B Iteration_01/code/select/sel_judge.py --config CFG --second-config CFG2 --third-config CFG3 \
+      --new-contract --screen none --print-contract                             (the contract string; nothing else)
 Outputs: records (section 4) under the manifest's records dir; <JD>/{work,cache,joint,labels,billing,logs}/<batch>/...;
 receipt <JD>/receipts/<batch>.json; marker <JD>/receipts/<batch>.DONE (or .FAILED); JD = results/sel_1203/judge.
 """
@@ -287,7 +308,94 @@ def combine_two(x, y, human_label):
     return -1, 1, '?', why
 
 
+WHY_THREE = WHY_TWO + ('third', 'no_two_agree', 'third_without_label')
+
+
+def combine_three(x, y, person_row, person_label, decision):
+    """With a third judge (module text, SPEC10): the first two judges' labels X, Y; PERSON_ROW = the input has a row of a
+    person (PERSON_LABEL its one label, None when its rows conflict); DECISION = sel_third.third_decision(x, y, z,
+    THIRD_RULE) on the current labels, or None when the item was never put to the third judge (no request of it, e.g. a
+    gold abstention). -> (score_low, score_high, internal label, why). Agree -> combine_two; a person's row ->
+    combine_two(x, y, person_label) as before; a decision -> its score, internal label 'T' + letter, why 'third'; no
+    decision -> unresolved -1..+1 with the decision's why; DECISION None -> combine_two(x, y, None)."""
+    r = combine_two(x, y, None)
+    if r[3] == 'agree':
+        return r
+    if person_row:
+        return combine_two(x, y, person_label)
+    if person_label is not None:
+        raise ValueError('a person label without a person row')
+    if decision is None:
+        return r
+    lab, why = decision
+    if lab is None:
+        return -1, 1, '?', why
+    if lab not in PTS:
+        raise ValueError('decision label %r is not one of %s' % (lab, '/'.join(sorted(PTS))))
+    return PTS[lab], PTS[lab], 'T' + lab, 'third'
+
+
+def observed(rows):
+    """{observation id: answer} of the stored reply rows of one request (read order), keyed exactly as
+    sel_human.read_cache_answers keys them (a row copied into several cache files counts once; the later read wins)."""
+    out = {}
+    for r in rows or ():
+        if isinstance(r.get('answer'), str):
+            out[r.get('observation_id') or json.dumps(r, sort_keys=True, ensure_ascii=True)] = r['answer']
+    return out
+
+
+def reply_view(truth, info, parse_truth, parse_info, own_label):
+    """One answer as a judge's stored replies give it (SPEC10: the one function behind sel_third.Judge.view and
+    Engine.stored_view). TRUTH / INFO: {observation id: answer} of the two requests (empty or None = no stored reply).
+    -> {truth, info, label, missing}: letters by sel_human.letter_of, label = own_label(truth, info) when it is one of
+    PTS (else None), missing when a request has no stored reply."""
+    from sel_human import letter_of
+    t = letter_of(truth.values(), parse_truth) if truth else None
+    i = letter_of(info.values(), parse_info) if info else None
+    lab = own_label(t, i) if t is not None and i is not None else None
+    return {'truth': t, 'info': i, 'label': lab if lab in PTS else None, 'missing': not truth or not info}
+
+
+def index_view(index, keys, parse_truth, parse_info, own_label):
+    """reply_view of the two request KEYS (truth, info) from a SeedIndex."""
+    kt, ki = keys
+    return reply_view(observed(index.rows.get(kt)), observed(index.rows.get(ki)), parse_truth, parse_info, own_label)
+
+
 THIRD_BY_PREFIX = 'third judge '          # the start of the "by" of a registry row written by sel_third.py (third_by)
+
+
+def machine_rows(rows, third_by):
+    """{input: set of labels} of the registry ROWS written by the third judge THIRD_BY (by == third_by; SPEC10: audit
+    records, never a score). None -> {}."""
+    out = collections.defaultdict(set)
+    for r in rows:
+        if third_by is not None and r['by'] == third_by:
+            out[r['input']].add(r['label'])
+    return dict(out)
+
+
+def stale_third(machine, decisions):
+    """{input: (row labels, recomputed label or None, why)} of every input of DECISIONS ({input: (label, why)}) whose
+    rows of this third judge (MACHINE, machine_rows) are not exactly the recomputed label (no decision: always stale)."""
+    out = {}
+    for h, (lab, why) in decisions.items():
+        got = machine.get(h)
+        if got is not None and got != {lab}:
+            out[h] = ('/'.join(sorted(got)), lab, why)
+    return out
+
+
+def stale_third_refusal(stale, registry, tail):
+    """The one line of the refusal for stale rows of this third judge (STALE from stale_third; sel_judge.py and
+    sel_third.py decide)."""
+    h = sorted(stale)[0]
+    rl, lab, why = stale[h]
+    return ('refused: %d inputs have a row of this third judge in the registry %s whose label is not the decision '
+            'recomputed from the current replies (first: %s: row label %s, recomputed %s (%s)); archive these stale '
+            'rows of the third judge (the rows of a person stay) and rerun sel_third.py decide; %s'
+            % (len(stale), registry, h[:16], rl, lab, why, tail))
 
 
 def third_rows_refusal(rows, third_by):
@@ -453,20 +561,17 @@ class Engine:
     def request_keys(self, c):
         return self.j.judge_request_keys(c, 'pro', self.cfg)
 
-    def stored_label(self, index, c):
-        """Direct cache lookup (third-judge guard in plan mode): the label of cell C from the replies INDEX holds for
-        its two requests (sel_human.letter_of; judge_own_label when it is one of PTS, else None), or 'missing' when a
-        request has no stored reply."""
+    def stored_view(self, index, c):
+        """Direct cache lookup: reply_view (module text) of cell C from the replies INDEX holds for its two requests,
+        with the engine's parsers (parse_truth, parse_info, judge_own_label)."""
         from core.judge_two_axis import parse_truth, parse_info, judge_own_label
-        from sel_human import letter_of
-        kt, ki = self.request_keys(c)
-        rt, ri = index.rows.get(kt), index.rows.get(ki)
-        if not rt or not ri:
-            return 'missing'
-        t = letter_of([r['answer'] for r in rt], parse_truth)
-        i = letter_of([r['answer'] for r in ri], parse_info)
-        lab = judge_own_label(t, i) if t is not None and i is not None else None
-        return lab if lab in PTS else None
+        return index_view(index, self.request_keys(c), parse_truth, parse_info, judge_own_label)
+
+    def stored_label(self, index, c):
+        """Direct cache lookup (third-judge guard in plan mode): the label of cell C (stored_view; None when the replies
+        give none), or 'missing' when a request has no stored reply."""
+        v = self.stored_view(index, c)
+        return 'missing' if v['missing'] else v['label']
 
     def write_cache(self, cache_dir, rows, sources):
         """New / extended unit cache: merge semantics of judge2_cache_merge.py (identical rows once, order kept)."""
@@ -790,7 +895,9 @@ class Run:
             f.write(line + '\n')
 
     # ---- setup
-    def setup(self):
+    def judge_identity(self):
+        """The option checks, the judges' engines and identities (self.judge, self.third_by) and the contract string
+        (self.contract_str); reads only the judge configs. The first part of setup; --print-contract stops here."""
         a = self.a
         self.screen = getattr(a, 'screen', 'selection_scope')
         second = getattr(a, 'second_config', None)
@@ -917,9 +1024,10 @@ class Run:
                                        'request_sha256': self.E3.request_sha, 'rule': sel_third.THIRD_RULE}
                 self.third_by = sel_third.third_by(model3, host3, self.E3.contract_sha, self.E3.request_sha,
                                                    sel_third.THIRD_RULE)
+                # SPEC10 wording (module text): the decision is computed from the current replies, a person overrides
                 self.contract_str = ('qa_two_axis_v6 two judges: pro %s@%s contract %s request %s + pro %s@%s contract %s '
-                                     'request %s; agree on the score, otherwise the registry decision (%s; or a person) '
-                                     'or unresolved; family screen none'
+                                     'request %s; agree on the score, otherwise a person\'s verdict, else the decision on '
+                                     'the current replies of the third judge (%s), else unresolved; family screen none'
                                      % (model, host, self.E.contract_sha[:16], self.E.request_sha[:16], model2, host2,
                                         self.E2.contract_sha[:16], self.E2.request_sha[:16], self.third_by))
         elif self.screen == 'none':
@@ -930,6 +1038,12 @@ class Run:
             self.contract_str = ('qa_two_axis_v6 pro %s@%s contract %s request %s; joint_answer_audit_v1 rubric %s; '
                                  'family screen selection_scope' % (model, host, self.E.contract_sha[:16],
                                                                     self.E.request_sha[:16], sha(JA / 'rubric.txt')[:16]))
+        return self.contract_str
+
+    def setup(self):
+        a = self.a
+        self.judge_identity()
+        model, host = self.judge['model'], self.judge['host']
         self.say('setup', 'mode', 'cache-only' if a.cache_only else 'paid', 'judge', model, host, 'offpeak', a.offpeak,
                  'batch-size', a.batch_size, 'key file given', bool(a.key_file), 'output root', rel(JD),
                  'records', rel(self.records))
@@ -950,6 +1064,11 @@ class Run:
                 kinds[r['input']].add('third judge' if r['by'].startswith(THIRD_BY_PREFIX) else 'person')
             self.human_known = set(kinds)
             self.human_kind = {h: ('third judge' if k == {'third judge'} else 'person') for h, k in kinds.items()}
+            # SPEC10: the rows of this third judge are audit records (checked against the recomputed decision)
+            self.machine = machine_rows(reg_rows, self.third_by)
+            self.third_stale, self.third_applied, self.third_rows_checked = {}, set(), set()
+            self.say('third judge rows', sum(len(v) for v in self.machine.values()), 'for', len(self.machine),
+                     'inputs (audit records: every one is checked against the decision on the current replies)')
         self.say('human verdicts', len(self.human), 'inputs with one label;', len(human_conflicts),
                  'with conflicting rows (not used)')
         # registry rows of a third judge (module text): only this run's third judge, none without --third-config
@@ -1005,19 +1124,46 @@ class Run:
             self.vote_request_mismatch.add(h)
         return resolve_vote(ents, request_sha256)
 
-    def third_missing(self, acells, pre, inp, labels_of):
-        """Third-judge guard: the number of third-judge request keys without a stored reply (third seed index) over
-        the cells of ACELLS on which the first two judges do not agree and whose input has no registry row.
-        labels_of(c) -> (x, y), or None to skip the cell (plan: a first / second reply is missing)."""
-        miss = 0
+    def person_row(self, h):
+        """True when input H has a row of a person in the registry (setup: human_kind; module text)."""
+        return (getattr(self, 'human_kind', None) or {}).get(h) == 'person'
+
+    def third_pass(self, acells, pre, inp, labels_of):
+        """The third judge over the cells of ACELLS (module text, SPEC10). Only cells on which the first two judges do
+        not agree and whose input has no row of a person; labels_of(c) -> (x, y), or None to skip the cell (plan: a
+        first / second reply is missing). Per such cell: the third judge's request keys without a stored reply (third
+        seed index) are counted; with both replies stored the decision is recomputed, third_decision(x, y, z) with z =
+        Engine.stored_view's label, and a row of this third judge for its input is compared with it.
+        -> (missing keys, {item id: (decision label or None, why)}, {input: stale entry} (stale_third))."""
+        import sel_third
+        miss, dec, by_input = 0, {}, {}
         for c in acells:
             xy = labels_of(c)
             if xy is None or combine_two(xy[0], xy[1], None)[3] == 'agree':
                 continue
-            if inp[c['pair_id'][len(pre):]] in self.human_known:
+            q = c['pair_id'][len(pre):]
+            if self.person_row(inp[q]):
                 continue
-            miss += sum(1 for k in self.E3.request_keys(c) if k not in self.index3.rows)
-        return miss
+            m = sum(1 for k in self.E3.request_keys(c) if k not in self.index3.rows)
+            if m:
+                miss += m                                  # required (a row of the third judge does not exempt)
+                continue
+            z = self.E3.stored_view(self.index3, c)
+            dec[q] = sel_third.third_decision(xy[0], xy[1], z['label'], sel_third.THIRD_RULE)
+            by_input[inp[q]] = dec[q]
+        machine = getattr(self, 'machine', None) or {}
+        stale = stale_third(machine, by_input)
+        if getattr(self, 'third_rows_checked', None) is None:
+            self.third_rows_checked = set()
+        self.third_rows_checked.update(h for h in by_input if h in machine and h not in stale)
+        return miss, dec, stale
+
+    def refuse_stale_third(self, stale, tail):
+        """Refused (exit 2) with the one line of stale_third_refusal, printed on stderr first."""
+        import sel_human
+        line = stale_third_refusal(stale, rel(sel_human.registry_path(JD)), tail)
+        print('sel_judge: %s' % line, file=sys.stderr, flush=True)
+        raise Refused(line)
 
     # ---- one work unit (one batch of ids from one source file)
     def unit(self, ent, src_i, start, ids):
@@ -1100,9 +1246,14 @@ class Run:
             def plan_labels(c):
                 x, y = self.E.stored_label(self.index, c), E2.stored_label(self.index2, c)
                 return None if 'missing' in (x, y) else (x, y)
-            missing3 = self.third_missing(acells, pre, inp, plan_labels)
+            missing3, _, stale3 = self.third_pass(acells, pre, inp, plan_labels)
             u['missing_keys_third'] = missing3
             self.counts['missing_keys_third'] += missing3
+            if stale3:                                  # SPEC10: collected here; Run.main / sel_final_judge refuse
+                u['third_rows_stale'] = len(stale3)
+                if getattr(self, 'third_stale', None) is None:
+                    self.third_stale = {}
+                self.third_stale.update(stale3)
         if getattr(self.a, 'plan', False):
             self.say('plan', ent['model'], ent['cell'], ent['kind'], name, 'keys', len(need), 'missing', len(missing),
                      'joint new', len(jointnew), *(('second judge keys', len(need2), 'missing', len(missing2))
@@ -1153,23 +1304,39 @@ class Run:
             for k, c in cells2.items():
                 if c['condition'] == cond:
                     lab2[c['pair_id'][len(pre):]] = v2[k]['label'] if v2[k]['status'] == 'scored' else None
+        dec3 = {}
         if E3 is not None:
-            # the guard (module text): not agreed, no registry row -> both third-judge requests must have a stored reply
+            # module text (SPEC10): not agreed, no row of a person -> both third-judge requests must have a stored reply;
+            # the decision is recomputed from the current labels; a row of this third judge must equal it
             q_of = lambda c: c['pair_id'][len(pre):]                      # noqa: E731
-            missing3 = self.third_missing(acells, pre, inp, lambda c: (lab.get(q_of(c)), lab2.get(q_of(c))))
+            missing3, dec3, stale3 = self.third_pass(acells, pre, inp, lambda c: (lab.get(q_of(c)), lab2.get(q_of(c))))
             u['missing_keys_third'] = missing3
             self.counts['missing_keys_third'] += missing3
             if missing3 and self.a.cache_only:
                 raise SystemExit('cache-only: %s: %d requests of the third judge (%s) are missing for answers on which the '
-                                 'first two judges do not agree and that have no registry row; run sel_third.py (plan, '
+                                 'first two judges do not agree and that have no row of a person; run sel_third.py (plan, '
                                  'the sender with --only-inputs, decide) first; the record of this cell is not written'
                                  % (name, missing3, self.judge['third']['model']))
+            if stale3:
+                self.refuse_stale_third(stale3, 'the record of this cell is not written')
         out = {}
         whys = {}
         for q in ids:
             kind = per[q]
             if kind == 'not_submitted':
                 out[q] = {'sub': False, 'lo': 0, 'hi': 0, 'lab': '-'}
+            elif kind == 'axis' and E3 is not None:
+                pr = self.person_row(inp[q])
+                lo, hi, lb, why = combine_three(lab.get(q), lab2.get(q), pr,
+                                                getattr(self, 'human', {}).get(inp[q]) if pr else None, dec3.get(q))
+                out[q] = {'sub': True, 'lo': lo, 'hi': hi, 'lab': lb}
+                whys[q] = why
+                if why == 'human' and getattr(self, 'human_applied', None) is not None:
+                    self.human_applied.add(inp[q])
+                if why == 'third':
+                    if getattr(self, 'third_applied', None) is None:
+                        self.third_applied = set()
+                    self.third_applied.add(inp[q])
             elif kind == 'axis' and E2 is not None:
                 lo, hi, lb, why = combine_two(lab.get(q), lab2.get(q), getattr(self, 'human', {}).get(inp[q]))
                 out[q] = {'sub': True, 'lo': lo, 'hi': hi, 'lab': lb}
@@ -1429,8 +1596,31 @@ class Run:
         ents = list(self.m['entries'])
         ents.sort(key=lambda e: (e['model'], e['cell'] != 'x'))        # each model's baseline first
         self.preflight(ents)
+        if getattr(self, 'E3', None) is not None:
+            self.third_audit(ents)
         for ent in ents:
             self.cell(ent)
+
+    def third_audit(self, ents):
+        """SPEC10 (module text): before any record, every cell of ENTS in plan mode (nothing is recorded; the labels
+        of the first two judges by direct cache lookup, as sel_third.py reads them); a row of this third judge whose
+        label is not the recomputed decision -> Refused. The counters of the pass are reset afterwards."""
+        plan = getattr(self.a, 'plan', False)
+        self.a.plan = True
+        try:
+            for ent in ents:
+                self.cell(ent)
+        finally:
+            self.a.plan = plan
+        stale = getattr(self, 'third_stale', None) or {}
+        n_units = len(self.units)
+        self.cells_out, self.units, self.counts = [], [], collections.Counter()
+        self.used_reply_models = collections.Counter()
+        self.third_stale = {}
+        if stale:
+            self.refuse_stale_third(stale, 'checked over every cell of the batch before any record; no record was written')
+        self.say('third judge audit', 'cells', len(ents), 'units', n_units, 'rows of this third judge checked',
+                 len(getattr(self, 'third_rows_checked', None) or ()), 'stale 0')
 
     def write_receipt(self, status, error=None):
         from sel_meter import summary as meter_summary
@@ -1476,16 +1666,20 @@ class Run:
                 rc['two_judges'].update(third=self.judge.get('third'), third_by=self.third_by,
                                         third_judge_keys_missing=self.counts['missing_keys_third'],
                                         seed_caches_third=getattr(getattr(self, 'index3', None), 'sources', None))
-                kinds = collections.Counter(self.human_kind.get(h, 'person') for h in (self.human_applied or ()))
-                rc['human_verdicts']['applied_inputs_by_kind'] = {'third judge': kinds.get('third judge', 0),
-                                                                  'person': kinds.get('person', 0)}
+                # SPEC10: "third judge" = the decisions recomputed from the current replies; "person" = rows of a person
+                third = set(getattr(self, 'third_applied', None) or ())
+                person = set(self.human_applied or ())
+                rc['human_verdicts']['applied_inputs'] = sorted(third | person)
+                rc['human_verdicts']['applied_inputs_by_kind'] = {'third judge': len(third), 'person': len(person)}
+                rc['two_judges']['third_rows_checked'] = len(getattr(self, 'third_rows_checked', None) or ())
+                rc['two_judges']['third_rows_in_registry'] = len(getattr(self, 'machine', None) or {})
         write_json_atomic(self.receipt, rc)
         return rc
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('--manifest', required=True)
+    ap.add_argument('--manifest', default=None, help='the batch manifest (required, except with --print-contract)')
     ap.add_argument('--key-file', default=None, help='DeepSeek key file; passed through as DEEPSEEK_API_KEY_FILE, never opened here')
     ap.add_argument('--base-url', default=None)
     ap.add_argument('--model', default=None)
@@ -1507,7 +1701,20 @@ def main(argv=None):
     ap.add_argument('--no-offpeak', dest='offpeak', action='store_false')
     ap.add_argument('--plan', action='store_true', help='no pass, no record: count per cell the request keys not yet in the '
                     'cache and the new joint inputs (= the paid work left); writes results/sel_1203/judge/plans/<batch>.json')
+    ap.add_argument('--print-contract', action='store_true', help='print the contract string a run with these judge '
+                    'options writes into identity.judge_contract and exit (module text); needs --config')
     a = ap.parse_args(argv)
+    if a.print_contract:
+        # SPEC10 (B2): the judge identity only; no manifest, no work unit, no registry, no record
+        if not a.config:
+            ap.error('--print-contract needs --config (the judge options of a run)')
+        a.cache_only = True
+        run = object.__new__(Run)
+        run.a, run.batch, run.logf, run.meter_dir = a, None, None, None
+        print(run.judge_identity())
+        return
+    if not a.manifest:
+        ap.error('--manifest is required (except with --print-contract)')
     if a.plan:
         a.cache_only = True
     run = Run(a)
@@ -1534,7 +1741,9 @@ def main(argv=None):
             rep['missing_keys_third_total'] = sum(c['missing_keys_third'] for c in cells)
             rep['judges']['third'] = run.judge['third']['model']
             rep['third_note'] = ('third-judge keys are counted only for items whose first and second replies are '
-                                 'complete, on which the two do not agree and that have no registry row')
+                                 'complete, on which the two do not agree and that have no row of a person (a row of '
+                                 'the third judge does not exempt)')
+            rep['third_rows_stale'] = len(getattr(run, 'third_stale', None) or {})     # --cache-only would refuse
         write_json_atomic(JD / 'plans' / ('%s.json' % run.batch), rep)
         run.say('PLAN', 'cells', len(cells), 'fully archived', len(rep['fully_archived']), 'need new requests',
                 len(rep['need_new_requests']), 'missing keys', rep['missing_keys_total'], 'new joint inputs',

@@ -4,6 +4,9 @@ Unit tests of sel_final.py on synthetic fixtures (temp trees; no model, no judge
 (Fixture) is shared with test_sel_final_judge.py. The engine pieces sel_final reads (core/qa_scoring.py,
 newsets_gen.py GOLD_CAP) are replaced by a stub engine dir in the temp tree; on the server, ServerEngineTest checks
 the real core/qa_scoring.py is the one sel_judge's input sha uses (skipped where the engine is absent).
+SPEC10 B2 (executor T1, 2026-12-05): the fixture's picks, settings (schema v3) and score records name one judge contract
+(JC); tests: score records under another contract than the settings', a v2 settings file, formal settings without a
+contract, a pick naming another contract (judge_contract is a pick essential).
 usage: python3 -I -B Iteration_01/code/select/test_sel_final.py [-v]
 """
 import copy
@@ -32,9 +35,12 @@ def cid(d, l, s):
     return RULE.cell_id(d, l, s)
 
 
+JC = 'fixture contract'      # SPEC10: the judge contract of the fixture's picks, settings and score records
+
+
 def fake_pick(d, l, s, model='m1'):
     return {'model': model, 'direction': d, 'final': True, 'choice': cid(d, l, s), 'chosen_layer': l, 'chosen_strength': float(s),
-            'rule_version': RULE.RULE_VERSION, 'visited': [], 'rows': []}
+            'rule_version': RULE.RULE_VERSION, 'visited': [], 'rows': [], 'judge_contract': JC}
 
 
 def cprime_pick(c_pick, s, model='m1'):
@@ -43,7 +49,7 @@ def cprime_pick(c_pick, s, model='m1'):
     c = cid('C', l, s)
     return {'model': model, 'final': True, 'choice': c, 'c_cell': c_pick['choice'], 'same_as_c_cell': c == c_pick['choice'],
             'layer': l, 'value': 3, 'queue': [{'cell': c, 'strength': float(s), 'value': 3, 'verdict': 'qualified'}],
-            'why_not_final': None, 'c_pick_sha256': F.canon_sha(c_pick),
+            'why_not_final': None, 'c_pick_sha256': F.canon_sha(c_pick), 'judge_contract': c_pick.get('judge_contract'),
             'cprime_rule_version': F.CPRIME.CPRIME_RULE_VERSION, 'rule_version': RULE.RULE_VERSION}
 
 
@@ -168,7 +174,8 @@ class Fixture:
                 'e_cell': c['e_cell'], 'c_cell': c['c_cell'], 'pair_cell': c['pair_cell'], 'same_layer': c['same_layer'],
                 'e_layer': c['le'], 'e_strength': c['se'], 'c_layer': c['lc'], 'c_strength': c['sc'],
                 'rule_version': RULE.RULE_VERSION, 'cprime_cell': c['cprime_cell'], 'cprime_same': c['cprime_same'],
-                'cprime_rule_version': self.picks['Cp']['cprime_rule_version'], 'created': 'fixture'}
+                'cprime_rule_version': self.picks['Cp']['cprime_rule_version'], 'created': 'fixture',
+                'judge_contract': self.picks['E'].get('judge_contract')}     # SPEC10 (v3); fake replay picks: None
 
     def put(self, path, obj):
         """As the real writers (sel_adopt.dump, sel_judge.write_json_atomic): sorted keys on disk."""
@@ -200,8 +207,8 @@ class Fixture:
             rec = {'schema': F.SCHEMA, 'kind': 'scores', 'model': self.model, 'set': self.set, 'cell': p['cell'],
                    'n_total': len(items), 'order': list(p['ids']), 'order_sha256': p['rec']['order_sha256'],
                    'status': 'complete',
-                   'subset': p['subset'], 'judge_contract': 'fixture contract',
-                   'identity': dict(p['rec']['identity'], judge_contract='fixture contract'),
+                   'subset': p['subset'], 'judge_contract': JC,
+                   'identity': dict(p['rec']['identity'], judge_contract=JC),
                    'answers': {'path': F.rel(p['rec']['_path']), 'sha256': p['rec']['_sha']},
                    'row4_basis': F.row4_basis(ans) if p['subset'] == 'row4' else None,
                    'source': [{'path': F.rel(p['path']), 'sha256': F.sha_file(p['path']), 'condition': J.condition_of(p['cell']),
@@ -533,6 +540,46 @@ class TableTest(unittest.TestCase):
         fx.edit('C', 'scores', jc)
         with self.assertRaisesRegex(F.FinalError, 'different judge contracts'):
             F.model_table(fx.ctx, fx.model, fx.set)
+
+    # ---- SPEC10 B2 (executor T1, 2026-12-05 Beijing)
+    def test_refuse_scores_under_another_contract_than_the_settings(self):
+        """Every score record under one contract, but not the settings' judge_contract -> refused."""
+        fx = self.fx()
+
+        def jc(r):
+            r['judge_contract'] = 'old single judge'
+            r['identity']['judge_contract'] = 'old single judge'
+        for arm in fx.arms:
+            fx.edit(arm, 'scores', jc)
+        with self.assertRaisesRegex(F.FinalError, "the score records name the judge contract 'old single judge', the "
+                                    "settings .* name 'fixture contract'"):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_v2_settings_and_formal_settings_without_contract(self):
+        fx = self.fx()
+        sp = fx.ctx.root(fx.model).joinpath('settings.json')
+        s = fx.settings()
+        sp.write_text(json.dumps(dict(s, schema=F.SETTINGS_SCHEMA_V2)))
+        with self.assertRaisesRegex(F.FinalError, 'made before the judge contract was part of the settings'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+        for p in fx.picks.values():                     # picks and settings without a contract outside replay mode
+            p['judge_contract'] = None
+        sp.write_text(json.dumps(dict(s, pick_E=fx.picks['E'], pick_C=fx.picks['C'], pick_Cp=fx.picks['Cp'],
+                                      pick_E_sha256=F.canon_sha(fx.picks['E']), pick_C_sha256=F.canon_sha(fx.picks['C']),
+                                      pick_Cp_sha256=F.canon_sha(fx.picks['Cp']), judge_contract=None)))
+        with self.assertRaisesRegex(F.FinalError, 'settings outside replay mode name the contract of the three judges'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refuse_settings_contract_not_the_picks(self):
+        """judge_contract is a pick essential and a settings field: the picks naming another contract -> refused."""
+        fx = self.fx()
+        for d in ('E', 'C'):
+            fx.picks[d]['judge_contract'] = 'another'
+            with self.assertRaisesRegex(F.FinalError, 'the pick changed after final answers were generated: the %s pick' % d):
+                F.model_table(fx.ctx, fx.model, fx.set)
+            fx.picks[d]['judge_contract'] = 'fixture contract'
+        self.assertEqual(F.PICK_ESSENTIAL[-1], 'judge_contract')
+        self.assertEqual(F.CPRIME_ESSENTIAL[-1], 'judge_contract')
 
     def test_refuse_answered_flag_differs_from_text_rule(self):
         fx = self.fx()

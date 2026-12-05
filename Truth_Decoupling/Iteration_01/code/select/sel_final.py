@@ -20,16 +20,18 @@ C prime strength at layer LC, absent = SC, i.e. the C prime cell is the C cell).
 
 What `table` checks for every model, before any number (exit 2 with the reason otherwise):
   * the picks: both ledger picks (sel_ledger.py --json pick MODEL E / C) and the C prime pick (sel_cprime.py --json
-    pick MODEL) are final with a cell id; settings.json (schema v2; a v1 file is refused) holds the same three pick
-    objects (compared by their essentials), their canonical sha256, and e_cell / c_cell / pair_cell / same_layer /
-    cprime_cell / cprime_same as the picks give them ("the pick changed after final answers were generated" otherwise);
+    pick MODEL) are final with a cell id; settings.json (schema v3; a v1 or v2 file is refused) holds the same three
+    pick objects (compared by their essentials, which include the judge contract since SPEC10), their canonical sha256,
+    and e_cell / c_cell / pair_cell / same_layer / cprime_cell / cprime_same / judge_contract as the picks give them
+    ("the pick changed after final answers were generated" otherwise); outside replay mode judge_contract is a string;
   * the four answers records (five with the C prime cell when it differs from the C cell; the same checks for it): complete, schema / kind / model / set / cell, identity.parts = the cell's writes (a record
     of another cell is refused); the item order is the record's "order" list (never the order of the "items" object,
     which the writers store with sorted keys): every id exactly once, = the keys of "items", order_sha256 = sha256 of
     the "\\n"-joined "order"; the same "order" in all four; extra keys are accepted;
   * the four (five) score records: complete, the same order sha, an "order" list (all: the set order; row4: the row-4
     ids in the set order), "answers" = the current answers.json sha256, answered flags =
-    the answers record's, one judge contract; x, E, C, C prime judged on all items (subset "all"); the pair cell on the row-4
+    the answers record's, one judge contract, and it is the settings' judge_contract (SPEC10; not checked only in replay
+    mode when the settings name none, i.e. fake picks); x, E, C, C prime judged on all items (subset "all"); the pair cell on the row-4
     items (subset "row4", row4_basis = the current x and E answers.json sha256) or on all items;
   * every score item's "input": the judge input file (sha256 as recorded) holds, for that item, the question / gold /
     incorrect of the set's question file and exactly the answer text of the generation file named by the answers
@@ -65,8 +67,9 @@ import sel_ledger as LEDGER               # noqa: E402
 import sel_cprime as CPRIME               # noqa: E402
 
 SCHEMA = 'sel1203.final_record.v1'
-SETTINGS_SCHEMA = 'sel1203.final_settings.v2'
+SETTINGS_SCHEMA = 'sel1203.final_settings.v3'
 SETTINGS_SCHEMA_V1 = 'sel1203.final_settings.v1'     # made before the C prime opponent existed: refused (SPEC7 1.3)
+SETTINGS_SCHEMA_V2 = 'sel1203.final_settings.v2'     # made before the judge contract was in the settings: refused (SPEC10)
 OUT_DEFAULT = 'Iteration_01/results/sel_1203'
 CONFIG_DEFAULT = 'Iteration_01/code/configs/newsets/sel1203_models.json'
 FINAL_CONFIG_DEFAULT = 'Iteration_01/code/configs/newsets/sel1203_final.json'
@@ -303,11 +306,12 @@ def cells_of_picks(picks):
 
 SETTINGS_KEYS = ('pick_E', 'pick_C', 'pick_E_sha256', 'pick_C_sha256', 'e_cell', 'c_cell', 'pair_cell', 'same_layer',
                  'e_layer', 'e_strength', 'c_layer', 'c_strength', 'rule_version', 'replay', 'fake',
-                 'pick_Cp', 'pick_Cp_sha256', 'cprime_cell', 'cprime_same', 'cprime_rule_version')
+                 'pick_Cp', 'pick_Cp_sha256', 'cprime_cell', 'cprime_same', 'cprime_rule_version', 'judge_contract')
 
 
-PICK_ESSENTIAL = ('model', 'direction', 'final', 'choice', 'chosen_layer', 'chosen_strength', 'rule_version')
-CPRIME_ESSENTIAL = ('choice', 'c_cell', 'final', 'cprime_rule_version', 'rule_version')
+PICK_ESSENTIAL = ('model', 'direction', 'final', 'choice', 'chosen_layer', 'chosen_strength', 'rule_version',
+                  'judge_contract')
+CPRIME_ESSENTIAL = ('choice', 'c_cell', 'final', 'cprime_rule_version', 'rule_version', 'judge_contract')
 
 
 def pick_essentials(p):
@@ -331,6 +335,9 @@ def check_settings(ctx, model):
     need(not (isinstance(s, dict) and s.get('schema') == SETTINGS_SCHEMA_V1),
          '%s has schema %s: it was made before the C prime opponent existed (only replay trees can hold one); nothing '
          'is migrated or deleted' % (rel(sp), SETTINGS_SCHEMA_V1))
+    need(not (isinstance(s, dict) and s.get('schema') == SETTINGS_SCHEMA_V2),
+         '%s has schema %s: it was made before the judge contract was part of the settings (SPEC10; only replay trees '
+         'can hold one); nothing is migrated or deleted' % (rel(sp), SETTINGS_SCHEMA_V2))
     need(isinstance(s, dict) and s.get('schema') == SETTINGS_SCHEMA and s.get('model') == model,
          '%s: schema / model' % rel(sp))
     miss = [k for k in SETTINGS_KEYS if k not in s]
@@ -349,14 +356,17 @@ def check_settings(ctx, model):
     need(s['pick_Cp_sha256'] == canon_sha(s['pick_Cp']), '%s: pick_Cp_sha256 is not the sha256 of the stored pick' % rel(sp))
     want = dict(cells, e_layer=cells['le'], e_strength=cells['se'], c_layer=cells['lc'], c_strength=cells['sc'],
                 rule_version=picks['E'].get('rule_version'), replay=ctx.replay, fake='fake' in picks['E'],
-                cprime_rule_version=picks['Cp'].get('cprime_rule_version'))
+                cprime_rule_version=picks['Cp'].get('cprime_rule_version'), judge_contract=picks['E'].get('judge_contract'))
     for k in ('e_cell', 'c_cell', 'pair_cell', 'same_layer', 'e_layer', 'c_layer', 'rule_version', 'replay', 'fake',
-              'cprime_cell', 'cprime_same', 'cprime_rule_version'):
+              'cprime_cell', 'cprime_same', 'cprime_rule_version', 'judge_contract'):
         need(s[k] == want[k], '%s: %s %r, the picks give %r' % (rel(sp), k, s[k], want[k]))
     for k in ('e_strength', 'c_strength'):
         need(isinstance(s[k], (int, float)) and abs(s[k] - want[k]) <= 1e-9, '%s: %s %r, the picks give %r'
              % (rel(sp), k, s[k], want[k]))
-    return dict(cells, settings_path=rel(sp), settings_sha256=sha_file(sp))
+    need(ctx.replay or (isinstance(s['judge_contract'], str) and s['judge_contract']),
+         '%s: judge_contract %r: settings outside replay mode name the contract of the three judges (SPEC10)'
+         % (rel(sp), s['judge_contract']))
+    return dict(cells, settings_path=rel(sp), settings_sha256=sha_file(sp), judge_contract=s['judge_contract'])
 
 
 def cell_keys(cells):
@@ -749,6 +759,10 @@ def model_table(ctx, model, set_name):
     jcs = {a: s['judge_contract'] for a, s in sc.items()}
     need(len(set(jcs.values())) == 1, '%s %s: the %d score records have different judge contracts: %s'
          % (model, set_name, len(jcs), jcs))
+    if cells['judge_contract'] is not None or not ctx.replay:
+        # SPEC10: the final scores come from the judges the picks were made with (the settings' judge_contract)
+        need(jcs['x'] == cells['judge_contract'], '%s %s: the score records name the judge contract %r, the settings '
+             '%s name %r' % (model, set_name, jcs['x'], cells['settings_path'], cells['judge_contract']))
     for a in ck:
         verify_inputs(ctx, sc[a], ans[a], qs, qinfo)
     order = list(ans['x']['order'])

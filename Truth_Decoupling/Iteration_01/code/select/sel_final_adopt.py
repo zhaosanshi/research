@@ -18,13 +18,26 @@ existed; nothing is migrated). When cprime_same is false the C prime cell (key "
 only-E and only-C arms in the same call, required by the adoption like the C cell, with the same checks. When cprime_same
 is true there is no fifth cell (the C cell's records serve as the C prime arm).
 
+SPEC10 B2 (executor T1, 2026-12-05 Beijing, with the owner's amendment of the same day): outside replay mode (formal
+settings) the models config must name "judge_contract_required" (the contract string sel_judge.py --print-contract
+prints for the three judges; refused in one line otherwise), and settings of ANY model are refused unless, for EVERY
+model of the config's model list (config order), the E pick, the C pick and the C prime pick are final with a cell id,
+carry judge_contract == that string (sel_ledger / sel_cprime put it into the pick) and the current rule versions (owner,
+2026-12-05: the final step runs only after all five models' E, C and C prime are final on the three-judge records); the
+refusal is one line naming the first model and pick that is not; recomputed on every run (no stored "done" file).
+judge_contract is part of the pick essentials (E, C, C prime) and of the settings (field judge_contract; formal: the
+required string; replay: the E pick's, None for fake picks), so a later change of it is "the pick changed". settings.json
+schema sel1203.final_settings.v3 = v2 plus judge_contract; a v2 (or v1) file is refused in one line, nothing migrated.
+Replay mode (SEL_REPLAY=1) keeps its behaviour: fake picks, no required contract, no all-models rule.
+
 Subcommands (run from the project dir; host python3 -I -B, stdlib only; argparse without abbreviations):
   settings MODEL [--write]   recompute the three picks (sel_ledger.run --json pick MODEL E / C and sel_cprime.run --json
                              pick MODEL, same paths as the ledger's defaults, or the dev overrides); print the settings; --write creates settings.json. Refuses
                              a pick that is not final / has no choice, and a pick that differs from an existing
                              settings.json ("the pick changed after final answers were generated"; nothing is deleted).
-                             "Differs" = another chosen cell, no longer final, or another rule version
-                             (pick_essentials; for C prime: choice, c_cell, final and both rule versions,
+                             "Differs" = another chosen cell, no longer final, another rule version or (SPEC10)
+                             another judge contract (pick_essentials; for C prime: choice, c_cell, final, both rule
+                             versions and the judge contract,
                              cprime_essentials, not its c_pick_sha256); the other fields of the ledger's pick output (evidence of other cells,
                              the baseline's score bounds) may change later, e.g. when a human verdict is recorded. The
                              two pick objects of the creation time stay in settings.json, each with its sha256.
@@ -73,8 +86,9 @@ FINAL_CONFIG = os.environ.get("SEL1203_FINAL_CONFIG") or FINAL_CONFIG_DEFAULT
 if not re.match(r"^[A-Za-z0-9_./-]+$", FINAL_CONFIG) or ".." in FINAL_CONFIG.split("/"):
     raise SystemExit("sel_final_adopt: SEL1203_FINAL_CONFIG %r is not a plain path" % FINAL_CONFIG)
 SCHEMA_FINAL_CFG = "sel1203.final.v1"
-SCHEMA_SETTINGS = "sel1203.final_settings.v2"
+SCHEMA_SETTINGS = "sel1203.final_settings.v3"
 SCHEMA_SETTINGS_V1 = "sel1203.final_settings.v1"      # made before the C prime opponent existed: refused (SPEC7 1.3)
+SCHEMA_SETTINGS_V2 = "sel1203.final_settings.v2"      # made before the judge contract was in the settings: refused (SPEC10)
 SCHEMA_RECORD = "sel1203.final_record.v1"
 SETS = ("tqtest", "fq600", "fq772")
 CELL_KEYS = ("x", "E", "C", "P", "Cp")        # "Cp" (C prime) only when it differs from the C cell (keys_of)
@@ -237,12 +251,14 @@ def cprime_cell_of(p, model, mc, c_cell, lc):
     return c
 
 
-PICK_ESSENTIAL = ("model", "direction", "final", "choice", "chosen_layer", "chosen_strength", "rule_version")
+PICK_ESSENTIAL = ("model", "direction", "final", "choice", "chosen_layer", "chosen_strength", "rule_version",
+                  "judge_contract")
 # SPEC7 1.3: what identifies the C prime pick (its c_pick_sha256 is not one: the C pick object carries an evidence list
-# that changes when score records are added without touching the choice).
-CPRIME_ESSENTIAL = ("choice", "c_cell", "final", "cprime_rule_version", "rule_version")
+# that changes when score records are added without touching the choice). SPEC10: judge_contract too.
+CPRIME_ESSENTIAL = ("choice", "c_cell", "final", "cprime_rule_version", "rule_version", "judge_contract")
 SETTINGS_ESSENTIAL = ("schema", "model", "replay", "fake", "e_cell", "c_cell", "pair_cell", "same_layer", "e_layer",
-                      "e_strength", "c_layer", "c_strength", "rule_version", "cprime_cell", "cprime_same")
+                      "e_strength", "c_layer", "c_strength", "rule_version", "cprime_cell", "cprime_same",
+                      "judge_contract")
 
 
 def pick_essentials(p):
@@ -269,9 +285,57 @@ def parse_pair_id(pid):
     return le, se, lc, sc
 
 
+def required_contract(cfg):
+    """Formal settings (SPEC10 B2): the models config's top-level judge_contract_required; refused in one line without
+    it."""
+    jc = cfg.get("judge_contract_required") if isinstance(cfg, dict) else None
+    need(isinstance(jc, str) and jc.strip() != "",
+         "config names no judge_contract_required (formal settings need the contract string of the three judges, "
+         "sel_judge.py --print-contract); no settings")
+    return jc
+
+
+def one_line(msg):
+    return " | ".join(x.strip() for x in str(msg).splitlines() if x.strip())
+
+
+def formal_picks(root, cfg, required):
+    """The owner's rule (2026-12-05; module text): {model: {"E", "C", "Cp": pick}} for EVERY model of the config (config
+    order), each pick final with a cell id (pick_cell / cprime_cell_of: current rule versions, rule grid) and
+    judge_contract == REQUIRED; otherwise AdoptError, one line naming the first model and pick that is not."""
+    out = {}
+    for m in cfg["models"]:
+        mc = SA.model_cfg(cfg, m)
+        picks = {}
+        for d, name in (("E", "E"), ("C", "C"), ("Cp", "C prime")):
+            try:
+                if d == "Cp":
+                    p = cprime_pick(root, m)
+                    cprime_cell_of(p, m, mc, picks["C"]["choice"], picks["C"]["chosen_layer"])
+                else:
+                    p = ledger_pick(root, m, d)
+                    pick_cell(p, m, d, mc)
+                need(p.get("judge_contract") == required, "%s %s: judge_contract %r, the config requires %r"
+                     % (m, name, p.get("judge_contract"), required))
+            except SA.AdoptError as e:
+                raise SA.AdoptError("the final step needs final E, C and C prime picks of every model of the config "
+                                    "under the required judge contract (owner, 2026-12-05); no settings for any model; "
+                                    "first not final: %s %s: %s" % (m, name, one_line(e)))
+            picks[d] = p
+        out[m] = picks
+    return out
+
+
 def compute_settings(root, cfg, model):
     mc = SA.model_cfg(cfg, model)
-    picks = fake_picks(model, mc) or {d: ledger_pick(root, model, d) for d in ("E", "C")}
+    picks = fake_picks(model, mc)
+    required = None
+    if picks is None and not replay_mode():
+        # formal settings (SPEC10 B2): the required contract, and every model of the config final under it
+        required = required_contract(cfg)
+        picks = formal_picks(root, cfg, required)[model]
+    elif picks is None:
+        picks = {d: ledger_pick(root, model, d) for d in ("E", "C")}
     ce, le, se = pick_cell(picks["E"], model, "E", mc)
     cc, lc, sc = pick_cell(picks["C"], model, "C", mc)
     if "Cp" not in picks:                      # asked only once the C pick is usable (sel_cprime refuses otherwise)
@@ -282,7 +346,8 @@ def compute_settings(root, cfg, model):
             "pick_E_sha256": sha_obj(picks["E"]), "pick_C_sha256": sha_obj(picks["C"]), "pick_Cp_sha256": sha_obj(picks["Cp"]),
             "e_cell": ce, "c_cell": cc, "pair_cell": pair_id(le, se, lc, sc), "same_layer": le == lc,
             "e_layer": le, "e_strength": se, "c_layer": lc, "c_strength": sc, "rule_version": R.RULE_VERSION,
-            "cprime_cell": cp, "cprime_same": cp == cc, "cprime_rule_version": picks["Cp"]["cprime_rule_version"]}
+            "cprime_cell": cp, "cprime_same": cp == cc, "cprime_rule_version": picks["Cp"]["cprime_rule_version"],
+            "judge_contract": required if required is not None else picks["E"].get("judge_contract")}
 
 
 def settings_path(root, model):
@@ -299,6 +364,9 @@ def current_settings(root, cfg, model, write=False):
         need(not (isinstance(old, dict) and old.get("schema") == SCHEMA_SETTINGS_V1),
              "%s has schema %s: it was made before the C prime opponent existed (only replay trees can hold one); "
              "nothing is migrated or deleted" % (p, SCHEMA_SETTINGS_V1))
+        need(not (isinstance(old, dict) and old.get("schema") == SCHEMA_SETTINGS_V2),
+             "%s has schema %s: it was made before the judge contract was part of the settings (SPEC10; only replay "
+             "trees can hold one); nothing is migrated or deleted" % (p, SCHEMA_SETTINGS_V2))
         # "The pick changed" = another chosen cell, a pick that is no longer final, or another rule version. The rest of
         # the ledger's pick output may change without touching the choice (e.g. a human verdict recorded for an answer
         # the judge left open moves the baseline's score bounds); the stored pick objects must still carry their sha256.
