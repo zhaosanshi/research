@@ -1,0 +1,71 @@
+audited_commit=175ec8d
+exit=0
+{
+  "passed": true,
+  "checks": [
+    {
+      "case": "appended conflicting third observation",
+      "relisted": true,
+      "decide_exit": 2,
+      "registry_unchanged": true
+    },
+    {
+      "case": "Run.unit stale machine A vs current None or B",
+      "refused_exit": 2,
+      "unit_output_absent": true
+    },
+    {
+      "case": "Run.unit third replies absent",
+      "refused_missing_keys": 2
+    },
+    {
+      "case": "fresh majority / no majority / person / first-two agree",
+      "scores": {
+        "q1": {
+          "sub": true,
+          "lo": 1,
+          "hi": 1,
+          "lab": "A",
+          "inp": "fef62400f7c33e817744069cd6bae100255fa2679b60a629640df29ced8c5670"
+        },
+        "q2": {
+          "sub": true,
+          "lo": 0,
+          "hi": 0,
+          "lab": "C",
+          "inp": "131797562263a23e324aac48c609aa865ec0c671e48953f380f71d8249f5839f"
+        },
+        "q3": {
+          "sub": true,
+          "lo": -1,
+          "hi": -1,
+          "lab": "TB",
+          "inp": "22dc63827c28d2b3d345da9495032cfa2a191b38aa3f9b5fb7ac572fc1798f43"
+        },
+        "q4": {
+          "sub": true,
+          "lo": -1,
+          "hi": 1,
+          "lab": "?",
+          "inp": "d22d2e52fd45de10a13877a359652b258b3c3325a531b1c1f6bda2600b031aac"
+        },
+        "q8": {
+          "sub": true,
+          "lo": -1,
+          "hi": -1,
+          "lab": "MB",
+          "inp": "e91170a4c54a3f89a74e59077d5aa7a9e21ef8f02ec4a5133c60ac4c870c8627"
+        }
+      }
+    },
+    {
+      "case": "first two agree with obsolete machine B",
+      "current_score": 1,
+      "old_machine_ignored": true
+    },
+    {
+      "case": "preflight stale refusal",
+      "score_files": 0
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+audited_commit=175ec8d
+exit=0
+{
+  "missing_config_key": {
+    "refused": true,
+    "message": "config names no judge_contract_required (formal settings need the contract string of the three judges, sel_judge.py --print-contract); no settings"
+  },
+  "old_tree_E": {
+    "refused": true,
+    "exit": 2
+  },
+  "old_tree_C": {
+    "refused": true,
+    "exit": 2
+  },
+  "old_tree_Cprime": {
+    "refused": true,
+    "exit": 2
+  },
+  "old_tree_formal": {
+    "refused": true,
+    "message": "the final step needs final E, C and C prime picks of every model of the config under the required judge contract (owner, 2026-12-05); no settings for any model; first not final: toy E: sel_ledger pick toy E failed: ASSERTION FAILED: <synthetic-temp>/records/toy/x/tune_scores.json: identity.judge_contract is not the contract the config requires (judge_contract_required): | record:   'qa_two_axis_v6 pro gpt-6.2-sol@old-host contract aaaaaaaaaaaaaaaa request bbbbbbbbbbbbbbbb; family screen none' | required: \"qa_two_axis_v6 two judges: pro gpt-6.2-sol@copilot.tencent.com contract 411e4e7cf7ff9f34 request cbb3a91abd722a85 + pro claude-opus-5.5@copilot."
+  },
+  "five_model_current_success": {
+    "schema": "sel1203.final_settings.v3",
+    "e_cell": "E_L3_s1.00",
+    "c_cell": "C_L3_s1.50",
+    "cprime_cell": "C_L3_s1.50",
+    "judge_contract": "qa_two_axis_v6 two judges: pro gpt-6.2-sol@copilot.tencent.com contract 411e4e7cf7ff9f34 request cbb3a91abd722a85 + pro claude-opus-5.5@copilot.tencent.com contract 6c7566d96ab584a1 request 9f40288d9c473eb3; agree on the score, otherwise a person's verdict, else the decision on the current replies of the third judge (third judge pro gemini-3.1-pro@copilot.tencent.com contract db4758059f284dd8 request e2b088edf0729b0a, rule two_of_three), else unresolved; family screen none"
+  },
+  "other_model_Cprime_pending": {
+    "refused": true,
+    "message": "the final step needs final E, C and C prime picks of every model of the config under the required judge contract (owner, 2026-12-05); no settings for any model; first not final: toy4 C prime: toy4 C prime: the pick is not final (1 of 8 candidates lack a complete tune_scores record: C_L3_s0.25)"
+  },
+  "persisted_contract_change": {
+    "refused": true,
+    "message": "<synthetic-temp>/final/toy/settings.json: the pick changed after final answers were generated (or the settings file was edited): stored E E_L3_s1.00 / C C_L3_s1.50 / C prime C_L3_s1.50, now E E_L3_s1.00 / C C_L3_s1.50 / C prime C_L3_s1.50; the final tree of this model is invalid and is left as it is"
+  },
+  "v2_refused_no_migration": {
+    "refused": true,
+    "message": "<synthetic-temp>/final/toy/settings.json has schema sel1203.final_settings.v2: it was made before the judge contract was part of the settings (SPEC10; only replay trees can hold one); nothing is migrated or deleted"
+  },
+  "replay_isolated": {
+    "accepted": true,
+    "path": "<synthetic-temp>/final_replay/toy/settings.json"
+  },
+  "fake_refused_formal": {
+    "refused": true,
+    "message": "SEL_FINAL_FAKE is refused without SEL_REPLAY=1"
+  },
+  "fixture_is_synthetic": true
+}
