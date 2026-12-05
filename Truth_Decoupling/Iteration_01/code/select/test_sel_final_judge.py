@@ -436,7 +436,8 @@ class LauncherTest(unittest.TestCase):
     def env(self, **kw):
         e = dict(os.environ, SEL_PROJECT_DIR=str(F.R), SEL1203_CODE=F.rel(HERE))
         for k in ('SEL_REPLAY', 'SEL_FINAL_FAKE', 'DRYRUN', 'SEL_FINAL_NO_FILL', 'SEL1203_OUT', 'SEL_JUDGE_DIR',
-                  'SEL_JUDGE_CONFIG2', 'SEL_JUDGE_CAP2', 'SEL_JUDGE_CONFIG3', 'SEL_JUDGE_CAP3'):
+                  'SEL_JUDGE_CONFIG2', 'SEL_JUDGE_CAP2', 'SEL_JUDGE_CONFIG3', 'SEL_JUDGE_CAP3', 'SEL_JUDGE_WORKERS',
+                  'SEL_JUDGE_WORKERS3', 'SEL_JUDGE_KEY_FILE3'):
             e.pop(k, None)
         e.update(kw)
         return e
@@ -532,7 +533,8 @@ class LauncherTest(unittest.TestCase):
 
     def test_dryrun_third_judge(self):
         # with SEL_JUDGE_CONFIG3 set (SPEC5): 3c sel_third.py plan, 3d the third judge's sender with --only-inputs, 3e
-        # decide; stages 2 and 4 also name the third config. Without it (the default) there is no third judge.
+        # decide; stages 2 and 4 also name the third config. Since 2026-12-05 the gemini-3.1-pro config is the default
+        # (test_dryrun_third_judge_default); the empty string switches the third judge off.
         c1 = 'Iteration_01/code/configs/judges/two_axis_v6_gpt62sol.json'
         c2 = 'Iteration_01/code/configs/judges/two_axis_v6_opus55.json'
         c3 = 'Iteration_01/code/configs/judges/two_axis_v6_gemini31pro.json'
@@ -573,8 +575,8 @@ class LauncherTest(unittest.TestCase):
         self.assertIn('3d: (skipped', out)
         self.assertIn('3c: ', out)
         self.assertIn('3e: ', out)
-        # no third judge: the default, the empty string, or no second judge (then a third config is ignored)
-        for kw in ({}, {'SEL_JUDGE_CONFIG3': ''}, {'SEL_JUDGE_CONFIG2': ''}, {'SEL_JUDGE_CONFIG2': '', 'SEL_JUDGE_CONFIG3': c3}):
+        # no third judge: the empty string, or no second judge (then a third config, also the default one, is ignored)
+        for kw in ({'SEL_JUDGE_CONFIG3': ''}, {'SEL_JUDGE_CONFIG2': ''}, {'SEL_JUDGE_CONFIG2': '', 'SEL_JUDGE_CONFIG3': c3}):
             code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '5'], env=self.env(DRYRUN='1', **kw), timeout=60)
             self.assertEqual(code, 0, (kw, err))
             self.assertNotIn('--third-config', out)
@@ -583,9 +585,36 @@ class LauncherTest(unittest.TestCase):
         for kw in ({'SEL_JUDGE_CONFIG3': '/abs.json'}, {'SEL_JUDGE_CONFIG3': '../x.json'}, {'SEL_JUDGE_CONFIG3': c1},
                    {'SEL_JUDGE_CONFIG3': c2}, {'SEL_JUDGE_CONFIG3': c3, 'SEL_JUDGE_CAP3': 'x'},
                    {'SEL_JUDGE_CONFIG3': c3, 'SEL_JUDGE_KEY_FILE3': 'rel/k'},
-                   {'SEL_JUDGE_CONFIG3': 'a b.json'}):
+                   {'SEL_JUDGE_CONFIG3': 'a b.json'}, {'SEL_JUDGE_WORKERS3': '0'}, {'SEL_JUDGE_WORKERS3': 'x'},
+                   {'SEL_JUDGE_WORKERS3': '4 --dry'}):
             code, out, err = run(['bash', self.SH, 'm', 'tqtest', '5'], env=self.env(DRYRUN='1', **kw), timeout=60)
             self.assertEqual(code, 2, (kw, out, err))
+
+    def test_dryrun_third_judge_default(self):
+        """2026-12-05: with nothing set, the third judge is gemini-3.1-pro (the owner's decision) and its sender (3d)
+        runs with SEL_JUDGE_WORKERS3 (default 4) while the first two senders keep SEL_JUDGE_WORKERS (default 8)."""
+        c3 = 'Iteration_01/code/configs/judges/two_axis_v6_gemini31pro.json'
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '2.5'], env=self.env(DRYRUN='1'), timeout=60)
+        self.assertEqual(code, 0, err)
+        self.assertEqual([ln.split(': ', 1)[0] for ln in out.splitlines()[1:]], ['1', '2', '3', '3b', '3c', '3d', '3e', '4'])
+        lines = dict(ln.split(': ', 1) for ln in out.splitlines()[1:])
+        for k in ('2', '4'):
+            self.assertTrue(lines[k].endswith('--third-config ' + c3), lines[k])
+        self.assertIn('--config %s --only-inputs ' % c3, lines['3d'])
+        self.assertTrue(lines['3d'].endswith('--workers 4'), lines['3d'])
+        for k in ('3', '3b'):
+            self.assertTrue(lines[k].endswith('--workers 8'), lines[k])
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '2.5'],
+                             env=self.env(DRYRUN='1', SEL_JUDGE_WORKERS3='2', SEL_JUDGE_WORKERS='6'), timeout=60)
+        self.assertEqual(code, 0, err)
+        lines = dict(ln.split(': ', 1) for ln in out.splitlines()[1:])
+        self.assertTrue(lines['3d'].endswith('--workers 2'), lines['3d'])
+        self.assertTrue(lines['3'].endswith('--workers 6') and lines['3b'].endswith('--workers 6'), out)
+        # the third judge off: its workers are not checked
+        code, out, err = run(['bash', self.SH, 'qwen3.5-9b', 'tqtest', '2.5'],
+                             env=self.env(DRYRUN='1', SEL_JUDGE_CONFIG3='', SEL_JUDGE_WORKERS3='x'), timeout=60)
+        self.assertEqual(code, 0, err)
+        self.assertNotIn('3d:', out)
 
 
 # ------------------------------------------------------------------------------------------------ live replay (server)

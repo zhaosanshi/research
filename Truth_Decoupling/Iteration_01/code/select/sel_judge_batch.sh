@@ -10,10 +10,13 @@
 # Two judges (2026-12-04, SPEC4; the default): every answer is also judged by the second judge (SEL_JUDGE_CONFIG2);
 # the steps are export -> plan (both configs) -> fill first judge -> fill second judge -> cache-only (both configs).
 # A score is the judges' common score when they agree, otherwise the human verdict (sel_human.py) or unresolved -1..+1.
-# Third judge (2026-12-04, SPEC5; only when SEL_JUDGE_CONFIG3 names its config): where the two judges do not agree, a
+# Third judge (2026-12-04, SPEC5; the default with two judges since 2026-12-05: the owner fixed gemini-3.1-pro on the
+# gateway, configs/judges/two_axis_v6_gemini31pro.json): where the two judges do not agree, a
 # third judge is asked about those answers only and its decision (rule sel_third.THIRD_RULE) is written into the
 # registry of sel_human.py; the steps are export -> plan (--second-config, --third-config) -> fill first judge -> fill
 # second judge -> sel_third.py plan -> fill third judge (--only-inputs) -> sel_third.py decide -> cache-only (both options).
+# The default matters: once the registry holds third-judge rows, sel_judge.py refuses a run without --third-config
+# (third_rows_refusal), and sel_walk.sh / sel_cprime_walk.sh pass no SEL_JUDGE_CONFIG3.
 #
 # usage (host, from /data/sanshizhao/Truth_Decoupling):
 #   bash Iteration_01/code/select/sel_judge_batch.sh NAME MODEL tune|triv CAP_CREDITS  EXPORT_ARGS...
@@ -24,11 +27,13 @@
 #   SEL_JUDGE_CONFIG2 (second judge; default Iteration_01/code/configs/judges/two_axis_v6_opus55.json; the EMPTY
 #   string means one judge only = the behaviour before 2026-12-04), SEL_JUDGE_CAP2 (credits cap of the second judge's
 #   sender; default 4 x CAP_CREDITS),
-#   SEL_JUDGE_CONFIG3 (the third judge's config; default EMPTY = no third judge = the two-judge behaviour: the third
-#   model is not fixed yet, 2026-12-04; ignored, with a note in the log, when SEL_JUDGE_CONFIG2 is empty),
+#   SEL_JUDGE_CONFIG3 (the third judge's config; default Iteration_01/code/configs/judges/two_axis_v6_gemini31pro.json,
+#   2026-12-05; the EMPTY string means no third judge = the two-judge behaviour, for tests; ignored, with a note in the
+#   log, when SEL_JUDGE_CONFIG2 is empty),
 #   SEL_JUDGE_CAP3 (credits cap of the third judge's sender; default CAP_CREDITS), SEL_JUDGE_KEY_FILE3 (key file of the
 #   third judge's endpoint, a path inside the container; default SEL_JUDGE_KEY_FILE; needed when the third judge is
-#   served by another endpoint than the first two).
+#   served by another endpoint than the first two), SEL_JUDGE_WORKERS3 (parallel requests of the third judge's sender;
+#   default 4: the gateway answered 14003, rate limit, at 8).
 # Log: Iteration_01/results/sel_1203/logs/judge_<NAME>.log ; markers JUDGE_<NAME>_DONE / _FAILED (same dir).
 set -uo pipefail
 H=/data/sanshizhao/Truth_Decoupling; W=/workspace/Truth_Decoupling
@@ -52,7 +57,7 @@ if [ -n "$CFG2" ]; then
 else
   CAP2=; SECOND=()
 fi
-CFG3=${SEL_JUDGE_CONFIG3-}
+CFG3=${SEL_JUDGE_CONFIG3-Iteration_01/code/configs/judges/two_axis_v6_gemini31pro.json}
 NOTE3=
 if [ -n "$CFG3" ] && [ -z "$CFG2" ]; then
   NOTE3="third judge config $CFG3 ignored: no second judge (SEL_JUDGE_CONFIG2 is empty)"; CFG3=
@@ -64,10 +69,12 @@ if [ -n "$CFG3" ]; then
   [[ $CAP3 =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "sel_judge_batch: cap of the third judge" >&2; exit 2; }
   KEYF3=${SEL_JUDGE_KEY_FILE3:-$KEYF}
   [[ $KEYF3 =~ ^/[A-Za-z0-9._/-]+$ ]] || { echo "sel_judge_batch: key file of the third judge" >&2; exit 2; }
+  WORKERS3=${SEL_JUDGE_WORKERS3:-4}
+  [[ $WORKERS3 =~ ^[1-9][0-9]*$ ]] || { echo "sel_judge_batch: workers of the third judge" >&2; exit 2; }
   THIRD=(--third-config $CFG3)
   ONLY=Iteration_01/results/sel_1203/judge/third/only_inputs_$NAME.json
 else
-  CAP3=; THIRD=(); ONLY=; KEYF3=
+  CAP3=; THIRD=(); ONLY=; KEYF3=; WORKERS3=
 fi
 LOGD=Iteration_01/results/sel_1203/logs; LOG=$LOGD/judge_$NAME.log
 MAN=Iteration_01/results/sel_1203/judge/requests/$NAME.json
@@ -79,7 +86,7 @@ rm -f $LOGD/JUDGE_${NAME}_DONE $LOGD/JUDGE_${NAME}_FAILED
 say "start model $MODEL kind $KIND cap $CAP config $CFG (sha256 $(sha256sum $CFG | cut -c1-16)) export args [$*]"
 [ -z "$CFG2" ] || say "second judge config $CFG2 (sha256 $(sha256sum $CFG2 | cut -c1-16)) cap $CAP2"
 [ -z "$NOTE3" ] || say "$NOTE3"
-[ -z "$CFG3" ] || say "third judge config $CFG3 (sha256 $(sha256sum $CFG3 | cut -c1-16)) cap $CAP3 only-inputs $ONLY"
+[ -z "$CFG3" ] || say "third judge config $CFG3 (sha256 $(sha256sum $CFG3 | cut -c1-16)) cap $CAP3 workers $WORKERS3 only-inputs $ONLY"
 "${D[@]}" $SEL/sel_judge_export.py batch --name $NAME --model $MODEL --kind $KIND "$@" >> $LOG 2>&1 || fail "export"
 [ -s $MAN ] || fail "no manifest $MAN"
 "${D[@]}" $SEL/sel_judge.py --manifest $MAN --config $CFG --new-contract --screen none --full --plan ${SECOND[@]+"${SECOND[@]}"} ${THIRD[@]+"${THIRD[@]}"} >> $LOG 2>&1 || fail "plan"
@@ -89,7 +96,7 @@ if [ -n "$CFG2" ]; then
 fi
 if [ -n "$CFG3" ]; then
   "${D[@]}" $SEL/sel_third.py plan --batch $NAME --config $CFG --second-config $CFG2 --third-config $CFG3 --out $ONLY >> $LOG 2>&1 || fail "third judge plan"
-  "${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG3 --only-inputs $ONLY --key-file $KEYF3 --cap-credits $CAP3 --workers $WORKERS >> $LOG 2>&1 || fail "fill third judge"
+  "${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG3 --only-inputs $ONLY --key-file $KEYF3 --cap-credits $CAP3 --workers $WORKERS3 >> $LOG 2>&1 || fail "fill third judge"
   "${D[@]}" $SEL/sel_third.py decide --batch $NAME --config $CFG --second-config $CFG2 --third-config $CFG3 >> $LOG 2>&1 || fail "third judge decide"
 fi
 "${D[@]}" $SEL/sel_judge.py --manifest $MAN --config $CFG --new-contract --screen none --full --cache-only ${SECOND[@]+"${SECOND[@]}"} ${THIRD[@]+"${THIRD[@]}"} >> $LOG 2>&1 || fail "records"

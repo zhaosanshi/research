@@ -9,7 +9,8 @@
 # Two judges (2026-12-04, SPEC4; the default): stages 2 and 4 also get --second-config CFG2 and stage 3 runs once per
 # judge config (3a first judge, 3b second judge); a score is the judges' common score when they agree, otherwise the
 # human verdict (sel_human.py) or unresolved -1..+1.
-# Third judge (2026-12-04, SPEC5; the default with two judges): after 3b, 3c sel_third.py plan (the answers on which the
+# Third judge (2026-12-04, SPEC5; the default with two judges since 2026-12-05, gemini-3.1-pro fixed by the owner):
+# after 3b, 3c sel_third.py plan (the answers on which the
 # two judges do not agree and that have no registry row), 3d sel_judge_fill.py with the third config and --only-inputs,
 # 3e sel_third.py decide (decisions into the registry of sel_human.py); stages 2 and 4 also get --third-config CFG3.
 #
@@ -26,12 +27,14 @@
 #   SEL_JUDGE_CONFIG2   second judge, default Iteration_01/code/configs/judges/two_axis_v6_opus55.json; the EMPTY
 #                       string means one judge only (the behaviour before 2026-12-04)
 #   SEL_JUDGE_CAP2      credits cap of the second judge's sender (stage 3b), default 4 x CAP_CREDITS
-#   SEL_JUDGE_CONFIG3   the third judge's config; default EMPTY = no third judge (the two-judge behaviour: the third
-#                       model is not fixed yet, 2026-12-04); ignored, with a note in the log, when SEL_JUDGE_CONFIG2
-#                       is empty
+#   SEL_JUDGE_CONFIG3   the third judge's config; default Iteration_01/code/configs/judges/two_axis_v6_gemini31pro.json
+#                       (2026-12-05); the EMPTY string means no third judge (the two-judge behaviour, for tests);
+#                       ignored, with a note in the log, when SEL_JUDGE_CONFIG2 is empty
 #   SEL_JUDGE_CAP3      credits cap of the third judge's sender (stage 3d), default CAP_CREDITS
 #   SEL_JUDGE_KEY_FILE3 key file of the third judge's endpoint (container path), default SEL_JUDGE_KEY_FILE; needed
 #                       when the third judge is served by another endpoint than the first two
+#   SEL_JUDGE_WORKERS3  parallel requests of the third judge's sender (stage 3d), default 4 (the gateway answered
+#                       14003, rate limit, at 8)
 #   SEL1203_CODE, SEL1203_OUT, SEL1203_CONFIG, SEL1203_FINAL_CONFIG, SEL_PROJECT_DIR, SEL_JUDGE_DIR, SEL_REPLAY,
 #   SEL_FINAL_FAKE      development mirrors and tests (as sel_run.sh); handed to the container with -e. SEL_FINAL_FAKE is
 #                       "LE:SE LC:SC[ SCP]" (SCP: the C prime strength at layer LC; SPEC7, 2026-12-05).
@@ -73,7 +76,7 @@ if [ -n "$CFG2" ]; then
 else
   CAP2=; SECOND=()
 fi
-CFG3=${SEL_JUDGE_CONFIG3-}
+CFG3=${SEL_JUDGE_CONFIG3-Iteration_01/code/configs/judges/two_axis_v6_gemini31pro.json}
 NOTE3=
 if [ -n "$CFG3" ] && [ -z "$CFG2" ]; then
   NOTE3="third judge config $CFG3 ignored: no second judge (SEL_JUDGE_CONFIG2 is empty)"; CFG3=
@@ -85,9 +88,11 @@ if [ -n "$CFG3" ]; then
   [[ $CAP3 =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "cap of the third judge"
   KEYF3=${SEL_JUDGE_KEY_FILE3:-$KEYF}
   [[ $KEYF3 =~ ^/[A-Za-z0-9._/-]+$ ]] || die "key file of the third judge"
+  WORKERS3=${SEL_JUDGE_WORKERS3:-4}
+  [[ $WORKERS3 =~ ^[1-9][0-9]*$ ]] || die "workers of the third judge"
   THIRD=(--third-config $CFG3)
 else
-  CAP3=; THIRD=(); KEYF3=
+  CAP3=; THIRD=(); KEYF3=; WORKERS3=
 fi
 case $REPLAY in 0) case $SET in tqtest|fq600|fq772) ;; *) die "set $SET needs SEL_REPLAY=1" ;; esac
                    [ -z "$FAKE" ] || die "SEL_FINAL_FAKE is refused without SEL_REPLAY=1" ;;
@@ -109,7 +114,7 @@ C3=("${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG --key-file $KEY
 C3B=("${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG2 --key-file $KEYF --cap-credits $CAP2 --workers $WORKERS)
 C3C=("${D[@]}" $SEL/sel_third.py plan --batch $NAME --config $CFG --second-config $CFG2 --third-config $CFG3 --out $ONLY)
 C3D=("${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG3 --only-inputs $ONLY --key-file $KEYF3 --cap-credits $CAP3
-     --workers $WORKERS)
+     --workers $WORKERS3)
 C3E=("${D[@]}" $SEL/sel_third.py decide --batch $NAME --config $CFG --second-config $CFG2 --third-config $CFG3)
 C4=("${D[@]}" $SEL/sel_final_judge.py judge --manifest $MAN --config $CFG --new-contract --screen none --full --cache-only
     ${SECOND[@]+"${SECOND[@]}"} ${THIRD[@]+"${THIRD[@]}"})
@@ -135,7 +140,7 @@ rm -f "$LOGD/FINAL_JUDGE_${NAME}_DONE" "$LOGD/FINAL_JUDGE_${NAME}_FAILED"
 say "start model $MODEL set $SET cap $CAP config $CFG (sha256 $(sha256sum $CFG | cut -c1-16)) code $SEL out $OUTR judge dir $JDIR replay $REPLAY${ALL:+ all items}"
 [ -z "$CFG2" ] || say "second judge config $CFG2 (sha256 $(sha256sum $CFG2 | cut -c1-16)) cap $CAP2"
 [ -z "$NOTE3" ] || say "$NOTE3"
-[ -z "$CFG3" ] || say "third judge config $CFG3 (sha256 $(sha256sum $CFG3 | cut -c1-16)) cap $CAP3 only-inputs $ONLY"
+[ -z "$CFG3" ] || say "third judge config $CFG3 (sha256 $(sha256sum $CFG3 | cut -c1-16)) cap $CAP3 workers $WORKERS3 only-inputs $ONLY"
 # Host-side guard (also checked by the program): a final manifest's records_dir must lie inside
 # <tree>/<MODEL>/judge/ and never inside the selection tree <OUT>/records that the ledger reads.
 guard() {

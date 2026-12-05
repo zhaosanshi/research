@@ -15,8 +15,11 @@ Local / any host (stdlib, fake engine):
   BatchScript      sel_judge_batch.sh: bash -n, ASCII, the two-judge steps and the empty-string single-judge switch
                    (static checks only: the script writes into the live log dir, so it is never executed by a test);
                    2026-12-04 SPEC5 (executor Z1): the third-judge steps (sel_third.py plan, fill with --only-inputs,
-                   sel_third.py decide) between the second fill and the records, --third-config on plan and cache-only
-  ThirdGuard       (SPEC5) Run.unit with a third fake judge: plan counts the third judge's missing keys only for
+                   sel_third.py decide) between the second fill and the records, --third-config on plan and cache-only;
+                   2026-12-05 (main session, Claude Opus 5.5): the third judge is on by default (gemini-3.1-pro config,
+                   the empty string switches it off) and its sender has its own workers (SEL_JUDGE_WORKERS3, default 4);
+                   the script's variable block alone (from SEL= to LOGD=, no cd / docker / log) is run under bash
+  ThirdGuard      (SPEC5) Run.unit with a third fake judge: plan counts the third judge's missing keys only for
                    not-agreed items without a registry row whose first and second replies are stored; cache-only
                    refuses ("run sel_third.py") when such an item lacks third replies; accepted and unresolved when
                    the third judge replied (no decision); --third-config refused without --second-config and when it
@@ -367,16 +370,51 @@ class BatchScript(unittest.TestCase):
         self.assertIn('--cap-credits $CAP3', lines[5])
         self.assertIn('--key-file $KEYF3 ', lines[5])                    # the third judge's own key file
         self.assertIn('KEYF3=${SEL_JUDGE_KEY_FILE3:-$KEYF}\n', s)
+        self.assertTrue(lines[5].endswith('--workers $WORKERS3 >> $LOG 2>&1 || fail "fill third judge"'), lines[5])
         for i in (2, 3):
             self.assertIn('--key-file $KEYF ', lines[i])
+            self.assertIn('--workers $WORKERS ', lines[i])               # the first two senders keep SEL_JUDGE_WORKERS
         for i in (4, 6):
             self.assertIn('--config $CFG --second-config $CFG2 --third-config $CFG3', lines[i])
-        self.assertIn('CFG3=${SEL_JUDGE_CONFIG3-}\n', s)                # off unless a third config is named
+        # on by default since 2026-12-05 (gemini-3.1-pro); `-` not `:-`, so the empty string still switches it off
+        self.assertIn('CFG3=${SEL_JUDGE_CONFIG3-Iteration_01/code/configs/judges/two_axis_v6_gemini31pro.json}\n', s)
+        self.assertIn('WORKERS3=${SEL_JUDGE_WORKERS3:-4}\n', s)
         self.assertIn('CAP3=${SEL_JUDGE_CAP3:-$CAP}', s)
         # the third-judge lines only run with a third config; an empty second config switches the third off
         body = s[s.index('if [ -n "$CFG3" ]; then\n  "${D[@]}"'):]
         self.assertLess(body.index('sel_third.py plan'), body.index('fi\n'))
         self.assertIn('if [ -n "$CFG3" ] && [ -z "$CFG2" ]; then', s)
+
+    def block(self, **kw):
+        """Run only the script's variable block (from `SEL=` up to `LOGD=`: no cd, no docker, no log, no marker) under
+        bash with CAP=5 and an environment without any SEL_JUDGE_* variable except those given; print the result."""
+        s = self.SH_.read_text()
+        blk = s[s.index('SEL=Iteration_01/code/select\n'):s.index('LOGD=')]
+        env = {k: v for k, v in os.environ.items() if not k.startswith('SEL_JUDGE_')}
+        env.update(kw)
+        pre = 'set -uo pipefail; W=/workspace/Truth_Decoupling; NAME=t; CAP=5\n'          # set before SEL= in the script
+        return run(['bash', '-c', pre + blk + 'echo "CFG3=[$CFG3] W3=[$WORKERS3] W=[$WORKERS] THIRD=[${THIRD[*]-}] '
+                    'NOTE3=[$NOTE3]"'], env=env, timeout=60)
+
+    def test_third_judge_default_and_workers(self):
+        c3 = 'Iteration_01/code/configs/judges/two_axis_v6_gemini31pro.json'
+        code, out, err = self.block()                                   # nothing set: three judges, 4 third workers
+        self.assertEqual((code, out), (0, 'CFG3=[%s] W3=[4] W=[8] THIRD=[--third-config %s] NOTE3=[]\n' % (c3, c3)), err)
+        code, out, err = self.block(SEL_JUDGE_WORKERS3='2', SEL_JUDGE_WORKERS='6')
+        self.assertEqual((code, out), (0, 'CFG3=[%s] W3=[2] W=[6] THIRD=[--third-config %s] NOTE3=[]\n' % (c3, c3)), err)
+        code, out, err = self.block(SEL_JUDGE_CONFIG3='')               # the empty string: two judges, as before
+        self.assertEqual((code, out), (0, 'CFG3=[] W3=[] W=[8] THIRD=[] NOTE3=[]\n'), err)
+        code, out, err = self.block(SEL_JUDGE_CONFIG2='')               # one judge: the default third config is ignored
+        self.assertEqual(code, 0, err)
+        self.assertTrue(out.startswith('CFG3=[] W3=[] W=[8] THIRD=[] NOTE3=[third judge config %s ignored' % c3), out)
+        c2 = 'Iteration_01/code/configs/judges/two_axis_v6_opus55.json'
+        for kw in ({'SEL_JUDGE_WORKERS3': '0'}, {'SEL_JUDGE_WORKERS3': 'x'}, {'SEL_JUDGE_WORKERS3': '4 --dry'},
+                   {'SEL_JUDGE_CONFIG3': 'a b.json'}, {'SEL_JUDGE_CONFIG3': c2}):
+            code, out, err = self.block(**kw)
+            self.assertEqual(code, 2, (kw, out, err))
+            self.assertEqual(out, '')
+        code, out, err = self.block(SEL_JUDGE_CONFIG2='', SEL_JUDGE_WORKERS3='x')   # third judge off: not checked
+        self.assertEqual(code, 0, err)
 
     def test_empty_array_expansion_under_set_u(self):
         code, out, err = run(['bash', '-c', 'set -u; S=(); echo "[${S[@]+"${S[@]}"}]"; S=(--second-config c); '
