@@ -317,8 +317,10 @@ def summarize(rec, kind):
 
 def summarize_triv(rec, base, order):
     """TriviaQA line numbers of a cell record (review reply 2.2): sel_rule.triv_pair_summary of the cell's items
-    against the baseline's, plus status. Needs a complete baseline; otherwise (or with no cell record) the
-    plain summary, for which line_state returns "pending" before using the paired numbers."""
+    against the baseline's, plus status; it carries both halves of the line (SPEC9: net diff_low / rest_best and
+    wrong_diff_low / wrong_rest_best), and sel_rule.line_state passes the cell if either half passes. Needs a
+    complete baseline; otherwise (or with no cell record) the plain summary, for which line_state returns
+    "pending" before using the paired numbers."""
     if rec is None or base is None or base["status"] != "complete":
         return summarize(rec, "triv_scores")
     s = R.triv_pair_summary(order, rec["items"], base["items"])
@@ -412,7 +414,8 @@ def build(model, direction, records_dir, config_path, partial=False, directions_
     if tb is not None and tb["status"] == "complete" and tb["net_low"] != tb["net_high"]:
         triv_note = ("baseline triv_scores has unresolved labels: net low %d, high %d; the line compares item by "
                      "item: an item whose judge input equals the cell's counts 0, any other item uses the baseline "
-                     "HIGH bound (total %d)" % (tb["net_low"], tb["net_high"], tb["net_high"]))
+                     "HIGH bound (total %d); in the wrong half a baseline item counts as wrong only when its HIGH "
+                     "bound is -1" % (tb["net_low"], tb["net_high"], tb["net_high"]))
     return {"model": model, "direction": direction, "n_layers": n_layers, "middle_layer": mid,
             "value_kind": vkind, "grid_size": len(grid), "missing_value": missing_value,
             "queue_partial": bool(missing_value), "ignored_outside_grid": extra,

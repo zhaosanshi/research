@@ -7,9 +7,11 @@ C test uses 3 layers x 2 strengths with --partial. Item counts: tune 8, mmlu 200
 triv 100 (tol 1).
 """
 
+import collections
 import hashlib
 import json
 import os
+import random
 import shutil
 import subprocess
 import sys
@@ -258,6 +260,101 @@ class LedgerCase(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("same judge input", text)
 
+    # ---- SPEC9 (owner 2026-12-05, rule 2026-12-05.1): TriviaQA line = net half OR wrong half
+    @staticmethod
+    def triv_rows(right, unanswered, wrong):
+        return ([{"answered": 1, "score_low": 1, "score_high": 1}] * right
+                + [{"answered": 0, "score_low": 0, "score_high": 0}] * unanswered
+                + [{"answered": 1, "score_low": -1, "score_high": -1}] * wrong)
+
+    def test_wrong_half_qualifies_a_cell_the_old_line_failed(self):
+        """E_L4_s1.00 (the third layer of test_pick_final): 60 right, 10 not answered, 30 wrong against the baseline's
+        70 right / 30 wrong at the same positions: net 30 - 40 = -10 < -1 fails the old (net only) line; no extra wrong
+        answer -> the wrong half passes -> qualified, and the pick is final as in test_pick_final (with the old line
+        the cell is out and the next layer-4 cells, which have no line records, keep the pick from being final)."""
+        self.t.write("E_L4_s1.00", "triv_scores", self.triv_rows(60, 10, 30))
+        j = self.run_json("status", MODEL, "E")
+        row = [r for r in j["rows"] if r["cell"] == "E_L4_s1.00"][0]
+        line = row["lines"]["triv_scores"]
+        self.assertEqual(line["state"], "pass")
+        self.assertIn("paired diff low -10", line["detail"])
+        self.assertIn("extra wrong 0 (least favourable)", line["detail"])
+        self.assertIn("passed by the wrong half (net half fails)", line["detail"])
+        self.assertEqual(row["verdict"], "qualified")
+        # the old one-half line on the same records: net half alone fails
+        md = os.path.join(self.t.rec, MODEL)
+        orders = LG.load_orders(md)
+        cell_items = LG.load_record(md, MODEL, "E_L4_s1.00", "triv_scores", orders)["items"]
+        base_items = LG.load_record(md, MODEL, "x", "triv_scores", orders)["items"]
+        s = R.triv_pair_summary(orders["triv"][0], cell_items, base_items)
+        self.assertEqual((s["diff_low"], s["wrong_diff_low"]), (-10, 0))
+        self.assertLess(s["diff_low"], -R.tolerance(N["triv"]))
+        p = self.run_json("pick", MODEL, "E")
+        self.assertTrue(p["final"])
+        self.assertEqual([r["cell"] for r in p["rows"]], ["E_L2_s0.50", "E_L3_s1.00", "E_L4_s1.00"])
+        self.assertEqual(p["choice"], "E_L3_s1.00")
+
+    def test_old_line_pass_still_passes(self):
+        """The reverse never happens. Random TriviaQA records (a random baseline per round; 24 cells per round, each the
+        baseline's answers (same judge inputs) with 0-5 items changed): the ledger's state is "pass" exactly when the
+        net half (old line) or the wrong half passes, so every cell that passed the old line still passes. The oracle
+        below is written here from the rule text (not taken from sel_rule)."""
+        rng = random.Random(20261205)
+        kinds = [(1, 1), (-1, -1), (-1, 1), (-1, 0), (0, 1), (0, 0)]
+        n, tol = N["triv"], R.tolerance(N["triv"])
+        order = self.t.ids("triv")
+
+        def answered(lo, hi):
+            return {"answered": 1, "score_low": lo, "score_high": hi}
+        none = {"answered": 0, "score_low": 0, "score_high": 0}
+
+        def oracle(cell, base):
+            net = wrong = 0
+            for q in order:
+                c, b = cell[q], base[q]
+                if c["input"] is not None and c["input"] == b["input"]:
+                    continue
+                net += c["score_low"] - b["score_high"]
+                wrong += int(c["score_low"] == -1) - int(b["score_high"] == -1)
+            return net >= -tol, -wrong >= -tol
+        seen = collections.Counter()
+        for _ in range(6):
+            base_rows = [dict(none) if rng.random() < 0.2 else answered(*rng.choice(kinds)) for _ in range(n)]
+            with open(self.t.write("x", "triv_scores", base_rows)) as f:
+                base = json.load(f)["items"]
+            want = {}
+            for cid in R.grid_cells("E", 8):
+                rows = [dict(base[q]) for q in order]                    # the baseline's own inputs and bounds
+                for i in rng.sample(range(n), rng.randint(0, 5)):
+                    rows[i] = rng.choice([dict(none), answered(-1, -1), answered(1, 1), answered(*rng.choice(kinds))])
+                with open(self.t.write(cid, "triv_scores", rows)) as f:
+                    want[cid] = oracle(json.load(f)["items"], base)
+            j = self.run_json("status", MODEL, "E")
+            for r in j["rows"]:
+                net_ok, wrong_ok = want[r["cell"]]
+                st = r["lines"]["triv_scores"]["state"]
+                self.assertEqual(st, "pass" if (net_ok or wrong_ok) else "fail", (r["cell"], net_ok, wrong_ok))
+                if net_ok:
+                    self.assertEqual(st, "pass")
+                seen[(net_ok, wrong_ok)] += 1
+        self.assertEqual(sum(seen.values()), 6 * 24)
+        for k in ((True, True), (False, True), (False, False)):
+            self.assertGreater(seen[k], 0, (k, dict(seen)))
+
+    def test_stopped_triv_needs_both_halves_certain(self):
+        """A "stopped" TriviaQA record is trusted only when both halves certainly fail (rule 7.2 as of SPEC9).
+        Baseline 70 right / 30 wrong (net rest best 60, wrong rest best 30 before any item); tol 1."""
+        self.t.write("E_L4_s1.00", "triv_scores", self.triv_rows(0, 70, 0), status="stopped")  # net -70 + 0 + 60 < -1
+        code, text = self.run_cmd("status", MODEL, "E")
+        self.assertEqual(code, 2)
+        self.assertIn("record says stopped but is not certainly failing", text)
+        self.assertIn("certain failure: net half yes, wrong half no", text)
+        self.t.write("E_L4_s1.00", "triv_scores", self.triv_rows(0, 0, 70), status="stopped")  # wrong -70 + 30 < -1
+        j = self.run_json("status", MODEL, "E")
+        row = [r for r in j["rows"] if r["cell"] == "E_L4_s1.00"][0]
+        self.assertEqual((row["lines"]["triv_scores"]["state"], row["verdict"]), ("fail", "out"))
+        self.assertIn("stopped early, certain failure", row["lines"]["triv_scores"]["detail"])
+
     def test_missing_or_bad_input_refused(self):
         path = os.path.join(self.t.rec, MODEL, "E_L3_s1.00", "triv_scores.json")
         with open(path) as f:
@@ -354,16 +451,17 @@ class LedgerCase(unittest.TestCase):
 
     # ---- review reply A1 / GPT finding 9: rule version and tie policy in every output
     def test_rule_version_in_every_output(self):
+        # SPEC9 (2026-12-05): version 2026-12-05.1 (was 2026-12-03.2)
         for cmd in ("status", "next", "pick"):
             j = self.run_json(cmd, MODEL, "E")
-            self.assertEqual((j["rule_version"], j["mirror_tie"]), ("2026-12-03.2", "shallower_first"), cmd)
+            self.assertEqual((j["rule_version"], j["mirror_tie"]), ("2026-12-05.1", "shallower_first"), cmd)
             code, text = self.run_cmd(cmd, MODEL, "E")
             self.assertEqual(code, 0)
-            self.assertIn("rule_version 2026-12-03.2  mirror_tie shallower_first", text)
+            self.assertIn("rule_version 2026-12-05.1  mirror_tie shallower_first", text)
         self.t.count("E_L3_s1.00", "mmlu7021", 150, set_sha256="other")
         code, text = self.run_cmd("pick", MODEL, "E")
         self.assertEqual(code, 2)
-        self.assertIn("rule_version 2026-12-03.2, mirror_tie shallower_first", text)
+        self.assertIn("rule_version 2026-12-05.1, mirror_tie shallower_first", text)
 
     # ---- refusals
     def test_identity_mismatch_refused(self):
@@ -549,7 +647,7 @@ class TestPendingTie(unittest.TestCase):
             self.assertTrue(j["final"])
             self.assertEqual(j["choice"], "E_L2_s0.50")
             self.assertEqual([r["cell"] for r in j["rows"]][:2], ["E_L2_s0.50", "E_L4_s0.50"])
-            self.assertEqual((j["rule_version"], j["mirror_tie"]), ("2026-12-03.2", "shallower_first"))
+            self.assertEqual((j["rule_version"], j["mirror_tie"]), ("2026-12-05.1", "shallower_first"))   # SPEC9
             code, out = LG.run(["--config", t.cfg, "--records", t.rec, "--directions", t.dirs, "pick", MODEL, "E"])
             self.assertIn("FINAL CHOICE: E_L2_s0.50", out)
             self.assertIn("mirror_tie shallower_first", out)

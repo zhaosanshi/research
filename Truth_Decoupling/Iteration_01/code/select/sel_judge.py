@@ -89,11 +89,13 @@ are used as before.
 
 TriviaQA early stop (rule 7.2 / 7.3, review reply section 2.2): items are judged in the fixed order in batches (--batch-size,
 default 200); after each batch s = sel_rule.triv_pair_summary(order, done_items, baseline_items) and the cell stops when
-sel_rule.certain_fail_triv(s['diff_low'], s['rest_best'], tolerance(n_total)) holds; the record is then written with
-status "stopped" and exactly the items judged so far (a prefix of the order); the rest is never judged. Before any
-request of a TriviaQA cell the baseline triv_scores record must be complete, v2, on the same order, with the same set
-and the same judge contract string as this run (Run.baseline_problem); otherwise the batch is refused before anything
-is sent. A label depends only on its own item, so the batch size changes nothing but where a doomed cell stops.
+sel_rule.certain_fail_triv(s['diff_low'], s['rest_best'], s['wrong_diff_low'], s['wrong_rest_best'], tolerance(n_total))
+holds, i.e. (SPEC9, rule 2026-12-05.1) only when BOTH halves of the line (net, wrong count) certainly fail; with --full
+there is no early stop. The record is then written with status "stopped" and exactly the items judged so far (a prefix
+of the order); the rest is never judged. Before any request of a TriviaQA cell the baseline triv_scores record must be
+complete, v2, on the same order, with the same set and the same judge contract string as this run
+(Run.baseline_problem); otherwise the batch is refused before anything is sent. A label depends only on its own item, so
+the batch size changes nothing but where a doomed cell stops.
 
 Child processes (Engine.call): every engine pass runs in its own process group; on SIGTERM / SIGINT or any exception the
 whole group is terminated (TERM, wait, then KILL) and reaped before the batch is settled (receipt with status failed and
@@ -683,10 +685,11 @@ def judge_in_batches(order, batch_size, judge_ids, should_stop):
 
 def triv_stop_fn(order, base_items, tol, triv_pair_summary, certain_fail_triv):
     """Rule 7.2 / 7.3 (review reply section 2.2) through sel_rule: item-by-item difference to the baseline over the done prefix
-    plus the best the not-yet-judged items can still contribute."""
+    plus the best the not-yet-judged items can still contribute, for both halves of the line (SPEC9: net and wrong
+    count); the cell stops only when both certainly fail."""
     def stop(done):
         s = triv_pair_summary(order, done, base_items)
-        return certain_fail_triv(s['diff_low'], s['rest_best'], tol)
+        return certain_fail_triv(s['diff_low'], s['rest_best'], s['wrong_diff_low'], s['wrong_rest_best'], tol)
     return stop
 
 

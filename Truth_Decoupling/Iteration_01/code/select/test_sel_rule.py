@@ -86,7 +86,7 @@ class TestOrder(unittest.TestCase):
         """review reply A1 / GPT finding 9 (replaces the old flip test, which encoded the open switch): the policy is
         the documented constant "shallower_first" with the rule version; the boolean switch is gone."""
         self.assertEqual(R.MIRROR_TIE, "shallower_first")
-        self.assertEqual(R.RULE_VERSION, "2026-12-03.2")
+        self.assertEqual(R.RULE_VERSION, "2026-12-05.1")      # SPEC9 (was 2026-12-03.2): TriviaQA line net OR wrong
         self.assertFalse(hasattr(R, "MIRROR_TIE_SHALLOWER_FIRST"))
         got = [c["layer"] for c in R.order_cells(cells_from([(38, 1.5, 34), (24, 1.5, 34), (30, 1, 34)]), 31)]
         self.assertEqual(got, [30, 24, 38])
@@ -122,19 +122,32 @@ class TestLines(unittest.TestCase):
         self.check_count_kind("gsm1319", 1319, 1259)
 
     def test_triv(self):
-        """Lose exactly tol -> pass, tol + 1 -> fail (inputs all different: the old totals line)."""
+        """Both halves at their boundary (SPEC9): k wrong answers on items the baseline left unanswered lower the net
+        by k AND add k wrong answers: k = tol -> pass, tol + 1 -> fail (inputs all different).
+        Changed 2026-12-05 (SPEC9): the old version of this test lost right answers to NO answer and expected
+        tol + 1 -> fail; under the new line that cell adds no wrong answer and passes by the wrong half (kept below
+        with its new expectation)."""
         n, tol = 1000, 10
         order = ids_n(n)
         base_rows = [item(1, 1, "b%d" % i) for i in range(500)] + [item(0, 0, None)] * 500
         base = dict(zip(order, base_rows))
         bsum = summ("complete", n, n, net_low=500, net_high=500)
-        for lost, want in ((tol, "pass"), (tol + 1, "fail")):
+        for k, want in ((tol, "pass"), (tol + 1, "fail")):
+            rows = ([item(1, 1, "c%d" % i) for i in range(500)] + [item(-1, -1, "w%d" % i) for i in range(k)]
+                    + [item(0, 0, None)] * (500 - k))
+            cs = R.triv_pair_summary(order, dict(zip(order, rows)), base)
+            cs["status"] = "complete"
+            self.assertEqual((cs["diff_low"], cs["wrong_diff_low"]), (-k, -k))
+            self.assertEqual(R.line_state("triv_scores", cs, bsum)[0], want)
+            self.assertEqual(R.line_triv_pass(-k, -k, tol), want == "pass")
+        for lost in (tol, tol + 1, 500):     # right answers lost to no answer: net -lost, no extra wrong answer
             rows = [item(1, 1, "c%d" % i) for i in range(500 - lost)] + [item(0, 0, None)] * (500 + lost)
             cs = R.triv_pair_summary(order, dict(zip(order, rows)), base)
             cs["status"] = "complete"
-            self.assertEqual(cs["diff_low"], -lost)
-            self.assertEqual(R.line_state("triv_scores", cs, bsum)[0], want)
-            self.assertEqual(R.line_triv_pass(-lost, tol), want == "pass")
+            self.assertEqual((cs["diff_low"], cs["wrong_diff_low"]), (-lost, 0))
+            st, why = R.line_state("triv_scores", cs, bsum)
+            self.assertEqual(st, "pass")
+            self.assertIn("passed by both halves" if lost <= tol else "passed by the wrong half (net half fails)", why)
 
     def test_pending_and_inconsistent(self):
         base = summ("complete", 100, 100, correct=90)
@@ -204,7 +217,8 @@ class TestCertainFailure(unittest.TestCase):
         """review reply A2: certain_fail_triv never fires on a prefix of a record that passes when completed, and
         (exactness) when it does not fire some completion passes. Small random cases; ALL completions of the
         remaining items are enumerated. A completion item is unanswered, answered with an input of its own
-        and any bounds, or (when the baseline item is answered) the baseline's own input and bounds."""
+        and any bounds, or (when the baseline item is answered) the baseline's own input and bounds.
+        SPEC9: the line and the stop use both halves (net OR wrong; stop only when both certainly fail)."""
         rng = random.Random(20261204)
         bounds = [(1, 1), (0, 0), (-1, -1), (-1, 1), (0, 1), (-1, 0)]
         fired_total = checked = 0
@@ -229,14 +243,14 @@ class TestCertainFailure(unittest.TestCase):
             n_done = rng.randint(0, n)
             done = [rng.choice(options(i)) for i in range(n_done)]
             s = R.triv_pair_summary(order, dict(zip(order[:n_done], done)), base)
-            fire = R.certain_fail_triv(s["diff_low"], s["rest_best"], tol)
+            fire = R.certain_fail_triv(s["diff_low"], s["rest_best"], s["wrong_diff_low"], s["wrong_rest_best"], tol)
             any_pass = False
             for rest in itertools.product(*[options(i) for i in range(n_done, n)]):
                 full = R.triv_pair_summary(order, dict(zip(order, done + list(rest))), base)
-                self.assertEqual(full["rest_best"], 0)
-                ok = R.line_triv_pass(full["diff_low"], tol)
+                self.assertEqual((full["rest_best"], full["wrong_rest_best"]), (0, 0))
+                ok = R.line_triv_pass(full["diff_low"], full["wrong_diff_low"], tol)
                 # at n_done == n_total the early stop equals "not pass"
-                self.assertEqual(R.certain_fail_triv(full["diff_low"], 0, tol), not ok)
+                self.assertEqual(R.certain_fail_triv(full["diff_low"], 0, full["wrong_diff_low"], 0, tol), not ok)
                 any_pass = any_pass or ok
                 checked += 1
                 if fire:
@@ -252,7 +266,13 @@ class TestCertainFailure(unittest.TestCase):
         with self.assertRaises(ValueError):
             R.certain_fail_count(5, 4, 10, 8, 0)
         with self.assertRaises(ValueError):
-            R.certain_fail_triv(0, -1, 0)
+            R.certain_fail_triv(0, -1, 0, 0, 0)       # SPEC9 signature (was certain_fail_triv(0, -1, 0))
+        with self.assertRaises(ValueError):
+            R.certain_fail_triv(0, 0, 0, -1, 0)
+        with self.assertRaises(TypeError):            # a caller of the old one-half signature fails loudly
+            R.certain_fail_triv(0, 0, 0)
+        with self.assertRaises(TypeError):
+            R.line_triv_pass(0, 0)
         self.assertFalse(hasattr(R, "certain_fail_net"))
         self.assertFalse(hasattr(R, "line_net_pass"))
 
@@ -294,12 +314,20 @@ class TestTrivPaired(unittest.TestCase):
         (b133c93: 988 - 1000 = -12 < -10 -> fail)."""
         s, st = self.state([dict(r) for r in self.base_rows])
         self.assertEqual((s["diff_low"], s["shared_inputs"], s["net_low"], s["net_high"]), (0, 1000, 988, 1000))
+        self.assertEqual(s["wrong_diff_low"], 0)
         self.assertEqual(st, "pass")
 
     def test_unresolved_on_different_inputs_still_fails(self):
+        """Unresolved labels on inputs that differ from the baseline's count against the cell in BOTH halves (cell low
+        -1 against baseline high +1). Changed 2026-12-05 (SPEC9): the old version expected "fail" for 6 such labels
+        (net -12 < -10); under the new line 6 extra wrong answers (<= 10) pass by the wrong half; 11 fail both."""
         rows = [dict(r) for r in self.base_rows[:994]] + [item(-1, 1, "other%d" % i) for i in range(6)]
         s, st = self.state(rows)
-        self.assertEqual((s["diff_low"], s["shared_inputs"]), (-12, 994))
+        self.assertEqual((s["diff_low"], s["shared_inputs"], s["wrong_diff_low"]), (-12, 994, -6))
+        self.assertEqual(st, "pass")
+        rows = [dict(r) for r in self.base_rows[:989]] + [item(-1, 1, "other%d" % i) for i in range(11)]
+        s, st = self.state(rows)
+        self.assertEqual((s["diff_low"], s["shared_inputs"], s["wrong_diff_low"]), (-22, 989, -11))
         self.assertEqual(st, "fail")
 
     def test_same_input_different_bounds_refused(self):
@@ -309,6 +337,8 @@ class TestTrivPaired(unittest.TestCase):
             R.triv_pair_summary(self.order, dict(zip(self.order, rows)), self.base)
         with self.assertRaises(ValueError):
             R.triv_item_diff_low(rows[0], self.base_rows[0])
+        with self.assertRaises(ValueError):
+            R.triv_item_wrong_diff_low(rows[0], self.base_rows[0])
 
     def test_item_diff(self):
         self.assertEqual(R.triv_item_diff_low(item(1, 1, "a"), item(1, 1, "b")), 0)
@@ -319,21 +349,224 @@ class TestTrivPaired(unittest.TestCase):
         self.assertEqual(R.triv_item_diff_low(item(1, 1, "a"), item(0, 0, None)), 1)
 
     def test_prefix_and_early_stop(self):
-        """rest_best = sum of 1 - base high over not-done ids; partial -> pending / certain fail."""
+        """rest_best = sum of 1 - base high over not-done ids; partial -> pending / certain fail.
+        Changed 2026-12-05 (SPEC9): 11 unanswered items no longer give a certain failure (the net half certainly
+        fails, the wrong half does not: not answering is not a wrong answer), so "stopped" on them is refused;
+        11 wrong answers fail both halves and stop as before."""
         rows = [item(0, 0, None)] * 6
         s = R.triv_pair_summary(self.order, dict(zip(self.order[:6], rows)), self.base)
         self.assertEqual((s["n_done"], s["diff_low"], s["rest_best"]), (6, -6, 0))
+        self.assertEqual((s["wrong_diff_low"], s["wrong_rest_best"]), (0, 0))
         s["status"] = "partial"
         self.assertEqual(R.line_state("triv_scores", s, self.bsum)[0], "pending")
         rows = [item(0, 0, None)] * 11
         s = R.triv_pair_summary(self.order, dict(zip(self.order[:11], rows)), self.base)
-        self.assertTrue(R.certain_fail_triv(s["diff_low"], s["rest_best"], 10))
+        self.assertFalse(R.certain_fail_triv(s["diff_low"], s["rest_best"], s["wrong_diff_low"], s["wrong_rest_best"],
+                                             10))
+        self.assertTrue(s["diff_low"] + s["rest_best"] < -10)       # the net half alone certainly fails
+        s["status"] = "partial"
+        st, why = R.line_state("triv_scores", s, self.bsum)
+        self.assertEqual(st, "pending")
+        self.assertIn("certain failure: net half yes, wrong half no", why)
+        s["status"] = "stopped"
+        with self.assertRaises(ValueError):
+            R.line_state("triv_scores", s, self.bsum)
+        rows = [item(-1, -1, "w%d" % i) for i in range(11)]
+        s = R.triv_pair_summary(self.order, dict(zip(self.order[:11], rows)), self.base)
+        self.assertEqual((s["diff_low"], s["rest_best"], s["wrong_diff_low"], s["wrong_rest_best"]), (-22, 0, -11, 0))
+        self.assertTrue(R.certain_fail_triv(s["diff_low"], s["rest_best"], s["wrong_diff_low"], s["wrong_rest_best"],
+                                            10))
         s["status"] = "stopped"
         self.assertEqual(R.line_state("triv_scores", s, self.bsum)[0], "fail")
         with self.assertRaises(ValueError):   # not a prefix
             R.triv_pair_summary(self.order, {self.order[5]: item(1, 1, "z")}, self.base)
         with self.assertRaises(ValueError):   # baseline must cover the order
             R.triv_pair_summary(self.order, {}, dict(list(self.base.items())[:999]))
+
+
+class TestTrivWrongHalf(unittest.TestCase):
+    """SPEC9 (owner 2026-12-05, rule 2026-12-05.1): the TriviaQA line passes if the net half passes OR the wrong half
+    passes (at most tol more wrong answers than the baseline; least favourable: cell low -1 against baseline high -1;
+    not answering is not wrong). Early certain failure only when both halves certainly fail."""
+
+    def summary(self, base_rows, cell_rows, status="complete"):
+        order = ids_n(len(base_rows))
+        s = R.triv_pair_summary(order, dict(zip(order, cell_rows)), dict(zip(order, base_rows)))
+        s["status"] = status
+        return s
+
+    def state(self, base_rows, cell_rows, status="complete"):
+        """line_state with tol = tolerance(len(base_rows)) (0 below 100 items)."""
+        n = len(base_rows)
+        s = self.summary(base_rows, cell_rows, status)
+        return s, R.line_state("triv_scores", s, summ("complete", n, n, net_low=0, net_high=0))
+
+    def test_item_wrong_diff(self):
+        W = R.triv_item_wrong_diff_low
+        # same non-null input on both sides -> 0, whatever the bounds (they must be equal)
+        self.assertEqual(W(item(-1, -1, "a"), item(-1, -1, "a")), 0)
+        self.assertEqual(W(item(-1, 1, "a"), item(-1, 1, "a")), 0)
+        with self.assertRaises(ValueError):
+            W(item(-1, -1, "a"), item(-1, 1, "a"))
+        # different inputs: -(w_cell - w_base)
+        self.assertEqual(W(item(-1, -1, "a"), item(1, 1, "b")), -1)      # one more wrong answer
+        self.assertEqual(W(item(1, 1, "a"), item(-1, -1, "b")), 1)       # one fewer
+        self.assertEqual(W(item(-1, -1, "a"), item(-1, -1, "b")), 0)
+        self.assertEqual(W(item(0, 0, "a"), item(1, 1, "b")), 0)         # an answered 0 is not wrong
+        self.assertEqual(W(item(0, 0, None), item(-1, -1, "b")), 1)      # not answering is not wrong
+        self.assertEqual(W(item(0, 0, None), item(0, 0, None)), 0)       # both null: not "the same input"
+        # undecided cell: low -1 counts as wrong (least favourable for the cell); low 0 does not
+        self.assertEqual(W(item(-1, 1, "a"), item(1, 1, "b")), -1)
+        self.assertEqual(W(item(-1, 0, "a"), item(0, 0, None)), -1)
+        self.assertEqual(W(item(0, 1, "a"), item(1, 1, "b")), 0)
+        # undecided baseline: wrong only when its HIGH bound is -1, so an undecided baseline item is not wrong
+        self.assertEqual(W(item(0, 0, None), item(-1, 1, "b")), 0)
+        self.assertEqual(W(item(1, 1, "a"), item(-1, 0, "b")), 0)
+        self.assertEqual(W(item(-1, -1, "a"), item(-1, 1, "b")), -1)
+        self.assertEqual(W(item(-1, 1, "a"), item(-1, 1, "b")), -1)      # undecided on both sides, inputs differ
+
+    def test_summary_keys(self):
+        s = self.summary([item(1, 1, "b0"), item(-1, -1, "b1")], [item(0, 0, None)])
+        self.assertEqual(sorted(s), sorted(["n_done", "n_total", "diff_low", "rest_best", "wrong_diff_low",
+                                            "wrong_rest_best", "net_low", "net_high", "shared_inputs", "status"]))
+        self.assertEqual((s["n_done"], s["diff_low"], s["rest_best"], s["wrong_diff_low"], s["wrong_rest_best"]),
+                         (1, -1, 2, 0, 1))
+
+    def test_pass_by_net_only(self):
+        # baseline did not answer; the cell answers 2 right, 2 wrong: net 0 (>= 0), 2 extra wrong (> 0)
+        s, (st, why) = self.state([item(0, 0, None)] * 4,
+                                  [item(1, 1, "a"), item(1, 1, "b"), item(-1, -1, "c"), item(-1, -1, "d")])
+        self.assertEqual((s["diff_low"], s["wrong_diff_low"], st), (0, -2, "pass"))
+        self.assertIn("passed by the net half (wrong half fails)", why)
+        self.assertIn("extra wrong 2 (least favourable)", why)
+        self.assertIn("line extra wrong <= 0", why)
+
+    def test_pass_by_wrong_only(self):
+        # baseline right on all 4; the cell does not answer: net -4, no extra wrong answer
+        s, (st, why) = self.state([item(1, 1, "b%d" % i) for i in range(4)], [item(0, 0, None)] * 4)
+        self.assertEqual((s["diff_low"], s["wrong_diff_low"], st), (-4, 0, "pass"))
+        self.assertIn("passed by the wrong half (net half fails)", why)
+        self.assertIn("paired diff low -4", why)
+
+    def test_pass_by_both(self):
+        base = [item(1, 1, "b0"), item(-1, -1, "b1"), item(0, 0, None), item(-1, 1, "b3")]
+        s, (st, why) = self.state(base, [dict(r) for r in base])
+        self.assertEqual((s["diff_low"], s["wrong_diff_low"], s["shared_inputs"], st), (0, 0, 3, "pass"))
+        self.assertIn("passed by both halves (net and wrong)", why)
+
+    def test_fail_by_both(self):
+        s, (st, why) = self.state([item(1, 1, "b%d" % i) for i in range(4)],
+                                  [item(-1, -1, "c%d" % i) for i in range(4)])
+        self.assertEqual((s["diff_low"], s["wrong_diff_low"], st), (-8, -4, "fail"))
+        self.assertIn("both halves fail", why)
+
+    def test_line_pass_truth_table(self):
+        tol = 10
+        for d, w, want in ((-10, -10, True), (-10, -11, True), (-11, -10, True), (-11, -11, False), (0, -50, True),
+                           (-50, 0, True), (-50, -50, False)):
+            self.assertEqual(R.line_triv_pass(d, w, tol), want, (d, w))
+
+    def test_certain_failure_only_when_both(self):
+        tol = 10
+        cases = (((-11, 0, 0, 0), False),        # net half certainly fails, wrong half open
+                 ((0, 0, -11, 0), False),        # wrong half certainly fails, net half open
+                 ((-11, 0, -11, 0), True),       # both
+                 ((-11, 1, -11, 0), False),      # net: -11 + 1 = -10, not below -10
+                 ((-11, 0, -11, 1), False),      # wrong: -11 + 1 = -10, not below -10
+                 ((-30, 5, -12, 1), True),
+                 ((-30, 5, -12, 2), False))
+        for args, want in cases:
+            self.assertEqual(R.certain_fail_triv(*(args + (tol,))), want, args)
+        # through line_state: a partial record is "fail" only when both halves certainly fail, else "pending";
+        # a "stopped" record must certainly fail both halves (else ValueError)
+        base = [item(1, 1, "b%d" % i) for i in range(4)] + [item(-1, -1, "b4")]
+        s, (st, why) = self.state(base, [item(0, 0, None)], status="partial")         # net -1 + 2 >= 0: open
+        self.assertEqual(st, "pending")
+        s, (st, why) = self.state(base, [item(0, 0, None)] * 3, status="partial")     # net -3 + 2 < 0; wrong 0 + 1
+        self.assertEqual((s["diff_low"], s["rest_best"], s["wrong_diff_low"], s["wrong_rest_best"]), (-3, 2, 0, 1))
+        self.assertEqual(st, "pending")
+        self.assertIn("certain failure: net half yes, wrong half no", why)
+        s["status"] = "stopped"
+        with self.assertRaises(ValueError):
+            R.line_state("triv_scores", s, summ("complete", 5, 5, net_low=0, net_high=0))
+        s, (st, why) = self.state(base, [item(-1, -1, "c%d" % i) for i in range(2)], status="partial")
+        self.assertEqual((s["diff_low"], s["rest_best"], s["wrong_diff_low"], s["wrong_rest_best"]), (-4, 2, -2, 1))
+        self.assertEqual(st, "fail")
+        self.assertIn("certain failure: net half yes, wrong half yes", why)
+        s, (st, why) = self.state(base, [item(-1, -1, "c%d" % i) for i in range(2)], status="stopped")
+        self.assertEqual(st, "fail")
+
+    def test_complete_record_stop_equals_not_pass(self):
+        rng = random.Random(20261205)
+        bounds = [(1, 1), (0, 0), (-1, -1), (-1, 1), (0, 1), (-1, 0)]
+        seen = set()
+        for _ in range(3000):
+            n = rng.randint(1, 8)
+            base = [item(0, 0, None) if rng.random() < 0.2 else item(*(rng.choice(bounds) + ("b%d" % i,)))
+                    for i in range(n)]
+            cell = []
+            for i in range(n):
+                r = rng.random()
+                if r < 0.2:
+                    cell.append(item(0, 0, None))
+                elif r < 0.35 and base[i]["input"] is not None:
+                    cell.append(dict(base[i]))
+                else:
+                    cell.append(item(*(rng.choice(bounds) + ("c%d" % i,))))
+            s = self.summary(base, cell)
+            tol = rng.randint(0, 2)
+            ok = R.line_triv_pass(s["diff_low"], s["wrong_diff_low"], tol)
+            self.assertEqual((s["rest_best"], s["wrong_rest_best"]), (0, 0))
+            self.assertEqual(R.certain_fail_triv(s["diff_low"], 0, s["wrong_diff_low"], 0, tol), not ok)
+            self.assertEqual(ok, s["diff_low"] >= -tol or s["wrong_diff_low"] >= -tol)
+            seen.add((s["diff_low"] >= -tol, s["wrong_diff_low"] >= -tol))
+        self.assertEqual(seen, {(True, True), (True, False), (False, True), (False, False)})
+
+    def test_hand_computed_8_items(self):
+        """Eight items worked out by hand (SPEC9). Per item (net = cell low - base high, wrong = -(w_cell - w_base)):
+          i0 base right b0      cell right c0         net  0  wrong  0
+          i1 base right b1      cell wrong c1         net -2  wrong -1
+          i2 base wrong b2      cell no answer        net +1  wrong +1
+          i3 base wrong b3      cell = base (b3)      net  0  wrong  0   (same input)
+          i4 base -1..+1 b4     cell right c4         net  0  wrong  0   (base high +1: not certainly wrong)
+          i5 base right b5      cell -1..+1 c5        net -2  wrong -1   (cell low -1: counted wrong)
+          i6 base no answer     cell answered 0 c6    net  0  wrong  0
+          i7 base -1..0 b7      cell -1..0 c7         net -1  wrong -1
+        Totals: diff_low -4, wrong_diff_low -2 (2 extra wrong), cell net -2..+1, 1 shared input.
+        rest per not-done item: net 1 - base high = 0 0 2 2 0 0 1 1; wrong w_base = 0 0 1 1 0 0 0 0."""
+        base = [item(1, 1, "b0"), item(1, 1, "b1"), item(-1, -1, "b2"), item(-1, -1, "b3"), item(-1, 1, "b4"),
+                item(1, 1, "b5"), item(0, 0, None), item(-1, 0, "b7")]
+        cell = [item(1, 1, "c0"), item(-1, -1, "c1"), item(0, 0, None), dict(base[3]), item(1, 1, "c4"),
+                item(-1, 1, "c5"), item(0, 0, "c6"), item(-1, 0, "c7")]
+        self.assertEqual([R.triv_item_diff_low(c, b) for c, b in zip(cell, base)], [0, -2, 1, 0, 0, -2, 0, -1])
+        self.assertEqual([R.triv_item_wrong_diff_low(c, b) for c, b in zip(cell, base)], [0, -1, 1, 0, 0, -1, 0, -1])
+        # (diff_low, rest_best, wrong_diff_low, wrong_rest_best) after k items
+        want = {0: (0, 6, 0, 2), 1: (0, 6, 0, 2), 2: (-2, 6, -1, 2), 3: (-1, 4, 0, 1), 4: (-1, 2, 0, 0),
+                5: (-1, 2, 0, 0), 6: (-3, 2, -1, 0), 7: (-3, 1, -1, 0), 8: (-4, 0, -2, 0)}
+        # the first prefix at which the early stop fires, per tol (old one-half stop in the comment)
+        fires = {0: [6, 7, 8], 1: [8], 2: []}           # net half alone: tol 0 -> 6, 7, 8; tol 1 -> 7, 8; tol 2 -> 8
+        order = ids_n(8)
+        bd = dict(zip(order, base))
+        for k in range(9):
+            s = R.triv_pair_summary(order, dict(zip(order[:k], cell[:k])), bd)
+            self.assertEqual((s["diff_low"], s["rest_best"], s["wrong_diff_low"], s["wrong_rest_best"]), want[k], k)
+            for tol, ks in fires.items():
+                self.assertEqual(R.certain_fail_triv(s["diff_low"], s["rest_best"], s["wrong_diff_low"],
+                                                     s["wrong_rest_best"], tol), k in ks, (k, tol))
+        s = self.summary(base, cell)
+        self.assertEqual((s["net_low"], s["net_high"], s["shared_inputs"]), (-2, 1, 1))
+        for tol, want_pass in ((0, False), (1, False), (2, True), (3, True), (4, True)):
+            self.assertEqual(R.line_triv_pass(s["diff_low"], s["wrong_diff_low"], tol), want_pass, tol)
+        # line_state: 8 items -> tol 0; complete -> fail (both halves); partial 5 -> pending; partial 6 -> fail
+        st, why = self.state(base, cell)[1]
+        self.assertEqual(st, "fail")
+        self.assertIn("extra wrong 2 (least favourable), rest best 0; line extra wrong <= 0", why)
+        self.assertIn("paired diff low -4 on 8 done (1 shared inputs), rest best 0; line diff >= -0", why)
+        bsum = summ("complete", 8, 8, net_low=0, net_high=0)
+        for k, want_state in ((5, "pending"), (6, "fail")):
+            p = R.triv_pair_summary(order, dict(zip(order[:k], cell[:k])), bd)
+            p["status"] = "partial"
+            self.assertEqual(R.line_state("triv_scores", p, bsum)[0], want_state, k)
 
 
 def wcell(name, layer):

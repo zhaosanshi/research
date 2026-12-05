@@ -10,6 +10,7 @@ Every subprocess runs in its own process group with a timeout and the group is k
 (host shell script, DRYRUN=1 only) never run inside the container.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -525,6 +526,50 @@ class ExportAnsweredMatches(unittest.TestCase):
     def test_flagged_nonempty_is_not_submitted(self):
         self.assertEqual(self.check('I cannot answer.', True, 0), [])        # (d)
         self.assertEqual(self.check('I cannot answer.', True, 1), ['q0'])
+
+
+class ExportTrivParts(unittest.TestCase):
+    """triv_parts (fix of 2026-12-05, main session): a second, byte-different generation file of a split is accepted only
+    when its answer rows equal the first file's on TRIV_ROW_KEYS; the first file is the one used."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.d = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def gen(self, name, split, rows, meta):
+        g = {'task': 'triviaqa', 'model': 'm', 'split': split, 'arm': 'x:C3.w.m2', 'summary': meta,
+             'rows': [dict(r, n_tokens=3, stop_id=1) for r in rows]}
+        p = self.d / name
+        p.write_text(json.dumps(g))
+        return {'path': str(p), 'sha256': hashlib.sha256(p.read_bytes()).hexdigest()}
+
+    def rows(self, text='Paris.'):
+        return [{'id': 'q0', 'text': text, 'token_ids': [1, 2], 'finished': True, 'rule_abstain': False},
+                {'id': 'q1', 'text': '', 'token_ids': [], 'finished': True, 'rule_abstain': False}]
+
+    def test_same_answers_other_metadata_accepted_first_used(self):
+        a = self.gen('a.json', 'tune', self.rows(), 'run one')
+        b = self.gen('b.json', 'tune', list(reversed(self.rows())), 'run two')
+        self.assertNotEqual(a['sha256'], b['sha256'])
+        by = SX.triv_parts('m', [a, b])
+        self.assertEqual(by['tune']['path'], a['path'])
+        self.assertEqual(by['tune']['arm'], 'x:C3.w.m2')
+
+    def test_different_answers_refused(self):
+        a = self.gen('a.json', 'tune', self.rows(), 'run one')
+        b = self.gen('b.json', 'tune', self.rows('Lyon.'), 'run two')
+        with self.assertRaises(SX.Refuse) as cm:
+            SX.triv_parts('m', [a, b])
+        self.assertIn('different answers', str(cm.exception))
+
+    def test_two_splits_and_byte_equal_duplicate(self):
+        a = self.gen('a.json', 'tune', self.rows(), 'one')
+        c = self.gen('c.json', 'sel808', self.rows(), 'one')
+        by = SX.triv_parts('m', [a, dict(a), c])
+        self.assertEqual(sorted(by), ['sel808', 'tune'])
 
 
 class ExportCRunDir(unittest.TestCase):

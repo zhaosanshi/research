@@ -514,17 +514,32 @@ def find_tune_export(model, cell, srcs, exporting, items=None, more_runs=()):
     return {'path': rel(run / 'eval_extra/judge_tune' / ('%s.json' % name)), 'condition': None, 'export': job}
 
 
+TRIV_ROW_KEYS = ('id', 'text', 'token_ids', 'finished', 'rule_abstain')     # = sel_adopt.ROW_KEYS
+
+
+def triv_rows_key(g):
+    """The answer rows of a TriviaQA generation file on the keys sel_adopt.py compares, order independent."""
+    return sorted(tuple(json.dumps(r[k], sort_keys=True) for k in TRIV_ROW_KEYS) for r in g['rows'])
+
+
 def triv_parts(model, srcs):
-    """TriviaQA answers sources grouped by split (tune, sel808): one generation per split (duplicates must be byte-equal)."""
-    by = {}
+    """TriviaQA answers sources grouped by split (tune, sel808): one generation per split. A second, byte-different file
+    of a split is accepted only when its answer rows equal the first file's on TRIV_ROW_KEYS; the first file in the
+    record's source order is the one exported. (Fix of 2026-12-05: byte equality was required, but sel_adopt.py records
+    several files of one cell when their answers are identical and only metadata such as model_config / contract /
+    summary differ; qwen3.8-27b C_L33_s2.00 was refused that way.)"""
+    by, rows = {}, {}
     for s in srcs:
         g = json.loads(P(s['path']).read_bytes())
         if g.get('task') != 'triviaqa' or g.get('model') != model:
             raise Refuse('%s is not a TriviaQA generation of %s' % (s['path'], model))
         sp = g.get('split')
-        if sp in by and by[sp]['sha256'] != s['sha256']:
-            raise Refuse('two different generation files for split %s' % sp)
-        by.setdefault(sp, dict(s, arm=g.get('arm')))
+        if sp in by:
+            if by[sp]['sha256'] != s['sha256'] and triv_rows_key(g) != rows[sp]:
+                raise Refuse('two generation files with different answers for split %s' % sp)
+            continue
+        by[sp] = dict(s, arm=g.get('arm'))
+        rows[sp] = triv_rows_key(g)
     return by
 
 

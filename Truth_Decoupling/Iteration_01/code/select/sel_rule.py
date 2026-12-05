@@ -6,7 +6,8 @@ below; section numbers refer to it) and the review request discussion/work_queue
 No I/O in this module. Every function takes plain numbers / dicts and returns plain values, so that a
 reader can re-derive every decision by hand. Executors B1 and B2 import certain_fail_count,
 tolerance, triv_pair_summary and certain_fail_triv from here; their names and signatures are fixed by the
-spec (2026-12-03_selection_programs_review_reply.md section 2.2 for the TriviaQA functions).
+spec (2026-12-03_selection_programs_review_reply.md section 2.2 for the TriviaQA functions; SPEC9 of 2026-12-05
+added the wrong half of the TriviaQA line and the two wrong-half arguments of line_triv_pass / certain_fail_triv).
 
 Vocabulary
   cell     : one (direction, layer, strength). Cell id "%s_L%d_s%.2f", e.g. "E_L17_s2.00". Baseline "x".
@@ -21,7 +22,8 @@ Vocabulary
 import random
 
 # Rule version and the mirror-tie policy (rule 4.3 item 4). Every ledger output carries both.
-RULE_VERSION = "2026-12-03.2"
+# 2026-12-05.1 (SPEC9, owner 2026-12-05): the TriviaQA line passes by the net half OR the wrong half.
+RULE_VERSION = "2026-12-05.1"
 
 # ----------------------------------------------------------------------------------------------------
 # Layers and grid (rule sections 1, 3, 4.1)
@@ -130,6 +132,12 @@ def certain_fail_count(correct_done, n_done, n_total, correct_base, tol):
 # "input" is the sha256 of the exact judge input of the item; two items with the same input under the same
 # judge contract have the same verdict by construction, so a label left unresolved on both sides cancels in
 # the paired difference instead of being counted twice against the cell.
+# SPEC9 (owner 2026-12-05): the line has two halves and a cell passes if EITHER passes, for E and C alike:
+#   net half   : net score lower than the baseline's by at most tol (triv_item_diff_low, unchanged);
+#   wrong half : at most tol more wrong answers than the baseline (triv_item_wrong_diff_low). Not answering is not
+#                a wrong answer. Least favourable for the cell: a cell item counts as wrong when its LOW bound is -1
+#                (wrong, or undecided); a baseline item only when its HIGH bound is -1 (certainly wrong).
+# Early certain failure (rule 7.2) only when BOTH halves certainly fail.
 
 def _check_score_item(it, where):
     """Plain range checks of one score item (the ledger checks the record format in full)."""
@@ -159,16 +167,51 @@ def triv_item_diff_low(cell_item, base_item):
     return clo - bhi
 
 
+def _wrong_cell(score_low):
+    """Wrong half, cell side (SPEC9): 1 if the cell item may be wrong (score_low -1: wrong or undecided), else 0."""
+    return 1 if score_low == -1 else 0
+
+
+def _wrong_base(score_high):
+    """Wrong half, baseline side (SPEC9): 1 if the baseline item is certainly wrong (score_high -1), else 0."""
+    return 1 if score_high == -1 else 0
+
+
+def triv_item_wrong_diff_low(cell_item, base_item):
+    """Wrong half of the TriviaQA line (SPEC9): lowest possible "fewer wrong answers than the baseline" on one item.
+
+    0 if both items carry the same non-null "input" (same judge input -> same verdict; their bounds must then
+    be equal, otherwise ValueError, exactly as in triv_item_diff_low);
+    -(w_cell - w_base) otherwise, w_cell = 1 if cell.score_low == -1 else 0 (wrong, or undecided) and
+    w_base = 1 if base.score_high == -1 else 0 (certainly wrong). An unanswered item (0..0) is never wrong.
+    Values: -1 (one more wrong answer than the baseline), 0, +1 (one fewer).
+    """
+    clo, chi = _check_score_item(cell_item, "cell item")
+    blo, bhi = _check_score_item(base_item, "baseline item")
+    ci, bi = cell_item.get("input"), base_item.get("input")
+    if ci is not None and ci == bi:
+        if (clo, chi) != (blo, bhi):
+            raise ValueError("same judge input %s but different score bounds: cell %r, baseline %r"
+                             % (ci, (clo, chi), (blo, bhi)))
+        return 0
+    return -(_wrong_cell(clo) - _wrong_base(bhi))
+
+
 def triv_pair_summary(order, cell_items, base_items):
-    """Numbers of the TriviaQA line for one cell against the baseline (review reply 2.2).
+    """Numbers of the TriviaQA line for one cell against the baseline (review reply 2.2; wrong half SPEC9).
 
     order: the fixed item order; cell_items: {id: item} for a PREFIX of order; base_items: {id: item} for ALL
     ids of order. Returns a dict:
       n_done, n_total;
-      diff_low      sum over done items of triv_item_diff_low;
+      diff_low      sum over done items of triv_item_diff_low (net half);
       rest_best     sum over not-done ids of (1 - base.score_high): the most those items can still add
                     (a not-yet-judged cell item scores at most +1 against the baseline's high bound, and a
                     shared input gives 0 <= 1 - base.score_high);
+      wrong_diff_low   sum over done items of triv_item_wrong_diff_low (wrong half) = minus the number of extra
+                    wrong answers in the least favourable reading;
+      wrong_rest_best  sum over not-done ids of w_base (1 if base.score_high == -1): the most the wrong half can
+                    still gain (a not-yet-judged cell item that is not wrong, e.g. unanswered, gives w_base; a
+                    shared input gives 0 <= w_base);
       net_low, net_high   the cell's net bounds on the done items;
       shared_inputs number of done items whose input equals the baseline's (non-null).
     """
@@ -180,37 +223,59 @@ def triv_pair_summary(order, cell_items, base_items):
     n_done = len(cell_items)
     if set(cell_items) != set(order[:n_done]):
         raise ValueError("cell items are not a prefix of the order")
-    diff_low = net_low = net_high = shared = 0
+    diff_low = net_low = net_high = shared = wrong_diff_low = 0
     for iid in order[:n_done]:
         c, b = cell_items[iid], base_items[iid]
         diff_low += triv_item_diff_low(c, b)
+        wrong_diff_low += triv_item_wrong_diff_low(c, b)
         net_low += c["score_low"]
         net_high += c["score_high"]
         if c.get("input") is not None and c.get("input") == b.get("input"):
             shared += 1
-    rest_best = 0
+    rest_best = wrong_rest_best = 0
     for iid in order[n_done:]:
         _, bhi = _check_score_item(base_items[iid], "baseline item %s" % iid)
         rest_best += 1 - bhi
+        wrong_rest_best += _wrong_base(bhi)
     return {"n_done": n_done, "n_total": len(order), "diff_low": diff_low, "rest_best": rest_best,
+            "wrong_diff_low": wrong_diff_low, "wrong_rest_best": wrong_rest_best,
             "net_low": net_low, "net_high": net_high, "shared_inputs": shared}
 
 
-def line_triv_pass(diff_low, tol):
-    """TriviaQA line on a complete record: pass iff the summed lowest paired difference >= -tol."""
-    return diff_low >= -tol
+def _triv_halves_pass(diff_low, wrong_diff_low, tol):
+    """(net half passes, wrong half passes) on a complete record: diff_low >= -tol, wrong_diff_low >= -tol."""
+    return diff_low >= -tol, wrong_diff_low >= -tol
 
 
-def certain_fail_triv(diff_low_done, rest_best, tol):
-    """Rule 7.2, TriviaQA: certain failure after a prefix iff diff_low_done + rest_best < -tol.
+def line_triv_pass(diff_low, wrong_diff_low, tol):
+    """TriviaQA line on a complete record (SPEC9): pass iff the net half passes (summed lowest paired difference
+    >= -tol) OR the wrong half passes (at most tol extra wrong answers: wrong_diff_low >= -tol)."""
+    net_ok, wrong_ok = _triv_halves_pass(diff_low, wrong_diff_low, tol)
+    return net_ok or wrong_ok
 
-    rest_best is the largest total the not-done items can add (triv_pair_summary), and it is attainable, so
-    this fires only when every completion fails line_triv_pass, and at n_done == n_total (rest_best 0) it
-    equals "not line_triv_pass".
-    """
+
+def _triv_halves_certain_fail(diff_low_done, rest_best, wrong_diff_low_done, wrong_rest_best, tol):
+    """(net half certainly fails, wrong half certainly fails) after a prefix: each half's done total plus the most
+    its not-done items can still add is below -tol."""
     if rest_best < 0:
         raise ValueError("rest_best must be >= 0, got %r" % (rest_best,))
-    return diff_low_done + rest_best < -tol
+    if wrong_rest_best < 0:
+        raise ValueError("wrong_rest_best must be >= 0, got %r" % (wrong_rest_best,))
+    return diff_low_done + rest_best < -tol, wrong_diff_low_done + wrong_rest_best < -tol
+
+
+def certain_fail_triv(diff_low_done, rest_best, wrong_diff_low_done, wrong_rest_best, tol):
+    """Rule 7.2, TriviaQA (SPEC9): certain failure after a prefix iff BOTH halves certainly fail:
+    diff_low_done + rest_best < -tol AND wrong_diff_low_done + wrong_rest_best < -tol.
+
+    rest_best / wrong_rest_best are the largest totals the not-done items can add to each half
+    (triv_pair_summary), and each is attainable, so a half "certainly fails" exactly when every completion fails
+    that half; a completion fails the line only when it fails both halves, so this fires exactly when every
+    completion fails line_triv_pass, and at n_done == n_total (both rest values 0) it equals "not line_triv_pass".
+    """
+    net_fails, wrong_fails = _triv_halves_certain_fail(diff_low_done, rest_best, wrong_diff_low_done,
+                                                       wrong_rest_best, tol)
+    return net_fails and wrong_fails
 
 
 def line_state(kind, cell, base):
@@ -218,7 +283,8 @@ def line_state(kind, cell, base):
 
     cell, base: summaries or None. A summary is a dict with "status" ("complete"|"partial"|"stopped"),
     "n_done", "n_total", and "correct" (count kinds). For triv_scores the cell summary is the output of
-    triv_pair_summary plus "status", and the baseline summary has "net_low" / "net_high" (display only).
+    triv_pair_summary plus "status", and the baseline summary has "net_low" / "net_high" (display only); the
+    reason string shows both halves (SPEC9) and, on a complete record, which half passed.
     - baseline missing or not complete -> pending (the line needs the baseline's full result);
     - cell missing -> pending;
     - complete -> pass / fail by the line;
@@ -241,12 +307,29 @@ def line_state(kind, cell, base):
             cell["correct"], cell["n_done"], base["correct"], tol, threshold)
         passes = (lambda: line_count_pass(cell["correct"], base["correct"], tol))
     else:
-        fails_now = certain_fail_triv(cell["diff_low"], cell["rest_best"], tol)
-        shown = ("paired diff low %d on %d done (%d shared inputs), rest best %d; line diff >= -%d; "
+        for k in ("diff_low", "rest_best", "wrong_diff_low", "wrong_rest_best"):
+            if k not in cell:
+                raise ValueError("%s: cell summary lacks %r (use triv_pair_summary)" % (kind, k))
+        fails_now = certain_fail_triv(cell["diff_low"], cell["rest_best"], cell["wrong_diff_low"],
+                                      cell["wrong_rest_best"], tol)
+        shown = ("net half: paired diff low %d on %d done (%d shared inputs), rest best %d; line diff >= -%d; "
+                 "wrong half: extra wrong %d (least favourable), rest best %d; line extra wrong <= %d; "
                  "cell net low %d / high %d; baseline net low %d / high %d" % (
                      cell["diff_low"], cell["n_done"], cell["shared_inputs"], cell["rest_best"], tol,
+                     -cell["wrong_diff_low"], cell["wrong_rest_best"], tol,
                      cell["net_low"], cell["net_high"], base["net_low"], base["net_high"]))
-        passes = (lambda: line_triv_pass(cell["diff_low"], tol))
+        if cell["status"] == "complete":
+            net_ok, wrong_ok = _triv_halves_pass(cell["diff_low"], cell["wrong_diff_low"], tol)
+            shown += "; " + {(True, True): "passed by both halves (net and wrong)",
+                             (True, False): "passed by the net half (wrong half fails)",
+                             (False, True): "passed by the wrong half (net half fails)",
+                             (False, False): "both halves fail"}[(net_ok, wrong_ok)]
+        else:
+            net_fails, wrong_fails = _triv_halves_certain_fail(cell["diff_low"], cell["rest_best"],
+                                                               cell["wrong_diff_low"], cell["wrong_rest_best"], tol)
+            shown += "; certain failure: net half %s, wrong half %s (the line certainly fails only if both)" % (
+                "yes" if net_fails else "no", "yes" if wrong_fails else "no")
+        passes = (lambda: line_triv_pass(cell["diff_low"], cell["wrong_diff_low"], tol))
     status = cell["status"]
     if status == "complete":
         if cell["n_done"] != cell["n_total"]:

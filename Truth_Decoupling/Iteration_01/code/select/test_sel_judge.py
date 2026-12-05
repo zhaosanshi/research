@@ -17,6 +17,9 @@ Round-2 regressions (GPT review of b133c93, findings 4-7 and the judge half of 8
   ExportIdentity   the four wrong sign / operator parts are refused; a foreign export (qwen3.8-27b offered as llama3.1-8b
                    baseline) is refused; the matching export is accepted with its checked identity
   SharedInputs     shared unresolved labels with identical inputs do not stop a cell that passes (finding 8)
+SPEC9 (rule 2026-12-05.1, TriviaQA line = net half OR wrong half): the early stop fires only when both halves certainly
+fail (EarlyStop.test_net_alone_does_not_stop / test_stop_waits_for_the_wrong_half; through Run.cell in ForeignBaseline,
+where --full judges every item); expectations that encoded the old one-half line are changed and say so.
 If sel_rule.py does not yet have the review reply section 2.2 functions, a literal stub of section 2.2 is installed for the tests
 only (the program itself always imports them from sel_rule); STUBBED lists them.
 """
@@ -52,6 +55,14 @@ def _stub_triv_item_diff_low(cell_item, base_item):
     return cell_item['score_low'] - base_item['score_high']
 
 
+def _stub_triv_item_wrong_diff_low(cell_item, base_item):          # SPEC9 wrong half
+    _stub_triv_item_diff_low(cell_item, base_item)                  # same input with other bounds -> ValueError
+    ci = cell_item.get('input')
+    if ci is not None and ci == base_item.get('input'):
+        return 0
+    return -(int(cell_item['score_low'] == -1) - int(base_item['score_high'] == -1))
+
+
 def _stub_triv_pair_summary(order, cell_items, base_items):
     n = len(cell_items)
     if list(cell_items) and set(cell_items) != set(order[:n]):
@@ -60,22 +71,25 @@ def _stub_triv_pair_summary(order, cell_items, base_items):
     return {'n_done': n, 'n_total': len(order),
             'diff_low': sum(_stub_triv_item_diff_low(cell_items[q], base_items[q]) for q in done),
             'rest_best': sum(1 - base_items[q]['score_high'] for q in order[n:]),
+            'wrong_diff_low': sum(_stub_triv_item_wrong_diff_low(cell_items[q], base_items[q]) for q in done),
+            'wrong_rest_best': sum(int(base_items[q]['score_high'] == -1) for q in order[n:]),
             'net_low': sum(cell_items[q]['score_low'] for q in done),
             'net_high': sum(cell_items[q]['score_high'] for q in done),
             'shared_inputs': sum(1 for q in done if cell_items[q].get('input') is not None
                                  and cell_items[q].get('input') == base_items[q].get('input'))}
 
 
-def _stub_line_triv_pass(diff_low, tol):
-    return diff_low >= -tol
+def _stub_line_triv_pass(diff_low, wrong_diff_low, tol):
+    return diff_low >= -tol or wrong_diff_low >= -tol
 
 
-def _stub_certain_fail_triv(diff_low_done, rest_best, tol):
-    return diff_low_done + rest_best < -tol
+def _stub_certain_fail_triv(diff_low_done, rest_best, wrong_diff_low_done, wrong_rest_best, tol):
+    return diff_low_done + rest_best < -tol and wrong_diff_low_done + wrong_rest_best < -tol
 
 
 STUBBED = []
 for _n, _f in (('triv_item_diff_low', _stub_triv_item_diff_low), ('triv_pair_summary', _stub_triv_pair_summary),
+               ('triv_item_wrong_diff_low', _stub_triv_item_wrong_diff_low),
                ('line_triv_pass', _stub_line_triv_pass), ('certain_fail_triv', _stub_certain_fail_triv)):
     if not hasattr(sel_rule, _n):
         setattr(sel_rule, _n, _f)
@@ -100,7 +114,7 @@ def triv_verdict(order, done, status, base_items, tol):
     if status == 'stopped':
         return 'fail'
     s = sel_rule.triv_pair_summary(order, done, base_items)
-    return 'pass' if sel_rule.line_triv_pass(s['diff_low'], tol) else 'fail'
+    return 'pass' if sel_rule.line_triv_pass(s['diff_low'], s['wrong_diff_low'], tol) else 'fail'
 
 
 class EarlyStop(unittest.TestCase):
@@ -126,12 +140,44 @@ class EarlyStop(unittest.TestCase):
         first = None
         for b in range(100, 1001, 100):
             s = sel_rule.triv_pair_summary(order, {q: cell[q] for q in order[:b]}, base)
-            if sel_rule.certain_fail_triv(s['diff_low'], s['rest_best'], tol):
+            if sel_rule.certain_fail_triv(s['diff_low'], s['rest_best'], s['wrong_diff_low'], s['wrong_rest_best'],
+                                          tol):
                 first = b
                 break
         self.assertEqual(len(done), first)
         self.assertEqual(list(done), order[:first])
         self.assertEqual(calls, order[:first])               # nothing past the stopping batch was judged
+
+    def test_net_alone_does_not_stop(self):
+        """SPEC9: baseline right on all 1,000; the cell answers nothing. The net half certainly fails after the first
+        batch (old one-half stop: 100 items), but not answering is not a wrong answer, so the wrong half never fails:
+        no stop, every item judged, and the line passes by the wrong half."""
+        base = items_from_scores([1] * 1000, 'b')
+        cell = items_from_scores([0] * 1000, 'c')
+        calls = []
+        (done, status), order, tol = self.run_cell(cell, base, 100, calls)
+        self.assertEqual((status, len(done), len(calls)), ('complete', 1000, 1000))
+        self.assertEqual(triv_verdict(order, done, status, base, tol), 'pass')
+        s = sel_rule.triv_pair_summary(order, {q: cell[q] for q in order[:100]}, base)
+        self.assertTrue(s['diff_low'] + s['rest_best'] < -tol)          # what the old stop fired on
+        self.assertFalse(SJ.triv_stop_fn(order, base, tol, sel_rule.triv_pair_summary, sel_rule.certain_fail_triv)(
+            {q: cell[q] for q in order[:100]}))
+
+    def test_stop_waits_for_the_wrong_half(self):
+        """SPEC9: baseline right on all 1,000; the cell leaves the first 500 unanswered, then answers wrong. Net half
+        certainly fails at 100 items; the wrong half only when extra wrong > 10, i.e. after 511 items: the stop comes
+        after the batch ending at 600, and nothing after it is judged."""
+        base = items_from_scores([1] * 1000, 'b')
+        cell = items_from_scores([0] * 500 + [-1] * 500, 'c')
+        calls = []
+        (done, status), order, tol = self.run_cell(cell, base, 100, calls)
+        self.assertEqual(status, 'stopped')
+        self.assertEqual((len(done), calls), (600, order[:600]))
+        s = sel_rule.triv_pair_summary(order, {q: cell[q] for q in order[:500]}, base)
+        self.assertEqual((s['diff_low'], s['wrong_diff_low']), (-500, 0))
+        s = sel_rule.triv_pair_summary(order, {q: cell[q] for q in order[:600]}, base)
+        self.assertEqual((s['diff_low'], s['rest_best'], s['wrong_diff_low'], s['wrong_rest_best']), (-700, 0, -100, 0))
+        self.assertEqual(triv_verdict(order, done, status, base, tol), 'fail')
 
     def test_no_stop_for_a_passing_cell(self):
         base = items_from_scores([1] * 300 + [0] * 700, 'b')
@@ -161,7 +207,7 @@ class EarlyStop(unittest.TestCase):
                 self.assertEqual(list(done), order[:len(done)])
                 if status == 'stopped':                                # stop implies final failure
                     s = sel_rule.triv_pair_summary(order, cell, base)
-                    self.assertFalse(sel_rule.line_triv_pass(s['diff_low'], tol))
+                    self.assertFalse(sel_rule.line_triv_pass(s['diff_low'], s['wrong_diff_low'], tol))
             self.assertEqual(len(outs), 1, (trial, outs))
 
 
@@ -177,10 +223,21 @@ class SharedInputs(unittest.TestCase):
         done, status = SJ.judge_in_batches(order, 10, lambda s, ids: {q: cell[q] for q in ids}, stop)
         self.assertEqual(status, 'complete')
         self.assertEqual(triv_verdict(order, done, status, base, tol), 'pass')
-        # the same six unresolved labels on items whose inputs DIFFER still count against the cell (-12 < -10)
+        # the same six unresolved labels on items whose inputs DIFFER still count against the cell in both halves:
+        # net -12 < -10 fails, 6 extra wrong (cell low -1, baseline high +1) <= 10 passes. Changed 2026-12-05 (SPEC9):
+        # the old expectation was 'fail' (net only); now 'pass' by the wrong half, and 11 such labels fail both.
         cell2 = items_from_scores(scores, 'other')
         done, status = SJ.judge_in_batches(order, 1000, lambda s, ids: {q: cell2[q] for q in ids}, stop)
-        self.assertEqual(triv_verdict(order, done, status, base, tol), 'fail')
+        s = sel_rule.triv_pair_summary(order, done, base)
+        self.assertEqual((s['diff_low'], s['wrong_diff_low']), (-12, -6))
+        self.assertEqual(triv_verdict(order, done, status, base, tol), 'pass')
+        scores3 = [1] * 500 + [0] * 489 + [(-1, 1)] * 11
+        base3, cell3 = items_from_scores(scores3, 'same'), items_from_scores(scores3, 'other')
+        stop3 = SJ.triv_stop_fn(order, base3, tol, sel_rule.triv_pair_summary, sel_rule.certain_fail_triv)
+        done, status = SJ.judge_in_batches(order, 10, lambda s, ids: {q: cell3[q] for q in ids}, stop3)
+        s = sel_rule.triv_pair_summary(order, done, base3)
+        self.assertEqual((status, s['diff_low'], s['wrong_diff_low']), ('complete', -22, -11))
+        self.assertEqual(triv_verdict(order, done, status, base3, tol), 'fail')
 
 
 class UnresolvedBounds(unittest.TestCase):
@@ -191,7 +248,7 @@ class UnresolvedBounds(unittest.TestCase):
                 'q0001': {'answered': 1, 'score_low': -1, 'score_high': 1, 'input': H('x1')}}
         order = list(base)
         stop = SJ.triv_stop_fn(order, base, 0, sel_rule.triv_pair_summary, sel_rule.certain_fail_triv)
-        self.assertTrue(stop(done))                     # diff_low -4, rest best 0 < 0
+        self.assertTrue(stop(done))                     # diff_low -4, rest best 0 < 0; extra wrong 2 (low -1), rest 0
         base2 = items_from_scores([1, 1, 0, 0], 'b')    # the rest can still give +2: -4 + 2 = -2, not < -2: no stop
         self.assertFalse(SJ.triv_stop_fn(order, base2, 2, sel_rule.triv_pair_summary, sel_rule.certain_fail_triv)(done))
         self.assertTrue(SJ.triv_stop_fn(order, base2, 1, sel_rule.triv_pair_summary, sel_rule.certain_fail_triv)(done))
@@ -614,7 +671,7 @@ class VoteMerge(unittest.TestCase):
 
 # ---------------------------------------------------------------------------------------------- B2-2 foreign baseline (finding 5)
 class ForeignBaseline(unittest.TestCase):
-    def setup_run(self, t, base_contract, schema='sel1203.record.v2', n=100):
+    def setup_run(self, t, base_contract, schema='sel1203.record.v2', n=100, cell_score=(0, 0, 'H')):
         records = t / 'records'
         order = ['q%d' % i for i in range(n)]
         osha = SJ.ensure_order(records, 'm', 'triv', order)
@@ -641,7 +698,8 @@ class ForeignBaseline(unittest.TestCase):
 
         def unit(ent, i, start, ids):
             calls.extend(ids)
-            return {q: {'sub': True, 'lo': 0, 'hi': 0, 'lab': 'H', 'inp': H('c' + q)} for q in ids}
+            lo, hi, lab = cell_score
+            return {q: {'sub': True, 'lo': lo, 'hi': hi, 'lab': lab, 'inp': H('c' + q)} for q in ids}
         run.unit = unit
         ent = {'model': 'm', 'cell': 'E_L1_s1.00', 'kind': 'triv', 'order': order, 'order_ids_sha256': SJ.ids_sha(order),
                'sources': [{'judge_input': str(inp), 'sha256': SJ.sha(inp), 'ids': order, 'condition': 'x'}],
@@ -678,10 +736,32 @@ class ForeignBaseline(unittest.TestCase):
             self.assertEqual(r['schema'], 'sel1203.record.v2')
             self.assertEqual(r['identity']['judge_contract'], 'NEW_JUDGE')
             self.assertEqual(r['identity']['direction_evidence'], 'sha')
-            # baseline all +1, cell all 0 -> stops after the first batch where -diff exceeds what the rest can give
-            self.assertEqual(r['status'], 'stopped')
-            self.assertEqual(len(calls), 10)                   # 10 done: diff -10, rest best 0 -> -10 < -1 fires
+            # baseline all +1, cell all 0 (answered, not wrong). Changed 2026-12-05 (SPEC9): the old expectation was
+            # 'stopped' after the first batch (10 done: diff -10, rest best 0 -> -10 < -1); the net half still
+            # certainly fails there, but the cell has no wrong answer, so the wrong half never fails: every item is
+            # judged and the record is complete.
+            self.assertEqual(r['status'], 'complete')
+            self.assertEqual(len(calls), 100)
             self.assertTrue(all(x['input'] == H('c' + q) for q, x in r['items'].items()))
+
+    def test_early_stop_in_run_cell_needs_both_halves(self):
+        """SPEC9 through Run.cell (sel_judge's call of triv_stop_fn with sel_rule's functions): a cell whose answers are
+        all wrong fails both halves after the first batch (net -20 + 0, wrong -10 + 0, tol 1) and stops there; with
+        --full the same cell is judged on every item and written complete."""
+        with tempfile.TemporaryDirectory() as td:
+            run, ent, calls, records = self.setup_run(Path(td), 'NEW_JUDGE', cell_score=(-1, -1, 'B'))
+            run.preflight([ent])
+            run.cell(ent)
+            r = json.loads((records / 'm/E_L1_s1.00/triv_scores.json').read_bytes())
+            self.assertEqual((r['status'], len(r['items']), len(calls)), ('stopped', 10, 10))
+            self.assertEqual(list(r['items']), ent['order'][:10])
+        with tempfile.TemporaryDirectory() as td:
+            run, ent, calls, records = self.setup_run(Path(td), 'NEW_JUDGE', cell_score=(-1, -1, 'B'))
+            run.a.full = True
+            run.preflight([ent])
+            run.cell(ent)
+            r = json.loads((records / 'm/E_L1_s1.00/triv_scores.json').read_bytes())
+            self.assertEqual((r['status'], len(r['items']), len(calls)), ('complete', 100, 100))
 
     def test_other_set_or_partial_refused(self):
         with tempfile.TemporaryDirectory() as td:
