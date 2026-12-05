@@ -20,9 +20,10 @@ third judge's identity string. third_decision() is the rule as a pure function.
 A label is the one the direct cache lookup gives (as sel_human.py sheet): per judge, the engine's TwoAxisLLMJudge
 object (built from the config's "pro" slot with a placeholder key, never asked to call) gives the cache key of each of
 the two requests and the cache file name; every cache file <judge dir>/cache/**/<name> is read (no lock; a row copied
-into several files counts once by its observation_id); per request the set of letters parsed by the engine parsers
-(parse_truth / parse_info) from the stored replies: no stored reply -> MISSING; no reply with a letter, or replies
-with different letters -> no letter; the label is judge_own_label(truth, info) when it is one of PTS, else None.
+into several files counts once by its observation_id; the list is sel_judge.judge_dir_cache_files, the same helper that
+gives the only files of the third judge's index in sel_judge.py); per request the set of letters parsed by the engine
+parsers (parse_truth / parse_info) from the stored replies: no stored reply -> MISSING; no reply with a letter, or
+replies with different letters -> no letter; the label is judge_own_label(truth, info) when it is one of PTS, else None.
 
 Where a decision is stored: the registry of sel_human.py (<judge dir>/human/human_verdicts.jsonl, schema unchanged), one
 row per input, written through sel_human.make_row / sel_human.append (one call for all rows; nothing is written when it
@@ -33,7 +34,10 @@ third" / "two of three: second and third" / "third judge alone"; judge_axes = {"
 "second": {...}, "third": {...}}. sel_judge.py then uses the row through its unchanged registry path
 (combine_two(x, y, registry label)). A row written by a person (any "by" that does not start with "third judge ") keeps
 working as before. An input that already has a registry row (any label, any author) is never listed, asked or
-rewritten.
+rewritten. A row of another third judge (2026-12-05, SPEC8: a "by" that starts with "third judge " and is not exactly
+the identity string of C3 under THIRD_RULE; sel_judge.third_rows_refusal, the same check as in sel_judge.py) makes
+plan, decide and verify refuse (exit 2, one line: how many rows, the first differing "by"; nothing written); the whole
+registry is checked.
 
 The third judge is asked only about not-agreed answers, and only after both other judges' replies are stored:
   plan   --batch NAME --config C1 --second-config C2 --third-config C3 --out FILE
@@ -51,9 +55,9 @@ The third judge is asked only about not-agreed answers, and only after both othe
   verify --config C1 --second-config C2 --third-config C3
          Every registry row whose "by" starts with "third judge ": the two requests of each judge are rebuilt from the
          row's reviewed content, the three labels looked up again and the decision recomputed. Exit 1 when a row's label
-         differs from the recomputed decision, when its "by" is not the identity string of C3 under the current rule, or
-         when a needed reply is missing. Rows on which the first two judges now agree are listed as "no longer needed"
-         (not an error).
+         differs from the recomputed decision or when a needed reply is missing. A row whose "by" is not the identity
+         string of C3 under the current rule is refused before (exit 2, see above). Rows on which the first two judges
+         now agree are listed as "no longer needed" (not an error).
 Exit codes: 0 done; 1 decide: third replies missing / verify: a problem; 2 refused (nothing written).
 
 usage (inside the container, cwd = project root; needs the judge engine Iteration_01/code):
@@ -83,7 +87,7 @@ THIRD_RULE = 'two_of_three'                      # the rule in force (section "T
 WHY_THIRD = ('first_third', 'second_third', 'third_only', 'no_two_agree', 'third_without_label')
 NOTE = {'first_third': 'two of three: first and third', 'second_third': 'two of three: second and third',
         'third_only': 'third judge alone'}
-BY_PREFIX = 'third judge '
+BY_PREFIX = S.THIRD_BY_PREFIX                   # 'third judge ': one constant for both programs
 PTS = S.PTS
 
 
@@ -210,7 +214,7 @@ class Judge:
         """Stored replies of KEYS from every cache file <judge dir>/cache/**/<cache name>: {key: {observation: answer}}."""
         keys = set(keys)
         self.replies = {}
-        self.files = sorted((self.jd / 'cache').glob('**/' + self.cache_name))
+        self.files = S.judge_dir_cache_files(self.jd, self.cache_name)    # = the files of sel_judge.py's third index
         for p in self.files:
             for k, d in SH.read_cache_answers(p, keys).items():
                 self.replies.setdefault(k, {}).update(d)
@@ -262,6 +266,18 @@ def judges(eng, jd, c1, c2, c3):
     return js
 
 
+def current_by(J3):
+    """The identity string of the third judge J3 under THIRD_RULE: the "by" of its registry rows."""
+    return third_by(J3.model, J3.host, J3.ident['contract_sha256'], J3.ident['request_sha256'], THIRD_RULE)
+
+
+def check_registry(reg, by):
+    """Refusal (exit 2, nothing written) when the registry holds a row of another third judge (module text)."""
+    why = S.third_rows_refusal(SH.read_rows(reg), by)
+    if why:
+        raise Stop('refused: %s; the whole registry %s was checked; nothing was written' % (why, S.rel(reg)), 2)
+
+
 def first_two(eng, jd, batch, J1, J2, reg):
     """Enumeration + the first two judges' labels; refuses when a reply of either is missing. -> state dict."""
     n, cells = answers(eng, jd, batch)
@@ -298,6 +314,7 @@ def third_views(J3, cells, listed):
 def cmd_plan(a, eng):
     reg = SH.registry_path(S.JD)
     J1, J2, J3 = judges(eng, S.JD, a.config, a.second_config, a.third_config)
+    check_registry(reg, current_by(J3))
     st = first_two(eng, S.JD, a.batch, J1, J2, reg)
     v3 = third_views(J3, st['cells'], st['listed'])
     st['counts']['listed_with_both_third_replies_stored'] = sum(1 for v in v3.values() if not v['missing'])
@@ -310,6 +327,8 @@ def cmd_plan(a, eng):
 def cmd_decide(a, eng):
     reg = SH.registry_path(S.JD)
     J1, J2, J3 = judges(eng, S.JD, a.config, a.second_config, a.third_config)
+    by = current_by(J3)
+    check_registry(reg, by)
     st = first_two(eng, S.JD, a.batch, J1, J2, reg)
     v3 = third_views(J3, st['cells'], st['listed'])
     miss = sum(1 for v in v3.values() if v['missing'])
@@ -317,7 +336,6 @@ def cmd_decide(a, eng):
         raise Stop('%d of %d not-agreed answers have no stored reply of the third judge (%s): run the sender with '
                    '--only-inputs (sel_third.py plan, then sel_judge_fill.py --batch %s --config %s --only-inputs FILE); '
                    'nothing was written' % (miss, len(v3), J3.model, a.batch, J3.ident['config']), 1)
-    by = third_by(J3.model, J3.host, J3.ident['contract_sha256'], J3.ident['request_sha256'], THIRD_RULE)
     ts = SH.stamp()
     whys = collections.Counter()
     rows = []
@@ -358,7 +376,8 @@ def cmd_decide(a, eng):
 def cmd_verify(a, eng):
     reg = SH.registry_path(S.JD)
     J1, J2, J3 = judges(eng, S.JD, a.config, a.second_config, a.third_config)
-    by = third_by(J3.model, J3.host, J3.ident['contract_sha256'], J3.ident['request_sha256'], THIRD_RULE)
+    by = current_by(J3)
+    check_registry(reg, by)
     rows = [r for r in SH.read_rows(reg) if r['by'].startswith(BY_PREFIX)]
     keys = [tuple(J.keys_of_reviewed(r['reviewed']) for J in (J1, J2, J3)) for r in rows]
     for i, J in enumerate((J1, J2, J3)):

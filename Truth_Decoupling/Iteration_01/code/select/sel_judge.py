@@ -71,12 +71,21 @@ third judge's identity (self.judge['third']) and the contract string
   'qa_two_axis_v6 two judges: pro M1@H1 contract C1 request R1 + pro M2@H2 contract C2 request R2; agree on the score,
    otherwise the registry decision (<sel_third.third_by(M3, H3, C3, R3)>; or a person) or unresolved; family screen none'
 and a guard: an answered item on which the first two judges do not agree and that has no registry row must have at least
-one stored reply of the third judge for both of its requests (third seed index over the same seed dirs, the third
-judge's cache file name). --plan counts such missing keys (missing_keys_third, only for items whose first and second
-replies are complete; the labels there come from the direct cache lookup of the seed indexes), --cache-only refuses when
-there is one ("run sel_third.py"). An item the third judge replied to without a decision stays unresolved. The batch
-receipt's human_verdicts block also counts the applied inputs by kind (third judge / person). The third config must
-name a model other than the first two.
+one stored reply of the third judge for both of its requests. The third judge's index is read from exactly the files
+sel_third.py reads (judge_dir_cache_files: every <output root>/cache/**/<the third judge's cache file name>), never from
+the seed dirs of the manifest (2026-12-05, SPEC8: those hold archived replies of the same config from before
+2026-12-03, all void, which sel_third.py never reads). --plan counts such missing keys (missing_keys_third, only for
+items whose first and second replies are complete; the labels there come from the direct cache lookup of the seed
+indexes), --cache-only refuses when there is one ("run sel_third.py"). An item the third judge replied to without a
+decision stays unresolved. The batch receipt's human_verdicts block also counts the applied inputs by kind (third
+judge / person). The third config must name a model other than the first two.
+
+Registry rows of a third judge (2026-12-05, SPEC8): a row whose "by" starts with THIRD_BY_PREFIX ("third judge ") was
+written by sel_third.py decide. With --third-config every such row must have exactly this run's third judge identity
+(sel_third.third_by, self.third_by); without --third-config (one judge or two) there must be none. Otherwise Run.setup
+refuses before any work unit is built: exit 2, one line on stderr (how many rows, the first differing "by"). The whole
+registry is checked (it is shared by all batches), not only the inputs of the batch. Rows of a person (any other "by")
+are used as before.
 
 TriviaQA early stop (rule 7.2 / 7.3, review reply section 2.2): items are judged in the fixed order in batches (--batch-size,
 default 200); after each batch s = sel_rule.triv_pair_summary(order, done_items, baseline_items) and the cell stops when
@@ -276,6 +285,23 @@ def combine_two(x, y, human_label):
     return -1, 1, '?', why
 
 
+THIRD_BY_PREFIX = 'third judge '          # the start of the "by" of a registry row written by sel_third.py (third_by)
+
+
+def third_rows_refusal(rows, third_by):
+    """Registry rows of a third judge (module text): None when every row whose "by" starts with THIRD_BY_PREFIX is
+    exactly THIRD_BY (None = no third judge in this run: then there must be no such row), else the one-line reason
+    (how many rows, the first differing "by"). Used by Run.setup and by sel_third.py (plan / decide / verify)."""
+    bad = [r for r in rows if r['by'].startswith(THIRD_BY_PREFIX) and r['by'] != third_by]
+    if not bad:
+        return None
+    if third_by is None:
+        return ('third judge rows in the registry but no --third-config: %d rows (first: %r)'
+                % (len(bad), bad[0]['by']))
+    return ('the registry holds %d rows of a third judge other than this one (first differing by: %r; this third '
+            'judge: %r)' % (len(bad), bad[0]['by'], third_by))
+
+
 def enc(o): return json.dumps(o, ensure_ascii=False, separators=(',', ':'), sort_keys=True).encode()
 def sha_b(b): return hashlib.sha256(b).hexdigest()
 def sha(p): return sha_b(Path(p).read_bytes())
@@ -304,6 +330,18 @@ GROUP_GRACE_S = 10                                       # seconds between TERM 
 
 class Terminated(SystemExit):
     """Raised in the main thread on SIGTERM / SIGINT, so that cleanup (child group, receipt) runs."""
+
+
+class Refused(SystemExit):
+    """A refusal of Run.setup before any work unit is built: exit code 2; str() is the one-line reason (the caller
+    prints it to stderr before raising, since an integer exit code prints nothing)."""
+
+    def __init__(self, msg):
+        super().__init__(2)
+        self.msg = msg
+
+    def __str__(self):
+        return self.msg
 
 
 def _on_stop_signal(signum, frame):
@@ -501,6 +539,12 @@ def expand_dirs(sources, key_list, key_glob):
             seen.add(k)
             res.append(p)
     return res
+
+
+def judge_dir_cache_files(jd, cache_name):
+    """Every reply cache file <jd>/cache/**/<cache_name>, sorted: the files sel_third.py reads for a judge (Judge.load)
+    and the only files of the third judge's index here (Run.setup); one helper, so the two lists cannot differ."""
+    return sorted((Path(jd) / 'cache').glob('**/' + cache_name))
 
 
 def joint_contract(model, host, rubric_sha256):
@@ -895,15 +939,23 @@ class Run:
         import sel_human
         self.human, human_conflicts, self.human_info = sel_human.load(sel_human.registry_path(JD))
         self.human_applied = set()
+        reg_rows = sel_human.read_rows(sel_human.registry_path(JD))
         if getattr(self, 'E3', None) is not None:
             # every input with a registry row (any label, any author) and the kind of its author (third judge / person)
             kinds = collections.defaultdict(set)
-            for r in sel_human.read_rows(sel_human.registry_path(JD)):
-                kinds[r['input']].add('third judge' if r['by'].startswith('third judge ') else 'person')
+            for r in reg_rows:
+                kinds[r['input']].add('third judge' if r['by'].startswith(THIRD_BY_PREFIX) else 'person')
             self.human_known = set(kinds)
             self.human_kind = {h: ('third judge' if k == {'third judge'} else 'person') for h, k in kinds.items()}
         self.say('human verdicts', len(self.human), 'inputs with one label;', len(human_conflicts),
                  'with conflicting rows (not used)')
+        # registry rows of a third judge (module text): only this run's third judge, none without --third-config
+        why = third_rows_refusal(reg_rows, getattr(self, 'third_by', None))     # third_by is set only with E3
+        if why:
+            why = 'refused: %s; the whole registry %s was checked; no work unit was built' % (
+                why, rel(sel_human.registry_path(JD)))
+            print('sel_judge: %s' % why, file=sys.stderr, flush=True)
+            raise Refused(why)
         t = time.time()
         seed_dirs = expand_dirs(self.sources, 'seed_caches', 'seed_cache_globs')
         self.index = SeedIndex(self.E.cache_name, seed_dirs)
@@ -915,9 +967,12 @@ class Run:
                      'caches in %.0f s' % (time.time() - t))
         if getattr(self, 'E3', None) is not None:
             t = time.time()
-            self.index3 = SeedIndex(self.E3.cache_name, seed_dirs)      # the third judge's cache file name, same dirs
+            # the third judge's replies: exactly the files sel_third.py reads, never the seed dirs (module text)
+            files3 = judge_dir_cache_files(JD, self.E3.cache_name)
+            self.index3 = SeedIndex(self.E3.cache_name, [p.parent for p in files3])
             self.say('seed index (third judge)', len(self.index3.rows), 'keys from', len(self.index3.sources),
-                     'caches in %.0f s' % (time.time() - t))
+                     'caches read from %s/**/%s (the files sel_third.py reads; not the seed dirs) in %.0f s'
+                     % (rel(JD / 'cache'), self.E3.cache_name, time.time() - t))
         if self.screen == 'none':
             self.jc, self.votes, self.vote_files = None, {}, []
             self.vote_stats = {'rejected_votes_by_reason': {}, 'note': 'family screen none: no joint vote is read'}

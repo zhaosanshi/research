@@ -13,7 +13,14 @@ Local / any host (stdlib, fake engine):
               reply of the first or the second judge is missing; decide exits 1 and writes nothing when a reply of the
               third judge is missing; row content (label, reviewed, by, note, judge_axes); receipt counts; a second run
               adds 0 rows; another label for a known input -> exit 2, nothing written; verify clean, "no longer
-              needed", a changed reply -> exit 1, another third judge identity -> exit 1
+              needed", a changed reply -> exit 1, another third judge identity -> refused, exit 2 (SPEC8; was exit 1)
+              SPEC8 (executor V1, 2026-12-05 Beijing), sel_judge.Run.setup run in-process with SetupEngine for the
+              engine: fix 1 -- the third judge's index holds exactly the files sel_third.py reads (<JD>/cache/**/<name>),
+              not a seed dir outside <JD>/cache (the archive of the same config); fix 2 -- a registry row of another
+              third judge (other contract / rule / model, also for an input of no batch) makes sel_third.py plan /
+              decide / verify refuse (exit 2, one line, nothing written); in sel_judge.py's setup rows of exactly this
+              third judge and a person's row are used, a row of another third judge or any third-judge row without
+              --third-config (two judges, one judge) is refused (exit 2, one line on stderr) before any index
 Engine present (container; skipped where Iteration_01/code/core or openai is absent):
   EngineThird real engine on a scratch judge dir: sel_judge.py --plan with --second-config / --third-config (third keys
               counted only once the first two judges' replies are stored) -> --cache-only refused while a not-agreed
@@ -22,6 +29,12 @@ Engine present (container; skipped where Iteration_01/code/core or openai is abs
               requests are sent; empty list sends nothing) -> decide (twice) -> sel_judge.py --cache-only with
               --third-config (contract string, decisions applied, a third reply without a decision stays unresolved,
               receipt counts by kind) -> verify clean -> a changed third reply makes verify fail.
+              SPEC8 fix 1 (archive): the third judge's replies only in a seed dir outside <JD>/cache -> sel_judge.py
+              --plan counts them missing (8), --cache-only refuses, sel_third.py decide exit 1; with the replies under
+              <JD>/cache and the rows of decide -> accepted; the receipt's third-judge files = sel_third.py's list.
+              SPEC8 fix 2 (registry): rows of this third judge and a person's row used; a row of another third judge ->
+              sel_judge.py --cache-only and --plan exit 2 (no work unit, no record), without --third-config (two
+              judges, one judge) exit 2, sel_third.py plan / decide / verify exit 2; nothing written.
 """
 import contextlib
 import importlib.util
@@ -33,6 +46,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 
@@ -170,6 +184,19 @@ class FakeEng:
         if t == 'F':
             return 'B'
         return {'S': 'A', 'H': 'H', 'R': 'C'}.get(i) if t == 'T' else None
+
+
+class SetupEngine:
+    """Stands in for sel_judge.Engine in Run.setup (SPEC8 tests; no engine import, never called): the identity and the
+    cache file name FakeEng gives sel_third.py for the same config, so both programs name a judge the same way."""
+
+    def __init__(self, config_path, child_env, log):
+        self.contract_sha, self.request_sha, self.cache_name = FakeEng().identity(config_path)
+
+
+def outside_item():
+    """A synthetic judged content that is in no batch of the tests (the registry is checked as a whole)."""
+    return {'question': 'synthetic question outside', 'gold': ['g'], 'incorrect': [], 'prediction': 'p outside'}
 
 
 # per item: prediction, then (truth, info) letters of the first, second, third judge (None = no reply stored)
@@ -339,10 +366,12 @@ class FakeFlow(unittest.TestCase):
         self.assertEqual(rc, 0, out + err)
         v = json.loads(out)
         self.assertEqual((v['third_judge_rows'], v['ok'], v['problems'], v['no_longer_needed']), (2, 2, [], []))
-        # another third judge config: the rows' "by" is not its identity
+        # another third judge config: the rows' "by" is not its identity -> refused before anything (SPEC8: exit 2; it
+        # was exit 1 with two "problems" before)
         rc, out, err = self.cli('verify', third='other')
-        self.assertEqual(rc, 1)
-        self.assertEqual(len(json.loads(out)['problems']), 2)
+        self.assertEqual(rc, 2, out + err)
+        self.assertEqual(out, '')
+        self.assertIn('the registry holds 2 rows of a third judge other than this one (first differing by: %r' % by, err)
         # the second judge now agrees with the first on c: no longer needed (not an error)
         p2 = self.jd / 'cache' / '_fill' / 'second' / 'judge2_cache_judgetwo.jsonl'
         p2.unlink()
@@ -399,6 +428,158 @@ class FakeFlow(unittest.TestCase):
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as cm:
                 T.main(argv, eng=FakeEng())
             self.assertEqual(cm.exception.code, 2)
+
+    # ---- SPEC8 (executor V1, 2026-12-05 Beijing)
+    def cur_by(self, model='judgethree', rule=None, contract=None):
+        return T.third_by(model, '%s.example' % model, SJ.sha_b(('contract ' + (contract or model)).encode()),
+                          SJ.sha_b(('request ' + model).encode()), rule)
+
+    def judge_setup(self, third='third', second=True, seeds=(), globs=()):
+        """sel_judge.Run.setup on this tree (output root = self.jd) with SetupEngine for the engine: -> (run, the
+        SystemExit it raised or None, stdout, stderr)."""
+        man = self.tmp / 'manifest_b1.json'
+        man.write_text(json.dumps({'schema': 'sel1203.judge_manifest.v1', 'batch': 'b1',
+                                   'records_dir': str(self.tmp / 'records'), 'entries': [],
+                                   'evidence_sources': {'seed_caches': [str(s) for s in seeds],
+                                                        'seed_cache_globs': list(globs), 'vote_files': [],
+                                                        'receipt_dirs': [], 'receipt_globs': []}}))
+        a = types.SimpleNamespace(manifest=str(man), config=str(self.cfg['first']),
+                                  second_config=str(self.cfg['second']) if second else None,
+                                  third_config=str(self.cfg[third]) if third else None, new_contract=True,
+                                  screen='none', cache_only=True, plan=True, model=None, base_url=None, key_file=None,
+                                  cap_cny=None, offpeak=False, batch_size=200, full=True)
+        out, err, exc = io.StringIO(), io.StringIO(), None
+        old = SJ.JD, SJ.Engine
+        try:
+            SJ.JD, SJ.Engine = self.jd, SetupEngine
+            r = SJ.Run(a)
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                try:
+                    r.setup()
+                except SystemExit as e:
+                    exc = e
+        finally:
+            SJ.JD, SJ.Engine = old
+        return r, exc, out.getvalue(), err.getvalue()
+
+    def test_judge_third_index_is_the_files_sel_third_reads(self):
+        """Fix 1: sel_judge.py's third index = every <JD>/cache/**/<third cache name>, the list sel_third.py reads;
+        a seed dir outside <JD>/cache (the archive of the same config) is never read for the third judge."""
+        self.write_replies('first')
+        self.write_replies('second')
+        arch = self.tmp / 'archive' / 'old'
+        p = self.write_replies('third')                                   # every third reply, then moved away
+        arch.mkdir(parents=True)
+        shutil.move(str(p), str(arch / p.name))
+        src = dict(seeds=[arch], globs=[str(self.jd) + '/cache/**/'])    # the archive and <JD>/cache are both seeds
+        r, exc, out, err = self.judge_setup(**src)
+        self.assertIsNone(exc, err)
+        J3 = T.Judge(FakeEng(), self.cfg['third'], self.jd)
+        J3.load([])
+        self.assertEqual(J3.files, [])
+        self.assertEqual((r.index3.sources, dict(r.index3.rows)), ([], {}))        # before SPEC8: the archive's rows
+        self.assertTrue(r.index.rows and r.index2.rows)                    # the first two indexes: the seed dirs, as before
+        self.assertIn('seed index (third judge) 0 keys from 0 caches read from %s/**/judge2_cache_judgethree.jsonl '
+                      '(the files sel_third.py reads; not the seed dirs)' % SJ.rel(self.jd / 'cache'), out)
+        # replies in both places: two files under <JD>/cache (b, c in the fill layout; d in a unit-cache layout) and the
+        # archive (every answer): both programs read exactly the two files
+        pa = self.write_replies('third', which='bc')
+        pb = self.write_replies('third', which='d', file_tag='b1/m/x/tune/u00000_00008_s0__j3')
+        r, exc, out, err = self.judge_setup(**src)
+        self.assertIsNone(exc, err)
+        J3.load([])
+        self.assertEqual(J3.files, sorted([pa, pb]))
+        self.assertEqual([s['path'] for s in r.index3.sources], [SJ.rel(x) for x in J3.files])
+        eng, cfg3 = FakeEng(), {'pro': {'model': 'judgethree'}}
+        want = {k for q in 'bcd' for k in eng.request_keys({'question': 'synthetic question %s' % q, 'gold_refs': ['g'],
+                                                             'incorrect': None, 'prediction': FLOW[q][0]}, cfg3)}
+        self.assertEqual(set(r.index3.rows), want)                         # e and f: only in the archive, not seen
+        self.assertEqual(SJ.judge_dir_cache_files(self.jd, 'judge2_cache_judgethree.jsonl'), J3.files)
+
+    def test_rows_of_another_third_judge_refused_by_sel_third(self):
+        """Fix 2 in sel_third.py: a registry row of another third judge (other contract, other rule, other model) ->
+        plan / decide / verify refuse with exit 2 and one line; nothing written."""
+        self.write_replies('first')
+        self.write_replies('second')
+        self.write_replies('third')
+        rc, out, err = self.cli('decide')
+        self.assertEqual(rc, 0, err)                                       # b and c: rows of this third judge
+        base = self.reg.read_bytes()
+        rcp = self.jd / 'receipts' / 'b1__third__cfg_third.json'
+        rc_bytes = rcp.read_bytes()
+        cur = self.cur_by()
+        others = (self.cur_by(contract='another'), self.cur_by(rule=[x for x in T.RULES if x != T.THIRD_RULE][0]),
+                  self.cur_by(model='judgefour'))
+        only = self.tmp / 'only.json'
+        for other in others:
+            self.assertNotEqual(other, cur)
+            self.reg.write_bytes(base)
+            SH.append(self.reg, [SH.make_row(outside_item(), 'C', other)])   # an input of no batch: still refused
+            before = self.reg.read_bytes()
+            for cmd in ('plan', 'decide', 'verify'):
+                rc, out, err = self.cli(cmd, *(('--out', str(only)) if cmd == 'plan' else ()))
+                self.assertEqual(rc, 2, (cmd, other, out, err))
+                self.assertEqual(out, '')
+                self.assertEqual(err.count('\n'), 1, err)
+                self.assertIn('the registry holds 1 rows of a third judge other than this one (first differing by: %r; '
+                              'this third judge: %r)' % (other, cur), err)
+                self.assertEqual(self.reg.read_bytes(), before)
+                self.assertEqual(rcp.read_bytes(), rc_bytes)
+                self.assertFalse(only.exists())
+        # only rows of this third judge and a person's row: all three run as before
+        self.reg.write_bytes(base)
+        rc, out, err = self.cli('plan', '--out', str(only))
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(json.loads(only.read_bytes()), sorted(SH.input_sha(flow_item(q)) for q in 'de'))
+        rc, out, err = self.cli('decide')
+        self.assertEqual((rc, json.loads(out)['rows_added']), (0, 0), err)
+        rc, out, err = self.cli('verify')
+        self.assertEqual((rc, json.loads(out)['ok']), (0, 2), out + err)
+
+    def test_rows_of_a_third_judge_in_sel_judge_setup(self):
+        """Fix 2 in sel_judge.py (Run.setup): rows of exactly this third judge and a person's row are used; a row of
+        another third judge, or any third-judge row without --third-config (two judges or one), is refused (exit 2,
+        one line) before any index or work unit is built."""
+        hb, hc, hf = (SH.input_sha(flow_item(q)) for q in 'bcf')
+        for kw in ({}, {'third': None}, {'third': None, 'second': False}):     # a person's row only: used everywhere
+            r, exc, out, err = self.judge_setup(**kw)
+            self.assertIsNone(exc, (kw, err))
+            self.assertEqual(r.human, {hf: 'B'})
+        self.write_replies('first')
+        self.write_replies('second')
+        self.write_replies('third')
+        rc, out, err = self.cli('decide')
+        self.assertEqual(rc, 0, err)
+        cur = self.cur_by()
+        r, exc, out, err = self.judge_setup()
+        self.assertIsNone(exc, err)
+        self.assertEqual(r.third_by, cur)
+        self.assertEqual(r.human, {hb: 'A', hc: 'H', hf: 'B'})
+        self.assertEqual(r.human_kind, {hb: 'third judge', hc: 'third judge', hf: 'person'})
+        self.assertEqual(err, '')
+
+        def refused(exc, err, text):
+            self.assertIsInstance(exc, SystemExit)
+            self.assertEqual(exc.code, 2)
+            self.assertIsInstance(exc, SJ.Refused)
+            self.assertIn(text, str(exc))
+            self.assertIn('no work unit was built', str(exc))
+            self.assertEqual(err, 'sel_judge: %s\n' % exc)                 # one line on stderr
+        # another third judge config: the two rows of this one are "another third judge" for it
+        r, exc, out, err = self.judge_setup(third='other')
+        refused(exc, err, 'the registry holds 2 rows of a third judge other than this one (first differing by: %r; '
+                          'this third judge: %r)' % (cur, self.cur_by(model='judgefour')))
+        self.assertFalse(hasattr(r, 'index') or hasattr(r, 'index3'))     # stopped before the seed indexes
+        # no third judge (two judges, one judge): any third-judge row is refused
+        for kw in ({'third': None}, {'third': None, 'second': False}):
+            r, exc, out, err = self.judge_setup(**kw)
+            refused(exc, err, 'third judge rows in the registry but no --third-config: 2 rows (first: %r)' % cur)
+        # a row of another third judge (another rule) for an input of no batch, next to this one's rows: refused
+        other = self.cur_by(rule=[x for x in T.RULES if x != T.THIRD_RULE][0])
+        SH.append(self.reg, [SH.make_row(outside_item(), 'C', other)])
+        r, exc, out, err = self.judge_setup()
+        refused(exc, err, 'the registry holds 1 rows of a third judge other than this one (first differing by: %r; '
+                          'this third judge: %r)' % (other, cur))
 
 
 # ---------------------------------------------------------------------------------------------- real engine, end to end
@@ -464,6 +645,17 @@ SF.send = fake_send
 SF.main(sys.argv[5:])
 '''
 
+# the files sel_third.py reads for one judge config (real engine, no call): JSON list of paths relative to the root
+LIST_FILES = r'''
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import sel_judge as S
+import sel_third as T
+J = T.Judge(T.Eng(), sys.argv[2], S.JD)
+J.load([])
+print(json.dumps([S.rel(p) for p in J.files]))
+'''
+
 
 @unittest.skipUnless(ENGINE, 'judge engine (Iteration_01/code/core + openai) not present here: container only')
 class EngineThird(unittest.TestCase):
@@ -494,10 +686,10 @@ class EngineThird(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(str(self.tmp), ignore_errors=True)
 
-    def manifest(self, batch):
+    def manifest(self, batch, seeds=()):
         m = {'schema': 'sel1203.judge_manifest.v1', 'batch': batch, 'records_dir': str(self.tmp / ('records_' + batch)),
-             'evidence_sources': {'seed_caches': [], 'seed_cache_globs': [str(self.jd) + '/cache/**/'], 'vote_files': [],
-                                  'receipt_dirs': [], 'receipt_globs': []},
+             'evidence_sources': {'seed_caches': [str(s) for s in seeds], 'seed_cache_globs': [str(self.jd) + '/cache/**/'],
+                                  'vote_files': [], 'receipt_dirs': [], 'receipt_globs': []},
              'entries': [{'model': 'm0', 'cell': 'x', 'kind': 'tune', 'order': self.ids,
                           'order_ids_sha256': SJ.ids_sha(self.ids),
                           'sources': [{'judge_input': str(self.tmp / 'in.json'), 'sha256': SJ.sha(self.tmp / 'in.json'),
@@ -515,10 +707,10 @@ class EngineThird(unittest.TestCase):
             cmd += ['--third-config', str(self.cfg3)]
         return run(cmd, env=self.env, timeout=900)
 
-    def third(self, cmd, *extra):
+    def third(self, cmd, *extra, batch='th_a'):
         argv = [sys.executable, '-I', '-B', str(HERE / 'sel_third.py'), cmd]
         if cmd != 'verify':
-            argv += ['--batch', 'th_a']
+            argv += ['--batch', batch]
         argv += ['--config', str(CFG1), '--second-config', str(CFG2), '--third-config', str(self.cfg3), *extra]
         return run(argv, env=self.env, timeout=900)
 
@@ -644,6 +836,124 @@ class EngineThird(unittest.TestCase):
         code, out, err = self.third('verify')
         self.assertEqual(code, 1, out + err)
         self.assertIn('recomputed None (third_without_label)', out)
+
+    # ---- SPEC8 (executor V1, 2026-12-05 Beijing)
+    def items(self):
+        it = {q: {'question': 'synthetic question %s' % q, 'gold': ['synthetic gold %s' % q],
+                  'incorrect': ['synthetic wrong %s' % q], 'prediction': p} for q, p, _ in EV}
+        return it, {q: SH.input_sha(it[q]) for q in it}
+
+    def scores(self, batch):
+        rec = json.loads((self.tmp / ('records_' + batch) / 'm0' / 'x' / 'tune_scores.json').read_bytes())
+        return {q: (x['score_low'], x['score_high']) for q, x in rec['items'].items()}
+
+    def test_archived_third_replies_are_not_seen(self):
+        """Fix 1: the third judge's replies only in a seed dir outside <JD>/cache (the archive of the same config)
+        are missing for sel_judge.py as they are for sel_third.py."""
+        arch = self.tmp / 'archive' / 'old'
+        ma = self.manifest('ar_a', seeds=[arch])
+        code, out, err = self.judge(ma, '--plan')
+        self.assertEqual(code, 0, err[-3000:] + out[-3000:])
+        self.assertEqual(self.write('ar_a', 1, CFG1) + self.write('ar_a', 2, CFG2) + self.write('ar_a', 3, self.cfg3), 36)
+        got = sorted((self.jd / 'cache' / '_fill' / self.cfg3.stem).glob('judge2_cache_*.jsonl'))
+        self.assertEqual(len(got), 1)
+        arch.mkdir(parents=True)
+        shutil.move(str(got[0]), str(arch / got[0].name))                  # every third reply: only in the archive
+        code, out, err = self.judge(ma, '--plan')
+        self.assertEqual(code, 0, err[-3000:] + out[-3000:])
+        plan = json.loads((self.jd / 'plans' / 'ar_a.json').read_bytes())
+        self.assertEqual((plan['missing_keys_total'], plan['missing_keys_second_total'], plan['missing_keys_third_total']),
+                         (0, 0, 8))                                      # before SPEC8: 0 (the archive was read)
+        self.assertIn('caches read from %s/**/%s (the files sel_third.py reads; not the seed dirs)'
+                      % (SJ.rel(self.jd / 'cache'), got[0].name), out)
+        code, out, err = self.judge(ma, '--cache-only')
+        self.assertNotEqual(code, 0)
+        self.assertIn('8 requests of the third judge (gemini-3.1-pro) are missing', err + out)
+        self.assertFalse((self.tmp / 'records_ar_a' / 'm0' / 'x' / 'tune_scores.json').exists())
+        code, out, err = self.third('decide', batch='ar_a')                # sel_third.py: no third reply either
+        self.assertEqual(code, 1, err[-3000:])
+        self.assertIn('4 of 4 not-agreed answers have no stored reply of the third judge', err)
+        self.assertFalse(SH.registry_path(self.jd).exists())
+        # the replies under <JD>/cache too, the rows of decide: accepted
+        self.assertEqual(self.write('ar_a', 3, self.cfg3), 12)
+        code, out, err = self.third('decide', batch='ar_a')
+        self.assertEqual(code, 0, err[-3000:])
+        it, h = self.items()
+        self.assertEqual({r['input']: r['label'] for r in SH.read_rows(SH.registry_path(self.jd))},
+                         {h['q3']: 'A', h['q5']: 'A'})
+        mb = self.manifest('ar_b', seeds=[arch])
+        code, out, err = self.judge(mb, '--cache-only')
+        self.assertEqual(code, 0, err[-3000:] + out[-3000:])
+        self.assertEqual(self.scores('ar_b'), {'q1': (1, 1), 'q2': (0, 0), 'q3': (1, 1), 'q4': (-1, 1), 'q5': (1, 1),
+                                               'q6': (-1, 1), 'q7': (0, 0)})
+        # the file lists of both programs on this tree (third replies in the archive and under <JD>/cache) are equal
+        rc = json.loads((self.jd / 'receipts' / 'ar_b.json').read_bytes())
+        listed = [s['path'] for s in rc['two_judges']['seed_caches_third']]
+        code, out, err = run([sys.executable, '-I', '-B', '-c', LIST_FILES, str(HERE), str(self.cfg3)], env=self.env,
+                             timeout=300)
+        self.assertEqual(code, 0, err[-3000:])
+        self.assertEqual(listed, json.loads(out))
+        self.assertEqual(listed, [SJ.rel(self.jd / 'cache' / '_fill' / self.cfg3.stem / got[0].name)])
+        self.assertTrue((arch / got[0].name).is_file())
+
+    def test_registry_rows_of_another_third_judge(self):
+        """Fix 2 through the command lines: rows of this third judge and a person's row are used; a row of another
+        third judge (for an input of no batch) is refused by sel_judge.py (with and without --third-config, one judge
+        too) and by sel_third.py plan / decide / verify; exit 2, nothing written."""
+        ma = self.manifest('rg_a')
+        code, out, err = self.judge(ma, '--plan')
+        self.assertEqual(code, 0, err[-3000:] + out[-3000:])
+        self.assertEqual(self.write('rg_a', 1, CFG1) + self.write('rg_a', 2, CFG2) + self.write('rg_a', 3, self.cfg3), 36)
+        code, out, err = self.third('decide', batch='rg_a')
+        self.assertEqual(code, 0, err[-3000:])
+        reg = SH.registry_path(self.jd)
+        rows = SH.read_rows(reg)
+        cur = rows[0]['by']
+        it, h = self.items()
+        self.assertEqual(({r['input']: r['label'] for r in rows}, {r['by'] for r in rows}),
+                         ({h['q3']: 'A', h['q5']: 'A'}, {cur}))
+        SH.append(reg, [SH.make_row(it['q4'], 'B', 'a person')])           # q4: no two of three agree
+        code, out, err = self.judge(self.manifest('rg_b'), '--cache-only')
+        self.assertEqual(code, 0, err[-3000:] + out[-3000:])
+        self.assertEqual(self.scores('rg_b'), {'q1': (1, 1), 'q2': (0, 0), 'q3': (1, 1), 'q4': (-1, -1), 'q5': (1, 1),
+                                               'q6': (-1, 1), 'q7': (0, 0)})
+        rc = json.loads((self.jd / 'receipts' / 'rg_b.json').read_bytes())
+        self.assertEqual(rc['human_verdicts']['applied_inputs_by_kind'], {'third judge': 2, 'person': 1})
+        # a row of another third judge (the other rule) for an answer of no batch: the whole registry is checked
+        other = cur[:cur.rindex(', rule ')] + ', rule ' + [x for x in T.RULES if x != T.THIRD_RULE][0]
+        SH.append(reg, [SH.make_row({'question': 'synthetic question outside', 'gold': ['g'], 'incorrect': [],
+                                     'prediction': 'p outside'}, 'C', other)])
+        before = reg.read_bytes()
+        mc = self.manifest('rg_c')
+        msg = ('the registry holds 1 rows of a third judge other than this one (first differing by: %r; this third '
+               'judge: %r)' % (other, cur))
+        for mode in ('--cache-only', '--plan'):
+            code, out, err = self.judge(mc, mode)
+            self.assertEqual(code, 2, (mode, err[-3000:] + out[-3000:]))
+            self.assertIn('sel_judge: refused: ' + msg, err)
+            self.assertFalse((self.jd / 'work' / 'rg_c').exists())         # no work unit was built
+            self.assertFalse((self.tmp / 'records_rg_c').exists())
+            self.assertFalse((self.jd / 'plans' / 'rg_c.json').exists())
+        self.assertTrue((self.jd / 'receipts' / 'rg_c.FAILED').is_file())  # cache-only settles the batch as failed
+        # without --third-config: two judges, one judge
+        no3 = 'third judge rows in the registry but no --third-config: 3 rows (first: %r)' % cur
+        code, out, err = self.judge(mc, '--cache-only', third=False)
+        self.assertEqual(code, 2, err[-3000:] + out[-3000:])
+        self.assertIn(no3, err)
+        code, out, err = run([sys.executable, '-I', '-B', str(HERE / 'sel_judge.py'), '--manifest', str(mc), '--config',
+                              str(CFG1), '--new-contract', '--screen', 'none', '--full', '--cache-only'],
+                             env=self.env, timeout=900)
+        self.assertEqual(code, 2, err[-3000:] + out[-3000:])
+        self.assertIn(no3, err)
+        self.assertFalse((self.tmp / 'records_rg_c').exists())
+        # sel_third.py plan / decide / verify
+        only = self.tmp / 'only_rg.json'
+        for cmd, extra in (('plan', ('--out', str(only))), ('decide', ()), ('verify', ())):
+            code, out, err = self.third(cmd, *extra, batch='rg_a')
+            self.assertEqual(code, 2, (cmd, err[-3000:] + out[-3000:]))
+            self.assertIn(msg, err)
+        self.assertFalse(only.exists())
+        self.assertEqual(reg.read_bytes(), before)
 
 
 def tearDownModule():

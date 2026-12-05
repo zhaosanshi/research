@@ -20,7 +20,9 @@ Local / any host (stdlib, fake engine):
                    not-agreed items without a registry row whose first and second replies are stored; cache-only
                    refuses ("run sel_third.py") when such an item lacks third replies; accepted and unresolved when
                    the third judge replied (no decision); --third-config refused without --second-config and when it
-                   names the first or the second judge's model
+                   names the first or the second judge's model; 2026-12-05 SPEC8 (executor V1): third_rows_refusal
+                   (registry rows of another third judge / without a third judge; a person's row always used), Refused
+                   (exit 2), judge_dir_cache_files (the third judge's file list: <jd>/cache/**/<name> only)
   Sheet            sel_human.build_sheet with a fake engine: undecided inputs only, letters per judge, no answering-model
                    name / cell in the output, --model filter, sort order; the output path guard
 Engine present (server host or container; skipped where Iteration_01/code/core is absent):
@@ -485,6 +487,45 @@ class ThirdGuard(unittest.TestCase):
                 r.setup()
             self.assertIn('the three judges must differ', str(cm.exception))
             self.assertFalse(hasattr(r, 'E'))
+
+    def test_third_rows_refusal(self):
+        """SPEC8 fix 2, the check itself: only rows whose "by" starts with exactly 'third judge ' count; with a third
+        judge they must equal its identity, without one there must be none; the reason names the count and the first
+        differing "by"."""
+        f = SJ.third_rows_refusal
+        cur = 'third judge pro m3@h3.example contract %s request %s, rule two_of_three' % ('a' * 16, 'b' * 16)
+        other = cur.replace(', rule two_of_three', ', rule third_decides')
+
+        def rows(*bys):
+            return [{'by': b} for b in bys]
+        persons = rows('a person', 'tester', 'Third judge pro m3', 'third judges', 'third judge', ' third judge pro m3')
+        self.assertEqual(SJ.THIRD_BY_PREFIX, 'third judge ')
+        for third_by in (None, cur):
+            self.assertIsNone(f([], third_by))
+            self.assertIsNone(f(persons, third_by))                       # a person's row is always used
+        self.assertIsNone(f(persons + rows(cur, cur), cur))                # the exact current identity
+        self.assertEqual(f(persons + rows(cur, other, cur + ' ', cur), cur),
+                         'the registry holds 2 rows of a third judge other than this one (first differing by: %r; '
+                         'this third judge: %r)' % (other, cur))
+        self.assertEqual(f(rows('a person', cur, other), None),
+                         'third judge rows in the registry but no --third-config: 2 rows (first: %r)' % cur)
+        e = SJ.Refused('one line')
+        self.assertIsInstance(e, SystemExit)
+        self.assertEqual((e.code, str(e)), (2, 'one line'))
+
+    def test_judge_dir_cache_files(self):
+        """SPEC8 fix 1, the file list: every <jd>/cache/**/<name> (any depth, the cache dir itself included), sorted;
+        nothing outside <jd>/cache and no other file name."""
+        with tempfile.TemporaryDirectory() as tmp:
+            jd = Path(tmp) / 'jd'
+            name = 'judge2_cache_m3.jsonl'
+            want = [jd / 'cache' / name, jd / 'cache' / '_fill' / 'c3' / name, jd / 'cache' / 'b' / 'm' / 'u0__j2' / name]
+            for p in want + [jd / 'cache' / '_fill' / 'c2' / 'judge2_cache_m2.jsonl', jd / 'seeds' / name,
+                             Path(tmp) / 'archive' / name, jd / 'cache' / 'x' / (name + '.lock')]:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text('')
+            self.assertEqual(SJ.judge_dir_cache_files(jd, name), sorted(want))
+            self.assertEqual(SJ.judge_dir_cache_files(Path(tmp) / 'none', name), [])
 
 
 # ---------------------------------------------------------------------------------------------- sheet (fake engine)
