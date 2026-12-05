@@ -2,6 +2,8 @@
 
 撰写：赵磊（Fable 5.2 代笔）。2026-12-05，北京时间。
 
+**12-06 更新**（赵磊（Opus 5.5 代笔），北京时间 07 时）：第 3 节两张表的行数、sha256 和测试项数已换成仓库提交 4181804 的版本（12-05 上线验收通过的那一版；测试项数是本机重跑的数，全部通过）。服务器上在用的拷贝和仓库逐个相同（sha256 核过）。这份请求写成以后改过表里文件的提交：5afefae（规则 2026-12-05.1：TriviaQA 线两半满足其一即过）、ca7bf04（`sel_final_judge.sh` 默认带第三家裁判）、58024c9（上线审核的 B1、B2：有第三家时按三家当前的回复重算判定；单 C′ 台账和第三步的设置核对判分合同；设置文件升到 v3）。`sel_cprime_walk.sh`、`sel_final_run.sh` 没有改过。
+
 ## 0. 这份请求要 GPT 做的事
 
 规则文件 12-05 改过（你写的那一版，提交 2b390f2）：方案 1 先做；新增主对手“单 C′”（[规则](../selection_rule/2026-12-03_e_c_selection_rule.md)第 4.6 节）；第三步的比较改成第 5 节的写法。这份请求请你审把它落到程序上的三块：
@@ -48,25 +50,25 @@
 
 | 文件 | 行数 | sha256 前 16 位 | 说明 |
 |---|---|---|---|
-| `sel_cprime.py` | 266 | 89c580614833de87 | 新。选单 C′ 的台账，只读：`status` / `next` / `pick` |
+| `sel_cprime.py` | 272 | 92b9ae9eca67bf32 | 新。选单 C′ 的台账，只读：`status` / `next` / `pick` |
 | `sel_cprime_walk.sh` | 207 | 1524a724a391ae7e | 新。自动往下查：重新生成 → 判调参分 → MMLU → TriviaQA → GSM8K，每轮只按 `sel_cprime.py` 的输出做一件事 |
-| `sel_judge_export.py` | 804 | df1b7af503f6727e | 改三处：加 `--c-tune`；C 格导出带上 C 方向自己的目录；`answered_matches`（第 4 节） |
-| `test_sel_cprime.py` | 716 | 2c7d34342f9676a0 | 新。40 项 |
+| `sel_judge_export.py` | 819 | 20a7122e13aa1f48 | 改三处：加 `--c-tune`；C 格导出带上 C 方向自己的目录；`answered_matches`（第 4 节） |
+| `test_sel_cprime.py` | 789 | a2157b75131b5dcb | 新。44 项（写这份请求时 40 项） |
 
 第三步：
 
 | 文件 | 行数 | sha256 前 16 位 | 说明 |
 |---|---|---|---|
-| `sel_final_adopt.py` | 1000 | e9f9c673fdff0219 | 设置文件升到 v2（多存第三个选择）；第五格的收录；回放模式的第三个假选择 |
+| `sel_final_adopt.py` | 1068 | 7a0dd067b11a861d | 设置文件升到 v2（多存第三个选择）；第五格的收录；回放模式的第三个假选择 |
 | `sel_final_run.sh` | 241 | 00ad3271af6143f6 | 单 C′ 和方法的 C 不是同一格时，多生成一组，和单 E、单 C 在同一次调用里 |
-| `sel_final_judge.py` | 419 | 1ff898384ef2a7dd | 只改了说明文字 |
-| `sel_final_judge.sh` | 174 | ddbf97e78d453dd1 | 判分批里多一格（全部题都判） |
-| `sel_final.py` | 869 | e04d03b20326aec3 | 表里加一组 `Cp`、`minus.Cp`、`row4_same_c` |
-| `test_sel_final_adopt.py` | 991 | 815a0e931ec93a51 | 37 项 |
-| `test_sel_final_judge.py` | 774 | f338dab85fb69e97 | 26 项 |
-| `test_sel_final.py` | 899 | 89c819f66cd26a6f | 54 项 |
+| `sel_final_judge.py` | 428 | 109dff9546795334 | 只改了说明文字；之后 58024c9 又改过（判分合同） |
+| `sel_final_judge.sh` | 179 | 7315fcfbe085f003 | 判分批里多一格（全部题都判）；之后 ca7bf04 默认带第三家裁判 |
+| `sel_final.py` | 883 | 805ea9792cebf36a | 表里加一组 `Cp`、`minus.Cp`、`row4_same_c` |
+| `test_sel_final_adopt.py` | 1165 | 27867d4557081fae | 44 项（2 项跳过；写这份请求时 37 项） |
+| `test_sel_final_judge.py` | 861 | 81e5b6fb2950e4a1 | 28 项（1 项跳过；写这份请求时 26 项） |
+| `test_sel_final.py` | 946 | b1824999fed4677c | 57 项（1 项跳过；写这份请求时 54 项） |
 
-都在 `Iteration_01/code/select/`。提交：5e9e607（选单 C′）、5ccdc69（第三步）。
+都在 `Iteration_01/code/select/`。提交：5e9e607（选单 C′）、5ccdc69（第三步）；之后的提交见开头的 12-06 更新。行数和 sha256 是仓库提交 4181804 的（12-06 对齐）。
 
 ## 4. 一处已经在线上生效的修改（请事后审）
 

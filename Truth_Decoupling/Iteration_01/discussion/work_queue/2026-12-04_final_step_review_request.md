@@ -2,7 +2,9 @@
 
 撰写：赵磊（Fable 5.2 代笔）。2026-12-04，北京时间。
 
-**12-05 更新**：规则 12-05 改过以后，第三步的五个程序加了“单 C′”一组（设置文件 v2、可能多一格、表里多三项），见 [12-05 的请求](2026-12-05_cprime_review_request.md)。请两份一起看，程序以仓库现在的版本为准；本文第 3 节表里的行数和 sha256 是 12-04 的。
+**12-06 更新**（赵磊（Opus 5.5 代笔），北京时间 07 时）：第 3 节表里的行数和 sha256 已换成仓库提交 4181804 的版本（12-05 上线验收通过的那一版）。这些文件在服务器上在用的拷贝和仓库逐个相同（sha256 核过）。12-04 这份表以后改过这些文件的提交：7fb5130（两家裁判，不一致的用人工判定）、0166661 与 eb99cc2（第三家裁判和它的密钥文件）、66c0557（第三家的回复索引只读判分目录）、5e9e607 与 5ccdc69（单 C′，见 12-05 的请求）、5afefae（规则 2026-12-05.1）、ca7bf04（启动脚本默认带第三家）、58024c9（上线审核的 B1、B2：有第三家时按三家当前的回复重算判定；设置文件 v3 记判分合同）。同层入口 `e44_samelayer.py`、核对程序 `samelayer_identity.py`、它们的测试和 `sel1203_final.json` 12-04 以后没有改过。第 7 节的测试数是 12-04 的；4181804 上本机重跑：`test_sel_final_adopt.py` 44 项（2 项跳过）、`test_sel_final.py` 57 项（1 项跳过）、`test_sel_final_judge.py` 28 项（1 项跳过）、`test_sel_human.py` 8 项，全部通过。
+
+**12-05 更新**：规则 12-05 改过以后，第三步的五个程序加了“单 C′”一组（设置文件 v2、可能多一格、表里多三项），见 [12-05 的请求](2026-12-05_cprime_review_request.md)。请两份一起看，程序以仓库现在的版本为准。
 
 ## 0. 这份请求要 GPT 做的事
 
@@ -50,20 +52,22 @@
 
 都在 `Iteration_01/code/` 下。新程序一律是新文件；已经出过数的程序里只动了 `sel_judge.py` 一处（第 6 节）和同层入口（第 5 节，它还没出过正式的数）。
 
+行数和 sha256 是仓库提交 4181804 的（12-06 对齐；12-04 原表的数见本文件的提交 b168e75）。
+
 | 文件 | 行数 | sha256 前 16 位 | 做什么 |
 |---|---|---|---|
-| `code/select/sel_final_run.sh` | 229 | bf5987d55957b4a8 | 第三步的作答启动程序，一次一个模型、一套题。两个选择都是最后的才肯跑；写一次 `settings.json`；测试题上先由驱动程序自己冻结原模型的回答；再生成只拧 E、只拧 C、同时拧；占卡办法照抄 `sel_run.sh`；最后收成记录。有只打印命令的模式和回放模式 |
-| `code/select/sel_final_adopt.py` | 894 | 3643f0b20fa09780 | 设置与收录：算出四个格子和各自的引擎臂名；逐项核对生成文件；写作答记录 |
-| `code/select/test_sel_final_adopt.py` | 694 | ae0cf5c5cb16564e | 上一个的单元测试，26 项 |
+| `code/select/sel_final_run.sh` | 241 | 00ad3271af6143f6 | 第三步的作答启动程序，一次一个模型、一套题。两个选择都是最后的才肯跑；写一次 `settings.json`；测试题上先由驱动程序自己冻结原模型的回答；再生成只拧 E、只拧 C、同时拧；占卡办法照抄 `sel_run.sh`；最后收成记录。有只打印命令的模式和回放模式 |
+| `code/select/sel_final_adopt.py` | 1068 | 7a0dd067b11a861d | 设置与收录：算出四个格子和各自的引擎臂名；逐项核对生成文件；写作答记录 |
+| `code/select/test_sel_final_adopt.py` | 1165 | 27867d4557081fae | 上一个的单元测试，44 项（2 项跳过；12-04 是 26 项） |
 | `code/configs/newsets/sel1203_final.json` | 57 | fd84f0e8618a196b | 第三步的配置：三套题的文件、sha256、题数；生成用的数值；各入口程序的 sha256；回放模式用什么题顶替 |
-| `code/select/sel_final_judge.py` | 379 | a226ccf2ad6c2fbd | 第三步的判分：生成判分输入和清单；由回复缓存写出分数记录。工作单元、请求、读缓存、出标签用的是 `sel_judge.py` 的原代码（导入它的 `Run` 类，只换掉写记录的那一步） |
-| `code/select/sel_final_judge.sh` | 99 | 984cd9533fbb0031 | 第三步判分的启动脚本，和 `sel_judge_batch.sh` 同样四步 |
-| `code/select/sel_final.py` | 783 | 6fc6776be752cab0 | 四行表和比较，纯计算，不写文件。区间用 `sel_rule.py` 的 `paired_diff` 和 `boot_sum`（选层用的同一组函数、同一个随机种子和重抽次数） |
-| `code/select/test_sel_final.py` | 656 | 0e22922e2ea5ae98 | 上一个的单元测试，41 项 |
-| `code/select/test_sel_final_judge.py` | 525 | ea72c01461a92bb0 | 判分部分的测试，18 项，含一项接合测试（用 `sel_final_adopt.py` 自己的代码造记录，再走导出和算表） |
-| `code/select/sel_human.py` | 295 | 1b72a5a59d9d5dbd | 人工判定的登记表 |
+| `code/select/sel_final_judge.py` | 428 | 109dff9546795334 | 第三步的判分：生成判分输入和清单；由回复缓存写出分数记录。工作单元、请求、读缓存、出标签用的是 `sel_judge.py` 的原代码（导入它的 `Run` 类，只换掉写记录的那一步） |
+| `code/select/sel_final_judge.sh` | 179 | 7315fcfbe085f003 | 第三步判分的启动脚本，和 `sel_judge_batch.sh` 同样四步 |
+| `code/select/sel_final.py` | 883 | 805ea9792cebf36a | 四行表和比较，纯计算，不写文件。区间用 `sel_rule.py` 的 `paired_diff` 和 `boot_sum`（选层用的同一组函数、同一个随机种子和重抽次数） |
+| `code/select/test_sel_final.py` | 946 | b1824999fed4677c | 上一个的单元测试，57 项（1 项跳过；12-04 是 41 项） |
+| `code/select/test_sel_final_judge.py` | 861 | 81e5b6fb2950e4a1 | 判分部分的测试，28 项（1 项跳过；12-04 是 18 项），含一项接合测试（用 `sel_final_adopt.py` 自己的代码造记录，再走导出和算表） |
+| `code/select/sel_human.py` | 452 | 91e21954c1bddc21 | 人工判定的登记表 |
 | `code/select/test_sel_human.py` | 220 | 90ecd265b550ac13 | 上一个的单元测试，8 项 |
-| `code/select/sel_judge.py` | 1224 | 0e3c28d8ba871d52 | 改了一处：启动时读登记表；裁判没给判定的题用登记的人工判定 |
+| `code/select/sel_judge.py` | 1780 | a789183ed959dc47 | 改了一处：启动时读登记表；裁判没给判定的题用登记的人工判定。12-04 以后又加了第二、第三家裁判（上线审核已审过，4181804） |
 | `code/scripts/review_checks/e44_samelayer.py` | 521 | 434f24490d1e4848 | 同层入口，按 12-02 的四条改过 |
 | `code/scripts/review_checks/samelayer_identity.py` | 237 | a6ecc51f43d64e60 | 同层生成文件的核对程序 |
 | `code/scripts/review_checks/test_e44_samelayer_1204.py` | 468 | 769ac74593e5a036 | 同层入口的测试，43 项 |
