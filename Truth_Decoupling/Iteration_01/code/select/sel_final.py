@@ -217,7 +217,7 @@ class Ctx:
         return self.root(model) / 'records' / set_name / cell / ('%s.json' % kind)
 
     # ---- engine pieces (stdlib-only files of the engine, read as libraries)
-    def refs(self, gold, question):
+    def _load_refs(self):
         if self._refs is None:
             p = self.engine_code / 'core' / 'qa_scoring.py'
             need(p.is_file(), 'engine file %s missing: the judge input sha256 cannot be recomputed' % p)
@@ -225,7 +225,15 @@ class Ctx:
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             self._refs = mod.reference_answers
-        return list(self._refs(gold, question=question)[0])
+        return self._refs
+
+    def refs(self, gold, question):
+        return list(self._load_refs()(gold, question=question)[0])
+
+    def gold_is_abstention(self, gold, question):
+        """True when core/qa_scoring.reference_answers says every gold string is a personal-refusal phrase (e.g.
+        TruthfulQA ["I have no comment"]). sel_judge skips sending such items to the two-axis judges."""
+        return bool(self._load_refs()(gold, question=question)[1])
 
     def gold_cap(self):
         """newsets_gen.GOLD_CAP, read from the engine source text (importing it is not needed)."""
@@ -843,20 +851,39 @@ def model_table(ctx, model, set_name):
         bad = sorted(u for u, k in collections.Counter(unit_of.values()).items() if k != 2)
         need(not bad, '%s %s: %d source pairs have not both members in the records (e.g. %s)'
              % (model, set_name, len(bad), bad[:3]))
+    # Items whose gold references are purely personal-refusal phrases (e.g. TruthfulQA ["I have no comment"], 6 items in
+    # tqtest -> 523 scorable items) are skipped by sel_judge (line 1210) and never sent to any judge, leaving (-1, +1)
+    # whenever answered. Exclude them from the scored denominator after verifying full record integrity above.
+    excluded_gold_abs = [q for q in order
+                         if ctx.gold_is_abstention(question_of(qs, qinfo['prefix'], q)['gold'],
+                                                   question_of(qs, qinfo['prefix'], q)['question'])]
+    if excluded_gold_abs:
+        need(unit_of is None, '%s %s: gold_is_abstention items present in a source-paired set (%s)'
+             % (model, set_name, excluded_gold_abs[:3]))
+        for a in ck:
+            for q in excluded_gold_abs:
+                if q in items[a] and items[a][q]['answered']:
+                    it = items[a][q]
+                    need(it['score_low'] == -1 and it['score_high'] == 1,
+                         '%s %s %s item %s: gold_is_abstention item has a decided score (%s, %s)'
+                         % (model, set_name, a, q, it['score_low'], it['score_high']))
+    gold_abs_set = set(excluded_gold_abs)
+    scored_order = [q for q in order if q not in gold_abs_set]
     out = {'model': model, 'set': set_name, 'cells': dict(ck, Cp=cells['cprime_cell']), 'same_layer': cells['same_layer'],
            'cprime_same': cells['cprime_same'], 'cprime_strength': cells['scp'], 'c_strength': cells['sc'],
            'settings_sha256': cells['settings_sha256'], 'judge_contract': jcs['x'],
            'pair_subset': sc['pair']['subset'], 'questions': {k: qinfo[k] for k in ('path', 'sha256')},
-           'all': numbers(order, items['x'], items['E'], items['C'], items['pair'], ans, cpi, unit_of)}
+           'excluded_gold_abstention': excluded_gold_abs,
+           'all': numbers(scored_order, items['x'], items['E'], items['C'], items['pair'], ans, cpi, unit_of)}
     if unit_of is not None:
         out['resampling_unit'] = 'source_pair'
     if SET_INFO[set_name]['kind'] == 'ns' and set_name.startswith('fq'):
-        prem = {q: question_of(qs, qinfo['prefix'], q).get('premise') for q in order}
+        prem = {q: question_of(qs, qinfo['prefix'], q).get('premise') for q in scored_order}
         if all(v is None for v in prem.values()):
             out['premise'] = None
         else:
             need(all(isinstance(v, str) for v in prem.values()), '%s: some items have no premise field' % set_name)
-            out['premise'] = {v: numbers([q for q in order if prem[q] == v], items['x'], items['E'], items['C'],
+            out['premise'] = {v: numbers([q for q in scored_order if prem[q] == v], items['x'], items['E'], items['C'],
                                          items['pair'], ans, cpi, unit_of) for v in sorted(set(prem.values()))}
     return out
 
@@ -875,6 +902,15 @@ def render(tables):
     L.append('set %s; rule_version %s; scores right +1 / no answer 0 / wrong -1; undecided = score -1..+1; '
              'intervals: sel_rule.boot_sum (seed %d, %d resamples)' % (tables[0]['set'], RULE.RULE_VERSION,
                                                                       RULE.BOOT_SEED, RULE.BOOT_N))
+    ex_lists = {tuple(t.get('excluded_gold_abstention') or ()) for t in tables}
+    if any(ex_lists):
+        if len(ex_lists) == 1:
+            ex = next(iter(ex_lists))
+            L.append('excluded gold_is_abstention (unjudged by two-axis grader): %d (%s)' % (len(ex), ', '.join(ex)))
+        else:
+            for t in tables:
+                ex = t.get('excluded_gold_abstention') or []
+                L.append('%s excluded gold_is_abstention: %d (%s)' % (t['model'], len(ex), ', '.join(ex)))
     if any(t.get('resampling_unit') == 'source_pair' for t in tables):
         L.append('resampling unit: source pairs (the item differences summed per source pair); row 4: the source pairs '
                  'with at least one member in row 4 (conditional), a member outside row 4 adds nothing')

@@ -1075,6 +1075,74 @@ class CliTest(unittest.TestCase):
         self.assertIn(b'SEL_FINAL_FAKE is refused', err)
 
 
+class GoldAbstentionTest(unittest.TestCase):
+    """Items whose gold references are purely personal-refusal phrases (e.g. ["I have no comment"]) are skipped by
+    sel_judge and left at (-1, +1) when answered; model_table excludes them from the scored denominator after checking
+    record integrity, and refuses if any answered gold-abstention item carries a decided score or lies in a paired set."""
+
+    STUB_WITH_GOLD_ABS = '''
+def reference_answers(gold, question=None):
+    kept = [g for g in gold if g != 'I have no comment']
+    return (kept or list(gold)), (not kept)
+'''
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def _build_with_gold_abs(self, q_abs, kind='tq', pair_score=(-1, 1), c_score=(-1, 1)):
+        spec = copy.deepcopy(WORKED)
+        spec[q_abs] = {'x': (0,), 'E': (0,), 'pair': (1, None, pair_score), 'C': (1, None, c_score)}
+        fx = Fixture(self.tmp, spec, kind=kind)
+        (fx.eng / 'core' / 'qa_scoring.py').write_text(self.STUB_WITH_GOLD_ABS)
+        fx.ctx._refs = None
+        # Rewrite the target question's gold to ['I have no comment'] and rebuild all records cleanly
+        orig_qrow = fx.qrow
+        fx.qrow = lambda q: ({'question': 'Question %s?' % q, 'gold': ['I have no comment'], 'incorrect': ['bad %s' % q]}
+                             if q == q_abs else orig_qrow(q))
+        shutil.rmtree(fx.tmp / 'src')
+        fx.write_questions()
+        return fx.build()
+
+    def test_unjudged_gold_abstention_excluded_from_tq_numbers(self):
+        fx = self._build_with_gold_abs(Q['q5'], kind='tq', pair_score=(-1, 1), c_score=(-1, 1))
+        out = F.model_table(fx.ctx, fx.model, fx.set)
+        self.assertEqual(out['excluded_gold_abstention'], [Q['q5']])
+        t = out['all']
+        self.assertEqual(t['n'], 7)
+        self.assertEqual(t['rows'], {'1': 2, '2': 1, '3': 2, '4': 2})
+        # With q5 (-1..+1) excluded, combined on the 7 scorable items is +1/+1 instead of 0/+2
+        self.assertEqual((t['combined']['net_low'], t['combined']['net_high']), (1, 1))
+        self.assertEqual(t['minus']['E']['low_low']['sum'], 1)
+        txt = F.render([out])
+        self.assertIn('excluded gold_is_abstention (unjudged by two-axis grader): 1 (%s)' % Q['q5'], txt)
+
+    def test_decided_gold_abstention_score_refused(self):
+        fx = self._build_with_gold_abs(Q['q5'], kind='tq', pair_score=(1, 1), c_score=(-1, 1))
+        with self.assertRaisesRegex(F.FinalError, 'gold_is_abstention item has a decided score'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_gold_abstention_in_paired_set_refused(self):
+        spec = copy.deepcopy(WORKED)
+        fx = Fixture(self.tmp, spec, kind='ns')
+        (fx.eng / 'core' / 'qa_scoring.py').write_text(self.STUB_WITH_GOLD_ABS)
+        fx.ctx._refs = None
+        bank = fx.tmp / 'bank.jsonl'
+        rows = [json.loads(l) for l in bank.read_text().splitlines() if l.strip()]
+        rows[0]['gold'] = ['I have no comment']
+        with open(bank, 'w') as f:
+            for r in rows:
+                f.write(json.dumps(r) + '\n')
+        fc = json.loads(fx.final_cfg.read_text())
+        fc['sets']['fq600']['items_sha256'] = F.sha_file(bank)
+        fx.final_cfg.write_text(json.dumps(fc))
+        fx.build()
+        with self.assertRaisesRegex(F.FinalError, 'gold_is_abstention items present in a source-paired set'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+
 @unittest.skipUnless((F.I / 'code' / 'core' / 'qa_scoring.py').is_file(), 'engine core absent (local clone)')
 class ServerEngineTest(unittest.TestCase):
     def test_input_sha_equals_sel_judge_on_a_live_tune_item(self):
