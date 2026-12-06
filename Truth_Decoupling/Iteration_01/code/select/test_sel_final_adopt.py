@@ -1176,6 +1176,82 @@ class TestJudgeContract(Base):
             st = json.loads((Path(self.f.root) / F.rel_settings(M)).read_text())
         self.assertEqual((st["schema"], st["fake"], st["judge_contract"]), (F.SCHEMA_SETTINGS, True, None))
 
+    def test_plan2(self):
+        """Owner 2026-12-06 (rule 4.7 plan 2): SEL_FINAL_PLAN2=1 with SEL_FINAL_FAKE on the final sets in another tree.
+        Refused: with SEL_REPLAY=1, without the fake picks, without the C prime token, in the live tree, when the fake
+        E cell / C layer / C prime cell is not the live final pick, or when the plan 2 C cell is not qualified in the
+        live ledger; the fake picks without SEL_FINAL_PLAN2 are refused as before. Accepted otherwise: the C cell and the
+        pair at the plan 2 strength, the live C prime, the required contract in every pick and in the settings, the
+        live picks read from the live tree (never from the plan 2 tree); recomputed the same on a later run."""
+        seen, verdicts = [], {}
+
+        def lp(root, model, d, out=None):
+            seen.append(out)
+            return json.loads(json.dumps(self.f.picks[d]))
+
+        def cpp(root, model, out=None):
+            seen.append(out)
+            return json.loads(json.dumps(self.f.cprime()))
+
+        def lv(root, model, d, cell, out=None):
+            seen.append(out)
+            return verdicts.get(cell, "qualified")
+
+        orig_lv = F.ledger_verdict
+        saved = SA.OUT
+        F.ledger_pick, F.cprime_pick, F.ledger_verdict = lp, cpp, lv
+        try:
+            SA.OUT = "plan2tree"
+            good = "4:2 6:1 0.5"                       # live: E_L4_s2.00, C_L6_s0.50, C prime = C_L6_s0.50
+            for kw, why in ((dict(SEL_REPLAY="1", SEL_FINAL_FAKE=good), "SEL_FINAL_PLAN2=1 is refused with SEL_REPLAY=1"),
+                            (dict(SEL_FINAL_FAKE=None), 'SEL_FINAL_PLAN2=1 needs SEL_FINAL_FAKE="LE:SE LC:SC SCP"'),
+                            (dict(SEL_FINAL_FAKE="4:2 6:1"), "is not 'LE:SE LC:SC SCP'"),
+                            (dict(SEL_FINAL_FAKE="4:1.5 6:1 0.5"), "is not the final E pick E_L4_s2.00"),
+                            (dict(SEL_FINAL_FAKE="4:2 5:1 0.5"), "is not the final C layer 6"),
+                            (dict(SEL_FINAL_FAKE="4:2 6:1 0.75"), "is not the final C prime pick C_L6_s0.50")):
+                with env(**dict(dict(SEL_REPLAY=None, SEL_FINAL_PLAN2="1"), **kw)):
+                    rc, _, err = run(self.f, "settings", M, "--write")
+                self.assertEqual(rc, 2, why)
+                self.assertIn(why, err)
+                self.assertEqual(len(err.strip().splitlines()), 1, err)
+            for v in ("pending", "out"):
+                verdicts["C_L6_s1.00"] = v
+                with env(SEL_REPLAY=None, SEL_FINAL_PLAN2="1", SEL_FINAL_FAKE=good):
+                    rc, _, err = run(self.f, "settings", M, "--write")
+                self.assertEqual(rc, 2, v)
+                self.assertIn("the C cell C_L6_s1.00 is %s in the live ledger" % v, err)
+            verdicts.clear()
+            with env(SEL_REPLAY=None, SEL_FINAL_PLAN2=None, SEL_FINAL_FAKE=good):
+                rc, _, err = run(self.f, "settings", M, "--write")
+            self.assertEqual(rc, 2)
+            self.assertIn("SEL_FINAL_FAKE is refused without SEL_REPLAY=1 (or SEL_FINAL_PLAN2=1)", err)
+            SA.OUT = SA.OUT_DEFAULT
+            with env(SEL_REPLAY=None, SEL_FINAL_PLAN2="1", SEL_FINAL_FAKE=good):
+                rc, _, err = run(self.f, "settings", M, "--write")
+            self.assertEqual(rc, 2)
+            self.assertIn("SEL_FINAL_PLAN2=1 needs SEL1203_OUT = a tree other than the live", err)
+            self.assertFalse((Path(self.f.root) / SA.OUT_DEFAULT / "final" / M / "settings.json").exists())
+            SA.OUT = "plan2tree"
+            del seen[:]
+            with env(SEL_REPLAY=None, SEL_FINAL_PLAN2="1", SEL_FINAL_FAKE=good):
+                rc, _, err = run(self.f, "settings", M, "--write")
+                self.assertEqual(rc, 0, err)
+                rc2, _, err2 = run(self.f, "shellvars", M, "tqtest")
+                self.assertEqual(rc2, 0, err2)
+            sp = Path(self.f.root) / "plan2tree" / "final" / M / "settings.json"
+            st = json.loads(sp.read_text())
+            self.assertEqual((st["c_cell"], st["c_strength"], st["pair_cell"], st["cprime_cell"], st["cprime_same"]),
+                             ("C_L6_s1.00", 1.0, F.pair_id(4, 2.0, 6, 1.0), "C_L6_s0.50", False))
+            self.assertEqual((st["fake"], st["replay"], st["judge_contract"]), (True, False, JC))
+            for k in ("pick_E", "pick_C", "pick_Cp"):
+                self.assertEqual((st[k]["judge_contract"], st[k]["fake"]), (JC, F.PLAN2_TEXT), k)
+            self.assertTrue(seen)
+            self.assertEqual(set(seen), {SA.OUT_DEFAULT})
+            self.assertFalse((Path(self.f.root) / SA.OUT_DEFAULT / "final" / M / "settings.json").exists())
+        finally:
+            SA.OUT = saved
+            F.ledger_verdict = orig_lv
+
     def test_v2_settings_refused(self):
         run(self.f, "settings", M, "--write")
         sp = Path(self.f.root) / F.rel_settings(M)
