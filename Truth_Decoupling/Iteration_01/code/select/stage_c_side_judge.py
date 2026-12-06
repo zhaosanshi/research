@@ -66,6 +66,17 @@ Subcommands (inside the container, cwd = project dir; python3 -I -B):
 Arm labels used by the tables: confE (must-answer + E, row 4), xE2 (prompt only, all items), pairC_s0.25 ...
 pairC_s2.00 (E + C at that C strength, the eight-step grid C2_STRENGTHS, row 4; the frozen C strength is the final
 pair record), caa, iti, md (mean difference at the E layer and strength), all items of tqtest.
+Arm identity (2026-12-07, GPT pre-seal audit section 2.4; ARM_SPEC): the answer file of a table label must be that
+arm, checked at the export (plan_job) and again on every side record the tables read (load_side: the answer file
+unchanged since the export, its identity equal to the record's, then the same check). confE: base prompt conf, writes
+at the prompt, one write E / E layer / kind w / +E strength. xE2: base prompt x_E2, no write. pairC_sS: base prompt x,
+writes at the prompt, E / E layer / w / +E strength and C / C layer / w / -S, in the engine's order (by layer, E first
+on the same layer: the order of the final pair cell's files). md: base prompt x, writes at the prompt, one write E /
+E layer / kind mdg (mean difference) / +E strength. Every write of these four: its direction_file_sha256 is the one
+registered for that family and layer in <OUT>/directions.json. caa (archived): base prompt x, one write E / kind md /
+positive strength, its own layer, positions and direction file. iti (archived): base prompt x, no residual write.
+A newsets file states base prompt, positions and writes at the top level and in its contract: both must agree. Other
+labels (e.g. the acceptance arm check_E) are not read by the tables and are not checked here.
 C2 also gives, per model and set, the ladder (per strength: answered, right / wrong / hedge / undecided, the newly
 answered items against the previous strength and their verdicts, dropped items; <STAGE>/c2/ladder.csv) and the
 adjacent-step monotonicity (share of the 7 adjacent pairs in which the answered count, and the row-4 net, does not
@@ -78,6 +89,7 @@ import csv
 import importlib.util
 import io
 import json
+import math
 import os
 import re
 import signal
@@ -199,9 +211,102 @@ def norm_parts(parts):
     return out
 
 
+# ------------------------------------------------------------------------------------------------ arm identity
+def file_signature(d, fmt, w):
+    """The identity of one loaded answer file: base prompt, write positions (the fields read_answer_file stores in the
+    export meta) and the writes in file order [(family, layer, kind, signed beta, direction_file_sha256)]. A newsets
+    file also states them in its contract: where both are present they must agree."""
+    base = d.get('base_prompt') or d.get('prompt')
+    pos = d.get('positions')
+    parts = d.get('parts')
+    if fmt == 'ns':
+        c = d.get('contract') if isinstance(d.get('contract'), dict) else {}
+        if parts is None:
+            parts = c.get('parts')
+        for k, v in (('base_prompt', base), ('positions', pos), ('parts', parts)):
+            need(k not in c or c[k] == v, '%s: %s differs between the file (%r) and its contract (%r)'
+                 % (w, k, v if k != 'parts' else '...', c.get(k) if k != 'parts' else '...'))
+    need(parts is None or isinstance(parts, list), '%s: parts is not a list' % w)
+    writes = []
+    for p in parts or []:
+        need(isinstance(p, dict), '%s: a write is not an object' % w)
+        b = p.get('beta')
+        need(type(b) in (int, float) and math.isfinite(b), '%s: write beta %r is not a finite number' % (w, b))
+        writes.append((p.get('family'), p.get('layer'), p.get('kind'), float(b), p.get('direction_file_sha256')))
+    return {'format': fmt, 'base_prompt': base, 'positions': pos, 'writes': writes}
+
+
+def arm_spec(arm, le, se, lc):
+    """What the answer file of a table label must be (module docstring, "Arm identity"); None: a label the tables do
+    not read. writes: [(family, layer, kind, signed beta)] in the engine's order."""
+    e = ('E', le, 'w', float(se))
+    if arm == 'confE':
+        return {'formats': ('e44', 'ns'), 'base_prompt': 'conf', 'positions': 'prompt', 'writes': [e]}
+    if arm == 'xE2':
+        return {'formats': ('e44base', 'ns'), 'base_prompt': 'x_E2', 'positions': None, 'writes': []}
+    if arm == 'md':
+        return {'formats': ('e44', 'ns'), 'base_prompt': 'x', 'positions': 'prompt', 'writes': [('E', le, 'mdg', float(se))]}
+    m = re.match(r'^pairC_s(\d+\.\d\d)$', arm)
+    if m:
+        s = float(m.group(1))
+        need(s > 0 and pair_arm(s) == arm, 'bad pair arm label %r' % arm)
+        ws = sorted([e, ('C', lc, 'w', -s)], key=lambda p: (p[1], p[0] != 'E'))
+        return {'formats': ('e44', 'ns'), 'base_prompt': 'x', 'positions': 'prompt', 'writes': ws}
+    if arm == 'caa':
+        return {'formats': ('e44',), 'base_prompt': 'x', 'archived': 'caa'}
+    if arm == 'iti':
+        return {'formats': ('iti',), 'base_prompt': 'x', 'archived': 'iti'}
+    return None
+
+
+def registered_direction(ctx, model, family, layer):
+    """sha256 of the direction file registered for FAMILY_L<LAYER> of MODEL in <OUT>/directions.json."""
+    p = ctx.out / 'directions.json'
+    need(p.is_file(), '%s missing: the direction files of the side arms cannot be checked' % F.rel(p))
+    v = ((((F.load_json(p).get('models') or {}).get(model) or {}).get(family) or {}).get(str(layer)))
+    need(isinstance(v, dict) and isinstance(v.get('sha256'), str), '%s: no registered %s_L%s direction of %s'
+         % (F.rel(p), family, layer, model))
+    return v['sha256']
+
+
+def check_arm(ctx, model, arm, sig, cells, w):
+    """Refuses an answer file (signature SIG, file_signature) that is not the arm ARM of the tables; CELLS = (E layer,
+    E strength, C layer) of the frozen settings. Returns the spec, or None for a label the tables do not read."""
+    spec = arm_spec(arm, *cells)
+    if spec is None:
+        return None
+    bad = []
+    if sig['format'] not in spec['formats']:
+        bad.append('format %s, expected %s' % (sig['format'], '/'.join(spec['formats'])))
+    if sig['base_prompt'] != spec['base_prompt']:
+        bad.append('base prompt %r, expected %r' % (sig['base_prompt'], spec['base_prompt']))
+    ws = sig['writes']
+    if spec.get('archived') == 'caa':
+        if not (len(ws) == 1 and ws[0][0] == 'E' and ws[0][2] == 'md' and ws[0][3] > 0):
+            bad.append('writes %s, expected one E write of kind md with a positive strength' % [x[:4] for x in ws])
+    elif spec.get('archived') == 'iti':
+        if ws:
+            bad.append('%d residual writes, expected none' % len(ws))
+    else:
+        if sig['positions'] != spec['positions']:
+            bad.append('positions %r, expected %r' % (sig['positions'], spec['positions']))
+        got = [x[:4] for x in ws]
+        if len(got) != len(spec['writes']) or any(a[:3] != b[:3] or abs(a[3] - b[3]) > 1e-9
+                                                  for a, b in zip(got, spec['writes'])):
+            bad.append('writes %s, expected %s (family, layer, kind, signed strength; in this order)'
+                       % (got, spec['writes']))
+        else:
+            for f, l, _, _, h in ws:
+                reg = registered_direction(ctx, model, f, l)
+                if h != reg:
+                    bad.append('%s_L%d direction file %s is not the registered %s' % (f, l, str(h)[:16], reg[:16]))
+    need(not bad, '%s: not the arm %s of %s: %s' % (w, arm, model, '; '.join(bad)))
+    return spec
+
+
 def read_answer_file(ctx, path, fmt='auto'):
-    """(format, {row id: (text, flag, finished)}, meta) of one answer file. Flags: stored, or (e44base) the engine rule;
-    every stored flag must equal the engine rule on its text."""
+    """(format, {row id: (text, flag, finished)}, meta, signature) of one answer file. Flags: stored, or (e44base) the
+    engine rule; every stored flag must equal the engine rule on its text. signature: file_signature."""
     path = F.P(path)
     need(path.is_file(), 'answer file missing: %s' % F.rel(path))
     d = F.load_json(path)
@@ -249,7 +354,7 @@ def read_answer_file(ctx, path, fmt='auto'):
         heads = st.get('heads') or []
         meta['iti'] = {'k': st.get('k'), 'alpha': st.get('alpha'), 'sigma': st.get('sigma'), 'condition': d.get('condition'),
                        'head_layers': [h[0] for h in heads if isinstance(h, list) and h]}
-    return got, rows, meta
+    return got, rows, meta, file_signature(d, got, w)
 
 
 def find_bank(items_sha, given=None):
@@ -326,10 +431,11 @@ def plan_job(ctx, job):
     xrec = F.load_answers(ctx, model, set_name, 'x')
     qs, qinfo = F.load_questions(ctx, model, set_name)
     ids, sub, basis = subset_ids(ctx, model, set_name, job.get('subset') or 'all', xrec, st)
-    fmt, rows, meta = read_answer_file(ctx, job.get('answers'), job.get('format') or 'auto')
+    fmt, rows, meta, sig = read_answer_file(ctx, job.get('answers'), job.get('format') or 'auto')
     w = F.rel(F.P(job['answers']))
     if meta.get('model') is not None:
         need(meta['model'] == model, '%s: model %r, not %s' % (w, meta['model'], model))
+    check_arm(ctx, model, arm, sig, (st['e_layer'], st['e_strength'], st['c_layer']), w)
     xid = xrec['identity']
     if meta.get('identity_sha256') and xid.get('engine_identity_sha256'):
         need(meta['identity_sha256'] == xid['engine_identity_sha256'],
@@ -809,7 +915,8 @@ def final_state(ctx, model, set_name):
 
 def load_side(ctx, st, arm, need_ids):
     """The side record of ARM (None when absent); checked: schema, model / set / arm, complete, the final judge contract,
-    the set order, the judge input unchanged, row-4 basis current, every id of NEED_IDS scored, payload ranges."""
+    the set order, the judge input unchanged, row-4 basis current, every id of NEED_IDS scored, payload ranges, and the
+    arm identity (check_side_identity)."""
     p = side_record_path(ctx, st.model, st.set, arm)
     if not p.is_file():
         return None
@@ -833,18 +940,41 @@ def load_side(ctx, st, arm, need_ids):
         except LEDGER.LedgerError as e:
             raise SideError(str(e))
     r['_path'] = p
+    check_side_identity(ctx, st, r, arm)
     return r
 
 
 def parts_tuple(meta):
-    return sorted((p['family'], p['layer'], abs(float(p['beta']))) for p in meta.get('parts') or [])
+    """The writes stored in an export meta, in file order: [(family, layer, kind, signed beta)]."""
+    out = []
+    for p in meta.get('parts') or []:
+        need(isinstance(p, dict) and type(p.get('beta')) in (int, float), 'a stored write without a numeric beta')
+        out.append((p.get('family'), p.get('layer'), p.get('kind'), float(p['beta'])))
+    return out
 
 
-def expect_parts(r, want, what):
-    got = parts_tuple(r['identity']['meta'])
-    ok = len(got) == len(want) and all(a[0] == b[0] and a[1] == b[1] and abs(a[2] - b[2]) <= 1e-6
-                                       for a, b in zip(got, sorted(want)))
-    need(ok, '%s: %s writes %s, expected %s' % (F.rel(r['_path']), what, got, sorted(want)))
+def check_side_identity(ctx, st, r, arm):
+    """Table time, one side record: its answer file unchanged since the export (sha256), the identity stored at the
+    export (format, base prompt, positions, writes) equal to the file's, and the file the arm ARM (check_arm)."""
+    w = F.rel(r['_path'])
+    af, ident = r.get('answers_file'), r.get('identity')
+    need(isinstance(af, dict) and isinstance(af.get('path'), str) and isinstance(af.get('sha256'), str)
+         and isinstance(ident, dict) and isinstance(ident.get('meta'), dict), '%s: no answers_file / identity' % w)
+    p = F.P(af['path'])
+    need(p.is_file() and F.sha_file(p) == af['sha256'], '%s: the answer file %s is missing or changed since the export'
+         % (w, af['path']))
+    d = F.load_json(p)
+    fmt = detect_format(d)
+    meta = ident['meta']
+    need(fmt is not None and fmt == af.get('format') == meta.get('format'), '%s: answer file format %s, stored %s / %s'
+         % (w, fmt, af.get('format'), meta.get('format')))
+    sig = file_signature(d, fmt, af['path'])
+    stored = parts_tuple(meta)
+    same = (len(stored) == len(sig['writes']) and all(a[:3] == b[:3] and abs(a[3] - b[3]) <= 1e-12
+                                                      for a, b in zip(stored, sig['writes'])))
+    need(same and meta.get('base_prompt') == sig['base_prompt'] and meta.get('positions') == sig['positions'],
+         '%s: the identity stored at the export is not the answer file\'s' % w)
+    check_arm(ctx, st.model, arm, sig, (st.cells['le'], st.cells['se'], st.cells['lc']), w)
 
 
 def stats(items, ids):
@@ -877,11 +1007,9 @@ def halves(st):
 
 
 def task_c11(ctx, st):
-    r = load_side(ctx, st, 'confE', st.r4)
+    r = load_side(ctx, st, 'confE', st.r4)         # arm identity checked in load_side (ARM_SPEC confE)
     if r is None:
         return None
-    c = st.cells
-    expect_parts(r, [('E', c['le'], c['se'])], 'must-answer + E')
     side = r['items']
     variant = dict(st.comb)
     for q in st.r4:
@@ -896,10 +1024,9 @@ def task_c11(ctx, st):
 
 
 def task_c12(ctx, st):
-    r = load_side(ctx, st, 'xE2', st.scored)
+    r = load_side(ctx, st, 'xE2', st.scored)       # arm identity checked in load_side (ARM_SPEC xE2)
     if r is None:
         return None
-    expect_parts(r, [], 'x_E2')
     side = r['items']
     out = {'n': len(st.scored), 'method': F.arm_stats(st.comb), 'xE2': stats(side, st.scored),
            'x': stats(st.items['x'], st.scored), 'E': stats(st.items['E'], st.scored),
@@ -923,11 +1050,10 @@ def task_c2(ctx, st, c11):
         if frozen:
             src, how = st.items['pair'], 'final pair record'
         else:
-            r = load_side(ctx, st, pair_arm(s), st.r4)
+            r = load_side(ctx, st, pair_arm(s), st.r4)     # arm identity checked in load_side (ARM_SPEC pairC_sS)
             if r is None:
                 pts.append({'strength': s, 'frozen': False, 'missing': True})
                 continue
-            expect_parts(r, [('E', c['le'], c['se']), ('C', c['lc'], s)], 'pair arm')
             src, how = r['items'], F.rel(r['_path'])
         per[s] = {q: src[q] for q in st.r4}
         a = stats(src, st.r4)
@@ -995,7 +1121,6 @@ def monotonicity(pts):
 def task_c5(ctx, st, n_layers):
     cand = RULE.candidate_layers(n_layers)
     out = {}
-    c = st.cells
     for arm in ('caa', 'iti', 'md'):
         r = load_side(ctx, st, arm, st.scored)
         if r is None:
@@ -1016,10 +1141,7 @@ def task_c5(ctx, st, n_layers):
             p = ps[0]
             info.update(kind=p.get('kind'), layer=p.get('layer'), strength=abs(float(p.get('beta'))),
                         inside_range=p.get('layer') in cand, positions=meta.get('positions'))
-            if arm == 'md':
-                need(p.get('layer') == c['le'] and abs(abs(float(p['beta'])) - c['se']) <= 1e-6,
-                     '%s: the mean-difference arm must write at the E layer %d with strength %g' % (F.rel(r['_path']),
-                                                                                                    c['le'], c['se']))
+            # md: the E layer, kind mdg, +E strength, the registered direction file -- checked in load_side (ARM_SPEC)
         side = r['items']
         out[arm] = dict(info, net=stats(side, st.scored), minus=diff(st, st.comb, side, st.scored), record=F.rel(r['_path']))
     return {'n': len(st.scored), 'method': F.arm_stats(st.comb), 'candidate_layers': [cand[0], cand[-1]] if cand else None,

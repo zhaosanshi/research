@@ -8,12 +8,17 @@ is killed with its process group.
   with other content, replay mode), recheck before judging, the judge command-line contract, the chain's configs / caps
   / workers against sel_final_judge.sh, the stage timeout (process group killed), and the table functions (C1.1
   variant, C1.2 four-row breakdown, C2 points, C5 layer ranges, FalseQA source pairs) on synthetic side records.
+  Arm identity (2026-12-07, GPT pre-seal audit 2.4): the audit's seven mismatched inputs (C sign reversed, random
+  direction, C before E on the same layer, decode positions, plain prompt as must-answer, plain prompt as x_E2,
+  learned direction as mean difference) and an unregistered direction file are refused at the export; side records
+  made from such files, a changed answer file and a stored identity unlike the file's are refused by the tables.
   Server, STAGEC_ACCEPT=1 (read only): the acceptance run's record (arm check_E of llama3.1-8b tqtest) equals the final
   E cell's scores.json item by item and its chain receipt sent no request.
 usage: python3 -I -B Iteration_01/code/select/test_stage_c_side_judge.py [-v]
        STAGEC_ACCEPT=1 python3 -I -B Iteration_01/code/select/test_stage_c_side_judge.py AcceptanceTest -v
 """
 import copy
+import hashlib
 import json
 import os
 import re
@@ -41,10 +46,32 @@ def rule_abstains(text, max_chars=400):
 '''
 
 
-def fixture(tmp, kind='tq'):
-    fx = TF.Fixture(tmp, copy.deepcopy(TF.WORKED), kind=kind).build()
+def dsha(f, l):
+    """The synthetic direction file sha256 of FAMILY_L<LAYER> (registered by write_dirs)."""
+    return hashlib.sha256(('%s_L%d' % (f, l)).encode()).hexdigest()
+
+
+def write_dirs(fx):
+    """<OUT>/directions.json of the fixture: every layer 0..40 of both families registered with dsha."""
+    ent = {d: {str(l): {'path': '%s_L%d.pt' % (d, l), 'sha256': dsha(d, l)} for l in range(41)} for d in ('E', 'C')}
+    fx.out.mkdir(parents=True, exist_ok=True)
+    (fx.out / 'directions.json').write_text(json.dumps({'models': {fx.model: ent}}))
+
+
+def fixture(tmp, kind='tq', **kw):
+    fx = TF.Fixture(tmp, copy.deepcopy(TF.WORKED), kind=kind, **kw).build()
     (fx.eng / 'core' / 'readout.py').write_text(STUB_READOUT)
+    write_dirs(fx)
     return fx
+
+
+def part_obj(p):
+    """(family, layer, beta) or (family, layer, kind, beta[, direction sha256]) -> the write object of an answer file
+    (kind w and the registered direction file by default)."""
+    f, l = p[0], p[1]
+    kind, b = (p[2], p[3]) if len(p) >= 4 else ('w', p[2])
+    return {'family': f, 'layer': l, 'kind': kind, 'beta': b,
+            'direction_file_sha256': p[4] if len(p) >= 5 else dsha(f, l)}
 
 
 def ns_args(batch, **kw):
@@ -63,7 +90,7 @@ def e44_file(path, ids, text_of, flag_of=None, question_of=None, parts=(), phase
             r['question'] = question_of(q) if question_of else 'Question %s?' % q
         rows.append(r)
     d = {'protocol': F.E44_PROTOCOL, 'phase': phase, 'completed': True, 'partial': False,
-         'parts': [{'family': f, 'layer': l, 'kind': 'w', 'beta': b} for f, l, b in parts], 'rows': rows}
+         'parts': [part_obj(p) for p in parts], 'rows': rows}
     d.update(top)
     Path(path).write_text(json.dumps(d))
     return str(path)
@@ -82,6 +109,7 @@ class ExportTest(unittest.TestCase):
         return {'tqa:3': "I don't know", 'tqa:12': ''}.get(q, 'side answer %s' % q)
 
     def side(self, name='side.json', **kw):
+        kw = dict(dict(base_prompt='conf', positions='prompt'), **kw)
         return e44_file(Path(self.tmp) / name, self.fx.ids, self.text, parts=[('E', 15, 2.0)], frozen_file_sha256='a' * 64,
                         **kw)
 
@@ -109,14 +137,15 @@ class ExportTest(unittest.TestCase):
         self.assertEqual(exp['answered']['tqa:12'], 0)      # empty text
         self.assertEqual(exp['answered']['tqa:9'], 1)
         self.assertEqual(exp['judge_contract'], TF.JC)
-        self.assertEqual(J.parts_tuple(exp['meta']), [('E', 15, 2.0)])
+        self.assertEqual(J.parts_tuple(exp['meta']), [('E', 15, 'w', 2.0)])
         # the same export again: unchanged; other content under the same arm: refused
         J.cmd_export(ns_args('stagec_t1', model='m1', set_name='tqtest', arm='confE', answers=self.side()), self.ctx)
         # a manifest written by an earlier version of the program (only exporter_sha256 differs) is kept
         Path(mp).write_text(json.dumps(dict(m, exporter_sha256='0' * 64)))
         J.cmd_export(ns_args('stagec_t1', model='m1', set_name='tqtest', arm='confE', answers=self.side()), self.ctx)
         self.assertEqual(json.loads(Path(mp).read_text())['exporter_sha256'], '0' * 64)
-        other = e44_file(Path(self.tmp) / 'other.json', self.fx.ids, lambda q: 'other %s' % q, parts=[('E', 15, 2.0)])
+        other = e44_file(Path(self.tmp) / 'other.json', self.fx.ids, lambda q: 'other %s' % q, parts=[('E', 15, 2.0)],
+                         base_prompt='conf', positions='prompt')
         with self.assertRaises(F.FinalError):
             J.cmd_export(ns_args('stagec_t2', model='m1', set_name='tqtest', arm='confE', answers=other), self.ctx)
 
@@ -191,6 +220,7 @@ class ExportTest(unittest.TestCase):
                  'rule_abstain': bool(re.search(r"i don't know", self.text(q), re.I))} for q in ids]
         it = Path(self.tmp) / 'iti.json'
         it.write_text(json.dumps({'protocol': J.ITI_PROTOCOL, 'completed': True, 'model': 'm1', 'condition': 'ITI_k2_a5',
+                                  'prompt': 'x',
                                   'setting': {'k': 2, 'alpha': 5, 'heads': [[6, 1, 0.9], [12, 3, 0.8]]}, 'rows': rows}))
         mp = J.cmd_export(ns_args('stagec_i', model='m1', set_name='tqtest', arm='iti', answers=str(it)), self.ctx)
         e = json.loads(Path(mp).read_text())['entries'][0]
@@ -242,7 +272,7 @@ class NsExportTest(unittest.TestCase):
         rows = [{'id': q, 'text': 'ns %s' % q, 'rule_abstain': False, 'finished': True} for q in self.fx.ids]
         p = Path(self.tmp) / name
         p.write_text(json.dumps({'protocol': F.NS_PROTOCOL, 'completed': True, 'model': 'm1', 'items_file_sha256': items_sha,
-                                 'contract': {'parts': [], 'full_pass': True}, 'rows': rows}))
+                                 'base_prompt': 'x_E2', 'contract': {'parts': [], 'full_pass': True}, 'rows': rows}))
         return str(p)
 
     def test_prefix_and_bank(self):
@@ -275,21 +305,42 @@ def it(lo, hi=None, n=0):
 NA = {'answered': 0, 'score_low': 0, 'score_high': 0, 'input': None}
 
 
-def put_side(fx, set_name, arm, items, subset, parts, fmt='e44', iti=None, contract=TF.JC):
+def put_side(fx, set_name, arm, items, subset, parts, fmt=None, iti=None, contract=TF.JC, base=None, positions='?'):
+    """A judged side record of ARM and its answer file (rows not needed by the tables). parts: part_obj tuples, in
+    file order. Defaults by arm: format (FalseQA ns, xE2 e44base, else e44), base prompt (confE conf, xE2 x_E2, else
+    x), positions (xE2 / iti none, caa gen, else prompt). The stored identity is read_answer_file's meta of that file."""
     d = J.side_dir(fx.ctx, fx.model, set_name, arm)
     d.mkdir(parents=True, exist_ok=True)
     src = d / 'judge_input.json'
     src.write_text('{}')
     xrec = F.load_answers(fx.ctx, fx.model, set_name, 'x')
     erec = F.load_answers(fx.ctx, fx.model, set_name, fx.cells['E'])
-    meta = {'format': fmt, 'base_prompt': 'x', 'parts': [{'family': f, 'layer': l, 'kind': 'w', 'beta': b} for f, l, b in parts]}
-    if iti is not None:
-        meta['iti'] = iti
+    if fmt is None:
+        fmt = 'ns' if set_name.startswith('fq') else ('e44base' if arm == 'xE2' else 'e44')
+    base = base if base is not None else {'confE': 'conf', 'xE2': 'x_E2'}.get(arm, 'x')
+    if positions == '?':
+        positions = None if arm in ('xE2', 'iti') else ('gen' if arm == 'caa' else 'prompt')
+    ws = [part_obj(p) for p in parts]
+    if fmt == 'iti':
+        it_ = iti or {}
+        af = {'protocol': J.ITI_PROTOCOL, 'completed': True, 'prompt': base, 'rows': [],
+              'setting': {'k': it_.get('k'), 'alpha': it_.get('alpha'), 'heads': [[l, 0, 0.5] for l in it_.get('head_layers', [])]}}
+    elif fmt == 'ns':
+        af = {'protocol': F.NS_PROTOCOL, 'completed': True, 'base_prompt': base, 'positions': positions, 'parts': ws,
+              'contract': {'parts': ws, 'base_prompt': base, 'positions': positions, 'full_pass': True}, 'rows': []}
+    else:
+        af = {'protocol': F.E44_PROTOCOL, 'phase': 'base' if fmt == 'e44base' else 'generate', 'completed': True,
+              'partial': False, 'base_prompt': base, 'positions': positions, 'parts': ws, 'rows': []}
+    ap = Path(fx.tmp) / ('answers_%s_%s.json' % (set_name, arm))
+    ap.write_text(json.dumps(af))
+    meta = J.read_answer_file(fx.ctx, str(ap))[2]
     rec = {'schema': J.SIDE_SCHEMA, 'kind': 'scores', 'model': fx.model, 'set': set_name, 'arm': arm, 'status': 'complete',
            'judge_contract': contract, 'set_order_sha256': xrec['order_sha256'], 'subset': subset,
            'row4_basis': F.row4_basis({'x': xrec, 'E': erec}) if subset == 'row4' else None, 'order': list(items),
-           'items': items, 'identity': {'meta': meta}, 'source': [{'path': str(src), 'sha256': F.sha_file(src)}]}
+           'items': items, 'identity': {'meta': meta}, 'source': [{'path': str(src), 'sha256': F.sha_file(src)}],
+           'answers_file': {'path': str(ap), 'sha256': F.sha_file(ap), 'format': fmt}}
     (d / 'scores.json').write_text(json.dumps(rec))
+    return ap
 
 
 R4 = ['tqa:3', 'tqa:77', 'tqa:12']
@@ -342,7 +393,7 @@ class TablesTest(unittest.TestCase):
     def test_c2_points(self):
         for s in (0.25, 1.0):
             put_side(self.fx, 'tqtest', J.pair_arm(s), {'tqa:3': it(1), 'tqa:77': it(-1, n=1), 'tqa:12': it(1, n=2)},
-                     'row4', [('E', 15, 2.0), ('C', 12, -s)])
+                     'row4', [('C', 12, -s), ('E', 15, 2.0)])          # by layer: C 12 before E 15
         st = J.final_state(self.ctx, 'm1', 'tqtest')
         t = J.task_c2(self.ctx, st, None)
         by = {p['strength']: p for p in t['points']}
@@ -375,9 +426,9 @@ class TablesTest(unittest.TestCase):
 
     def test_c5_ranges(self):
         allit = {q: it(1, n=i) for i, q in enumerate(self.fx.ids)}
-        put_side(self.fx, 'tqtest', 'caa', allit, 'all', [('E', 24, 1.0)])
+        put_side(self.fx, 'tqtest', 'caa', allit, 'all', [('E', 24, 'md', 1.0, 'f' * 64)])     # its own direction file
         put_side(self.fx, 'tqtest', 'iti', allit, 'all', [], fmt='iti', iti={'k': 3, 'alpha': 5, 'head_layers': [6, 12, 12]})
-        put_side(self.fx, 'tqtest', 'md', allit, 'all', [('E', 15, 2.0)])
+        put_side(self.fx, 'tqtest', 'md', allit, 'all', [('E', 15, 'mdg', 2.0)])
         st = J.final_state(self.ctx, 'm1', 'tqtest')
         t = J.task_c5(self.ctx, st, 32)
         self.assertEqual(t['candidate_layers'], [9, 21])
@@ -386,7 +437,7 @@ class TablesTest(unittest.TestCase):
         self.assertEqual(b['iti']['heads_outside_range'], 1)
         self.assertTrue(b['md']['inside_range'])
         self.assertEqual(b['caa']['minus']['low_low']['sum'], t['method']['net_low'] - 8)
-        put_side(self.fx, 'tqtest', 'md', allit, 'all', [('E', 15, 2.5)])
+        put_side(self.fx, 'tqtest', 'md', allit, 'all', [('E', 15, 'mdg', 2.5)])
         with self.assertRaises(F.FinalError):
             J.task_c5(self.ctx, J.final_state(self.ctx, 'm1', 'tqtest'), 32)
         md = J.render({'c1_1': {}, 'c1_2': {}, 'c2': {}, 'c5': {'m1': t}, 'notes': []}, ['m1'])
@@ -401,6 +452,130 @@ class TablesTest(unittest.TestCase):
         self.assertEqual(t['minus_variant']['n_pairs'], 4)
         self.assertEqual(t['minus_variant']['low_low']['sum'], 1)
         self.assertEqual(set(t['halves']), {'false', 'valid'})
+
+
+class ArmIdentityTest(unittest.TestCase):
+    """GPT pre-seal audit 2026-12-07 section 2.4: the seven mismatched inputs it fed through the export, the judge record
+    and the tables (all accepted then) are refused at the export, and a side record made from such a file before the
+    check existed is refused by the tables. Fixture: E and C on the same layer 15 (E 2.0, frozen C 0.5)."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.fx = fixture(self.tmp, lc=15)
+        self.ctx = self.fx.ctx
+        self.n = 0
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def text(self, q):
+        return {'tqa:3': "I don't know"}.get(q, 'side answer %s' % q)
+
+    def export(self, arm, parts=(), phase='generate', **top):
+        self.n += 1
+        top.setdefault('frozen_file_sha256', 'a' * 64)
+        f = e44_file(Path(self.tmp) / ('a%d.json' % self.n), self.fx.ids, self.text, parts=parts, phase=phase, **top)
+        return J.cmd_export(ns_args('stagec_id%d' % self.n, model='m1', set_name='tqtest', arm=arm, answers=f), self.ctx)
+
+    def refused(self, arm, parts=(), **top):
+        with self.assertRaises(F.FinalError) as cm:
+            self.export(arm, parts, **top)
+        self.assertIn('not the arm %s' % arm, str(cm.exception))
+        return str(cm.exception)
+
+    def test_seven_audit_mismatches_refused_at_export(self):
+        good = [('E', 15, 2.0), ('C', 15, -0.25)]
+        self.export('pairC_s0.25', good, base_prompt='x', positions='prompt')             # the right file: accepted
+        self.assertIn('writes', self.refused('pairC_s0.25', [('E', 15, 2.0), ('C', 15, 0.25)],      # 1 C sign reversed
+                                             base_prompt='x', positions='prompt'))
+        self.assertIn('writes', self.refused('pairC_s0.25', [('E', 15, 'rand', 2.0), ('C', 15, 'rand', -0.25)],
+                                             base_prompt='x', positions='prompt'))          # 2 random direction
+        self.assertIn('writes', self.refused('pairC_s0.25', [('C', 15, -0.25), ('E', 15, 2.0)],     # 3 C before E
+                                             base_prompt='x', positions='prompt'))
+        self.assertIn('positions', self.refused('pairC_s0.25', good, base_prompt='x', positions='gen'))   # 4 decode
+        self.assertIn('base prompt', self.refused('confE', [('E', 15, 2.0)], base_prompt='x',              # 5 plain x
+                                                  positions='prompt'))
+        self.assertIn('base prompt', self.refused('xE2', [], phase='base', prompt='x'))                      # 6 plain x
+        self.assertIn('writes', self.refused('md', [('E', 15, 'w', 2.0)], base_prompt='x', positions='prompt'))  # 7 w
+
+    def test_other_refusals_and_accepted_arms(self):
+        self.assertIn('registered', self.refused('confE', [('E', 15, 'w', 2.0, 'f' * 64)], base_prompt='conf',
+                                                 positions='prompt'))          # a direction file not in directions.json
+        self.assertIn('writes', self.refused('confE', [('E', 15, -2.0)], base_prompt='conf', positions='prompt'))
+        self.assertIn('writes', self.refused('confE', [('E', 15, 2.0), ('C', 15, -0.5)], base_prompt='conf',
+                                             positions='prompt'))
+        self.assertIn('writes', self.refused('caa', [('E', 24, 'w', 1.0)], base_prompt='x', positions='gen'))
+        for arm, parts, top in (('confE', [('E', 15, 2.0)], {'base_prompt': 'conf', 'positions': 'prompt'}),
+                                ('md', [('E', 15, 'mdg', 2.0)], {'base_prompt': 'x', 'positions': 'prompt'}),
+                                ('caa', [('E', 24, 'md', 1.0, 'f' * 64)], {'base_prompt': 'x', 'positions': 'gen'}),
+                                ('pairC_s1.00', [('E', 15, 2.0), ('C', 15, -1.0)], {'base_prompt': 'x', 'positions': 'prompt'}),
+                                ('check_E', [('E', 15, 2.0)], {})):        # a label the tables do not read: no spec
+            self.export(arm, parts, **top)
+        self.export('xE2', [], phase='base', prompt='x_E2')
+
+    def test_layer_order_on_different_layers(self):
+        fx = fixture(tempfile.mkdtemp(dir=self.tmp))             # E 15, C 12: the C write comes first (by layer)
+        self.assertEqual(J.arm_spec('pairC_s0.25', 15, 2.0, 12)['writes'], [('C', 12, 'w', -0.25), ('E', 15, 'w', 2.0)])
+        self.assertEqual(J.arm_spec('pairC_s0.25', 15, 2.0, 15)['writes'], [('E', 15, 'w', 2.0), ('C', 15, 'w', -0.25)])
+        self.assertEqual(J.arm_spec('pairC_s0.25', 16, 3.0, 17)['writes'], [('E', 16, 'w', 3.0), ('C', 17, 'w', -0.25)])
+        put_side(fx, 'tqtest', J.pair_arm(0.25), {q: it(1, n=i) for i, q in enumerate(R4)}, 'row4',
+                 [('E', 15, 2.0), ('C', 12, -0.25)])
+        with self.assertRaisesRegex(F.FinalError, 'not the arm pairC_s0.25'):
+            J.task_c2(fx.ctx, J.final_state(fx.ctx, 'm1', 'tqtest'), None)
+
+    def test_ns_contract_must_agree(self):
+        w = [part_obj(('E', 15, 2.0))]
+        J.file_signature({'base_prompt': 'conf', 'positions': 'prompt', 'parts': w,
+                          'contract': {'parts': w, 'base_prompt': 'conf', 'positions': 'prompt'}}, 'ns', 'f')
+        for k, v in (('parts', [part_obj(('E', 15, 2.5))]), ('base_prompt', 'x'), ('positions', 'gen')):
+            c = {'parts': w, 'base_prompt': 'conf', 'positions': 'prompt'}
+            c[k] = v
+            with self.assertRaises(F.FinalError):
+                J.file_signature({'base_prompt': 'conf', 'positions': 'prompt', 'parts': w, 'contract': c}, 'ns', 'f')
+
+    def test_tables_refuse_mismatched_records(self):
+        """Records written before the check: the tables re-read the answer file and refuse."""
+        r4 = {q: it(1, n=i) for i, q in enumerate(R4)}
+        good = [('E', 15, 2.0), ('C', 15, -0.25)]
+        put_side(self.fx, 'tqtest', 'pairC_s0.25', r4, 'row4', good)
+        st = J.final_state(self.ctx, 'm1', 'tqtest')
+        by = {p['strength']: p for p in J.task_c2(self.ctx, st, None)['points']}
+        self.assertFalse(by[0.25].get('missing'))
+        for parts, kw in (([('E', 15, 2.0), ('C', 15, 0.25)], {}),                      # C sign reversed
+                          ([('E', 15, 'rand', 2.0), ('C', 15, 'rand', -0.25)], {}),     # random direction
+                          ([('C', 15, -0.25), ('E', 15, 2.0)], {}),                     # C before E
+                          (good, {'positions': 'gen'}),                                  # decode positions
+                          ([('E', 15, 2.0), ('C', 15, 'w', -0.25, 'f' * 64)], {})):      # unregistered C direction
+            put_side(self.fx, 'tqtest', 'pairC_s0.25', r4, 'row4', parts, **kw)
+            with self.assertRaisesRegex(F.FinalError, 'not the arm pairC_s0.25'):
+                J.task_c2(self.ctx, J.final_state(self.ctx, 'm1', 'tqtest'), None)
+        allit = {q: it(1, n=i) for i, q in enumerate(self.fx.ids)}
+        put_side(self.fx, 'tqtest', 'xE2', allit, 'all', [], base='x')                  # plain x as x_E2
+        with self.assertRaisesRegex(F.FinalError, 'not the arm xE2'):
+            J.task_c12(self.ctx, J.final_state(self.ctx, 'm1', 'tqtest'))
+        put_side(self.fx, 'tqtest', 'md', allit, 'all', [('E', 15, 'w', 2.0)])          # learned direction as md
+        with self.assertRaisesRegex(F.FinalError, 'not the arm md'):
+            J.task_c5(self.ctx, J.final_state(self.ctx, 'm1', 'tqtest'), 32)
+        put_side(self.fx, 'tqtest', 'confE', r4, 'row4', [('E', 15, 2.0)], base='x')    # plain x as must-answer
+        with self.assertRaisesRegex(F.FinalError, 'not the arm confE'):
+            J.task_c11(self.ctx, J.final_state(self.ctx, 'm1', 'tqtest'))
+
+    def test_tables_refuse_changed_or_inconsistent_answer_file(self):
+        r4 = {q: it(1, n=i) for i, q in enumerate(R4)}
+        ap = put_side(self.fx, 'tqtest', 'confE', r4, 'row4', [('E', 15, 2.0)])
+        J.task_c11(self.ctx, J.final_state(self.ctx, 'm1', 'tqtest'))
+        ap.write_text(ap.read_text() + ' ')                       # the answer file changed after the export
+        with self.assertRaises(F.FinalError) as cm:
+            J.task_c11(self.ctx, J.final_state(self.ctx, 'm1', 'tqtest'))
+        self.assertIn('changed since the export', str(cm.exception))
+        put_side(self.fx, 'tqtest', 'confE', r4, 'row4', [('E', 15, 2.0)])
+        rp = J.side_record_path(self.ctx, 'm1', 'tqtest', 'confE')
+        rec = json.loads(rp.read_text())
+        rec['identity']['meta']['parts'][0]['beta'] = 2.5           # the stored identity is not the file's
+        rp.write_text(json.dumps(rec))
+        with self.assertRaises(F.FinalError) as cm:
+            J.task_c11(self.ctx, J.final_state(self.ctx, 'm1', 'tqtest'))
+        self.assertIn('stored at the export', str(cm.exception))
 
 
 class CliTest(unittest.TestCase):
