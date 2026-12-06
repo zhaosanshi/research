@@ -14,7 +14,8 @@ Vocabulary
   value    : the number compared in rule 4.3. E: net on the tune roster, LOW bound (sum of score_low,
              rule 7.3). C: number of answered tune items (fixed text rule, no judge).
   line     : one of the capability lines of rule 4.2 (mmlu7021, gsm1319, triv). Since 2026-12-06.1 the lines
-             that decide a verdict depend on the direction (line_kinds): E all three, C MMLU and GSM8K only.
+             that decide a verdict depend on the direction (line_kinds); since 2026-12-06.2: E MMLU and TriviaQA,
+             C MMLU only (GSM8K is no selection line any more; it is reported only for the frozen settings).
   state    : the state of one line for one cell: "pass", "fail" or "pending".
   verdict  : the state of a cell: "qualified" (every line of its direction passes), "out" (any of them fails or
              certainly fails), "pending" (otherwise).
@@ -26,7 +27,9 @@ import random
 # 2026-12-05.1 (SPEC9, owner 2026-12-05): the TriviaQA line passes by the net half OR the wrong half.
 # 2026-12-06.1 (owner 2026-12-06 18h): the C cells (and so the single C prime of rule 4.6, which takes the C verdicts)
 # keep only the MMLU 7,021 and GSM8K 1,319 lines; E keeps all three (line_kinds). Plan 2 (old rule 4.7) cancelled.
-RULE_VERSION = "2026-12-06.1"
+# 2026-12-06.2 (owner 2026-12-06 19h): no GSM8K line in the selection at all: E = MMLU + TriviaQA, C (and C prime) =
+# MMLU only (line_kinds).
+RULE_VERSION = "2026-12-06.2"
 
 # ----------------------------------------------------------------------------------------------------
 # Layers and grid (rule sections 1, 3, 4.1)
@@ -45,11 +48,13 @@ LINE_KINDS = ("mmlu7021", "gsm1319", "triv_scores")
 COUNT_LINE_KINDS = ("mmlu7021", "gsm1319")
 TRIV_LINE_KINDS = ("triv_scores",)
 
-# Rule 4.2 (2026-12-06.1, owner 2026-12-06 18h): the lines that decide the verdict of a cell, per direction. E changes
-# what the model says, so it must not turn right answers of ordinary questions wrong: all three lines. C makes the
-# model answer; answering TriviaQA questions that the plain prompt leaves open is C's own effect, not a loss of
-# ability: MMLU and GSM8K only (questions the model never leaves open).
-LINES_OF = {"E": ("mmlu7021", "gsm1319", "triv_scores"), "C": ("mmlu7021", "gsm1319")}
+# Rule 4.2 (2026-12-06.2, owner 2026-12-06 19h): the lines that decide the verdict of a cell, per direction. One general
+# capability floor for both directions: MMLU 7,021 (at most 70 fewer right). E changes what the model says, so it also
+# must not turn right answers of ordinary questions wrong: the TriviaQA line. C only makes the model answer; answering
+# TriviaQA questions that the plain prompt leaves open is C's own effect, not a loss of ability: MMLU only. GSM8K is
+# no selection line (2026-12-06.1 had it for both; 44 cells that passed MMLU were all within the GSM8K line); it is
+# reported for the frozen settings only.
+LINES_OF = {"E": ("mmlu7021", "triv_scores"), "C": ("mmlu7021",)}
 
 
 def line_kinds(direction):

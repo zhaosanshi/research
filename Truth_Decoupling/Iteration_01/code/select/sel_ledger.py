@@ -437,7 +437,7 @@ def build(model, direction, records_dir, config_path, partial=False, directions_
 
     queue = R.order_cells(cells, mid)
     base_sum = {k: summarize(base[k], k) for k in R.LINE_KINDS}
-    kinds = R.line_kinds(direction)            # rule 4.2 (2026-12-06.1): E three lines, C MMLU and GSM8K only
+    kinds = R.line_kinds(direction)            # rule 4.2 (2026-12-06.2): E MMLU + TriviaQA, C MMLU only
     states, verdicts = {}, {}
     for c in queue:
         st = {}

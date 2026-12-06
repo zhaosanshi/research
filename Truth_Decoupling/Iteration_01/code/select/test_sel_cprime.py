@@ -221,7 +221,7 @@ class CprimeCase(unittest.TestCase):
     def test_pending_before_first_qualified(self):
         self.all_scores([2, 5, 4, 0, 0, 3, 0, 0])
         self.t.lines("C_L3_s0.50", *OUT)                          # out
-        self.t.count("C_L3_s0.75", "mmlu7021", 150)              # pending: gsm and triv missing
+        # C_L3_s0.75: no capability record: pending (MMLU missing; MMLU is the only C line since 2026-12-06.2)
         p = self.cpj("pick", MODEL)
         self.assertFalse(p["final"])
         self.assertIsNone(p["choice"])
@@ -231,14 +231,14 @@ class CprimeCase(unittest.TestCase):
         n = self.cpj("next", MODEL)
         self.assertEqual(n["tune"], [])
         self.assertEqual([x["cell"] for x in n["next"]], ["C_L3_s0.75"])
-        self.assertEqual(sorted(m["kind"] for m in n["next"][0]["missing"]), ["gsm1319"])   # no TriviaQA line for C (2026-12-06.1)
+        self.assertEqual(sorted(m["kind"] for m in n["next"][0]["missing"]), ["mmlu7021"])   # the C line (2026-12-06.2)
         code, text = self.cp("pick", MODEL)
         self.assertIn("NOT FINAL", text)
         self.assertNotIn("FINAL CHOICE", text)
 
     def test_partial_certain_failure_counts_as_out(self):
         self.all_scores([0, 5, 0, 0, 0, 3, 0, 0])
-        self.t.count("C_L3_s0.50", "gsm1319", 18, n_done=40)      # 18 + 60 < 80 - 1: certain failure
+        self.t.count("C_L3_s0.50", "mmlu7021", 50, n_done=110)    # 50 + 90 < 150 - 2: certain failure
         p = self.cpj("pick", MODEL)
         self.assertEqual((p["final"], p["choice"]), (True, C_CELL))
         self.assertEqual(p["queue"][0]["verdict"], "out")
@@ -297,7 +297,7 @@ class CprimeCase(unittest.TestCase):
 
     # ---- refusals
     def test_c_pick_not_final_refused(self):
-        os.remove(os.path.join(self.t.rec, MODEL, "C_L2_s1.00", "gsm1319.json"))
+        os.remove(os.path.join(self.t.rec, MODEL, "C_L2_s1.00", "mmlu7021.json"))
         code, text = self.cp("--json", "status", MODEL)
         self.assertEqual(code, 2)
         self.assertIn("the C pick of %s is not final" % MODEL, text)
@@ -385,7 +385,7 @@ class CprimeCase(unittest.TestCase):
         code, out, err = run(base + ["--json", "pick", MODEL], timeout=120)
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(out)["cprime_rule_version"], CP.CPRIME_RULE_VERSION)
-        os.remove(os.path.join(self.t.rec, MODEL, "C_L2_s1.00", "gsm1319.json"))
+        os.remove(os.path.join(self.t.rec, MODEL, "C_L2_s1.00", "mmlu7021.json"))
         code, out, err = run(base + ["pick", MODEL], timeout=120)
         self.assertEqual((code, out), (2, ""))
         self.assertEqual(len(err.strip().splitlines()), 1)
@@ -738,18 +738,20 @@ class WalkDry(unittest.TestCase):
         self.assertEqual(self.decision(k=2), 'MMLU 3:0.5 3:0.75')
         self.assertEqual(self.decision(k=1), 'MMLU 3:0.5')
         self.assertEqual(self.decision(k=5), 'MMLU 3:0.5 3:0.75')       # never past the qualified cell
-        self.t.count("C_L3_s0.50", "mmlu7021", 150)                      # has MMLU: the next one without
-        self.assertEqual(self.decision(k=1), 'MMLU 3:0.75')
+        self.t.count("C_L3_s0.75", "mmlu7021", 150)                      # has MMLU: the first one without
+        self.assertEqual(self.decision(k=1), 'MMLU 3:0.5')
+        self.t.count("C_L3_s0.50", "mmlu7021", 150)                      # MMLU is the only C line: final at once
+        self.assertEqual(self.decision(k=1), 'FINAL C_L3_s0.50')
 
-    def test_gsm_no_triv(self):
-        """2026-12-06.1 (owner 2026-12-06 18h): a C prime candidate has no TriviaQA line: MMLU done and GSM8K missing
-        -> GSM (never TRIV); both pass -> final, without any TriviaQA record."""
+    def test_mmlu_only(self):
+        """2026-12-06.2 (owner 2026-12-06 19h): a C prime candidate has only the MMLU line: MMLU missing -> MMLU; MMLU
+        passes -> final, with no GSM8K and no TriviaQA record (never GSM or TRIV)."""
         for cid, v in zip(CANDS, [2, 5, 0, 0, 0, 3, 0, 0]):
             scores(self.t, cid, v)
+        self.assertEqual(self.decision(), 'MMLU 3:0.5')
         self.t.count("C_L3_s0.50", "mmlu7021", 150)
-        self.assertEqual(self.decision(), 'GSM 3:0.5')
-        self.t.count("C_L3_s0.50", "gsm1319", 80)
-        self.assertFalse(os.path.exists(os.path.join(self.out, 'records', MODEL, 'C_L3_s0.50', 'triv_scores.json')))
+        for k in ('triv_scores', 'gsm1319'):
+            self.assertFalse(os.path.exists(os.path.join(self.out, 'records', MODEL, 'C_L3_s0.50', k + '.json')))
         self.assertEqual(self.decision(), 'FINAL C_L3_s0.50')
 
     def test_final(self):
@@ -761,7 +763,7 @@ class WalkDry(unittest.TestCase):
         self.assertEqual(self.decision(), 'FINAL C_L3_s0.50')
 
     def test_stuck_when_c_pick_not_final(self):
-        os.remove(os.path.join(self.out, 'records', MODEL, 'C_L2_s1.00', 'gsm1319.json'))
+        os.remove(os.path.join(self.out, 'records', MODEL, 'C_L2_s1.00', 'mmlu7021.json'))
         d = self.decision()
         self.assertTrue(d.startswith('STUCK sel_cprime pick exit 2: REFUSED: the C pick of toy is not final'), d)
 

@@ -12,7 +12,7 @@ The rule as applied here (SPEC6 section 1.1), for one model:
      answer the judges cannot decide counts with its low bound, rule 7.3). No complete record -> no value yet.
   4. Queue: value high first; equal value -> smaller strength first (one layer only; the "first three layers" and
      "not much different" steps of rule 4.4 do not apply, rule 4.6 item 3).
-  5. Verdict of a candidate = the ledger's verdict of that cell for direction C (the C lines MMLU and GSM8K since 2026-12-06.1, rule 4.2 / 7.2).
+  5. Verdict of a candidate = the ledger's verdict of that cell for direction C (the C line: MMLU only since 2026-12-06.2, rule 4.2 / 7.2).
   6. Choice = the first qualified cell in queue order; final only if all eight have a value and every cell before
      it is "out".
   7. c_cell must be one of the eight and "qualified"; otherwise refusal (exit 2: the tree is inconsistent).
@@ -44,7 +44,8 @@ import sel_rule as R  # noqa: E402
 import sel_ledger as LG  # noqa: E402
 
 # 2026-12-06.1 (owner 2026-12-06 18h): the candidates qualify by the C lines of sel_rule.line_kinds("C") (MMLU, GSM8K)
-CPRIME_RULE_VERSION = "2026-12-06.1"
+# 2026-12-06.2 (owner 2026-12-06 19h): the C line is MMLU only
+CPRIME_RULE_VERSION = "2026-12-06.2"
 DIRECTION = "C"
 # The keys sel_ledger.run puts in front of a --json output (copied from sel_ledger.run; a test checks that the C pick
 # object rebuilt here equals the ledger's own --json pick output).
