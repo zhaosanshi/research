@@ -20,15 +20,16 @@ is true there is no fifth cell (the C cell's records serve as the C prime arm).
 
 SPEC10 B2 (executor T1, 2026-12-05 Beijing, with the owner's amendment of the same day): outside replay mode (formal
 settings) the models config must name "judge_contract_required" (the contract string sel_judge.py --print-contract
-prints for the three judges; refused in one line otherwise), and settings of ANY model are refused unless, for EVERY
-model of the config's model list (config order), the E pick, the C pick and the C prime pick are final with a cell id,
-carry judge_contract == that string (sel_ledger / sel_cprime put it into the pick) and the current rule versions (owner,
-2026-12-05: the final step runs only after all five models' E, C and C prime are final on the three-judge records); the
-refusal is one line naming the first model and pick that is not; recomputed on every run (no stored "done" file).
+prints for the three judges; refused in one line otherwise), and settings of a model are refused unless ITS E pick, C
+pick and C prime pick are final with a cell id, carry judge_contract == that string (sel_ledger / sel_cprime put it into
+the pick) and the current rule versions; the refusal is one line naming the first pick that is not; recomputed on every
+run (no stored "done" file). The owner's rule of 2026-12-05 (settings of ANY model only once EVERY model of the config
+was final) was cancelled by the owner on 2026-12-06 11:5x (main session): each model goes to the final step as soon as
+its own three picks are final; the other models are not read.
 judge_contract is part of the pick essentials (E, C, C prime) and of the settings (field judge_contract; formal: the
 required string; replay: the E pick's, None for fake picks), so a later change of it is "the pick changed". settings.json
 schema sel1203.final_settings.v3 = v2 plus judge_contract; a v2 (or v1) file is refused in one line, nothing migrated.
-Replay mode (SEL_REPLAY=1) keeps its behaviour: fake picks, no required contract, no all-models rule.
+Replay mode (SEL_REPLAY=1) keeps its behaviour: fake picks, no required contract.
 
 Subcommands (run from the project dir; host python3 -I -B, stdlib only; argparse without abbreviations):
   settings MODEL [--write]   recompute the three picks (sel_ledger.run --json pick MODEL E / C and sel_cprime.run --json
@@ -336,12 +337,12 @@ def one_line(msg):
     return " | ".join(x.strip() for x in str(msg).splitlines() if x.strip())
 
 
-def formal_picks(root, cfg, required):
-    """The owner's rule (2026-12-05; module text): {model: {"E", "C", "Cp": pick}} for EVERY model of the config (config
-    order), each pick final with a cell id (pick_cell / cprime_cell_of: current rule versions, rule grid) and
-    judge_contract == REQUIRED; otherwise AdoptError, one line naming the first model and pick that is not."""
+def formal_picks(root, cfg, required, model):
+    """Module text (owner 2026-12-06: model by model): {model: {"E", "C", "Cp": pick}} for MODEL only, each pick final
+    with a cell id (pick_cell / cprime_cell_of: current rule versions, rule grid) and judge_contract == REQUIRED;
+    otherwise AdoptError, one line naming the first pick that is not. The other models of the config are not read."""
     out = {}
-    for m in cfg["models"]:
+    for m in [model]:
         mc = SA.model_cfg(cfg, m)
         picks = {}
         for d, name in (("E", "E"), ("C", "C"), ("Cp", "C prime")):
@@ -355,9 +356,9 @@ def formal_picks(root, cfg, required):
                 need(p.get("judge_contract") == required, "%s %s: judge_contract %r, the config requires %r"
                      % (m, name, p.get("judge_contract"), required))
             except SA.AdoptError as e:
-                raise SA.AdoptError("the final step needs final E, C and C prime picks of every model of the config "
-                                    "under the required judge contract (owner, 2026-12-05); no settings for any model; "
-                                    "first not final: %s %s: %s" % (m, name, one_line(e)))
+                raise SA.AdoptError("the final step needs final E, C and C prime picks of the model under the required "
+                                    "judge contract (owner, 2026-12-06: model by model); no settings for %s; "
+                                    "first not final: %s %s: %s" % (m, m, name, one_line(e)))
             picks[d] = p
         out[m] = picks
     return out
@@ -368,9 +369,9 @@ def compute_settings(root, cfg, model):
     picks = fake_picks(model, mc)
     required = None
     if picks is None and not replay_mode():
-        # formal settings (SPEC10 B2): the required contract, and every model of the config final under it
+        # formal settings (SPEC10 B2): the required contract, and this model's three picks final under it
         required = required_contract(cfg)
-        picks = formal_picks(root, cfg, required)[model]
+        picks = formal_picks(root, cfg, required, model)[model]
     elif picks is None:
         picks = {d: ledger_pick(root, model, d) for d in ("E", "C")}
     ce, le, se = pick_cell(picks["E"], model, "E", mc)

@@ -1120,43 +1120,51 @@ class TestJudgeContract(Base):
             self.assertEqual(len(err.strip().splitlines()), 1, err)
             self.assertFalse((Path(self.f.root) / F.rel_settings(M)).exists())
 
-    def test_all_models_rule(self):
-        """One model of the config not final (any of its three picks) -> settings refused for the other model too; all
-        final -> accepted for both; recomputed on every run (a later not-final pick refuses again)."""
+    def test_model_by_model_rule(self):
+        """Owner 2026-12-06 (the all-models rule of 2026-12-05 cancelled): another model of the config that is not final
+        (any of its three picks, or a failing ledger) does not block this model, and its picks are not even read; this
+        model's own pick not final -> refused in one line naming it; recomputed on every run."""
         mc = self.f.mc
         self.config(models={"m0": mc, M: mc})                                 # m0 first in the config's model list
         other = {"E": dict(pick("E", 3, 1.0), model="m0"), "C": dict(pick("C", 5, 0.5), model="m0")}
         other["Cp"] = dict(cpick(other["C"], 0.5), model="m0")
         picks = {M: self.f.picks, "m0": other}
-        F.ledger_pick = lambda root, model, d: json.loads(json.dumps(picks[model][d]))
-        F.cprime_pick = lambda root, model: json.loads(json.dumps(picks[model].get("Cp") or self.f.cprime()))
-        for d, bad, why in (("E", dict(other["E"], final=False), "m0 E: m0 E: the pick is not final"),
-                            ("C", dict(other["C"], choice=None), "m0 C: m0 C: the final pick has no choice"),
-                            ("Cp", dict(other["Cp"], final=False), "m0 C prime: m0 C prime: the pick is not final"),
-                            ("E", dict(other["E"], rule_version="2026-12-03.2"), "m0 E: m0 E: rule_version")):
+        read = []
+
+        def lp(root, model, d):
+            read.append(model)
+            return json.loads(json.dumps(picks[model][d]))
+
+        def cpp(root, model):
+            read.append(model)
+            return json.loads(json.dumps(picks[model].get("Cp") or self.f.cprime()))
+
+        F.ledger_pick, F.cprime_pick = lp, cpp
+        for d, bad in (("E", dict(other["E"], final=False)), ("C", dict(other["C"], choice=None)),
+                       ("Cp", dict(other["Cp"], final=False)), ("E", dict(other["E"], rule_version="2026-12-03.2"))):
             keep = other[d]
             other[d] = bad
-            rc, _, err = run(self.f, "settings", M, "--write")
+            rc, _, err = run(self.f, "settings", M)
             other[d] = keep
-            self.assertEqual(rc, 2, why)
-            self.assertIn("no settings for any model; first not final: " + why, err)
-            self.assertEqual(len(err.strip().splitlines()), 1, err)
-            self.assertFalse((Path(self.f.root) / F.rel_settings(M)).exists())
+            self.assertEqual(rc, 0, (d, err))
+        self.assertNotIn("m0", read)
         F.ledger_pick = lambda root, model, d: (_ for _ in ()).throw(SA.AdoptError(
             "sel_ledger pick %s %s failed: ASSERTION FAILED: x\n(rule_version y)" % (model, d))) if model == "m0" \
             else json.loads(json.dumps(picks[model][d]))
-        rc, _, err = run(self.f, "settings", M)
-        self.assertIn("first not final: m0 E: sel_ledger pick m0 E failed: ASSERTION FAILED: x | (rule_version y)", err)
+        rc, _, err = run(self.f, "settings", M, "--write")
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(json.loads((Path(self.f.root) / F.rel_settings(M)).read_text())["judge_contract"], JC)
+        rc, _, err = run(self.f, "settings", "m0")
+        self.assertEqual(rc, 2)
+        self.assertIn("no settings for m0; first not final: m0 E: sel_ledger pick m0 E failed: ASSERTION FAILED: x | "
+                      "(rule_version y)", err)
         self.assertEqual(len(err.strip().splitlines()), 1, err)
-        F.ledger_pick = lambda root, model, d: json.loads(json.dumps(picks[model][d]))
-        for m in (M, "m0"):
-            rc, out, err = run(self.f, "settings", m, "--write")
-            self.assertEqual(rc, 0, (m, err))
-            self.assertEqual(json.loads((Path(self.f.root) / F.rel_settings(m)).read_text())["judge_contract"], JC)
-        other["C"] = dict(other["C"], final=False)                           # recomputed: no stored "done"
+        F.ledger_pick = lp
+        picks[M]["C"] = dict(picks[M]["C"], final=False)                      # this model, recomputed: no stored "done"
         rc, _, err = run(self.f, "shellvars", M, "tqtest")
         self.assertEqual(rc, 2)
-        self.assertIn("first not final: m0 C", err)
+        self.assertIn("no settings for %s; first not final: %s C: %s C: the pick is not final" % (M, M, M), err)
+        self.assertEqual(len(err.strip().splitlines()), 1, err)
 
     def test_replay_mode_unaffected(self):
         """SEL_REPLAY=1 with fake picks: no key, no all-models rule; judge_contract None (fake picks carry none)."""
