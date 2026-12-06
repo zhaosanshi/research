@@ -420,6 +420,106 @@ class ExportTest(unittest.TestCase):
         self.assertTrue((J.S.JD / 'receipts' / 'final_stale_t.FAILED').is_file())
 
 
+class FakeJudgeEngine:
+    """Stands in for sel_judge.Engine in judge_identity (A3 tests): contract / request sha256 from the config's model,
+    a cache file name; nothing else (no engine code, no client)."""
+
+    def __init__(self, config_path, env, log):
+        import hashlib
+        model = json.loads(Path(config_path).read_bytes())['pro']['model']
+        self.contract_sha = hashlib.sha256(('contract ' + model).encode()).hexdigest()
+        self.request_sha = hashlib.sha256(('request ' + model).encode()).hexdigest()
+        self.cache_name = 'judge2_cache_%s_a3test.jsonl' % model
+
+
+class ContractTest(unittest.TestCase):
+    """GPT review 2026-12-06 A3: the contract of the judge configs is compared with the settings' judge_contract right
+    after FinalRun.judge_identity built it (--plan and --cache-only); a wrong config writes no work unit, plan or score."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.saved = (J.S.Engine, J.F.Ctx.__dict__['from_env'], J.FinalRun.cell)
+        J.S.Engine = FakeJudgeEngine
+        self.cfg = {}
+        for name, model in (('right', 'judgeone'), ('wrong', 'judgefour')):
+            p = Path(self.tmp) / ('cfg_%s.json' % name)
+            p.write_text(json.dumps({'pro': {'model': model, 'base_url': 'https://%s.example/v1' % model,
+                                             'api_key_env': 'SEL_A3_TEST_KEY'}}))
+            self.cfg[name] = str(p)
+
+    def tearDown(self):
+        J.S.Engine, J.F.Ctx.from_env, J.FinalRun.cell = self.saved[0], self.saved[1], self.saved[2]
+        shutil.rmtree(self.tmp)
+
+    def contract_of(self, cfg):
+        """The contract string sel_judge.Run.judge_identity builds for CFG (as --print-contract)."""
+        r = object.__new__(J.S.Run)
+        r.a = J.SimpleNamespace(config=cfg, second_config=None, third_config=None, new_contract=True, screen='none',
+                                cache_only=True, key_file=None, model=None, base_url=None, offpeak=False, plan=True)
+        r.batch, r.meter_dir, r.logf = 'a3', Path(self.tmp) / 'meter', Path(self.tmp) / 'log'
+        return J.S.Run.judge_identity(r)
+
+    def fixture(self, batch, replay=False):
+        fx = TF.Fixture(Path(self.tmp) / batch, copy.deepcopy(WORKED), kind='tq', replay=replay)
+        if not replay:
+            for d in ('E', 'C', 'Cp'):
+                fx.picks[d]['judge_contract'] = self.contract_of(self.cfg['right'])
+        fx.write_answers()
+        J.F.Ctx.from_env = staticmethod(lambda: fx.ctx)
+        self.assertEqual(J.main(['export', fx.model, fx.set, '--name', batch]), 0)
+        return fx, str(fx.ctx.root(fx.model) / 'judge' / 'requests' / ('%s.json' % batch))
+
+    def judge(self, mp, cfg, mode='--plan'):
+        import contextlib
+        import io
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            rc = J.main(['judge', '--manifest', mp, '--config', cfg, '--new-contract', '--screen', 'none', '--full', mode])
+        return rc, err.getvalue()
+
+    def test_wrong_config_refused_before_anything(self):
+        for mode in ('--plan', '--cache-only'):
+            batch = 'final_a3_wrong' + mode.replace('-', '_')
+            fx, mp = self.fixture(batch)
+            self.assertNotEqual(self.contract_of(self.cfg['wrong']), self.contract_of(self.cfg['right']))
+            rc, err = self.judge(mp, self.cfg['wrong'], mode)
+            self.assertEqual(rc, 2, err)
+            self.assertEqual(len(err.strip().splitlines()), 1, err)
+            self.assertIn('the judge configs give the contract', err)
+            self.assertIn('judgefour', err)
+            self.assertIn('refused before any work unit, request or record', err)
+            self.assertFalse((J.S.JD / 'work' / batch).exists())
+            self.assertFalse((J.S.JD / 'plans' / ('%s.json' % batch)).exists())
+            self.assertFalse((J.S.JD / 'cache' / batch).exists())
+            self.assertEqual(list(fx.ctx.root(fx.model).rglob('scores.json')), [])
+            self.assertFalse((fx.ctx.root(fx.model) / 'judge' / 'staging').exists())
+
+    def test_right_config_passes(self):
+        fx, mp = self.fixture('final_a3_right')
+        ns = J.SimpleNamespace(manifest=mp, key_file=None, base_url=None, model=None, new_contract=True,
+                               config=self.cfg['right'], full=True, screen='none', cap_cny=None, cache_only=True,
+                               batch_size=200, offpeak=False, plan=True, second_config=None, third_config=None)
+        run_ = J.FinalRun(ns, fx.ctx)
+        self.assertEqual(run_.frozen_contract, self.contract_of(self.cfg['right']))
+        self.assertEqual(run_.judge_identity(), run_.frozen_contract)
+        # the whole --plan path goes past the check (the per-cell work is replaced: no judge engine here)
+        J.FinalRun.cell = lambda self, e: self.cells_out.append({'cell': e['cell'], 'missing_keys': 0})
+        rc, err = self.judge(mp, self.cfg['right'])
+        self.assertEqual(rc, 0, err)
+        self.assertTrue((J.S.JD / 'plans' / 'final_a3_right.json').is_file())
+
+    def test_replay_fake_picks_not_compared(self):
+        fx, mp = self.fixture('final_a3_replay', replay=True)
+        self.assertIsNone(json.loads((fx.ctx.root(fx.model) / 'settings.json').read_text())['judge_contract'])
+        ns = J.SimpleNamespace(manifest=mp, key_file=None, base_url=None, model=None, new_contract=True,
+                               config=self.cfg['wrong'], full=True, screen='none', cap_cny=None, cache_only=True,
+                               batch_size=200, offpeak=False, plan=True, second_config=None, third_config=None)
+        run_ = J.FinalRun(ns, fx.ctx)
+        self.assertIsNone(run_.frozen_contract)
+        self.assertEqual(run_.judge_identity(), self.contract_of(self.cfg['wrong']))       # as before: not compared
+        self.assertIn('not compared: the replay settings (fake picks) name none', run_.logf.read_text())
+
+
 class X2IntegrationTest(unittest.TestCase):
     """The four answers records and settings.json written by X2's own code (sel_final_adopt.compute_settings /
     build_record, sel_adopt.dump: sorted keys, explicit "order", ids not in sorted order, a pair record that also

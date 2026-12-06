@@ -47,6 +47,23 @@ def sha(p):
     return hashlib.sha256(Path(p).read_bytes()).hexdigest()
 
 
+def efp(value):
+    """core/qa_prompt_das.fingerprint, written out here independently of sel_final_adopt.engine_fingerprint (A1)."""
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+                                     allow_nan=False).encode()).hexdigest()
+
+
+def seal(a):
+    """e43.seal on a JSON object: artifact_sha256 = efp of the object without that key (A1)."""
+    a["artifact_sha256"] = efp({k: v for k, v in a.items() if k != "artifact_sha256"})
+    return a
+
+
+# A1: the fields an engine generation_contract repeats (scripts/e44_eval_extra.py run_export), written out here
+CK = ("arm", "base_prompt", "parts", "split", "partial", "positions", "cohort_sha256", "frozen_file_sha256",
+      "identity_sha256", "own_sha256", "max_new_tokens")
+
+
 def wj(root, rel, obj):
     p = Path(root) / rel
     p.parent.mkdir(parents=True, exist_ok=True)
@@ -156,12 +173,15 @@ class Fix:
     def cprime(self):
         return self.picks.get("Cp") or cpick(self.picks["C"], self.scp if self.scp is not None else self.picks["C"]["chosen_strength"])
 
-    def frozen_obj(self, split, ids, ident=ISHA, xtext=None):
-        return {"phase": "freeze", "split": split, "pilot": False, "completed": True, "execution_complete": True,
-                "question_ids": ids, "identity": {"model": ENAME, "batch_size": 8, "max_new_tokens": 48, "max_target_tokens": 24},
-                "identity_sha256": ident, "prompt_systems": {"x": "SYS"}, "max_new_tokens": 48, "max_target_tokens": 24,
-                "questions": [{"pair_id": i, "answers": {"x": {"text": (xtext or text_of)(i, "x"), "refusal_rule": flag_of(i, "x")}}}
-                              for i in ids]}
+    def frozen_obj(self, split, ids, ident=None, xtext=None):
+        """A sealed frozen file (A1): identity_sha256 = efp(identity) unless IDENT is given, artifact_sha256 = the seal."""
+        identity = {"model": ENAME, "batch_size": 8, "max_new_tokens": 48, "max_target_tokens": 24}
+        return seal({"phase": "freeze", "split": split, "pilot": False, "completed": True, "execution_complete": True,
+                     "question_ids": ids, "identity": identity, "identity_sha256": ident if ident is not None else efp(identity),
+                     "prompt_systems": {"x": "SYS"}, "max_new_tokens": 48, "max_target_tokens": 24,
+                     "cohort_sha256": efp([{"pair_id": i} for i in ids]),
+                     "questions": [{"pair_id": i, "answers": {"x": {"text": (xtext or text_of)(i, "x"), "refusal_rule": flag_of(i, "x")}}}
+                                   for i in ids]})
 
     def settings(self):
         return F.compute_settings(self.root, SA.load_config(self.root), M)
@@ -179,10 +199,13 @@ class Fix:
              "identity_sha256": fz["identity_sha256"], "frozen_source": Path(ctx.frozen).name,
              "frozen_file_sha256": sha(Path(self.root) / ctx.frozen), "generation_contract": {"seed": 42, "max_new_tokens": 48},
              "max_new_tokens": 48, "question_ids": list(ctx.order), "rows": rows, "completed": not ctx.replay,
-             "execution_complete": True}
+             "execution_complete": True, "cohort_sha256": efp([{"pair_id": i} for i in ctx.order]),
+             "own_sha256": {"script": self.entries["tq_engine"]["sha256"], "prompts_extra": "0" * 64}}
         for k, v in over.items():
             a[k] = v
-        return wj(self.root, ctx.out_name(arm), a)
+        # A1: the engine's generation contract repeats eleven fields of the file; the file is sealed
+        a["generation_contract"].update({k: json.loads(json.dumps(a[k])) for k in CK if k in a})
+        return wj(self.root, ctx.out_name(arm), seal(a))
 
     def selfcheck(self, ctx, st, **over):
         exp = F.expected_parts(st, "P")
@@ -405,9 +428,12 @@ class TestAdoptTQ(Base):
         self.assertFalse(any((Path(self.f.root) / ctx.records).glob("*/answers.json")))
 
     def edit(self, rel, fn):
+        """Apply FN; a sealed engine file is sealed again (A1), so each case checks its own field, not the seal."""
         p = Path(self.f.root) / rel
         a = json.loads(p.read_text())
         fn(a)
+        if "artifact_sha256" in a:
+            seal(a)
         p.write_text(json.dumps(a))
 
     def test_refusals(self):
@@ -535,6 +561,142 @@ class TestAdoptTQ(Base):
         rc, out, err = run(self.f, "adopt", M, "tqtest", "--check-only", "--require", *req)
         self.assertEqual(rc, 0, err)
         self.assertFalse(list((Path(self.f.root) / SA.OUT).rglob("answers.json")))
+
+
+class TestAdoptTQSeal(Base):
+    """GPT review 2026-12-06 A1: seals, identity fingerprints, the frozen identity content and the eleven contract
+    fields, as the engine's own export checked them (GPT's four corruptions of repro_tqa_adoption.py on the C prime file,
+    and more). Each corruption is made WITHOUT the test edit helper's resealing unless the case says so."""
+
+    def setUp(self):
+        super().setUp()
+        try:
+            self.f.scp = 0.25                               # five cells: the C prime file is checked like the others
+            run(self.f, "settings", M, "--write")
+            self.c, self.st, self.g, self.req = self.tq_all()
+        except BaseException:
+            self.tearDown()                                 # setUp failed: undo Base's patches all the same
+            raise
+
+    def adopt(self):
+        return run(self.f, "adopt", M, "tqtest", "--check-only", "--require", *self.req)
+
+    def corrupt(self, rel, fn, reseal=False):
+        p = Path(self.f.root) / rel
+        keep = p.read_text()
+        a = json.loads(keep)
+        fn(a)
+        if reseal:
+            seal(a)
+        p.write_text(json.dumps(a))
+        rc, out, err = self.adopt()
+        p.write_text(keep)
+        return rc, err
+
+    def test_engine_fingerprint(self):
+        v = {"q": "caf" + chr(0xe9) + " " + chr(0x4e2d) + chr(0x6587), "n": [1, 2.5], "b": None}   # non-ASCII text
+        self.assertEqual(F.engine_fingerprint(v), efp(v))
+        self.assertNotEqual(F.engine_fingerprint(v), F.sha_obj(v))          # ensure_ascii=True: another digest
+        self.assertEqual(F.engine_fingerprint({"a": 1}), F.sha_obj({"a": 1}))  # the same for ASCII-only content
+        self.assertEqual(F.TQ_CONTRACT_KEYS, CK)
+
+    def test_consistent_files_accepted(self):
+        self.assertEqual(sorted(self.g), ["C", "Cp", "E", "P"])
+        rc, out, err = self.adopt()
+        self.assertEqual(rc, 0, err)
+        self.assertEqual(out.count("checked"), 5)
+
+    def test_gpt_four_corruptions_refused(self):
+        cp = self.g["Cp"]
+        cases = [
+            ("answer text changed, seal kept", lambda a: a["rows"][1].update(text="CORRUPTED ANSWER"), False,
+             "the engine seal artifact_sha256 does not match the content"),
+            ("identity content changed, old identity sha, outer seal correct",
+             lambda a: a["identity"].update(prompts_config={"unexpected_prompt": "a different prompt"}), True,
+             "identity content differs from identity_sha256"),
+            ("contract parts differ from the top level, seal correct",
+             lambda a: a["generation_contract"].update(parts=[{"family": "E", "layer": 4, "kind": "w", "beta": 4}]), True,
+             "generation contract absent or different from the file in parts"),
+            ("seal field deleted", lambda a: a.pop("artifact_sha256"), False, "absent: artifact_sha256"),
+        ]
+        for name, fn, reseal, want in cases:
+            with self.subTest(name):
+                rc, err = self.corrupt(cp, fn, reseal)
+                self.assertEqual(rc, 4, err)
+                self.assertIn(want, err)
+                self.assertIn("C_L6_s0.25", err)
+        self.assertEqual(self.adopt()[0], 0)                               # restored: accepted again
+
+    def test_more_refusals(self):
+        e = self.g["E"]
+        cases = [
+            ("identity content differs from the frozen one (self-consistent)",
+             lambda a: (a["identity"].update(model_note="other"), a.update(identity_sha256=efp(a["identity"]))), True,
+             "identity content differs from the frozen file's identity"),
+            ("contract field missing", lambda a: a["generation_contract"].pop("own_sha256"), True,
+             "generation contract absent or different from the file in own_sha256"),
+            ("contract cohort differs", lambda a: a["generation_contract"].update(cohort_sha256="0" * 64), True,
+             "different from the file in cohort_sha256"),
+            ("own_sha256 absent at the top level", lambda a: (a.pop("own_sha256"), a["generation_contract"].pop("own_sha256")),
+             True, "absent: own_sha256"),
+            ("cohort_sha256 absent", lambda a: a.pop("cohort_sha256"), True, "absent: cohort_sha256"),
+            ("NaN in the content", lambda a: a["rows"][0].update(score=float("nan")), False, "cannot be fingerprinted"),
+        ]
+        for name, fn, reseal, want in cases:
+            with self.subTest(name):
+                if want == "cannot be fingerprinted":
+                    p = Path(self.f.root) / e
+                    keep = p.read_text()
+                    a = json.loads(keep)
+                    fn(a)
+                    p.write_text(json.dumps(a))                         # json writes NaN; the engine never would
+                    rc, out, err = self.adopt()
+                    p.write_text(keep)
+                else:
+                    rc, err = self.corrupt(e, fn, reseal)
+                self.assertEqual(rc, 4, err)
+                self.assertIn(want, err)
+
+    def test_frozen_refusals(self):
+        fz = self.c.frozen
+        cases = [
+            ("x answer changed, seal kept", lambda a: a["questions"][0]["answers"]["x"].update(text="other"), False,
+             "the engine seal artifact_sha256 does not match the content"),
+            ("identity changed, old identity sha, outer seal correct", lambda a: a["identity"].update(batch_note=1), True,
+             "identity content differs from identity_sha256"),
+            ("seal deleted", lambda a: a.pop("artifact_sha256"), False, "absent: artifact_sha256"),
+        ]
+        for name, fn, reseal, want in cases:
+            with self.subTest(name):
+                p = Path(self.f.root) / fz
+                keep = p.read_text()
+                a = json.loads(keep)
+                fn(a)
+                if reseal:
+                    seal(a)
+                p.write_text(json.dumps(a))
+                rc, out, err = run(self.f, "adopt", M, "tqtest", "--check-only", "--require", self.req[0])
+                p.write_text(keep)
+                self.assertEqual(rc, 4, err)
+                self.assertIn(want, err)
+                self.assertIn("x: ", err)
+
+    def test_replay_first_batch_seals_checked(self):
+        """Replay (SEL_REPLAY=1): the engine seals its first-batch files too; a broken seal is refused there as well."""
+        with env(SEL_REPLAY="1", SEL_FINAL_FAKE="4:2 6:0.5 0.25"):
+            run(self.f, "settings", M, "--write")
+            ctx, st, g, req = self.tq_all(st=self.f.settings(), replay=True)
+            rc, out, err = run(self.f, "adopt", M, "tqtest", "--require", *req)
+            self.assertEqual(rc, 0, err)
+            self.assertEqual(out.count("checked"), 5)
+            p = Path(self.f.root) / g["E"]
+            a = json.loads(p.read_text())
+            self.assertEqual((a["partial"], a["generation_contract"]["partial"]), (True, True))
+            a["rows"][0]["text"] = "changed"
+            p.write_text(json.dumps(a))
+            rc, out, err = run(self.f, "adopt", M, "tqtest", "--require", *req)
+            self.assertEqual(rc, 4, err)
+            self.assertIn("the engine seal artifact_sha256 does not match the content", err)
 
 
 class FakeSI:

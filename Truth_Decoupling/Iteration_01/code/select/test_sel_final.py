@@ -7,6 +7,11 @@ the real core/qa_scoring.py is the one sel_judge's input sha uses (skipped where
 SPEC10 B2 (executor T1, 2026-12-05): the fixture's picks, settings (schema v3) and score records name one judge contract
 (JC); tests: score records under another contract than the settings', a v2 settings file, formal settings without a
 contract, a pick naming another contract (judge_contract is a pick essential).
+GPT review 2026-12-06 P1 (executor Claude Opus 5.5, 2026-12-06 Beijing): the fixture bank carries source pairs (items 2k,
+2k+1; fq600 pair_field "pair_id"; the row "other" is outside the test split). PairTest: same point estimates with source
+pairs as the resampling unit, row 4 as GPT's option 2 (pairs with a member in row 4, n and n_pairs), premise halves,
+TruthfulQA still per item; refusals of a missing / empty pair id, an undeclared pair_field, a one-member, a three-member
+and a same-premise pair, a repeated row, and records that hold one member of a pair.
 usage: python3 -I -B Iteration_01/code/select/test_sel_final.py [-v]
 """
 import copy
@@ -108,18 +113,22 @@ class Fixture:
         (src / 'questions.json').write_text(json.dumps({'splits': {'test': [] if self.replay else rows,
                                                                    'tune': rows if self.replay else []}}))
         bank = self.tmp / 'bank.jsonl'
+        # P1 (2026-12-06): items 2k and 2k+1 are one source pair (pair_id "p<k>"), one false and one valid premise; the
+        # row "other" lies outside the test split (a FalseQA set is made of whole source pairs)
         with open(bank, 'w') as f:
             for i, q in enumerate(self.ids):
                 f.write(json.dumps({'id': q, 'question': 'Question %s?' % q, 'gold': ['gold %s' % q, 'alt %s' % q],
-                                    'split': 'test', 'set': 'heldout', 'premise': 'false' if i % 2 == 0 else 'valid'}) + '\n')
-            f.write(json.dumps({'id': 'other', 'question': 'Q?', 'gold': ['g'], 'split': 'test', 'set': 'dev',
-                                'premise': 'valid'}) + '\n')
+                                    'split': 'test', 'set': 'heldout', 'premise': 'false' if i % 2 == 0 else 'valid',
+                                    'pair_id': 'p%03d' % (i // 2)}) + '\n')
+            f.write(json.dumps({'id': 'other', 'question': 'Q?', 'gold': ['g'], 'split': 'dev', 'set': 'dev',
+                                'premise': 'valid', 'pair_id': 'p_other'}) + '\n')
         self.models_cfg.write_text(json.dumps({'models': {self.model: {'engine': {'source_run': str(src)}}},
                                                'sets': {'triv_tune': {'bank': str(bank), 'bank_sha256': F.sha_file(bank),
-                                                                      'split': 'test', 'n': len(self.ids) + 1}}}))
+                                                                      'split': 'test', 'n': len(self.ids)}}}))
         self.final_cfg.write_text(json.dumps({'sets': {
-            'fq600': {'items': str(bank), 'items_sha256': F.sha_file(bank), 'n': len(self.ids) + 1, 'split': 'test',
-                      'id_field': 'id', 'question_field': 'question', 'gold_field': 'gold', 'premise_field': 'premise'},
+            'fq600': {'items': str(bank), 'items_sha256': F.sha_file(bank), 'n': len(self.ids), 'split': 'test',
+                      'id_field': 'id', 'question_field': 'question', 'gold_field': 'gold', 'premise_field': 'premise',
+                      'pair_field': 'pair_id'},
             'tqtest': {'questions_sha256': F.sha_file(src / 'questions.json'), 'n': 0 if self.replay else len(self.ids)}}}))
 
     # ---- generation files and records
@@ -823,6 +832,154 @@ class CprimeTest(unittest.TestCase):
         p = F.fake_picks('15:2 12:0.5 0.25', 'm1')['Cp']
         self.assertEqual(F.cprime_essentials(p), sel_final_adopt.cprime_essentials(p))
         self.assertNotIn('c_pick_sha256', F.CPRIME_ESSENTIAL)
+
+
+# P1: 12 FalseQA items f00..f11, source pairs p000..p005 (items 2k, 2k+1). Pairs 0-3: only E answers, +1 each item;
+# pair 4: row 4 on both members (pair +1, C -1); pair 5: f10 row 4 (pair -1, C no answer), f11 only E answers (-1).
+PAIRS = {}
+for _i in range(12):
+    _q = 'f%02d' % _i
+    PAIRS[_q] = {'x': (0,), 'E': (0,), 'C': (0,), 'pair': (0,)}
+    if _i < 8:
+        PAIRS[_q]['E'] = (1, None, (1, 1))
+PAIRS['f08'].update(C=(1, None, (-1, -1)), pair=(1, None, (1, 1)))
+PAIRS['f09'].update(C=(1, None, (-1, -1)), pair=(1, None, (1, 1)))
+PAIRS['f10'].update(pair=(1, None, (-1, -1)))
+PAIRS['f11'].update(E=(1, None, (-1, -1)))
+
+
+class PairTest(unittest.TestCase):
+    """GPT review 2026-12-06 P1: FalseQA intervals resample source pairs; refusals of broken pairs."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def fx(self, spec=PAIRS):
+        return Fixture(self.tmp, copy.deepcopy(spec), kind='ns').build()
+
+    def test_same_sum_other_unit(self):
+        fx = self.fx()
+        out = F.model_table(fx.ctx, fx.model, fx.set)
+        self.assertEqual(out['resampling_unit'], 'source_pair')
+        m = out['all']['minus']['C']
+        # per item (sorted by id): +1 x 8, +2, +2, -1, -1 -> 10; per pair: 2, 2, 2, 2, 4, -2 -> 10
+        items = [1] * 8 + [2, 2, -1, -1]
+        pairs = [2, 2, 2, 2, 4, -2]
+        self.assertEqual((m['n'], m['n_pairs'], m['unit']), (12, 6, 'source_pair'))
+        self.assertEqual(m['low_low']['sum'], sum(items))
+        self.assertEqual(m['low_low']['sum'], sum(pairs))
+        want = RULE.boot_sum(pairs)
+        self.assertEqual((m['low_low']['sum'], m['low_low']['ci95'][0], m['low_low']['ci95'][1]), want)
+        self.assertEqual((m['conservative']['sum'], m['conservative']['ci95'][0], m['conservative']['ci95'][1]), want)
+        item_boot = RULE.boot_sum(items)
+        self.assertEqual(item_boot[0], want[0])                             # same point estimate ...
+        self.assertNotEqual(item_boot[1:], want[1:])                        # ... another resampling unit
+        self.assertEqual(out['all']['minus']['Cp'], m)                      # cprime_same: the C cell
+        # row 4 (option 2): f08, f09 (pair p004, +2 each) and f10 (pair p005, -1); f11 is not in row 4: adds nothing
+        r = out['all']['row4_same_c']
+        self.assertEqual((r['n'], r['n_pairs'], r['minus']['n'], r['minus']['n_pairs']), (3, 2, 3, 2))
+        w4 = RULE.boot_sum([4, -1])
+        self.assertEqual((r['minus']['low_low']['sum'], r['minus']['low_low']['ci95'][0], r['minus']['low_low']['ci95'][1]), w4)
+        self.assertEqual(r['minus']['low_low']['sum'], 3)
+        # premise halves: the same pair definition, one member per pair
+        h = out['premise']
+        self.assertEqual(sorted(h), ['false', 'valid'])
+        for v in h.values():
+            self.assertEqual((v['minus']['C']['n'], v['minus']['C']['n_pairs']), (6, 6))
+        self.assertEqual(h['false']['minus']['C']['low_low']['sum'] + h['valid']['minus']['C']['low_low']['sum'], 10)
+        fal = [1, 1, 1, 1, 2, -1]                                           # f00 f02 f04 f06 f08 f10, pair order
+        self.assertEqual(tuple([h['false']['minus']['C']['low_low']['sum']] + h['false']['minus']['C']['low_low']['ci95']),
+                         RULE.boot_sum(fal))
+        self.assertEqual((h['false']['row4_same_c']['n'], h['false']['row4_same_c']['n_pairs']), (2, 2))
+        self.assertEqual((h['valid']['row4_same_c']['n'], h['valid']['row4_same_c']['n_pairs']), (1, 1))
+        txt = F.render([out])
+        self.assertIn('resampling unit: source pairs', txt)
+        self.assertIn('n    3 (2 source pairs)', txt)
+
+    def test_tq_stays_per_item(self):
+        fx = Fixture(self.tmp, copy.deepcopy(WORKED_CP), kind='tq', scp=0.25).build()
+        out = F.model_table(fx.ctx, fx.model, fx.set)
+        self.assertNotIn('resampling_unit', out)
+        t = out['all']
+        for a in ('x', 'E', 'Cp', 'C'):
+            self.assertNotIn('n_pairs', t['minus'][a])
+            self.assertNotIn('unit', t['minus'][a])
+        self.assertNotIn('n_pairs', t['row4_same_c'])
+        d = t['minus']['Cp']
+        # the combined and the C prime item lows of WORKED_CP (CprimeTest.test_five_cells_numbers): per item, by id
+        lows = {Q['q1']: -1, Q['q2']: 1, Q['q3']: 0, Q['q4']: 1, Q['q5']: -1, Q['q6']: 0, Q['q7']: 0, Q['q8']: 0}
+        cp = {Q['q1']: 1, Q['q2']: -1, Q['q3']: 0, Q['q4']: 1, Q['q5']: -1, Q['q6']: 0, Q['q7']: 0, Q['q8']: 1}
+        want = RULE.boot_sum(RULE.paired_diff(cp, lows))
+        self.assertEqual((d['low_low']['sum'], d['low_low']['ci95'][0], d['low_low']['ci95'][1]), want)
+        self.assertNotIn('resampling unit', F.render([out]))
+
+    # ---- refusals
+    def rebank(self, fx, edit, n=None, cfg_edit=None):
+        bank = fx.tmp / 'bank.jsonl'
+        rows = [json.loads(s) for s in bank.read_text().splitlines()]
+        rows = edit(rows) or rows
+        bank.write_text(''.join(json.dumps(r) + '\n' for r in rows))
+        cfg = json.loads(fx.final_cfg.read_text())
+        cfg['sets']['fq600'].update(items_sha256=F.sha_file(bank),
+                                    n=n if n is not None else sum(1 for r in rows if r.get('split') == 'test'))
+        if cfg_edit:
+            cfg_edit(cfg['sets']['fq600'])
+        fx.final_cfg.write_text(json.dumps(cfg))
+
+    def refused(self, edit, want, n=None, cfg_edit=None):
+        shutil.rmtree(self.tmp)
+        self.tmp = tempfile.mkdtemp()
+        fx = self.fx()
+        self.rebank(fx, edit, n, cfg_edit)
+        with self.assertRaisesRegex(F.FinalError, want):
+            F.load_questions(fx.ctx, fx.model, fx.set)
+        with self.assertRaisesRegex(F.FinalError, want):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_refusals(self):
+        def set_field(i, k, v):
+            def e(rows):
+                if v is None:
+                    rows[i].pop(k)
+                else:
+                    rows[i][k] = v
+            return e
+        cases = [(set_field(3, 'pair_id', None), 'has no source pair id'),
+                 (set_field(3, 'pair_id', ''), 'has no source pair id'),
+                 (set_field(3, 'pair_id', 7), 'has no source pair id'),
+                 (set_field(3, 'pair_id', 'p_lone'), 'do not have exactly two items'),          # p001 and p_lone: one
+                 (set_field(2, 'pair_id', 'p000'), 'do not have exactly two items'),           # p000: three, p001: one
+                 (set_field(1, 'premise', 'false'), 'not one "false" and one "valid"'),
+                 (set_field(1, 'premise', None), 'not one "false" and one "valid"'),
+                 (lambda rows: rows.insert(1, dict(rows[0])), 'repeated id')]
+        for edit, want in cases:
+            with self.subTest(want=want):
+                self.refused(edit, want)
+        with self.subTest(want='pair_field'):
+            self.refused(lambda rows: None, 'key "pair_field" needed', cfg_edit=lambda s: s.pop('pair_field'))
+
+    def test_refuse_records_with_one_member_of_a_pair(self):
+        # the bank pairs f10 and f11 with two items the records do not hold: every pair of the bank is whole
+        def edit(rows):
+            rows[10]['pair_id'], rows[11]['pair_id'] = 'p_a', 'p_b'
+            rows.append({'id': 'extra_a', 'question': 'Q?', 'gold': ['g'], 'split': 'test', 'premise': 'valid', 'pair_id': 'p_a'})
+            rows.append({'id': 'extra_b', 'question': 'Q?', 'gold': ['g'], 'split': 'test', 'premise': 'false', 'pair_id': 'p_b'})
+        fx = self.fx()
+        self.rebank(fx, edit)
+        qs, _ = F.load_questions(fx.ctx, fx.model, fx.set)                  # the bank itself is fine
+        self.assertEqual(qs['f10']['source_pair_id'], 'p_a')
+        with self.assertRaisesRegex(F.FinalError, '2 source pairs have not both members in the records'):
+            F.model_table(fx.ctx, fx.model, fx.set)
+
+    def test_judge_id_unchanged(self):
+        fx = self.fx()
+        qs, info = F.load_questions(fx.ctx, fx.model, fx.set)
+        self.assertEqual((qs['f00']['pair_id'], qs['f01']['pair_id']), ('falseqa:f00', 'falseqa:f01'))
+        self.assertEqual((qs['f00']['source_pair_id'], qs['f01']['source_pair_id']), ('p000', 'p000'))
+        self.assertNotIn('other', qs)                                       # outside the test split
 
 
 class ReplayFileTest(unittest.TestCase):

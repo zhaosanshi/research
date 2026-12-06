@@ -225,15 +225,38 @@ def recheck(ctx, m):
     return model, set_name, ans
 
 
+def settings_contract(ctx, model, m):
+    """The judge contract frozen in settings.json (recheck has just compared the settings with the picks; the file must
+    still be the one of the export)."""
+    sp = ctx.root(model) / 'settings.json'
+    need(sp.is_file() and F.sha_file(sp) == (m.get('final') or {}).get('settings_sha256'), 'settings changed since the export')
+    return F.load_json(sp).get('judge_contract')
+
+
 class FinalRun(S.Run):
     """sel_judge.Run with a per-cell driver that writes the final score record (spec 2.5). Work units, request keys,
-    cache reads, labels: Run.unit, unchanged."""
+    cache reads, labels: Run.unit, unchanged.
+    GPT review 2026-12-06 A3 (executor Claude Opus 5.5, 2026-12-06 Beijing): judge_identity (the first step of setup,
+    in --plan and --cache-only) compares the contract string of the given judge configs with the judge_contract frozen
+    in settings.json and refuses (FinalError, one line) before any work unit, plan, request or record. Replay with fake
+    picks: the settings name no contract; nothing is compared (as sel_final.model_table) and the log says so."""
 
     def __init__(self, a, ctx):
         super().__init__(a)
         self.ctx = ctx
         need(self.m.get('schema') == MANIFEST_SCHEMA and isinstance(self.m.get('final'), dict), 'not a final manifest')
         self.model, self.set_name, self.ans = recheck(ctx, self.m)
+        self.frozen_contract = settings_contract(ctx, self.model, self.m)
+
+    def judge_identity(self):
+        out = super().judge_identity()
+        if self.frozen_contract is None and self.ctx.replay:
+            self.say('judge contract', 'not compared: the replay settings (fake picks) name none')
+            return out
+        need(self.contract_str == self.frozen_contract,
+             'the judge configs give the contract %r, the settings of %s freeze %r: refused before any work unit, '
+             'request or record' % (self.contract_str, self.model, self.frozen_contract))
+        return out
 
     def cell(self, ent):
         model, cell = ent['model'], ent['cell']

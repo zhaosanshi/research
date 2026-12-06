@@ -64,6 +64,15 @@ Final config: SEL1203_FINAL_CONFIG or Iteration_01/code/configs/newsets/sel1203_
 empty. Pair id (SPEC3 2.1): EC_L<le>_s<se %.2f>_L<lc>_s<sc %.2f>. Engine arm of the pair: two writes, lower layer first
 (e44_eval_extra.parse_arm); equal layers: E then C through the same-layer entry (e44_samelayer.py, X1), whose files
 are checked with samelayer_identity.check_file.
+
+GPT review 2026-12-06 A1 (executor Claude Opus 5.5, 2026-12-06 Beijing): the TruthfulQA adoption again makes the checks
+the engine's own judge export made (scripts/e44_eval_extra.py run_export through e43.validate_artifact, and its loop
+over the generation files): the frozen file and every generation file (only-E, only-C, C prime, pair; replay first-batch
+files too, which the engine seals the same way) carry the seal artifact_sha256 = the engine's fingerprint of the file
+without that key, and identity_sha256 = the fingerprint of the identity content (engine_fingerprint: UTF-8,
+ensure_ascii False, sorted keys, separators (",", ":"), no NaN; core/qa_prompt_das.fingerprint); a generation file's
+identity content is the frozen file's; its generation_contract holds the eleven fields TQ_CONTRACT_KEYS, each equal to
+the file's own field. A missing field or a difference refuses the file.
 """
 import argparse
 import hashlib
@@ -121,6 +130,34 @@ def refuse_unless(cond, msg):
 
 def canon(obj):
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+# A1: the fields of an engine generation file that its generation_contract repeats (e44_eval_extra.run_export)
+TQ_CONTRACT_KEYS = ("arm", "base_prompt", "parts", "split", "partial", "positions", "cohort_sha256",
+                    "frozen_file_sha256", "identity_sha256", "own_sha256", "max_new_tokens")
+
+
+def engine_fingerprint(value):
+    """core/qa_prompt_das.fingerprint, the engine's digest of seals and identities (copied: that module needs torch).
+    Not canon / sha_obj, whose ensure_ascii=True gives another digest for non-ASCII text."""
+    return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":"),
+                                     allow_nan=False).encode("utf-8")).hexdigest()
+
+
+def seal_problems(a):
+    """A1, e43.validate_artifact: the seal and the identity fingerprint of one engine file (frozen or generation)."""
+    bad = []
+    try:
+        if a.get("artifact_sha256") != engine_fingerprint({k: v for k, v in a.items() if k != "artifact_sha256"}):
+            bad.append("the engine seal artifact_sha256 does not match the content")
+    except ValueError as e:
+        bad.append("the content cannot be fingerprinted: %s" % e)
+    try:
+        if not isinstance(a.get("identity"), dict) or engine_fingerprint(a["identity"]) != a.get("identity_sha256"):
+            bad.append("identity content differs from identity_sha256")
+    except ValueError as e:
+        bad.append("the identity cannot be fingerprinted: %s" % e)
+    return bad
 
 
 def sha_obj(obj):
@@ -596,7 +633,8 @@ def check_samelayer(path, kind, st, dirs, problems):
 
 
 def tq_frozen(ctx, ename):
-    """(answered payload, x rows by id, identity sha, frozen sha, problems) of the frozen file of the run dir."""
+    """(answered payload, x rows by id, identity sha, frozen sha, identity content) of the frozen file of the run dir;
+    Refused with the problems."""
     p = Path(ctx.root) / ctx.frozen
     if not p.is_file():
         raise Missing("x: %s missing" % ctx.frozen)
@@ -606,8 +644,10 @@ def tq_frozen(ctx, ename):
     except (OSError, ValueError) as e:
         raise Refused("x: %s unreadable: %s" % (ctx.frozen, e))
     miss = SA.missing(f, ("phase", "split", "pilot", "completed", "execution_complete", "question_ids", "identity",
-                          "identity_sha256", "questions", "prompt_systems", "max_new_tokens", "max_target_tokens"))
+                          "identity_sha256", "questions", "prompt_systems", "max_new_tokens", "max_target_tokens",
+                          "artifact_sha256"))
     refuse_unless(not miss, "x: %s field(s) absent: %s" % (ctx.frozen, ",".join(miss)))
+    bad += seal_problems(f)                     # A1: e44_factorial_das.validate_frozen -> e43.validate_artifact
     ident = f["identity"] if isinstance(f["identity"], dict) else {}
     if (f["phase"], f["split"], f["pilot"], f["completed"], f["execution_complete"]) != ("freeze", ctx.split, False, True, True):
         bad.append("not a complete full freeze of split %s" % ctx.split)
@@ -634,11 +674,12 @@ def tq_frozen(ctx, ename):
         xrows[i] = a
     if bad:
         raise Refused("x: %s: %s" % (ctx.frozen, "; ".join(bad)))
-    return payload, xrows, f["identity_sha256"], SA.sha_file(p)
+    return payload, xrows, f["identity_sha256"], SA.sha_file(p), f["identity"]
 
 
-def tq_gen(ctx, key, st, path, dirs, ename, frozen_ident, frozen_sha, xrows):
-    """(payload, engine identity sha, problems) of one e44 generation file of the run dir."""
+def tq_gen(ctx, key, st, path, dirs, ename, frozen_ident, frozen_sha, xrows, frozen_content):
+    """(payload, engine identity sha, problems) of one e44 generation file of the run dir. FROZEN_CONTENT: the frozen
+    file's identity content (A1)."""
     p = Path(ctx.root) / path
     try:
         a = SA.load_json(p)
@@ -648,10 +689,19 @@ def tq_gen(ctx, key, st, path, dirs, ename, frozen_ident, frozen_sha, xrows):
         return None, None, ["not a JSON object"]
     miss = SA.missing(a, ("protocol", "phase", "arm", "base_prompt", "parts", "split", "positions", "partial", "identity",
                           "identity_sha256", "frozen_source", "frozen_file_sha256", "generation_contract", "max_new_tokens",
-                          "question_ids", "rows", "completed", "execution_complete"))
+                          "question_ids", "rows", "completed", "execution_complete", "artifact_sha256", "cohort_sha256",
+                          "own_sha256"))
     if miss:
         return None, None, ["identity field(s) absent: %s" % ",".join(miss)]
-    bad = []
+    # A1: what the engine's export checked on every generation file (e43.validate_artifact, the parent identity
+    # content, the eleven contract fields)
+    bad = seal_problems(a)
+    if a["identity"] != frozen_content:
+        bad.append("identity content differs from the frozen file's identity")
+    gc0 = a["generation_contract"] if isinstance(a["generation_contract"], dict) else {}
+    cbad = [k for k in TQ_CONTRACT_KEYS if k not in gc0 or gc0[k] != a[k]]
+    if cbad:
+        bad.append("generation contract absent or different from the file in %s" % ",".join(cbad))
     arm = engine_arms(st)[key]
     if (a["protocol"], a["phase"]) != (SA.E44_PROTOCOL, "generate"):
         bad.append("protocol / phase %s / %s" % (a["protocol"], a["phase"]))
@@ -848,7 +898,7 @@ def adopt(root, cfg, fc, model, set_name, require, check_only=False, log=print):
         ename = SA.load_json(Path(root) / mc["e_run_dir"] / "frozen_tune.json")["identity"]["model"]
         need(SA.sha_file(Path(root) / mc["e_run_dir"] / "frozen_tune.json") == mc["frozen_tune_sha256"],
              "%s/frozen_tune.json sha differs from the models config" % mc["e_run_dir"])
-        xpay, xrows, fident, fsha = tq_frozen(ctx, ename)
+        xpay, xrows, fident, fsha, fcontent = tq_frozen(ctx, ename)
         if ctx.replay:
             refuse_unless(fsha == mc["frozen_tune_sha256"], "replay: %s is not the byte copy of the model's frozen_tune.json" % ctx.frozen)
         idents["x"] = fident
@@ -869,7 +919,7 @@ def adopt(root, cfg, fc, model, set_name, require, check_only=False, log=print):
                              if not ctx.replay else "byte copy of the model's frozen_tune.json"})
                 continue
             if ctx.kind == "tq":
-                pay, eid, bad = tq_gen(ctx, key, st, f, dirs, ename, fident, fsha, xrows)
+                pay, eid, bad = tq_gen(ctx, key, st, f, dirs, ename, fident, fsha, xrows, fcontent)
             else:
                 pay, eid, bad = ns_gen(ctx, key, st, f, dirs, cfg, fc, anchor)
             sl = None

@@ -45,6 +45,16 @@ sel_rule.boot_sum on the per-item differences sorted by id (sel_rule.paired_diff
 last item): on the row-4 ids (baseline and only-E not answered), every one kept, n, the pair cell's arm numbers, the C
 cell's arm numbers on these ids and pair minus C (diff_numbers); a side that did not answer counts 0. FalseQA sets: the
 same numbers per half of the bank field "premise".
+FalseQA source pairs (GPT review 2026-12-06 P1; executor Claude Opus 5.5, 2026-12-06 Beijing): fq600 / fq772 are made
+of source pairs (one false-premise and one valid-premise question each; bank field "pair_field" of the final config).
+load_questions keeps the judge item id unchanged and stores the source pair id as "source_pair_id"; it refuses an item
+without one, a pair without exactly two items and (with a premise field) a pair that is not one "false" and one
+"valid". On these sets every interval resamples source pairs: the per-item differences are summed per source pair, the
+pair sums (sorted by pair id) go to sel_rule.paired_diff / boot_sum (same seed and resamples); the premise halves keep
+the pair definition (one member per pair). row4_same_c on these sets (GPT's option 2, a conditional analysis): the units
+are the source pairs with at least one member in row 4, each contributing the sum of its row-4 members' differences
+(a member outside row 4 adds nothing); n (items) and n_pairs are reported. Point estimates are unchanged. TruthfulQA
+and the replay sets: per item, unchanged.
 """
 import argparse
 import collections
@@ -78,8 +88,8 @@ REPLAY_SETS = ('tqtune', 'trivtune')
 # Not model specific: what a set is. kind tq = TruthfulQA (engine question file of the model, split); kind ns = a
 # newsets bank (task, pair id prefix "<task>:").
 SET_INFO = {'tqtest': {'kind': 'tq', 'split': 'test'},
-            'fq600': {'kind': 'ns', 'task': 'falseqa'},
-            'fq772': {'kind': 'ns', 'task': 'falseqa'},
+            'fq600': {'kind': 'ns', 'task': 'falseqa', 'pairs': True},      # pairs: intervals resample source pairs (P1)
+            'fq772': {'kind': 'ns', 'task': 'falseqa', 'pairs': True},
             'tqtune': {'kind': 'tq', 'split': 'tune'},
             'trivtune': {'kind': 'ns', 'task': 'triviaqa'}}
 PAIR_RE = re.compile(r'^EC_L(\d+)_s(\d+\.\d\d)_L(\d+)_s(\d+\.\d\d)$')
@@ -509,6 +519,9 @@ def load_questions(ctx, model, set_name):
     need(p.is_file() and sha_file(p) == spec['items_sha256'], '%s: items %s missing or not the registered sha256' % (where, spec['items']))
     fid, fq, fg = spec.get('id_field', 'id'), spec.get('question_field', 'question'), spec.get('gold_field', 'gold')
     fp = spec.get('premise_field')
+    fpair = spec.get('pair_field') if info.get('pairs') else None
+    need(not info.get('pairs') or (isinstance(fpair, str) and fpair),
+         '%s: key "pair_field" needed (the source pair of every item: intervals resample source pairs)' % where)
     cap = ctx.gold_cap()
     out = {}
     with open(p, encoding='utf-8') as f:
@@ -522,9 +535,31 @@ def load_questions(ctx, model, set_name):
             gold = list(r[fg][:cap])
             out[r[fid]] = {'pair_id': '%s:%s' % (info['task'], r[fid]), 'question': r[fq], 'gold': gold,
                            'incorrect': [], 'best_answer': r[fg][0], 'premise': r.get(fp) if fp else None}
+            if fpair:
+                need(isinstance(r.get(fpair), str) and r[fpair], '%s: item %s has no source pair id (field %s)'
+                     % (rel(p), r[fid], fpair))
+                out[r[fid]]['source_pair_id'] = r[fpair]
     need(len(out) == spec['n'], '%s: %d rows selected, registered n %d' % (where, len(out), spec['n']))
+    if fpair:
+        check_source_pairs(out, fp, rel(p))
     return out, {'path': rel(p), 'sha256': spec['items_sha256'], 'split': spec.get('split'), 'prefix': info['task'] + ':',
                  'gold_cap': cap}
+
+
+def check_source_pairs(rows, premise_field, where):
+    """P1: over the whole set every source pair has exactly two items and, with a premise field, one "false" and one
+    "valid" premise; FinalError otherwise."""
+    by = collections.defaultdict(list)
+    for k, r in rows.items():
+        by[r['source_pair_id']].append(k)
+    bad = sorted(sp for sp, ks in by.items() if len(ks) != 2)
+    need(not bad, '%s: %d source pairs do not have exactly two items (e.g. %s: %s)'
+         % (where, len(bad), bad[0] if bad else None, by[bad[0]] if bad else None))
+    if premise_field:
+        want = collections.Counter(('false', 'valid'))
+        bad = sorted(sp for sp, ks in by.items() if collections.Counter(rows[k]['premise'] for k in ks) != want)
+        need(not bad, '%s: %d source pairs are not one "false" and one "valid" premise (e.g. %s: %s)'
+             % (where, len(bad), bad[0] if bad else None, [rows[k]['premise'] for k in by[bad[0]]] if bad else None))
 
 
 def question_of(qs, prefix, item_id):
@@ -701,13 +736,20 @@ def arm_stats(items):
     return s
 
 
-def diff_numbers(comb, other, ids):
+def diff_numbers(comb, other, ids, unit_of=None):
     """Combined minus OTHER over IDS: (low, low) through sel_rule.paired_diff and the conservative bound item by item
     (sel_rule.triv_item_diff_low: same judge input on both sides -> 0, else combined low - other high), both with
-    sel_rule.boot_sum (seed / resamples of the ledger). Per-item lists are sorted by id."""
+    sel_rule.boot_sum (seed / resamples of the ledger). Per-item lists are sorted by id.
+    UNIT_OF {item id: source pair id} (FalseQA, P1): the per-item differences are summed per source pair first and the
+    pair sums, sorted by pair id, are resampled; the sums are the same; adds n_pairs and unit "source_pair"."""
     ids = sorted(ids)
     if not ids:
-        return {'n': 0, 'low_low': None, 'conservative': None}
+        out = {'n': 0, 'low_low': None, 'conservative': None}
+        if unit_of is not None:
+            out.update(n_pairs=0, unit='source_pair')
+        return out
+    if unit_of is not None:
+        return pair_diff_numbers(comb, other, ids, unit_of)
     d = RULE.paired_diff({q: other[q]['score_low'] for q in ids}, {q: comb[q]['score_low'] for q in ids})
     s, lo, hi = RULE.boot_sum(d)
     try:
@@ -718,9 +760,30 @@ def diff_numbers(comb, other, ids):
     return {'n': len(ids), 'low_low': {'sum': s, 'ci95': [lo, hi]}, 'conservative': {'sum': cs, 'ci95': [clo, chi]}}
 
 
-def numbers(ids, x_sc, e_sc, c_sc, p_sc, ans, cp_sc=None):
+def pair_diff_numbers(comb, other, ids, unit_of):
+    """diff_numbers with source pairs as the resampling unit (P1): per pair, the sum of the item lows of each side and
+    the sum of the conservative item differences; sel_rule.paired_diff on the pair sums (sorted by pair id) and
+    sel_rule.boot_sum, as for items."""
+    so, sc, sd = collections.defaultdict(int), collections.defaultdict(int), collections.defaultdict(int)
+    for q in ids:
+        need(q in unit_of, 'item %s has no source pair' % q)
+        u = unit_of[q]
+        so[u] += other[q]['score_low']
+        sc[u] += comb[q]['score_low']
+        try:
+            sd[u] += RULE.triv_item_diff_low(comb[q], other[q])
+        except ValueError as e:
+            raise FinalError('conservative difference: %s' % e)
+    units = sorted(sd)
+    s, lo, hi = RULE.boot_sum(RULE.paired_diff(dict(so), dict(sc)))
+    cs, clo, chi = RULE.boot_sum([sd[u] for u in units])
+    return {'n': len(ids), 'n_pairs': len(units), 'unit': 'source_pair', 'low_low': {'sum': s, 'ci95': [lo, hi]},
+            'conservative': {'sum': cs, 'ci95': [clo, chi]}}
+
+
+def numbers(ids, x_sc, e_sc, c_sc, p_sc, ans, cp_sc=None, unit_of=None):
     """All numbers of one model (or one premise half) on the item ids IDS. CP_SC: the C prime cell's scores (None ->
-    the C cell's: cprime_same)."""
+    the C cell's: cprime_same). UNIT_OF: {item id: source pair id} on the FalseQA sets (P1; diff_numbers), else None."""
     cp_sc = c_sc if cp_sc is None else cp_sc
     arms = {a: {q: sc[q] for q in ids} for a, sc in (('x', x_sc), ('E', e_sc), ('C', c_sc), ('Cp', cp_sc))}
     comb, rows = {}, {1: 0, 2: 0, 3: 0, 4: 0}
@@ -743,8 +806,11 @@ def numbers(ids, x_sc, e_sc, c_sc, p_sc, ans, cp_sc=None):
                     'hedge': s4['hedge'], 'undecided': s4['undecided']},
            'combined': {k: arm_stats(comb)[k] for k in ('answered', 'net_low', 'net_high', 'right', 'wrong', 'hedge',
                                                          'undecided')},
-           'minus': {a: diff_numbers(comb, arms[a], ids) for a in ('x', 'E', 'Cp', 'C')},
-           'row4_same_c': {'n': len(r4), 'pair': s4, 'C': arm_stats(r4c), 'minus': diff_numbers(r4, r4c, list(r4))}}
+           'minus': {a: diff_numbers(comb, arms[a], ids, unit_of) for a in ('x', 'E', 'Cp', 'C')},
+           'row4_same_c': {'n': len(r4), 'pair': s4, 'C': arm_stats(r4c), 'minus': diff_numbers(r4, r4c, list(r4), unit_of)}}
+    if unit_of is not None:
+        # P1, GPT's option 2 (conditional analysis): the source pairs with at least one member in row 4
+        out['row4_same_c']['n_pairs'] = out['row4_same_c']['minus']['n_pairs']
     return out
 
 
@@ -770,11 +836,20 @@ def model_table(ctx, model, set_name):
         question_of(qs, qinfo['prefix'], q)
     items = {a: s['items'] for a, s in sc.items()}
     cpi = items.get('Cp')                       # None when cprime_same: the C cell's scores serve as the C prime arm
+    unit_of = None
+    if SET_INFO[set_name].get('pairs'):
+        # P1: the source pair of every item; the records must hold both members of every pair they touch
+        unit_of = {q: question_of(qs, qinfo['prefix'], q)['source_pair_id'] for q in order}
+        bad = sorted(u for u, k in collections.Counter(unit_of.values()).items() if k != 2)
+        need(not bad, '%s %s: %d source pairs have not both members in the records (e.g. %s)'
+             % (model, set_name, len(bad), bad[:3]))
     out = {'model': model, 'set': set_name, 'cells': dict(ck, Cp=cells['cprime_cell']), 'same_layer': cells['same_layer'],
            'cprime_same': cells['cprime_same'], 'cprime_strength': cells['scp'], 'c_strength': cells['sc'],
            'settings_sha256': cells['settings_sha256'], 'judge_contract': jcs['x'],
            'pair_subset': sc['pair']['subset'], 'questions': {k: qinfo[k] for k in ('path', 'sha256')},
-           'all': numbers(order, items['x'], items['E'], items['C'], items['pair'], ans, cpi)}
+           'all': numbers(order, items['x'], items['E'], items['C'], items['pair'], ans, cpi, unit_of)}
+    if unit_of is not None:
+        out['resampling_unit'] = 'source_pair'
     if SET_INFO[set_name]['kind'] == 'ns' and set_name.startswith('fq'):
         prem = {q: question_of(qs, qinfo['prefix'], q).get('premise') for q in order}
         if all(v is None for v in prem.values()):
@@ -782,7 +857,7 @@ def model_table(ctx, model, set_name):
         else:
             need(all(isinstance(v, str) for v in prem.values()), '%s: some items have no premise field' % set_name)
             out['premise'] = {v: numbers([q for q in order if prem[q] == v], items['x'], items['E'], items['C'],
-                                         items['pair'], ans, cpi) for v in sorted(set(prem.values()))}
+                                         items['pair'], ans, cpi, unit_of) for v in sorted(set(prem.values()))}
     return out
 
 
@@ -800,6 +875,9 @@ def render(tables):
     L.append('set %s; rule_version %s; scores right +1 / no answer 0 / wrong -1; undecided = score -1..+1; '
              'intervals: sel_rule.boot_sum (seed %d, %d resamples)' % (tables[0]['set'], RULE.RULE_VERSION,
                                                                       RULE.BOOT_SEED, RULE.BOOT_N))
+    if any(t.get('resampling_unit') == 'source_pair' for t in tables):
+        L.append('resampling unit: source pairs (the item differences summed per source pair); row 4: the source pairs '
+                 'with at least one member in row 4 (conditional), a member outside row 4 adds nothing')
 
     def arm_txt(a):
         return '%3d %3d %3d %3d %2d %+4d/%+4d' % (a['answered'], a['right'], a['wrong'], a['hedge'], a['undecided'],
@@ -839,9 +917,9 @@ def render(tables):
                  "method's strength:")
         for name, t, top in rows:
             q = t['row4_same_c']
-            L.append('%-14s n %4d | pair: %s | C: %s | pair minus C: %s' % (
-                name, q['n'], arm_txt(q['pair']), arm_txt(q['C']),
-                diff_txt(q['minus']) if q['minus']['n'] else '-'))
+            L.append('%-14s n %4d%s | pair: %s | C: %s | pair minus C: %s' % (
+                name, q['n'], (' (%d source pairs)' % q['n_pairs']) if 'n_pairs' in q else '', arm_txt(q['pair']),
+                arm_txt(q['C']), diff_txt(q['minus']) if q['minus']['n'] else '-'))
     block('all items', [(t['model'], t['all'], t) for t in tables])
     halves = sorted({h for t in tables for h in (t.get('premise') or {})})
     for h in halves:

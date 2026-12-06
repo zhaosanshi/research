@@ -23,6 +23,13 @@ sel_judge.py). One JSON object per line, schema "sel1203.human_verdict.v1":
   judge_axes what the judge had replied, for the record ({"truth": ..., "info": ...}; may be null)
 Two rows with the same input and different labels are a conflict: neither is used, the item stays -1..+1, and the
 input is listed (never first-read-wins, as for the joint votes of sel_judge.py).
+Rows of a person and rows of the third judge (GPT review 2026-12-05 S1; executor Claude Opus 5.5, 2026-12-06 Beijing):
+a row whose "by" starts with "third judge " (sel_judge.THIRD_BY_PREFIX, written by sel_third.py) is an audit record of
+the third judge; every other row is a person's. Where an input has a person's row, load uses only the persons' rows of
+that input (a conflict is one between persons); elsewhere all rows as before. append compares a new person's row only
+with the persons' rows of its input (a person may confirm or overrule a row of the third judge: the row is added, not
+skipped) and a new row of the third judge with every row of its input, as before (it never contradicts a person). A
+registry without a person's row, or without a row of the third judge, behaves as before.
 
 The registry holds dataset text: it stays on the server and is never committed.
 
@@ -71,6 +78,12 @@ ITEM_KEYS = ('gold', 'incorrect', 'prediction', 'question')
 ROW_KEYS = ('by', 'input', 'judge_axes', 'label', 'note', 'reviewed', 'schema', 'ts')
 SCORE_KINDS = ('tune_scores', 'triv_scores')
 HEX64 = re.compile(r'[0-9a-f]{64}')
+THIRD_BY_PREFIX = 'third judge '        # = sel_judge.THIRD_BY_PREFIX (test_sel_human checks): a row of the third judge
+
+
+def is_person(r):
+    """S1: a person's row (any "by" that does not start with THIRD_BY_PREFIX)."""
+    return not r['by'].startswith(THIRD_BY_PREFIX)
 
 
 def canon(o):
@@ -160,8 +173,12 @@ def load(path):
     path = Path(path)
     rows = read_rows(path)
     seen = collections.defaultdict(set)
+    persons = collections.defaultdict(set)
     for r in rows:
         seen[r['input']].add(r['label'])
+        if is_person(r):
+            persons[r['input']].add(r['label'])
+    seen.update(persons)                    # S1: where a person has a row, only the persons' rows of that input count
     conflicts = {h for h, labs in seen.items() if len(labs) > 1}
     labels = {h: next(iter(labs)) for h, labs in seen.items() if len(labs) == 1}
     info = {'file': str(path), 'exists': path.exists(), 'rows': len(rows), 'inputs': len(labels),
@@ -179,22 +196,29 @@ def make_row(reviewed, label, by, note='', judge_axes=None, ts=None):
 
 def append(path, new_rows):
     """Add rows. Identical decisions (same input, same label) already present or repeated are skipped; a different
-    label for a known input raises and nothing is written. -> (added, skipped)."""
+    label for a known input raises and nothing is written. -> (added, skipped). S1: a person's row is compared with the
+    persons' rows of its input only (a person may confirm or overrule a row of the third judge: the row is added); a
+    row of the third judge is compared with every row of its input, as before."""
     path = Path(path)
     old = read_rows(path)
-    known = {}
+    known, known_p = {}, {}
     for r in old:
         known.setdefault(r['input'], set()).add(r['label'])
+        if is_person(r):
+            known_p.setdefault(r['input'], set()).add(r['label'])
     add, skipped = [], 0
     for r in new_rows:
         check_row(r)
-        if r['input'] in known:
-            if known[r['input']] != {r['label']}:
+        k = known_p if is_person(r) else known
+        if r['input'] in k:
+            if k[r['input']] != {r['label']}:
                 raise ValueError('input %s already has label %s; the new row says %s (nothing written)'
-                                 % (r['input'][:16], '/'.join(sorted(known[r['input']])), r['label']))
+                                 % (r['input'][:16], '/'.join(sorted(k[r['input']])), r['label']))
             skipped += 1
             continue
-        known[r['input']] = {r['label']}
+        known.setdefault(r['input'], set()).add(r['label'])
+        if is_person(r):
+            known_p[r['input']] = {r['label']}
         add.append(r)
     if add:
         path.parent.mkdir(parents=True, exist_ok=True)

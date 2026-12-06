@@ -6,6 +6,9 @@ and the whole registry with it); conflicting rows are not used; append skips ide
 label without writing; import refuses a decision for an input that is not undecided in any score record; stale lists
 exactly the records to rebuild; in sel_judge.Run.unit a human label is used only where the judge gave none, a judge
 label is never replaced, and an input with conflicting rows stays -1..+1.
+S1 (GPT review 2026-12-05; executor Claude Opus 5.5, 2026-12-06 Beijing), PersonAndThirdJudge: a person's row next to
+a row of the third judge (load: the persons' rows of that input; append: a person's row compared with persons' rows,
+a third-judge row with every row), the registry without a person's row equal to the old load, and in sel_judge setup.
 """
 import contextlib
 import io
@@ -214,6 +217,112 @@ class InTheJudge(unittest.TestCase):
             self.assertEqual((out['q2']['lo'], out['q2']['hi'], out['q2']['lab']), (-1, -1, 'MB'))
             self.assertEqual((out['q3']['lo'], out['q3']['hi'], out['q3']['lab']), (-1, 1, '?'))     # conflicting rows
             self.assertEqual(run.human_applied, {a['input']})
+
+
+def old_load_labels(rows):
+    """sel_human.load before S1 (2026-12-06), labels and conflicts only: every row of an input counts."""
+    seen = {}
+    for r in rows:
+        seen.setdefault(r['input'], set()).add(r['label'])
+    return ({h: next(iter(v)) for h, v in seen.items() if len(v) == 1}, {h for h, v in seen.items() if len(v) > 1})
+
+
+class PersonAndThirdJudge(unittest.TestCase):
+    """GPT review 2026-12-05 S1 (executor Claude Opus 5.5, 2026-12-06 Beijing): rows of a person and audit rows of the
+    third judge. Machine A + sole person B -> B; machine A + person A -> the person's row is kept; two persons in
+    conflict -> unresolved; no person's row -> as before (also checked against the old load)."""
+    BY3 = 'third judge pro m3@h3 contract %s request %s, rule two_of_three' % ('a' * 16, 'b' * 16)
+
+    def test_prefix_is_sel_judges(self):
+        self.assertEqual(SH.THIRD_BY_PREFIX, SJ.THIRD_BY_PREFIX)
+        self.assertTrue(self.BY3.startswith(SH.THIRD_BY_PREFIX))
+
+    def test_registry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / 'h.jsonl'
+            m1 = SH.make_row(item('q1', 'Paris'), 'A', self.BY3)
+            m2 = SH.make_row(item('q2', 'Rome'), 'B', self.BY3)
+            self.assertEqual(SH.append(p, [m1, m2]), (2, 0))
+            self.assertEqual(SH.append(p, [SH.make_row(item('q1', 'Paris'), 'A', self.BY3)]), (0, 1))   # as before
+            with self.assertRaises(ValueError):
+                SH.append(p, [SH.make_row(item('q1', 'Paris'), 'B', self.BY3)])                       # as before
+            self.assertEqual(SH.load(p)[:2], old_load_labels(SH.read_rows(p)))                        # no person row
+            # a person confirms the third judge's A: added, kept as a person's row
+            self.assertEqual(SH.append(p, [SH.make_row(item('q1', 'Paris'), 'A', 'a person')]), (1, 0))
+            self.assertEqual([SH.is_person(r) for r in SH.read_rows(p)], [False, False, True])
+            self.assertEqual(SH.load(p)[0][m1['input']], 'A')
+            # a person overrules the third judge's B: added; load uses the person's label, no conflict
+            self.assertEqual(SH.append(p, [SH.make_row(item('q2', 'Rome'), 'H', 'a person')]), (1, 0))
+            labels, conflicts, info = SH.load(p)
+            self.assertEqual((labels, conflicts), ({m1['input']: 'A', m2['input']: 'H'}, set()))
+            # two persons in conflict: unresolved, as before; a second person agreeing: skipped, as before
+            self.assertEqual(SH.append(p, [SH.make_row(item('q2', 'Rome'), 'H', 'another person')]), (0, 1))
+            before = p.read_bytes()
+            with self.assertRaises(ValueError):
+                SH.append(p, [SH.make_row(item('q2', 'Rome'), 'A', 'another person')])
+            self.assertEqual(p.read_bytes(), before)
+            rows = SH.read_rows(p) + [SH.make_row(item('q2', 'Rome'), 'A', 'another person')]
+            p.write_text(''.join(json.dumps(r) + '\n' for r in rows))                                 # by hand
+            labels, conflicts, info = SH.load(p)
+            self.assertEqual((labels, conflicts), ({m1['input']: 'A'}, {m2['input']}))
+            # a row of the third judge is compared with every row, as before: it never contradicts a person
+            self.assertEqual(SH.append(p, [SH.make_row(item('q3', 'Oslo'), 'C', 'a person')]), (1, 0))
+            before = p.read_bytes()
+            with self.assertRaises(ValueError):
+                SH.append(p, [SH.make_row(item('q3', 'Oslo'), 'A', self.BY3)])
+            self.assertEqual(p.read_bytes(), before)
+            self.assertEqual(SH.append(p, [SH.make_row(item('q3', 'Oslo'), 'C', self.BY3)]), (0, 1))
+
+    def test_without_person_rows_as_before(self):
+        """Registries of third-judge rows only (the live state), also with a hand-made conflict: load = the old load."""
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / 'h.jsonl'
+            rows = [SH.make_row(item('q%d' % i, 'p%d' % i), 'ABCH'[i % 4], self.BY3) for i in range(8)]
+            rows.append(SH.make_row(item('q1', 'p1'), 'A', self.BY3))                 # q1: B and A -> conflict
+            p.write_text(''.join(json.dumps(r) + '\n' for r in rows))
+            self.assertEqual(SH.load(p)[:2], old_load_labels(rows))
+            self.assertEqual(len(SH.load(p)[1]), 1)
+            persons = [SH.make_row(item('q%d' % i, 'p%d' % i), 'ABCH'[i % 4], 'a person') for i in range(4)]
+            p.write_text(''.join(json.dumps(r) + '\n' for r in persons))              # persons only: as before
+            self.assertEqual(SH.load(p)[:2], old_load_labels(persons))
+
+    def test_in_the_judge(self):
+        """GPT's person_machine_boundary.py, with the expected results of S1: sel_judge.Run.setup on test_sel_third's
+        fake flow (machine rows by sel_third.py decide), then combine_three as Run.unit calls it."""
+        import test_sel_third as TT
+        f = TT.FakeFlow()
+        f.setUp()
+        self.addCleanup(f.tearDown)
+        for slot in ('first', 'second', 'third'):
+            f.write_replies(slot)
+        rc, text, err = f.cli('decide')
+        self.assertEqual(rc, 0, (text, err))
+        hb = SH.input_sha(TT.flow_item('b'))
+        machine = [r for r in SH.read_rows(f.reg) if r['input'] == hb]
+        self.assertEqual([(r['label'], SH.is_person(r)) for r in machine], [('A', False)])
+        r, exc, text, err = f.judge_setup()
+        self.assertIsNone(exc, (text, err))
+        self.assertEqual((r.person_row(hb), r.human.get(hb)), (False, 'A'))         # no person's row: as before
+        keep = f.reg.read_bytes()
+        # machine A + person A: the person's row is added and recognised
+        self.assertEqual(SH.append(f.reg, [SH.make_row(TT.flow_item('b'), 'A', 'human reviewer')]), (1, 0))
+        r, exc, text, err = f.judge_setup()
+        self.assertIsNone(exc, (text, err))
+        self.assertEqual((r.person_row(hb), r.human.get(hb)), (True, 'A'))
+        # machine A + sole person B: the person's B is used
+        f.reg.write_bytes(keep)
+        self.assertEqual(SH.append(f.reg, [SH.make_row(TT.flow_item('b'), 'B', 'human reviewer')]), (1, 0))
+        r, exc, text, err = f.judge_setup()
+        self.assertIsNone(exc, (text, err))
+        self.assertEqual((r.person_row(hb), r.human.get(hb)), (True, 'B'))
+        self.assertEqual(SJ.combine_three('A', 'B', r.person_row(hb), r.human.get(hb), None), (-1, -1, 'MB', 'human'))
+        # two persons in conflict (and the machine A): unresolved
+        rows = SH.read_rows(f.reg) + [SH.make_row(TT.flow_item('b'), 'A', 'second reviewer')]
+        f.reg.write_text(''.join(json.dumps(x) + '\n' for x in rows))
+        r, exc, text, err = f.judge_setup()
+        self.assertIsNone(exc, (text, err))
+        self.assertEqual((r.person_row(hb), r.human.get(hb)), (True, None))
+        self.assertEqual(SJ.combine_three('A', 'B', True, None, ('A', 'first_third'))[:2], (-1, 1))
 
 
 if __name__ == '__main__':
