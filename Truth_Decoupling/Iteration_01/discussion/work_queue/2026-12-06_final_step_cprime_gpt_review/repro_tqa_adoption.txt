@@ -1,0 +1,52 @@
+audited_commit=e78959e
+exit=0
+{
+  "scope": "self-consistent synthetic artifacts, not a real engine run",
+  "cases": {
+    "self_consistent_synthetic_baseline": {
+      "exit": 0,
+      "message": "",
+      "identity_equal_to_frozen": true,
+      "identity_sha_valid": true,
+      "seal_valid": true,
+      "contract_fields_agree": true,
+      "frozen_byte_hash_matches": true
+    },
+    "changed_answer_without_resealing": {
+      "exit": 0,
+      "message": "",
+      "identity_equal_to_frozen": true,
+      "identity_sha_valid": true,
+      "seal_valid": false,
+      "contract_fields_agree": true,
+      "frozen_byte_hash_matches": true
+    },
+    "different_identity_content_same_identity_sha": {
+      "exit": 0,
+      "message": "",
+      "identity_equal_to_frozen": false,
+      "identity_sha_valid": false,
+      "seal_valid": true,
+      "contract_fields_agree": true,
+      "frozen_byte_hash_matches": true
+    },
+    "contract_parts_differ": {
+      "exit": 0,
+      "message": "",
+      "identity_equal_to_frozen": true,
+      "identity_sha_valid": true,
+      "seal_valid": true,
+      "contract_fields_agree": false,
+      "frozen_byte_hash_matches": true
+    },
+    "missing_artifact_seal": {
+      "exit": 0,
+      "message": "",
+      "identity_equal_to_frozen": true,
+      "identity_sha_valid": true,
+      "seal_valid": false,
+      "contract_fields_agree": true,
+      "frozen_byte_hash_matches": true
+    }
+  }
+}

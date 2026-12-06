@@ -1,0 +1,50 @@
+entry under test /private/tmp/td_dec06_samelayer_checks/harness_root/Truth_Decoupling/Iteration_01/code/scripts/review_checks/e44_samelayer.py sha256 434f24490d1e4848f21d81433d86dd3b43af6436bee352b3535fd8dbbf35a02e
+F1  ns identity, stable condition name, resume
+  [F1] first generation (config 8/9, same-layer arm at 9) writes one file                           ok
+  [F1] the contract carries the same-layer identity                                                 ok
+  [F1] identity: entry sha256 = the entry under test                                                ok
+  [F1] identity: hand-over ns_positions.py, generator newsets_gen.py, engine, verifier recorded     ok
+  [F1] identity: parts E then C at layer 9 with the arm's strengths, positions prompt               ok
+  [F1] condition name is the stable X_<plain arm token>                                             ok
+  [F1] newsets_gen's own load_generation accepts the file (GPT's export break)                      ok
+  [F1] samelayer_identity.py exists next to the real entry                                          ok
+  [F1] check_file(ns) accepts the current file                                                      ok
+  [F1] same contract again -> skipped (exit 0, 'skip')                                              ok
+  [F1] entry sha256 changed -> the old file is REFUSED, not skipped                                 ok
+  [F1] the refused file is unchanged                                                                ok
+  [F1] recorded hand-over sha256 differs -> REFUSED, not skipped                                    ok
+  [F1] check_file(ns) refuses the file with another hand-over sha256                                ok
+  [F1] via ns_task:fakeqa: generated, check_file names ns_task.py -> ns_positions.py -> newsets_gen.py ok
+F2  no carrier layers needed or reported
+  [F2] config el/cl = 9/9, arm at 12: runs; model_config without el/cl; parts at 12                 ok
+  [F2] config el/cl = 10/9, arm at 12: runs; model_config without el/cl; parts at 12                ok
+  [F2] config el/cl = None/None, arm at 12: runs; model_config without el/cl; parts at 12           ok
+F3  tq: export refused; own_sha covers the hand-over; repro_tq_export
+  [F3] export through the entry is refused with the clear message, engine never reached             ok
+  [F3] generate reaches the (stub) Context and dumps own_sha                                        ok
+  [F3] own_sha: samelayer_entry = the entry under test                                              ok
+  [F3] own_sha: hand-over e44_positions2.py of the code copy with its current sha256                ok
+  [F3] own_sha: hand-over imports e44_positions.py and e44_split_test.py with current sha256        ok
+  [F3] own_sha: verifier samelayer_identity.py and positions 'prompt'                               ok
+  [F3] acceptance record with the same own_sha is accepted                                          ok
+  [F3] acceptance record of another hand-over (sha256) is refused                                   ok
+F4  the parsed arguments are the checked ones (before any Context / model)
+  [F4] tq GPT repro: '--base x' (abbreviation of --bases) -> refused before the engine reads anything ok
+  [F4] tq '--ar' (abbreviation of --arms) after the checked --arms -> refused before the engine reads anything ok
+  [F4] tq repeated option '--seed 42 --seed 7' -> refused before the engine reads anything          ok
+  [F4] tq repeated '--arms' (last one is a single write) -> refused before the engine reads anything ok
+  [F4] tq '--arms=<single write>' after the checked --arms -> refused before the engine reads anything ok
+  [F4] tq unknown option '--frist-batches 1' -> refused before the engine reads anything            ok
+  [F4] control: a valid tq command passes every check and reaches the engine (sentinel)             ok
+  [F4] ns '--arm' (abbreviation of --arms) -> refused before Context                                ok
+  [F4] control: a valid ns command reaches Context (sentinel)                                       ok
+X   additions: registered bank task through ns_task.py; tq --split test command path
+  [X] task fakeqa (not one of the four) without via -> ns_task.py chain, check_file accepts        ok
+  [X] ns_task path: same contract again -> skipped                                                 ok
+  [X] ns_task path: entry sha256 changed -> refused, not skipped                                   ok
+  [X] ns_task:triviaqa (a task newsets_gen knows) -> refused before Context                        ok
+  [X] ns_task:otherqa with --task fakeqa -> refused before Context                                 ok
+  [X] tq selfcheck --split test --first-batches 1: widened by e44_split_test.py, all checks pass, engine reached ok
+  [X] tq generate --split test --first-batches 1: widened by e44_split_test.py, all checks pass, engine reached ok
+per finding: F1 15/15  F2 3/3  F3 8/8  F4 9/9  X 7/7
+42 checks ok, 0 FAILED
