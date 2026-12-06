@@ -12,7 +12,7 @@ The rule as applied here (SPEC6 section 1.1), for one model:
      answer the judges cannot decide counts with its low bound, rule 7.3). No complete record -> no value yet.
   4. Queue: value high first; equal value -> smaller strength first (one layer only; the "first three layers" and
      "not much different" steps of rule 4.4 do not apply, rule 4.6 item 3).
-  5. Verdict of a candidate = the ledger's verdict of that cell for direction C (three lines, rule 4.2 / 7.2).
+  5. Verdict of a candidate = the ledger's verdict of that cell for direction C (the C lines MMLU and GSM8K since 2026-12-06.1, rule 4.2 / 7.2).
   6. Choice = the first qualified cell in queue order; final only if all eight have a value and every cell before
      it is "out".
   7. c_cell must be one of the eight and "qualified"; otherwise refusal (exit 2: the tree is inconsistent).
@@ -43,7 +43,8 @@ sys.path.insert(0, HERE)
 import sel_rule as R  # noqa: E402
 import sel_ledger as LG  # noqa: E402
 
-CPRIME_RULE_VERSION = "2026-12-05.1"
+# 2026-12-06.1 (owner 2026-12-06 18h): the candidates qualify by the C lines of sel_rule.line_kinds("C") (MMLU, GSM8K)
+CPRIME_RULE_VERSION = "2026-12-06.1"
 DIRECTION = "C"
 # The keys sel_ledger.run puts in front of a --json output (copied from sel_ledger.run; a test checks that the C pick
 # object rebuilt here equals the ledger's own --json pick output).
@@ -125,7 +126,7 @@ def build(model, records_dir, config_path, directions_path):
                      "answered": LG.value_of("C", recs["tune_answers"]),
                      "tune_source_inside": tune_source_inside(recs["tune_answers"]),
                      "lines": {k: {"state": L["states"][cid][k][0], "detail": L["states"][cid][k][1]}
-                               for k in R.LINE_KINDS},
+                               for k in R.line_kinds("C")},
                      "verdict": L["verdicts"][cid], "is_c_cell": cid == c_cell})
     need(L["verdicts"][c_cell] == "qualified",
          "the tree is inconsistent: c_cell %s has verdict %s in the C ledger, but it is the method's final pick"
@@ -207,14 +208,14 @@ def render_text(cmd, C, out):
         lines.append("NO VALUE YET: %s" % ", ".join(C["missing_value"]))
     if cmd == "status":
         for r in out["rows"]:
-            ls = "  ".join("%s=%s" % (k, r["lines"][k]["state"]) for k in R.LINE_KINDS)
+            ls = "  ".join("%s=%s" % (k, r["lines"][k]["state"]) for k in R.line_kinds("C"))
             lines.append("%3s %-14s value %5s answered %4s  %s  -> %s%s" % (
                 "-" if r["rank"] is None else r["rank"], r["cell"], "-" if r["value"] is None else r["value"],
                 "-" if r["answered"] is None else r["answered"], ls, r["verdict"],
                 "  (c_cell)" if r["is_c_cell"] else ""))
             if r["tune_source_inside"] is not True:
                 lines.append("      tune_answers source inside results/sel_1203: %s" % r["tune_source_inside"])
-            for k in R.LINE_KINDS:
+            for k in R.line_kinds("C"):
                 lines.append("      %-12s %s" % (k, r["lines"][k]["detail"]))
     elif cmd == "next":
         if out["tune"]:

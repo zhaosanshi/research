@@ -312,46 +312,6 @@ class PureTest(unittest.TestCase):
         with self.assertRaises(F.FinalError):
             F.fake_picks('15:2')
 
-    def test_plan2_env(self):
-        """Owner 2026-12-06 (rule 4.7 plan 2): SEL_FINAL_PLAN2=1 accepts the fake picks without SEL_REPLAY only in a
-        tree other than the live one and only with the C prime token; the picks then carry the contract."""
-        keys = ('SEL_REPLAY', 'SEL_FINAL_FAKE', 'SEL1203_OUT', 'SEL_FINAL_PLAN2')
-        old = {k: os.environ.get(k) for k in keys}
-
-        def ctx(**kw):
-            for k in keys:
-                os.environ.pop(k, None)
-            os.environ.update({k: v for k, v in kw.items() if v is not None})
-            return F.Ctx.from_env()
-        try:
-            for kw, why in ((dict(SEL_FINAL_FAKE='15:2 12:1 0.5'), 'refused without SEL_REPLAY=1 (or SEL_FINAL_PLAN2=1)'),
-                            (dict(SEL_FINAL_PLAN2='1', SEL1203_OUT='p2'), 'needs SEL_FINAL_FAKE'),
-                            (dict(SEL_FINAL_PLAN2='1', SEL_FINAL_FAKE='15:2 12:1 0.5'), 'a tree other than the live'),
-                            (dict(SEL_FINAL_PLAN2='1', SEL_FINAL_FAKE='15:2 12:1 0.5', SEL1203_OUT=F.OUT_DEFAULT + '/'),
-                             'a tree other than the live'),
-                            (dict(SEL_FINAL_PLAN2='1', SEL_FINAL_FAKE='15:2 12:1 0.5', SEL1203_OUT='p2', SEL_REPLAY='1'),
-                             'refused with SEL_REPLAY=1'),
-                            (dict(SEL_FINAL_PLAN2='2'), 'must be 0 or 1')):
-                with self.assertRaises(F.FinalError) as e:
-                    ctx(**kw)
-                self.assertIn(why, str(e.exception))
-            c = ctx(SEL_FINAL_PLAN2='1', SEL_FINAL_FAKE='15:2 12:1 0.5', SEL1203_OUT='p2')
-            self.assertEqual((c.plan2, c.replay, c.fake), (True, False, '15:2 12:1 0.5'))
-            self.assertFalse(ctx(SEL_REPLAY='1', SEL_FINAL_FAKE='15:2 12:1').plan2)
-        finally:
-            for k, v in old.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
-        p = F.fake_picks('15:2 12:1 0.5', 'm1', contract='JC')
-        self.assertEqual({k: (v['judge_contract'], v['fake']) for k, v in p.items()},
-                         {k: ('JC', F.PLAN2_TEXT) for k in ('E', 'C', 'Cp')})
-        self.assertEqual((p['C']['choice'], p['Cp']['choice'], p['Cp']['c_cell']), ('C_L12_s1.00', 'C_L12_s0.50', 'C_L12_s1.00'))
-        self.assertNotIn('judge_contract', F.fake_picks('15:2 12:1 0.5', 'm1')['E'])
-        with self.assertRaises(F.FinalError):
-            F.fake_picks('15:2 12:1', 'm1', contract='JC')
-
 
 class TableTest(unittest.TestCase):
     def setUp(self):

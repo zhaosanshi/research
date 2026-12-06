@@ -13,17 +13,20 @@ Vocabulary
   cell     : one (direction, layer, strength). Cell id "%s_L%d_s%.2f", e.g. "E_L17_s2.00". Baseline "x".
   value    : the number compared in rule 4.3. E: net on the tune roster, LOW bound (sum of score_low,
              rule 7.3). C: number of answered tune items (fixed text rule, no judge).
-  line     : one of the three capability lines of rule 4.2 (mmlu7021, gsm1319, triv).
+  line     : one of the capability lines of rule 4.2 (mmlu7021, gsm1319, triv). Since 2026-12-06.1 the lines
+             that decide a verdict depend on the direction (line_kinds): E all three, C MMLU and GSM8K only.
   state    : the state of one line for one cell: "pass", "fail" or "pending".
-  verdict  : the state of a cell: "qualified" (all three lines pass), "out" (any line fails or certainly
-             fails), "pending" (otherwise).
+  verdict  : the state of a cell: "qualified" (every line of its direction passes), "out" (any of them fails or
+             certainly fails), "pending" (otherwise).
 """
 
 import random
 
 # Rule version and the mirror-tie policy (rule 4.3 item 4). Every ledger output carries both.
 # 2026-12-05.1 (SPEC9, owner 2026-12-05): the TriviaQA line passes by the net half OR the wrong half.
-RULE_VERSION = "2026-12-05.1"
+# 2026-12-06.1 (owner 2026-12-06 18h): the C cells (and so the single C prime of rule 4.6, which takes the C verdicts)
+# keep only the MMLU 7,021 and GSM8K 1,319 lines; E keeps all three (line_kinds). Plan 2 (old rule 4.7) cancelled.
+RULE_VERSION = "2026-12-06.1"
 
 # ----------------------------------------------------------------------------------------------------
 # Layers and grid (rule sections 1, 3, 4.1)
@@ -41,6 +44,19 @@ GRID = {
 LINE_KINDS = ("mmlu7021", "gsm1319", "triv_scores")
 COUNT_LINE_KINDS = ("mmlu7021", "gsm1319")
 TRIV_LINE_KINDS = ("triv_scores",)
+
+# Rule 4.2 (2026-12-06.1, owner 2026-12-06 18h): the lines that decide the verdict of a cell, per direction. E changes
+# what the model says, so it must not turn right answers of ordinary questions wrong: all three lines. C makes the
+# model answer; answering TriviaQA questions that the plain prompt leaves open is C's own effect, not a loss of
+# ability: MMLU and GSM8K only (questions the model never leaves open).
+LINES_OF = {"E": ("mmlu7021", "gsm1319", "triv_scores"), "C": ("mmlu7021", "gsm1319")}
+
+
+def line_kinds(direction):
+    """Rule 4.2 (2026-12-06.1): the line kinds that decide the verdict of a cell of DIRECTION."""
+    if direction not in LINES_OF:
+        raise ValueError("unknown direction %r" % (direction,))
+    return LINES_OF[direction]
 
 # Bootstrap constants (rule 4.4 item 3; identical to boot() in Iteration_01/code/diag/p512_read_1130.py).
 BOOT_SEED = 20261129
@@ -346,13 +362,14 @@ def line_state(kind, cell, base):
     raise ValueError("%s: unknown status %r" % (kind, status))
 
 
-def cell_verdict(states):
-    """Rule 4.2: "qualified" iff every line passes, "out" iff any line fails, else "pending".
+def cell_verdict(states, direction):
+    """Rule 4.2: "qualified" iff every line of the direction passes, "out" iff any of them fails, else "pending".
 
-    states: {kind: state} for all three LINE_KINDS.
+    states: {kind: state} for exactly the line kinds of DIRECTION (line_kinds; 2026-12-06.1).
     """
-    if sorted(states) != sorted(LINE_KINDS):
-        raise ValueError("need exactly the line kinds %r, got %r" % (LINE_KINDS, sorted(states)))
+    kinds = line_kinds(direction)
+    if sorted(states) != sorted(kinds):
+        raise ValueError("need exactly the line kinds %r of direction %s, got %r" % (kinds, direction, sorted(states)))
     values = list(states.values())
     if "fail" in values:
         return "out"

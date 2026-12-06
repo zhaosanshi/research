@@ -437,10 +437,11 @@ def build(model, direction, records_dir, config_path, partial=False, directions_
 
     queue = R.order_cells(cells, mid)
     base_sum = {k: summarize(base[k], k) for k in R.LINE_KINDS}
+    kinds = R.line_kinds(direction)            # rule 4.2 (2026-12-06.1): E three lines, C MMLU and GSM8K only
     states, verdicts = {}, {}
     for c in queue:
         st = {}
-        for k in R.LINE_KINDS:
+        for k in kinds:
             try:
                 rec = all_recs[c["cell"]][k]
                 cs = (summarize_triv(rec, base[k], orders[ORDER_FILE[k]][0]) if k == "triv_scores"
@@ -449,17 +450,17 @@ def build(model, direction, records_dir, config_path, partial=False, directions_
             except ValueError as e:
                 raise LedgerError("%s %s: %s" % (c["cell"], k, e))
         states[c["cell"]] = st
-        verdicts[c["cell"]] = R.cell_verdict({k: v[0] for k, v in st.items()})
+        verdicts[c["cell"]] = R.cell_verdict({k: v[0] for k, v in st.items()}, direction)
 
     tb = base_sum["triv_scores"]
     triv_note = None
-    if tb is not None and tb["status"] == "complete" and tb["net_low"] != tb["net_high"]:
+    if "triv_scores" in kinds and tb is not None and tb["status"] == "complete" and tb["net_low"] != tb["net_high"]:
         triv_note = ("baseline triv_scores has unresolved labels: net low %d, high %d; the line compares item by "
                      "item: an item whose judge input equals the cell's counts 0, any other item uses the baseline "
                      "HIGH bound (total %d); in the wrong half a baseline item counts as wrong only when its HIGH "
                      "bound is -1" % (tb["net_low"], tb["net_high"], tb["net_high"]))
     return {"model": model, "direction": direction, "n_layers": n_layers, "middle_layer": mid,
-            "value_kind": vkind, "grid_size": len(grid), "missing_value": missing_value,
+            "value_kind": vkind, "grid_size": len(grid), "missing_value": missing_value, "line_kinds": kinds,
             "queue_partial": bool(missing_value), "ignored_outside_grid": extra,
             "baseline": base_sum, "baseline_triv_note": triv_note,
             "judge_contract_required": required,
@@ -537,7 +538,8 @@ def header(L):
         L["model"], L["direction"], L["n_layers"], L["middle_layer"], L["value_kind"],
         "sum of score_low" if L["direction"] == "E" else "number answered")]
     b = L["baseline"]
-    for k in R.LINE_KINDS:
+    h.append("lines deciding a verdict (rule 4.2, %s): %s" % (R.RULE_VERSION, " ".join(L["line_kinds"])))
+    for k in L["line_kinds"]:
         s = b[k]
         if s is None:
             h.append("baseline %-12s missing" % k)
@@ -562,10 +564,10 @@ def render_text(cmd, L, out):
     lines = header(L)
     if cmd == "status":
         for r in out["rows"]:
-            ls = "  ".join("%s=%s" % (k, r["lines"][k]["state"]) for k in R.LINE_KINDS)
+            ls = "  ".join("%s=%s" % (k, r["lines"][k]["state"]) for k in L["line_kinds"])
             lines.append("%3d %-14s value %5d dist %2d  %s  -> %s" % (
                 r["rank"], r["cell"], r["value"], r["distance"], ls, r["verdict"]))
-            for k in R.LINE_KINDS:
+            for k in L["line_kinds"]:
                 lines.append("      %-12s %s" % (k, r["lines"][k]["detail"]))
     elif cmd == "next":
         if not out["next"]:

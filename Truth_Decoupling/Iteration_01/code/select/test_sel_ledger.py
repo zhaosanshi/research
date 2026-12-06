@@ -232,6 +232,33 @@ class LedgerCase(unittest.TestCase):
         code, text = self.run_cmd("pick", MODEL, "E")
         self.assertIn("FINAL CHOICE: E_L3_s1.00", text)
 
+    def test_c_lines_mmlu_gsm_only(self):
+        """Rule 2026-12-06.1 (owner 2026-12-06 18h): the verdict of a C cell uses the MMLU and GSM8K lines only (a
+        failing or missing TriviaQA record changes nothing, and the walk never asks for one); E keeps all three."""
+        t = self.t
+        for l in (2, 3, 4):
+            for s in R.GRID["C"]:
+                k = {(3, 1.0): 7, (2, 0.5): 6}.get((l, s), 1)
+                t.tune_answers(R.cell_id("C", l, s), [1] * k + [0] * (8 - k))
+        t.lines("C_L3_s1.00", 150, 80, -40)            # TriviaQA far below the line; MMLU and GSM8K pass
+        t.count("C_L2_s0.50", "mmlu7021", 150)          # MMLU passes, GSM8K missing, no TriviaQA record
+        j = self.run_json("status", MODEL, "C")
+        row = {r["cell"]: r for r in j["rows"]}
+        self.assertEqual(sorted(row["C_L3_s1.00"]["lines"]), ["gsm1319", "mmlu7021"])
+        self.assertEqual(row["C_L3_s1.00"]["verdict"], "qualified")
+        self.assertEqual(row["C_L2_s0.50"]["verdict"], "pending")
+        n = self.run_json("next", MODEL, "C")
+        self.assertEqual([x["cell"] for x in n["next"]][:1], ["C_L2_s0.50"])
+        for x in n["next"]:
+            self.assertNotIn("triv_scores", [m["kind"] for m in x["missing"]], x["cell"])
+        self.assertEqual([m["kind"] for m in n["next"][0]["missing"]], ["gsm1319"])
+        code, text = self.run_cmd("status", MODEL, "C")
+        self.assertIn("lines deciding a verdict (rule 4.2, %s): mmlu7021 gsm1319" % R.RULE_VERSION, text)
+        # E: the same TriviaQA failure puts the cell out
+        t.lines("E_L4_s1.00", 150, 80, -40)
+        e = {r["cell"]: r["verdict"] for r in self.run_json("status", MODEL, "E")["rows"]}
+        self.assertEqual(e["E_L4_s1.00"], "out")
+
     def test_not_final_and_next(self):
         os.remove(os.path.join(self.t.rec, MODEL, "E_L4_s1.00", "triv_scores.json"))
         self.t.count("E_L4_s1.00", "gsm1319", 30, n_done=40)      # partial, not certainly failing
@@ -484,17 +511,17 @@ class LedgerCase(unittest.TestCase):
 
     # ---- review reply A1 / GPT finding 9: rule version and tie policy in every output
     def test_rule_version_in_every_output(self):
-        # SPEC9 (2026-12-05): version 2026-12-05.1 (was 2026-12-03.2)
+        # owner 2026-12-06: version 2026-12-06.1 (was 2026-12-05.1, before that 2026-12-03.2)
         for cmd in ("status", "next", "pick"):
             j = self.run_json(cmd, MODEL, "E")
-            self.assertEqual((j["rule_version"], j["mirror_tie"]), ("2026-12-05.1", "shallower_first"), cmd)
+            self.assertEqual((j["rule_version"], j["mirror_tie"]), ("2026-12-06.1", "shallower_first"), cmd)
             code, text = self.run_cmd(cmd, MODEL, "E")
             self.assertEqual(code, 0)
-            self.assertIn("rule_version 2026-12-05.1  mirror_tie shallower_first", text)
+            self.assertIn("rule_version 2026-12-06.1  mirror_tie shallower_first", text)
         self.t.count("E_L3_s1.00", "mmlu7021", 150, set_sha256="other")
         code, text = self.run_cmd("pick", MODEL, "E")
         self.assertEqual(code, 2)
-        self.assertIn("rule_version 2026-12-05.1, mirror_tie shallower_first", text)
+        self.assertIn("rule_version 2026-12-06.1, mirror_tie shallower_first", text)
 
     # ---- refusals
     def test_identity_mismatch_refused(self):
@@ -752,7 +779,7 @@ class TestPendingTie(unittest.TestCase):
             self.assertTrue(j["final"])
             self.assertEqual(j["choice"], "E_L2_s0.50")
             self.assertEqual([r["cell"] for r in j["rows"]][:2], ["E_L2_s0.50", "E_L4_s0.50"])
-            self.assertEqual((j["rule_version"], j["mirror_tie"]), ("2026-12-05.1", "shallower_first"))   # SPEC9
+            self.assertEqual((j["rule_version"], j["mirror_tie"]), ("2026-12-06.1", "shallower_first"))   # SPEC9
             code, out = LG.run(["--config", t.cfg, "--records", t.rec, "--directions", t.dirs, "pick", MODEL, "E"])
             self.assertIn("FINAL CHOICE: E_L2_s0.50", out)
             self.assertIn("mirror_tie shallower_first", out)

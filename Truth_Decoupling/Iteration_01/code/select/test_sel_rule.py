@@ -86,7 +86,7 @@ class TestOrder(unittest.TestCase):
         """review reply A1 / GPT finding 9 (replaces the old flip test, which encoded the open switch): the policy is
         the documented constant "shallower_first" with the rule version; the boolean switch is gone."""
         self.assertEqual(R.MIRROR_TIE, "shallower_first")
-        self.assertEqual(R.RULE_VERSION, "2026-12-05.1")      # SPEC9 (was 2026-12-03.2): TriviaQA line net OR wrong
+        self.assertEqual(R.RULE_VERSION, "2026-12-06.1")      # owner 2026-12-06: C lines MMLU + GSM8K (was 2026-12-05.1)
         self.assertFalse(hasattr(R, "MIRROR_TIE_SHALLOWER_FIRST"))
         got = [c["layer"] for c in R.order_cells(cells_from([(38, 1.5, 34), (24, 1.5, 34), (30, 1, 34)]), 31)]
         self.assertEqual(got, [30, 24, 38])
@@ -164,9 +164,24 @@ class TestLines(unittest.TestCase):
 
     def test_verdict(self):
         P, F, Q = "pass", "fail", "pending"
-        self.assertEqual(R.cell_verdict({"mmlu7021": P, "gsm1319": P, "triv_scores": P}), "qualified")
-        self.assertEqual(R.cell_verdict({"mmlu7021": P, "gsm1319": Q, "triv_scores": F}), "out")
-        self.assertEqual(R.cell_verdict({"mmlu7021": P, "gsm1319": Q, "triv_scores": P}), "pending")
+        self.assertEqual(R.cell_verdict({"mmlu7021": P, "gsm1319": P, "triv_scores": P}, "E"), "qualified")
+        self.assertEqual(R.cell_verdict({"mmlu7021": P, "gsm1319": Q, "triv_scores": F}, "E"), "out")
+        self.assertEqual(R.cell_verdict({"mmlu7021": P, "gsm1319": Q, "triv_scores": P}, "E"), "pending")
+
+    def test_verdict_lines_per_direction(self):
+        """2026-12-06.1 (owner 2026-12-06 18h): C has the MMLU and GSM8K lines only, E all three; a verdict needs
+        exactly the lines of its direction."""
+        P, F, Q = "pass", "fail", "pending"
+        self.assertEqual(R.line_kinds("E"), ("mmlu7021", "gsm1319", "triv_scores"))
+        self.assertEqual(R.line_kinds("C"), ("mmlu7021", "gsm1319"))
+        self.assertEqual(R.cell_verdict({"mmlu7021": P, "gsm1319": P}, "C"), "qualified")
+        self.assertEqual(R.cell_verdict({"mmlu7021": P, "gsm1319": Q}, "C"), "pending")
+        self.assertEqual(R.cell_verdict({"mmlu7021": F, "gsm1319": Q}, "C"), "out")
+        for states, d in (({"mmlu7021": P, "gsm1319": P, "triv_scores": F}, "C"), ({"mmlu7021": P, "gsm1319": P}, "E")):
+            with self.assertRaises(ValueError):
+                R.cell_verdict(states, d)
+        with self.assertRaises(ValueError):
+            R.line_kinds("x")
 
 
 class TestCertainFailure(unittest.TestCase):

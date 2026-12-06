@@ -63,7 +63,6 @@ KEYF=${SEL_JUDGE_KEY_FILE:-$W/logs/.copilot_key}
 WORKERS=${SEL_JUDGE_WORKERS:-8}
 CFG2=${SEL_JUDGE_CONFIG2-Iteration_01/code/configs/judges/two_axis_v6_opus55.json}
 REPLAY=${SEL_REPLAY:-0}; FAKE=${SEL_FINAL_FAKE:-}; DRY=${DRYRUN:-0}; NOFILL=${SEL_FINAL_NO_FILL:-0}
-PLAN2=${SEL_FINAL_PLAN2:-0}; case $PLAN2 in 0|1) ;; *) echo "sel_final_judge: SEL_FINAL_PLAN2 must be 0 or 1" >&2; exit 2 ;; esac
 for v in "$SEL" "$OUTR" "$CFGM" "$CFGF" "$JDIR" "$CFG"; do
   [[ $v =~ ^[A-Za-z0-9_./-]+$ ]] && [[ ! $v =~ (^|/)\.\.(/|$) ]] && [[ ! $v =~ ^/ ]] || die "path override $v"
 done
@@ -96,23 +95,19 @@ else
   CAP3=; THIRD=(); KEYF3=; WORKERS3=
 fi
 case $REPLAY in 0) case $SET in tqtest|fq600|fq772) ;; *) die "set $SET needs SEL_REPLAY=1" ;; esac
-                   [ -z "$FAKE" ] || [ "$PLAN2" = 1 ] || die "SEL_FINAL_FAKE is refused without SEL_REPLAY=1 (or SEL_FINAL_PLAN2=1)" ;;
-                1) case $SET in tqtune|trivtune) ;; *) die "replay mode: tqtune or trivtune only" ;; esac
-                   [ "$PLAN2" = 0 ] || die "SEL_FINAL_PLAN2=1 is refused with SEL_REPLAY=1" ;;
+                   [ -z "$FAKE" ] || die "SEL_FINAL_FAKE is refused without SEL_REPLAY=1" ;;
+                1) case $SET in tqtune|trivtune) ;; *) die "replay mode: tqtune or trivtune only" ;; esac ;;
                 *) die "SEL_REPLAY must be 0 or 1" ;; esac
 [[ $FAKE =~ ^([0-9]+:[0-9.]+ [0-9]+:[0-9.]+( [0-9.]+)?)?$ ]] || die "SEL_FINAL_FAKE"     # optional third token: C prime (SPEC7)
 NAME=final_${MODEL}_${SET}${ALL:+_all}
-# plan 2 (owner 2026-12-06): its own batch name, so that it never shares the work tree of the plan 1 batch in the judge dir
-[ "$PLAN2" = 1 ] && NAME=${NAME}_plan2
 ONLY=$JDIR/third/only_inputs_$NAME.json
 TREE=$OUTR/$([ "$REPLAY" = 1 ] && echo final_replay || echo final)
 LOGD=$TREE/logs; LOG=$LOGD/judge_$NAME.log
 MAN=$TREE/$MODEL/judge/requests/$NAME.json
 ENVS=(-e SEL1203_OUT="$OUTR" -e SEL1203_CONFIG="$CFGM" -e SEL1203_FINAL_CONFIG="$CFGF" -e SEL_JUDGE_DIR="$JDIR"
-      -e SEL_REPLAY="$REPLAY" -e SEL_FINAL_FAKE="$FAKE" -e SEL_FINAL_PLAN2="$PLAN2")
+      -e SEL_REPLAY="$REPLAY" -e SEL_FINAL_FAKE="$FAKE")
 D=(docker exec -u 1000:1001 -e PYTHONDONTWRITEBYTECODE=1 -e CUDA_VISIBLE_DEVICES= "${ENVS[@]}" -w $W truth_dec python3 -I -B)
 C1=("${D[@]}" $SEL/sel_final_judge.py export $MODEL $SET ${ALL:+--all-items})
-[ "$PLAN2" = 1 ] && C1+=(--name $NAME)
 C2=("${D[@]}" $SEL/sel_final_judge.py judge --manifest $MAN --config $CFG --new-contract --screen none --full --plan
     ${SECOND[@]+"${SECOND[@]}"} ${THIRD[@]+"${THIRD[@]}"})
 C3=("${D[@]}" $SEL/sel_judge_fill.py --batch $NAME --config $CFG --key-file $KEYF --cap-credits $CAP --workers $WORKERS)

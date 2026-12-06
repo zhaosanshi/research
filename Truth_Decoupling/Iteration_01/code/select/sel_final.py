@@ -181,7 +181,7 @@ def same_parts(a, b):
 class Ctx:
     """Where everything is. The CLI uses from_env(); tests build their own (temp trees, injected picks)."""
 
-    def __init__(self, out, config, final_config, engine_code, replay, fake=None, picks_fn=None, plan2=False):
+    def __init__(self, out, config, final_config, engine_code, replay, fake=None, picks_fn=None):
         self.out = P(out)
         self.config = P(config)
         self.final_config = P(final_config)
@@ -189,7 +189,6 @@ class Ctx:
         self.replay = bool(replay)
         self.fake = fake
         self.picks_fn = picks_fn
-        self.plan2 = bool(plan2)
         self._refs = None
         self._gold_cap = None
 
@@ -197,24 +196,11 @@ class Ctx:
     def from_env(cls):
         replay = os.environ.get('SEL_REPLAY') == '1'
         fake = os.environ.get('SEL_FINAL_FAKE') or None
-        out = os.environ.get('SEL1203_OUT') or OUT_DEFAULT
-        p2 = os.environ.get('SEL_FINAL_PLAN2')
-        if p2 not in (None, '', '0', '1'):
-            raise FinalError('SEL_FINAL_PLAN2 must be 0 or 1')
-        plan2 = p2 == '1'
-        if plan2:
-            # plan 2 (sel_final_adopt.py module text, owner 2026-12-06): formal sets, fake picks, a separate tree
-            if replay:
-                raise FinalError('SEL_FINAL_PLAN2=1 is refused with SEL_REPLAY=1')
-            if not fake:
-                raise FinalError('SEL_FINAL_PLAN2=1 needs SEL_FINAL_FAKE="LE:SE LC:SC SCP"')
-            if os.path.normpath(out) == os.path.normpath(OUT_DEFAULT) or P(out).resolve() == P(OUT_DEFAULT).resolve():
-                raise FinalError('SEL_FINAL_PLAN2=1 needs SEL1203_OUT = a tree other than the live %s' % OUT_DEFAULT)
-        elif fake and not replay:
-            raise FinalError('SEL_FINAL_FAKE is refused without SEL_REPLAY=1 (or SEL_FINAL_PLAN2=1)')
-        return cls(out, os.environ.get('SEL1203_CONFIG') or CONFIG_DEFAULT,
+        if fake and not replay:
+            raise FinalError('SEL_FINAL_FAKE is refused without SEL_REPLAY=1')
+        return cls(os.environ.get('SEL1203_OUT') or OUT_DEFAULT, os.environ.get('SEL1203_CONFIG') or CONFIG_DEFAULT,
                    os.environ.get('SEL1203_FINAL_CONFIG') or FINAL_CONFIG_DEFAULT,
-                   os.environ.get('SEL_FINAL_ENGINE_CODE') or str(I / 'code'), replay, fake, plan2=plan2)
+                   os.environ.get('SEL_FINAL_ENGINE_CODE') or str(I / 'code'), replay, fake)
 
     def tree(self):
         return self.out / ('final_replay' if self.replay else 'final')
@@ -258,11 +244,7 @@ class Ctx:
         if self.picks_fn is not None:
             return self.picks_fn(model)
         if self.fake:
-            need(self.replay or self.plan2, 'fake picks only in replay mode or plan 2')
-            if self.plan2:
-                jc = load_json(self.config).get('judge_contract_required')
-                need(isinstance(jc, str) and jc, 'plan 2: the models config names no judge_contract_required')
-                return fake_picks(self.fake, model, contract=jc)
+            need(self.replay, 'fake picks only in replay mode')
             return fake_picks(self.fake, model)
         out = {}
         for d in ('E', 'C'):
@@ -284,33 +266,23 @@ class Ctx:
         return json.loads(text)
 
 
-PLAN2_TEXT = 'SEL_FINAL_PLAN2 (rule 4.7 plan 2: E, C layer and C prime = the final picks; C strength = plan 2)'
-
-
-def fake_picks(spec, model=None, contract=None):
-    """SEL_FINAL_FAKE="LE:SE LC:SC[ SCP]" -> pick-like objects (replay tests; plan 2 with CONTRACT), in the shape of
+def fake_picks(spec, model=None):
+    """SEL_FINAL_FAKE="LE:SE LC:SC[ SCP]" -> pick-like objects (replay tests only), in the shape of
     sel_final_adopt.fake_picks (X2), which writes them into settings.json. SCP: the C prime strength at layer LC
-    (absent -> SC: the C prime cell is the C cell; plan 2 names it). Plan 2: each pick carries judge_contract =
-    CONTRACT (sel_final_adopt.py checked them against the live final picks when it wrote the settings)."""
+    (absent -> SC: the C prime cell is the C cell)."""
     m = re.fullmatch(r'\s*(\d+):(\d+(?:\.\d+)?)\s+(\d+):(\d+(?:\.\d+)?)(?:\s+(\d+(?:\.\d+)?))?\s*', spec or '')
     need(m, 'SEL_FINAL_FAKE must be "LE:SE LC:SC[ SCP]"')
-    need(contract is None or m.group(5) is not None, 'plan 2: SEL_FINAL_FAKE must name the C prime strength')
-    text = PLAN2_TEXT if contract is not None else 'SEL_FINAL_FAKE (replay test)'
     out = {}
     for d, l, s in (('E', m.group(1), m.group(2)), ('C', m.group(3), m.group(4))):
         l, s = int(l), float(s)
         out[d] = {'model': model, 'direction': d, 'final': True, 'choice': RULE.cell_id(d, l, s), 'chosen_layer': l,
-                  'chosen_strength': s, 'rule_version': RULE.RULE_VERSION, 'fake': text}
-        if contract is not None:
-            out[d]['judge_contract'] = contract
+                  'chosen_strength': s, 'rule_version': RULE.RULE_VERSION, 'fake': 'SEL_FINAL_FAKE (replay test)'}
     lc = out['C']['chosen_layer']
     cp = RULE.cell_id('C', lc, float(m.group(5)) if m.group(5) is not None else out['C']['chosen_strength'])
     out['Cp'] = {'model': model, 'final': True, 'choice': cp, 'c_cell': out['C']['choice'],
                  'same_as_c_cell': cp == out['C']['choice'], 'layer': lc, 'value': None, 'queue': [],
                  'why_not_final': None, 'c_pick_sha256': canon_sha(out['C']), 'cprime_rule_version': CPRIME.CPRIME_RULE_VERSION,
-                 'rule_version': RULE.RULE_VERSION, 'fake': text}
-    if contract is not None:
-        out['Cp']['judge_contract'] = contract
+                 'rule_version': RULE.RULE_VERSION, 'fake': 'SEL_FINAL_FAKE (replay test)'}
     return out
 
 

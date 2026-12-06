@@ -67,14 +67,10 @@ for v in "$SEL" "$OUTR" "$CFG" "$FCFG"; do [[ $v =~ ^[A-Za-z0-9_./-]+$ ]] && [[ 
 [[ $NG =~ ^[A-Za-z0-9_.-]+$ ]] || die "model $NG"
 case $DRY in 0|1) ;; *) die "DRYRUN must be 0 or 1" ;; esac
 case $REPLAY in 0|1) ;; *) die "SEL_REPLAY must be 0 or 1" ;; esac
-case ${SEL_FINAL_PLAN2:-0} in 0|1) ;; *) die "SEL_FINAL_PLAN2 must be 0 or 1" ;; esac
-# plan 2 (owner 2026-12-06; sel_final_adopt.py module text): fake picks on the final sets in a separate tree; the
-# programs refuse it unless SEL1203_OUT is another tree than the live one and the fake picks match the live picks
-[ -z "${SEL_FINAL_FAKE:-}" ] || [ "$REPLAY" = 1 ] || [ "${SEL_FINAL_PLAN2:-0}" = 1 ] || die "SEL_FINAL_FAKE is refused without SEL_REPLAY=1 (or SEL_FINAL_PLAN2=1)"
-[ "${SEL_FINAL_PLAN2:-0}" = 0 ] || [ "$REPLAY" = 0 ] || die "SEL_FINAL_PLAN2=1 is refused with SEL_REPLAY=1"
+[ -z "${SEL_FINAL_FAKE:-}" ] || [ "$REPLAY" = 1 ] || die "SEL_FINAL_FAKE is refused without SEL_REPLAY=1"
 case ${SEL_REPLAY_RECORDS:-0} in 0) ;; 1) [ "$REPLAY" = 1 ] || die "SEL_REPLAY_RECORDS=1 is refused without SEL_REPLAY=1" ;; *) die "SEL_REPLAY_RECORDS must be 0 or 1" ;; esac
 export SEL_REPLAY=$REPLAY
-for e in SEL1203_OUT SEL1203_CONFIG SEL1203_FINAL_CONFIG SEL_FINAL_FAKE SEL_REPLAY_RECORDS SEL_FINAL_PLAN2; do [ -n "${!e:-}" ] && export $e; done
+for e in SEL1203_OUT SEL1203_CONFIG SEL1203_FINAL_CONFIG SEL_FINAL_FAKE SEL_REPLAY_RECORDS; do [ -n "${!e:-}" ] && export $e; done
 if [ "$SET" = all ]; then
   for s in tqtest fq600 fq772; do bash "$SELF" "$NG" $s || exit $?; done
   exit 0

@@ -167,7 +167,7 @@ class CprimeCase(unittest.TestCase):
         self.assertEqual([r["value"] for r in st["rows"]], [5, 5, 5, 4, 3, 2, 0, -1])
         self.assertEqual({r["cell"]: r["answered"] for r in st["rows"]}, {c: answered_of(c) for c in CANDS})
         self.assertEqual([r["cell"] for r in st["rows"] if r["is_c_cell"]], [C_CELL])
-        self.assertEqual(sorted(st["rows"][0]["lines"]), sorted(R.LINE_KINDS))
+        self.assertEqual(sorted(st["rows"][0]["lines"]), sorted(R.line_kinds("C")))   # 2026-12-06.1
         self.assertEqual(st["cprime_rule_version"], CP.CPRIME_RULE_VERSION)
         self.assertEqual(st["rule_version"], R.RULE_VERSION)
         # the queue does not depend on the C ranking (answered): C_L3_s1.50 answers most but is fourth here
@@ -231,7 +231,7 @@ class CprimeCase(unittest.TestCase):
         n = self.cpj("next", MODEL)
         self.assertEqual(n["tune"], [])
         self.assertEqual([x["cell"] for x in n["next"]], ["C_L3_s0.75"])
-        self.assertEqual(sorted(m["kind"] for m in n["next"][0]["missing"]), ["gsm1319", "triv_scores"])
+        self.assertEqual(sorted(m["kind"] for m in n["next"][0]["missing"]), ["gsm1319"])   # no TriviaQA line for C (2026-12-06.1)
         code, text = self.cp("pick", MODEL)
         self.assertIn("NOT FINAL", text)
         self.assertNotIn("FINAL CHOICE", text)
@@ -297,7 +297,7 @@ class CprimeCase(unittest.TestCase):
 
     # ---- refusals
     def test_c_pick_not_final_refused(self):
-        os.remove(os.path.join(self.t.rec, MODEL, "C_L2_s1.00", "triv_scores.json"))
+        os.remove(os.path.join(self.t.rec, MODEL, "C_L2_s1.00", "gsm1319.json"))
         code, text = self.cp("--json", "status", MODEL)
         self.assertEqual(code, 2)
         self.assertIn("the C pick of %s is not final" % MODEL, text)
@@ -385,7 +385,7 @@ class CprimeCase(unittest.TestCase):
         code, out, err = run(base + ["--json", "pick", MODEL], timeout=120)
         self.assertEqual(code, 0, err)
         self.assertEqual(json.loads(out)["cprime_rule_version"], CP.CPRIME_RULE_VERSION)
-        os.remove(os.path.join(self.t.rec, MODEL, "C_L2_s1.00", "triv_scores.json"))
+        os.remove(os.path.join(self.t.rec, MODEL, "C_L2_s1.00", "gsm1319.json"))
         code, out, err = run(base + ["pick", MODEL], timeout=120)
         self.assertEqual((code, out), (2, ""))
         self.assertEqual(len(err.strip().splitlines()), 1)
@@ -741,15 +741,16 @@ class WalkDry(unittest.TestCase):
         self.t.count("C_L3_s0.50", "mmlu7021", 150)                      # has MMLU: the next one without
         self.assertEqual(self.decision(k=1), 'MMLU 3:0.75')
 
-    def test_triv_and_gsm(self):
+    def test_gsm_no_triv(self):
+        """2026-12-06.1 (owner 2026-12-06 18h): a C prime candidate has no TriviaQA line: MMLU done and GSM8K missing
+        -> GSM (never TRIV); both pass -> final, without any TriviaQA record."""
         for cid, v in zip(CANDS, [2, 5, 0, 0, 0, 3, 0, 0]):
             scores(self.t, cid, v)
         self.t.count("C_L3_s0.50", "mmlu7021", 150)
-        self.t.count("C_L3_s0.50", "gsm1319", 80)
-        self.assertEqual(self.decision(), 'TRIV 3:0.5')
-        os.remove(os.path.join(self.out, 'records', MODEL, 'C_L3_s0.50', 'gsm1319.json'))
-        self.t.triv("C_L3_s0.50", 40)
         self.assertEqual(self.decision(), 'GSM 3:0.5')
+        self.t.count("C_L3_s0.50", "gsm1319", 80)
+        self.assertFalse(os.path.exists(os.path.join(self.out, 'records', MODEL, 'C_L3_s0.50', 'triv_scores.json')))
+        self.assertEqual(self.decision(), 'FINAL C_L3_s0.50')
 
     def test_final(self):
         for cid, v in zip(CANDS, [2, 5, 0, 0, 0, 3, 0, 0]):
@@ -760,7 +761,7 @@ class WalkDry(unittest.TestCase):
         self.assertEqual(self.decision(), 'FINAL C_L3_s0.50')
 
     def test_stuck_when_c_pick_not_final(self):
-        os.remove(os.path.join(self.out, 'records', MODEL, 'C_L2_s1.00', 'triv_scores.json'))
+        os.remove(os.path.join(self.out, 'records', MODEL, 'C_L2_s1.00', 'gsm1319.json'))
         d = self.decision()
         self.assertTrue(d.startswith('STUCK sel_cprime pick exit 2: REFUSED: the C pick of toy is not final'), d)
 

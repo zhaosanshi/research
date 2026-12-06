@@ -31,18 +31,6 @@ required string; replay: the E pick's, None for fake picks), so a later change o
 schema sel1203.final_settings.v3 = v2 plus judge_contract; a v2 (or v1) file is refused in one line, nothing migrated.
 Replay mode (SEL_REPLAY=1) keeps its behaviour: fake picks, no required contract.
 
-Plan 2 (owner 2026-12-06 11:5x; rule section 4.7; main session): SEL_FINAL_PLAN2=1 runs step 3 on the FINAL sets with
-the pair's C strength of plan 2, in a separate output tree. It needs SEL_FINAL_FAKE="LE:SE LC:SC SCP" (all three
-tokens), no SEL_REPLAY, and SEL1203_OUT = a tree other than the live one (never the live final tree). The settings are
-refused unless, read from the LIVE selection tree (Iteration_01/results/sel_1203: records, directions), the model's
-E pick, C pick and C prime pick are final under the required judge contract (as formal settings), the fake E cell is
-the final E cell, the fake C layer is the final C layer, the fake C prime cell is the final C prime cell, and the fake
-C cell (C at the plan 2 strength SC) is "qualified" in the live ledger (rule 4.7 item 2). The three pick objects are
-then the fake ones, each carrying judge_contract = the required string (so the settings, the judge contract check
-and the tables are those of a formal run) and the fake text "SEL_FINAL_PLAN2 ...". The only-C cell of the plan 2 tree
-is C at the plan 2 strength (the same-strength single-C control of rule section 5); x, only-E and C prime are the
-cells of plan 1, generated again in this tree.
-
 Subcommands (run from the project dir; host python3 -I -B, stdlib only; argparse without abbreviations):
   settings MODEL [--write]   recompute the three picks (sel_ledger.run --json pick MODEL E / C and sel_cprime.run --json
                              pick MODEL, same paths as the ledger's defaults, or the dev overrides); print the settings; --write creates settings.json. Refuses
@@ -185,27 +173,6 @@ def replay_mode():
     return os.environ.get("SEL_REPLAY") == "1"
 
 
-PLAN2_TEXT = "SEL_FINAL_PLAN2 (rule 4.7 plan 2: E, C layer and C prime = the final picks; C strength = plan 2)"
-
-
-def same_tree(a, b):
-    """True when the two output trees are the same directory (as written, or resolved from the project dir)."""
-    return os.path.normpath(a) == os.path.normpath(b) or Path(a).resolve() == Path(b).resolve()
-
-
-def plan2_mode():
-    """SEL_FINAL_PLAN2=1 (module text): formal sets, fake picks, a separate output tree; refused loudly otherwise."""
-    on = os.environ.get("SEL_FINAL_PLAN2")
-    need(on in (None, "", "0", "1"), "SEL_FINAL_PLAN2 must be 0 or 1")
-    if on != "1":
-        return False
-    need(not replay_mode(), "SEL_FINAL_PLAN2=1 is refused with SEL_REPLAY=1")
-    need(os.environ.get("SEL_FINAL_FAKE"), 'SEL_FINAL_PLAN2=1 needs SEL_FINAL_FAKE="LE:SE LC:SC SCP"')
-    need(not same_tree(SA.OUT, SA.OUT_DEFAULT),
-         "SEL_FINAL_PLAN2=1 needs SEL1203_OUT = a tree other than the live %s" % SA.OUT_DEFAULT)
-    return True
-
-
 def replay_records():
     """SEL_REPLAY_RECORDS=1: tests only; refused loudly without SEL_REPLAY=1."""
     on = os.environ.get("SEL_REPLAY_RECORDS")
@@ -228,65 +195,43 @@ def load_final_config(root):
 
 # ------------------------------------------------------------------------------------------------ picks and settings
 
-def ledger_pick(root, model, d, out=None):
-    """The ledger's --json pick output, with the ledger's own paths derived from the same overrides (OUT: another
-    selection tree, plan 2's live tree)."""
-    o = out or SA.OUT
-    argv = ["--config", str(Path(root) / SA.CONFIG), "--records", str(Path(root) / o / "records"),
-            "--directions", str(Path(root) / o / "directions.json"), "--json", "pick", model, d]
+def ledger_pick(root, model, d):
+    """The ledger's --json pick output, with the ledger's own paths derived from the same overrides."""
+    argv = ["--config", str(Path(root) / SA.CONFIG), "--records", str(Path(root) / SA.OUT / "records"),
+            "--directions", str(Path(root) / SA.OUT / "directions.json"), "--json", "pick", model, d]
     code, text = LG.run(argv)
     need(code == 0, "sel_ledger pick %s %s failed: %s" % (model, d, text.strip()[:500]))
     return json.loads(text)
 
 
-def cprime_pick(root, model, out=None):
-    """sel_cprime's --json pick output (SPEC7 1.1), with the ledger's paths derived from the same overrides (OUT: as
-    ledger_pick)."""
-    o = out or SA.OUT
-    argv = ["--config", str(Path(root) / SA.CONFIG), "--records", str(Path(root) / o / "records"),
-            "--directions", str(Path(root) / o / "directions.json"), "--json", "pick", model]
+def cprime_pick(root, model):
+    """sel_cprime's --json pick output (SPEC7 1.1), with the ledger's paths derived from the same overrides."""
+    argv = ["--config", str(Path(root) / SA.CONFIG), "--records", str(Path(root) / SA.OUT / "records"),
+            "--directions", str(Path(root) / SA.OUT / "directions.json"), "--json", "pick", model]
     code, text = CP.run(argv)
     need(code == 0, "sel_cprime pick %s failed: %s" % (model, text.strip()[:500]))
     return json.loads(text)
 
 
-def ledger_verdict(root, model, d, cell, out=None):
-    """The ledger's verdict ("qualified" | "out" | "pending") of one cell (sel_ledger --json status)."""
-    o = out or SA.OUT
-    argv = ["--config", str(Path(root) / SA.CONFIG), "--records", str(Path(root) / o / "records"),
-            "--directions", str(Path(root) / o / "directions.json"), "--json", "status", model, d]
-    code, text = LG.run(argv)
-    need(code == 0, "sel_ledger status %s %s failed: %s" % (model, d, text.strip()[:500]))
-    rows = [r for r in json.loads(text)["rows"] if r["cell"] == cell]
-    need(len(rows) == 1, "sel_ledger status %s %s: cell %s is not in the queue" % (model, d, cell))
-    return rows[0]["verdict"]
+def fake_cprime(model, c_pick, cell, layer):
+    """A C prime pick shaped like sel_cprime's --json pick output (replay tests only)."""
+    return {"model": model, "final": True, "choice": cell, "c_cell": c_pick["choice"],
+            "same_as_c_cell": cell == c_pick["choice"], "layer": layer, "value": None, "queue": [],
+            "why_not_final": None, "c_pick_sha256": sha_obj(c_pick), "cprime_rule_version": CP.CPRIME_RULE_VERSION,
+            "rule_version": R.RULE_VERSION, "fake": "SEL_FINAL_FAKE (replay test)"}
 
 
-def fake_cprime(model, c_pick, cell, layer, text="SEL_FINAL_FAKE (replay test)", contract=None):
-    """A C prime pick shaped like sel_cprime's --json pick output (replay tests; plan 2 with the contract)."""
-    p = {"model": model, "final": True, "choice": cell, "c_cell": c_pick["choice"],
-         "same_as_c_cell": cell == c_pick["choice"], "layer": layer, "value": None, "queue": [],
-         "why_not_final": None, "c_pick_sha256": sha_obj(c_pick), "cprime_rule_version": CP.CPRIME_RULE_VERSION,
-         "rule_version": R.RULE_VERSION, "fake": text}
-    if contract is not None:
-        p["judge_contract"] = contract
-    return p
-
-
-def fake_picks(model, mc, contract=None):
-    """SEL_FINAL_FAKE="LE:SE LC:SC[ SCP]" (replay tests; plan 2) -> {"E": pick, "C": pick, "Cp": pick} shaped like the
-    ledger's / sel_cprime's. SCP = the C prime strength at layer LC; absent -> SC (cprime_same; replay only). Plan 2:
-    every pick carries judge_contract = CONTRACT and the plan 2 text."""
+def fake_picks(model, mc):
+    """SEL_FINAL_FAKE="LE:SE LC:SC[ SCP]" (replay tests only) -> {"E": pick, "C": pick, "Cp": pick} shaped like the
+    ledger's / sel_cprime's. SCP = the C prime strength at layer LC; absent -> SC (cprime_same)."""
     spec = os.environ.get("SEL_FINAL_FAKE")
     if spec is None:
         return None
-    p2 = plan2_mode()
-    need(replay_mode() or p2, "SEL_FINAL_FAKE is refused without SEL_REPLAY=1 (or SEL_FINAL_PLAN2=1)")
+    need(replay_mode(), "SEL_FINAL_FAKE is refused without SEL_REPLAY=1")
     parts = spec.split()
-    need(len(parts) in ((3,) if p2 else (2, 3)) and all(re.match(r"^\d+:\d+(\.\d+)?$", p) for p in parts[:2])
+    need(len(parts) in (2, 3) and all(re.match(r"^\d+:\d+(\.\d+)?$", p) for p in parts[:2])
          and all(re.match(r"^\d+(\.\d+)?$", p) for p in parts[2:]),
-         "SEL_FINAL_FAKE %r is not 'LE:SE LC:SC%s'" % (spec, " SCP' (plan 2 names the C prime strength)" if p2 else "[ SCP]'"))
-    text = PLAN2_TEXT if p2 else "SEL_FINAL_FAKE (replay test)"
+         "SEL_FINAL_FAKE %r is not 'LE:SE LC:SC[ SCP]'" % spec)
     out = {}
     for d, p in zip(("E", "C"), parts):
         l, s = int(p.split(":")[0]), float(p.split(":")[1])
@@ -294,33 +239,13 @@ def fake_picks(model, mc, contract=None):
         cell = SA.grid_cell(mc, d, l, s)
         need(g is not None and cell is not None, "SEL_FINAL_FAKE %s %s is not a cell of the rule grid of %s" % (d, p, model))
         out[d] = {"model": model, "direction": d, "final": True, "choice": cell, "chosen_layer": l,
-                  "chosen_strength": g, "rule_version": R.RULE_VERSION, "fake": text}
-        if contract is not None:
-            out[d]["judge_contract"] = contract
+                  "chosen_strength": g, "rule_version": R.RULE_VERSION, "fake": "SEL_FINAL_FAKE (replay test)"}
     lc = out["C"]["chosen_layer"]
     scp = float(parts[2]) if len(parts) == 3 else out["C"]["chosen_strength"]
     cell = SA.grid_cell(mc, "C", lc, scp)
     need(cell is not None, "SEL_FINAL_FAKE C prime %s at layer %d is not a cell of the rule grid of %s" % (parts[2:], lc, model))
-    out["Cp"] = fake_cprime(model, out["C"], cell, lc, text, contract)
+    out["Cp"] = fake_cprime(model, out["C"], cell, lc)
     return out
-
-
-def check_plan2(root, cfg, required, model, mc, picks):
-    """Plan 2 (module text): the fake picks against the LIVE final picks and the live ledger's verdict of the plan 2 C
-    cell; AdoptError otherwise."""
-    live = formal_picks(root, cfg, required, model, out=SA.OUT_DEFAULT)[model]
-    ce, le, se = pick_cell(live["E"], model, "E", mc)
-    cc, lc, sc = pick_cell(live["C"], model, "C", mc)
-    cp = cprime_cell_of(live["Cp"], model, mc, cc, lc)
-    need(picks["E"]["choice"] == ce, "plan 2 %s: the E cell %s is not the final E pick %s" % (model, picks["E"]["choice"], ce))
-    need(picks["C"]["chosen_layer"] == lc, "plan 2 %s: the C layer %s is not the final C layer %d"
-         % (model, picks["C"]["chosen_layer"], lc))
-    need(picks["Cp"]["choice"] == cp, "plan 2 %s: the C prime cell %s is not the final C prime pick %s"
-         % (model, picks["Cp"]["choice"], cp))
-    c2 = picks["C"]["choice"]
-    v = ledger_verdict(root, model, "C", c2, out=SA.OUT_DEFAULT)
-    need(v == "qualified", "plan 2 %s: the C cell %s is %s in the live ledger; rule 4.7 item 2 needs a qualified strength"
-         % (model, c2, v))
 
 
 def pick_cell(p, model, d, mc):
@@ -412,23 +337,21 @@ def one_line(msg):
     return " | ".join(x.strip() for x in str(msg).splitlines() if x.strip())
 
 
-def formal_picks(root, cfg, required, model, out=None):
+def formal_picks(root, cfg, required, model):
     """Module text (owner 2026-12-06: model by model): {model: {"E", "C", "Cp": pick}} for MODEL only, each pick final
     with a cell id (pick_cell / cprime_cell_of: current rule versions, rule grid) and judge_contract == REQUIRED;
-    otherwise AdoptError, one line naming the first pick that is not. The other models of the config are not read.
-    OUT: read the picks from that selection tree (plan 2: the live one) instead of SEL1203_OUT's."""
-    res = {}
-    kw = {} if out is None else {"out": out}
+    otherwise AdoptError, one line naming the first pick that is not. The other models of the config are not read."""
+    out = {}
     for m in [model]:
         mc = SA.model_cfg(cfg, m)
         picks = {}
         for d, name in (("E", "E"), ("C", "C"), ("Cp", "C prime")):
             try:
                 if d == "Cp":
-                    p = cprime_pick(root, m, **kw)
+                    p = cprime_pick(root, m)
                     cprime_cell_of(p, m, mc, picks["C"]["choice"], picks["C"]["chosen_layer"])
                 else:
-                    p = ledger_pick(root, m, d, **kw)
+                    p = ledger_pick(root, m, d)
                     pick_cell(p, m, d, mc)
                 need(p.get("judge_contract") == required, "%s %s: judge_contract %r, the config requires %r"
                      % (m, name, p.get("judge_contract"), required))
@@ -437,20 +360,14 @@ def formal_picks(root, cfg, required, model, out=None):
                                     "judge contract (owner, 2026-12-06: model by model); no settings for %s; "
                                     "first not final: %s %s: %s" % (m, m, name, one_line(e)))
             picks[d] = p
-        res[m] = picks
-    return res
+        out[m] = picks
+    return out
 
 
 def compute_settings(root, cfg, model):
     mc = SA.model_cfg(cfg, model)
+    picks = fake_picks(model, mc)
     required = None
-    if plan2_mode():
-        # plan 2 (module text): the fake picks, checked against the live final picks, carrying the required contract
-        required = required_contract(cfg)
-        picks = fake_picks(model, mc, contract=required)
-        check_plan2(root, cfg, required, model, mc, picks)
-    else:
-        picks = fake_picks(model, mc)
     if picks is None and not replay_mode():
         # formal settings (SPEC10 B2): the required contract, and this model's three picks final under it
         required = required_contract(cfg)
@@ -478,7 +395,7 @@ def settings_path(root, model):
 def current_settings(root, cfg, model, write=False):
     """Fresh settings; compared with settings.json when it exists (refused if they differ); written with write."""
     st = compute_settings(root, cfg, model)
-    need(replay_mode() or plan2_mode() or not st["fake"], "fake picks outside replay mode (and outside plan 2)")
+    need(replay_mode() or not st["fake"], "fake picks outside replay mode")
     p = settings_path(root, model)
     if p.exists():
         old = SA.load_json(p)
