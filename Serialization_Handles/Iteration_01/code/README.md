@@ -1,14 +1,12 @@
 # Iteration_01 / code
 
-`Iteration_01` 主会重构的唯一权威代码目录（严禁直接修改 `00_EMNLP2026_Archive/` 下的旧代码充当新实验）。
+`Iteration_01` 主会重构的唯一权威代码目录，按规则 `05` 实行**核心底层模块与顶层 Shell 调度物理双层隔离**：
 
-## 规划模块
-- `configs/`：跨模型统一提示词、任务 Schema 与超参配置（彻底杜绝不同模型私自硬编码不同提示词）；
-- `steering_and_rescue/`：免源正向格式救援（Source-Free Positive Format Rescue）、时间承诺窗口干预（Temporal Window Schedule）与 `XGrammar`/`Outlines` 外部语法约束解码对比评测；
-- `attribution/`：峰值层及前序层的归因修补（Attribution Patching）与格式路由注意力头（Format-Routing Heads）定位；
-- `probes/`：严格纯 JSON 自然失败分布下的解码前风险预测与同层正则化 Linear Probe 强基线；
-- `paper_export/`：从 `../results/` 自动校验并直出 LaTeX 表格与逐字定性样例的构建脚本（不一致即 Hard Fail）。
+## 目录分层
+- **`core/`（由 GPT 独立负责维护）**：存放核心模型运算与实验引擎 Python 代码，所有路径均通过命令行参数传入。
+- **`launchers/`（由 GPT 封装交付，供 Claude 直接执行）**：参数干净、输出标准 JSON 评测结果表的顶层一键运行 Shell 脚本（`run_*.sh`）。
+- **`analytics_and_plots/`（供汇总统计与自动制表/绘图使用）**：只读取 `../results/*.json` 聚合数值表，生成论文图表与 LaTeX 片段（不一致即 Hard Fail）。
 
 ## 铁律
-- 绝不在代码或脚本中硬编码任何 API Key、服务器 IP 或密码（一律走环境变量）；
-- 任何新脚本先在 1–3 条最小样本上跑通并人工核查原始生成文本后，再投递服务器批量队列。
+- 绝不在代码或脚本中硬编码任何 API Key、服务器 IP 或宿主机私有用户名路径；
+- 任何新增模块先跑 `--limit 3` 最小样本核对原始输入与生成文本无误后，再交付批量队列。

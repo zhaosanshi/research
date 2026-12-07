@@ -48,4 +48,4 @@
 - **历史病灶位置**：原投稿将代码与数据打包进同一个压缩包只传了 `Software`，`Datasets` 留空，导致两名审稿人打出 `Datasets = 1`。
 - **`Iteration_01` 清零标准**：
   - [ ] 投稿打包脚本自动产出两个职责分明的独立匿名压缩包：**`Software_Anonymous.zip`**（代码 + 一键复现说明 + 图表到脚本/结果的精确映射清单 `ARTIFACT_MANIFEST.md`）与 **`Datasets_Anonymous.zip`**（完整输入评测集 + 模型生成记录 + 自动裁判与双人盲审裁决 CSV + 数据字典 `README.md`），分别上传对应字段；
-  - [ ] **正式提交双盲审稿前 24 小时**，务必将 GitHub 实名仓库 `https://github.com/zhaosanshi/research` 切换为 **Private（私有）**，并检查匿名补充包内无任何个人用户名（`sanshizhao` / `airsanshi` / `zhaosanshi`）、服务器主机名或内网路径。
+  - [ ] **正式提交双盲审稿前 24 小时**，务必将本 GitHub 仓库切换为 **Private（私有）**，并检查匿名补充包内无任何个人系统用户名、服务器主机名或内网路径。
