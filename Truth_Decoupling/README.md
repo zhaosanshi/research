@@ -10,7 +10,8 @@
 
 | 目录 | 内容 |
 |---|---|
-| [`for_Dr_review/`](for_Dr_review/) | 专门给博士审核的阶段汇总材料，按日期分期；**最新定稿一期为 [`2026-12-07`](for_Dr_review/2026-12-07/README.md)**（全套选参重构 `2026-12-06.2`、15 张正式主表、外围对照与机制分析全貌及论文推进方案）；早期探索记录见 [`2026-11-07`](for_Dr_review/2026-11-07/README.md) 至 [`2026-11-11`](for_Dr_review/2026-11-11/README.md) |
+| [`for_Dr_review/`](for_Dr_review/) | 专门给博士审核的阶段汇总材料，按日期分期；**最新定稿一期为 [`2026-12-07`](for_Dr_review/2026-12-07/README.md)**（全套选参重构 `2026-12-06.2`、15 张正式主表、外围对照与机制分析全貌及 `Iteration_02` 论文初稿导览）；早期探索记录见 [`2026-11-07`](for_Dr_review/2026-11-07/README.md) 至 [`2026-11-11`](for_Dr_review/2026-11-11/README.md) |
+| [`Iteration_02/`](Iteration_02/) | **第二轮研究迭代（论文初稿与图表工程）**：不限页数的完整英文论文初稿 [`Iteration_02/draft/paper_en.md`](Iteration_02/draft/paper_en.md)、逐节全量中文对照译本 [`Iteration_02/draft/paper_zh.md`](Iteration_02/draft/paper_zh.md)、参考文献库 [`references.bib`](Iteration_02/draft/references.bib) 及出版级图表 [`Iteration_02/draft/figures/`](Iteration_02/draft/figures/) |
 | [`Iteration_01/`](Iteration_01/) | 第一轮正式研究迭代（**已于 2026-12-07 正式只读封存**，封存总索引见 [`Iteration_01/SEAL_MANIFEST_2026-12-07.md`](Iteration_01/SEAL_MANIFEST_2026-12-07.md)）：统一章程 [`charter/`](Iteration_01/charter/)、创新点演进 [`novelty/`](Iteration_01/novelty/)、三方讨论与派单审计记录 [`discussion/`](Iteration_01/discussion/)、核心选参与评测代码 [`code/`](Iteration_01/code/) 及汇总结果 [`results/`](Iteration_01/results/) |
 | [`claude_gpt_review/`](claude_gpt_review/) | 2026 年 11 月上旬探索阶段的实验快照与交叉审核归档 |
 

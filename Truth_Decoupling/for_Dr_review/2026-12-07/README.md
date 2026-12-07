@@ -19,7 +19,7 @@
 ### 2. 全套外围对照已 100% 收官与 `Iteration_01` 只读封存归档
 截至 `12-07 19:48`，配合主表的全部外围对照实验（表 1 提示词双对照与生成遍数、图 2 八档等步长连续曲线与分档解锁阶梯、表 3 留出半 MMLU 与全量 20/20 项 `GSM8K ≤ 1%` 硬门控终检表、表 4 PopQA 500 道边界表、**表 5 外部顶会基线五模型 × 双口径 25/25 全胜总表（调参选参与测试评测 100% 统一走三家裁判合同）**、以及外层把握度与安全拒答方向余弦两项机制分析）均已**100% 跑完核验并回填至本文档第三节**。
 
-**[`Iteration_01/`](../../Iteration_01/) 目录已完成只读封存归档（封存总索引见 [`Iteration_01/SEAL_MANIFEST_2026-12-07.md`](../../Iteration_01/SEAL_MANIFEST_2026-12-07.md)，全部代码、哈希台账与服务器正式结果只读锁定）；待博士审阅确认无需增补其他实验后，项目全面转入 `Iteration_02/`，专职开展论文架构打磨与正文撰写工作**。
+**[`Iteration_01/`](../../Iteration_01/) 目录已完成只读封存归档（封存总索引见 [`Iteration_01/SEAL_MANIFEST_2026-12-07.md`](../../Iteration_01/SEAL_MANIFEST_2026-12-07.md)，全部代码、哈希台账与服务器正式结果只读锁定）；与此同时，我们已在 [`Iteration_02/`](../../Iteration_02/README.md) 完成了首版不限页数的完整论文初稿（英文原稿 [`Iteration_02/draft/paper_en.md`](../../Iteration_02/draft/paper_en.md) + 逐节全量中文对照译本 [`Iteration_02/draft/paper_zh.md`](../../Iteration_02/draft/paper_zh.md) + 三组出版级图表 [`Iteration_02/draft/figures/`](../../Iteration_02/draft/figures/) + 参考文献 [`references.bib`](../../Iteration_02/draft/references.bib)），兼顾 ICML 2027 与 ACL ARR 双赛道剪裁需求，恭请博士直接审阅定调**。
 
 ---
 
@@ -231,7 +231,7 @@ ACL 与 ICML 审稿人的审美差异极大：
 
 1. **E 方向的最终定名**：在您上次指导的候选名中，是否正式定为“**误导警觉方向**”（Misconception-Alert Direction，与 C “**交卷承诺方向**” / Answering-Commitment Direction 配对）？
 2. **收尾实验裁剪确认**：第三节第 2 小节省去的 3 项冗余任务（如不重跑 `S13` 全套选参、用现有 `S1` 余弦表替代等）是否妥当？是否还有任何您认为需要在论文阶段补充的分析？
-3. **转入 `Iteration_02` 论文撰写衔接**：确认无其他实验增补后，我们将直接在 `Iteration_02` 建立论文工程骨架并产出第一版章节细纲供您审阅。
+3. **`Iteration_02` 论文初稿架构与目标顶会定调**：我们已在 [`Iteration_02/`](../../Iteration_02/README.md) 写出了**首版不限页数的完整论文初稿**——包含完整英文稿 [`paper_en.md`](../../Iteration_02/draft/paper_en.md) 与逐节完整中文对照译本 [`paper_zh.md`](../../Iteration_02/draft/paper_zh.md)（含三值选择性预测状态分解推导、全部主表与外围表、图 1–3 及附录 A–E 全量台账）。请博士审阅初稿主线叙事与目标会议取向（直冲 **ICML 2027** 还是走 **ACL ARR**），以便我们按选定会议模板做针对性篇幅精炼与排版定稿。
 
 ---
 
@@ -240,3 +240,4 @@ ACL 与 ICML 审稿人的审美差异极大：
 | 日期（北京时间） | 修改内容 | 修改人 |
 |---|---|---|
 | 2026-12-07 | 建立本文件并完成全量数据回填：重做全套实验的逻辑与方法定稿、两大新规律与 15 张正式主表、C1～C6 全部外围对照/能力/机制实测结果（含表 3 全量 20/20 项 `GSM8K ≤ 1%` 硬终检过线、表 5 五模型双口径 25/25 统一三家裁判外部基线全胜、S12 与安全拒答正交新发现）、写作锦囊、冲击 ICML 深层叙事分析及 `Iteration_01` 只读封存归档 | 赵磊（Gemini 代笔） |
+| 2026-12-07 | 增补 `Iteration_02` 首版不限页数中英文完整论文初稿（[`paper_en.md`](../../Iteration_02/draft/paper_en.md)、[`paper_zh.md`](../../Iteration_02/draft/paper_zh.md)）及三组出版级图表入口链接 | 赵磊（Gemini 代笔） |
