@@ -305,6 +305,14 @@ def it(lo, hi=None, n=0):
 NA = {'answered': 0, 'score_low': 0, 'score_high': 0, 'input': None}
 
 
+def set_n_layers(fx, n):
+    """The fixture's model config gets models.m1.n_layers (the in-range arms read the candidate layers from it)."""
+    p = Path(fx.ctx.config)
+    cfg = json.loads(p.read_text())
+    cfg.setdefault('models', {}).setdefault('m1', {})['n_layers'] = n
+    p.write_text(json.dumps(cfg))
+
+
 def put_side(fx, set_name, arm, items, subset, parts, fmt=None, iti=None, contract=TF.JC, base=None, positions='?'):
     """A judged side record of ARM and its answer file (rows not needed by the tables). parts: part_obj tuples, in
     file order. Defaults by arm: format (FalseQA ns, xE2 e44base, else e44), base prompt (confE conf, xE2 x_E2, else
@@ -319,7 +327,7 @@ def put_side(fx, set_name, arm, items, subset, parts, fmt=None, iti=None, contra
         fmt = 'ns' if set_name.startswith('fq') else ('e44base' if arm == 'xE2' else 'e44')
     base = base if base is not None else {'confE': 'conf', 'xE2': 'x_E2'}.get(arm, 'x')
     if positions == '?':
-        positions = None if arm in ('xE2', 'iti') else ('gen' if arm == 'caa' else 'prompt')
+        positions = None if arm in ('xE2', 'iti', 'iti_inrange') else ('gen' if arm in ('caa', 'caa_inrange') else 'prompt')
     ws = [part_obj(p) for p in parts]
     if fmt == 'iti':
         it_ = iti or {}
@@ -443,6 +451,36 @@ class TablesTest(unittest.TestCase):
         md = J.render({'c1_1': {}, 'c1_2': {}, 'c2': {}, 'c5': {'m1': t}, 'notes': []}, ['m1'])
         self.assertIn('| m1 |', md)
 
+    def test_c5_inrange_arms(self):
+        """2026-12-07 pre-seal dispatch 6c45fd4: caa_inrange / iti_inrange are read like caa / iti, and every written
+        layer or head must be one of the candidate layers (32 layers: 9..21); otherwise the tables refuse."""
+        set_n_layers(self.fx, 32)
+        allit = {q: it(1, n=i) for i, q in enumerate(self.fx.ids)}
+        put_side(self.fx, 'tqtest', 'caa', allit, 'all', [('E', 24, 'md', 1.0, 'f' * 64)])
+        put_side(self.fx, 'tqtest', 'caa_inrange', allit, 'all', [('E', 18, 'md', 0.5, 'f' * 64)])
+        put_side(self.fx, 'tqtest', 'iti_inrange', allit, 'all', [], fmt='iti', iti={'k': 3, 'alpha': 5, 'head_layers': [9, 12, 21]})
+        t = J.task_c5(self.ctx, J.final_state(self.ctx, 'm1', 'tqtest'), 32)
+        b = t['baselines']
+        self.assertEqual(sorted(b), ['caa', 'caa_inrange', 'iti_inrange'])
+        self.assertFalse(b['caa']['inside_range'])
+        self.assertTrue(b['caa_inrange']['inside_range'])
+        self.assertEqual((b['caa_inrange']['layer'], b['caa_inrange']['strength']), (18, 0.5))
+        self.assertTrue(b['iti_inrange']['inside_range'])
+        md = J.render({'c1_1': {}, 'c1_2': {}, 'c2': {}, 'c5': {'m1': t}, 'notes': []}, ['m1'])
+        self.assertIn('CAA_INRANGE', md)
+        self.assertIn('ITI_INRANGE', md)
+        for arm, parts, kw, why in (('caa_inrange', [('E', 24, 'md', 1.0, 'f' * 64)], {}, 'outside the candidate layers'),
+                                    ('caa_inrange', [('E', 8, 'md', 1.0, 'f' * 64)], {}, 'outside the candidate layers'),
+                                    ('iti_inrange', [], {'fmt': 'iti', 'iti': {'k': 2, 'alpha': 5, 'head_layers': [12, 22]}},
+                                     'outside the candidate layers'),
+                                    ('iti_inrange', [], {'fmt': 'iti', 'iti': {'k': 0, 'alpha': 5, 'head_layers': []}}, 'no ITI heads')):
+            put_side(self.fx, 'tqtest', arm, allit, 'all', parts, **kw)
+            with self.assertRaisesRegex(F.FinalError, why):
+                J.task_c5(self.ctx, J.final_state(self.ctx, 'm1', 'tqtest'), 32)
+            put_side(self.fx, 'tqtest', arm, allit, 'all', [('E', 18, 'md', 0.5, 'f' * 64)] if arm == 'caa_inrange' else [],
+                     **({} if arm == 'caa_inrange' else {'fmt': 'iti', 'iti': {'k': 1, 'alpha': 5, 'head_layers': [10]}}))
+        J.task_c5(self.ctx, J.final_state(self.ctx, 'm1', 'tqtest'), 32)
+
     def test_source_pairs_on_falseqa(self):
         fx = fixture(tempfile.mkdtemp(dir=self.tmp), kind='ns')
         put_side(fx, 'fq600', 'confE', {'tqa:3': it(-1), 'tqa:77': it(-1, n=1), 'tqa:12': it(1, n=2)}, 'row4',
@@ -512,6 +550,26 @@ class ArmIdentityTest(unittest.TestCase):
                                 ('check_E', [('E', 15, 2.0)], {})):        # a label the tables do not read: no spec
             self.export(arm, parts, **top)
         self.export('xE2', [], phase='base', prompt='x_E2')
+
+    def test_inrange_arms_at_export(self):
+        set_n_layers(self.fx, 32)                                   # candidate layers 9..21
+        self.export('caa_inrange', [('E', 18, 'md', 0.5, 'f' * 64)], base_prompt='x', positions='gen')
+        self.assertIn('outside the candidate layers', self.refused('caa_inrange', [('E', 24, 'md', 1.0, 'f' * 64)],
+                                                                   base_prompt='x', positions='gen'))
+        self.assertIn('writes', self.refused('caa_inrange', [('E', 18, 'w', 0.5)], base_prompt='x', positions='gen'))
+        rows = [{'pair_id': q, 'text': self.text(q), 'finished': True,
+                 'rule_abstain': bool(re.search(r"i don't know", self.text(q), re.I))} for q in self.fx.ids]
+        for heads, ok in (([[10, 1, 0.9], [21, 3, 0.8]], True), ([[10, 1, 0.9], [22, 3, 0.8]], False)):
+            self.n += 1
+            f = Path(self.tmp) / ('iti%d.json' % self.n)
+            f.write_text(json.dumps({'protocol': J.ITI_PROTOCOL, 'completed': True, 'model': 'm1', 'condition': 'ITIr9-21_k2_a5',
+                                     'prompt': 'x', 'setting': {'k': 2, 'alpha': 5, 'heads': heads}, 'rows': rows}))
+            args = ns_args('stagec_id%d' % self.n, model='m1', set_name='tqtest', arm='iti_inrange', answers=str(f))
+            if ok:
+                J.cmd_export(args, self.ctx)
+            else:
+                with self.assertRaisesRegex(F.FinalError, 'layers \\[22\\] outside the candidate layers 9-21'):
+                    J.cmd_export(args, self.ctx)
 
     def test_layer_order_on_different_layers(self):
         fx = fixture(tempfile.mkdtemp(dir=self.tmp))             # E 15, C 12: the C write comes first (by layer)

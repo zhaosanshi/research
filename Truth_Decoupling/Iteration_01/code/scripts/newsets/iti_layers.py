@@ -275,7 +275,8 @@ def setting(a, fit, chosen):
     s = _IB_SETTING(a, fit, chosen)
     s.update({"layer_range": list(STATE["range"]) if STATE["range"] else None,
               "head_pool": "attention heads of the fit (finite accuracy)" + (" in layers %d..%d" % tuple(STATE["range"]) if STATE["range"] else ""),
-              "fit_attn_layers": fit["meta"].get("attn_layers"), "entry": ENTRY, "entry_sha256": entry_sha()})
+              "fit_attn_layers": fit["meta"].get("attn_layers"),
+              "fit_restricted_to_layers": fit["meta"].get("restricted_to_layers"), "entry": ENTRY, "entry_sha256": entry_sha()})
     return s
 
 

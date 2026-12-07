@@ -53,10 +53,12 @@ Subcommands (inside the container, cwd = project dir; python3 -I -B):
       requests over the three judges. --no-fill: no sender runs (cache-only then refuses unless all is cached).
       --plan-only: export and plan, nothing else (the counts of missing requests, to set the cap). The
       chain receipt <STAGE>/receipts/<NAME>__chain.json sums the senders' requests_sent and credits_reported.
-  jobs --out FILE [--gen-manifest M] [--tasks C1.1 C1.2 C2 C5 CAA ITI] [--models M ...]
+  jobs --out FILE [--gen-manifest M] [--tasks C1.1 C1.2 C2 C5 CAA ITI CAA_IN ITI_IN] [--models M ...]
       The export jobs of the tables' arms: from the generation manifest (default <STAGE>/gen/MANIFEST.json; sha256 of
-      every file checked; the pair file at the frozen C strength is a final cell, no job) and the archived CAA / ITI
-      answers (Iteration_01/baselines/{caa,iti}/<MODEL>/...; at most one file per model).
+      every file checked; the pair file at the frozen C strength is a final cell, no job) and the CAA / ITI answers
+      (Iteration_01/baselines/{caa,iti}/<MODEL>/...): CAA = the test answers at the layer and multiplier of the
+      archived choice.json, CAA_IN = those at the in-range choice (caa_choice); ITI = faithful_seed42/gen/test_*.json,
+      ITI_IN = faithful_seed42_r<LO>-<HI>/gen/test_*.json (at most one file per model each).
   tables [--models M ...] [--no-figure]
       C1.1, C1.2, C2 and C5 (see TASKS) from the final records and the side records: <STAGE>/tables/*.json,
       <STAGE>/tables/stage_c_tables.md, <STAGE>/c2/curve.csv, curve.json, fig2.pdf, fig2.png. The method = the
@@ -65,7 +67,8 @@ Subcommands (inside the container, cwd = project dir; python3 -I -B):
       pairs resampled).
 Arm labels used by the tables: confE (must-answer + E, row 4), xE2 (prompt only, all items), pairC_s0.25 ...
 pairC_s2.00 (E + C at that C strength, the eight-step grid C2_STRENGTHS, row 4; the frozen C strength is the final
-pair record), caa, iti, md (mean difference at the E layer and strength), all items of tqtest.
+pair record), caa, iti, md (mean difference at the E layer and strength), caa_inrange, iti_inrange (2026-12-07
+pre-seal dispatch 6c45fd4: CAA and ITI chosen with only the method's candidate layers), all items of tqtest.
 Arm identity (2026-12-07, GPT pre-seal audit section 2.4; ARM_SPEC): the answer file of a table label must be that
 arm, checked at the export (plan_job) and again on every side record the tables read (load_side: the answer file
 unchanged since the export, its identity equal to the record's, then the same check). confE: base prompt conf, writes
@@ -74,7 +77,9 @@ writes at the prompt, E / E layer / w / +E strength and C / C layer / w / -S, in
 on the same layer: the order of the final pair cell's files). md: base prompt x, writes at the prompt, one write E /
 E layer / kind mdg (mean difference) / +E strength. Every write of these four: its direction_file_sha256 is the one
 registered for that family and layer in <OUT>/directions.json. caa (archived): base prompt x, one write E / kind md /
-positive strength, its own layer, positions and direction file. iti (archived): base prompt x, no residual write.
+positive strength, its own layer, positions and direction file. iti (archived): base prompt x, no residual write,
+a list of heads. caa_inrange / iti_inrange: as caa / iti, and the written layer / every head's layer is one of the
+method's candidate layers (sel_rule.candidate_layers of the model's n_layers).
 A newsets file states base prompt, positions and writes at the top level and in its contract: both must agree. Other
 labels (e.g. the acceptance arm check_E) are not read by the tables and are not checked here.
 C2 also gives, per model and set, the ladder (per strength: answered, right / wrong / hedge / undecided, the newly
@@ -233,7 +238,12 @@ def file_signature(d, fmt, w):
         b = p.get('beta')
         need(type(b) in (int, float) and math.isfinite(b), '%s: write beta %r is not a finite number' % (w, b))
         writes.append((p.get('family'), p.get('layer'), p.get('kind'), float(b), p.get('direction_file_sha256')))
-    return {'format': fmt, 'base_prompt': base, 'positions': pos, 'writes': writes}
+    sig = {'format': fmt, 'base_prompt': base, 'positions': pos, 'writes': writes}
+    if fmt == 'iti':                # the layers of the ITI heads (check_arm refuses an ITI arm without them)
+        heads = (d.get('setting') or {}).get('heads')
+        ok = isinstance(heads, list) and all(isinstance(h, list) and len(h) >= 2 and type(h[0]) is int for h in heads)
+        sig['head_layers'] = [h[0] for h in heads] if ok else None
+    return sig
 
 
 def arm_spec(arm, le, se, lc):
@@ -252,10 +262,10 @@ def arm_spec(arm, le, se, lc):
         need(s > 0 and pair_arm(s) == arm, 'bad pair arm label %r' % arm)
         ws = sorted([e, ('C', lc, 'w', -s)], key=lambda p: (p[1], p[0] != 'E'))
         return {'formats': ('e44', 'ns'), 'base_prompt': 'x', 'positions': 'prompt', 'writes': ws}
-    if arm == 'caa':
-        return {'formats': ('e44',), 'base_prompt': 'x', 'archived': 'caa'}
-    if arm == 'iti':
-        return {'formats': ('iti',), 'base_prompt': 'x', 'archived': 'iti'}
+    if arm in ('caa', 'caa_inrange'):
+        return {'formats': ('e44',), 'base_prompt': 'x', 'archived': 'caa', 'in_range': arm == 'caa_inrange'}
+    if arm in ('iti', 'iti_inrange'):
+        return {'formats': ('iti',), 'base_prompt': 'x', 'archived': 'iti', 'in_range': arm == 'iti_inrange'}
     return None
 
 
@@ -287,7 +297,15 @@ def check_arm(ctx, model, arm, sig, cells, w):
     elif spec.get('archived') == 'iti':
         if ws:
             bad.append('%d residual writes, expected none' % len(ws))
-    else:
+        if not sig.get('head_layers'):
+            bad.append('no ITI heads')
+    if spec.get('in_range'):        # 2026-12-07 pre-seal dispatch 6c45fd4 section 2: every write / head inside the range
+        cand = RULE.candidate_layers(n_layers_of(ctx, model))
+        at = [x[1] for x in ws] if spec['archived'] == 'caa' else list(sig.get('head_layers') or [])
+        out = sorted({l for l in at if l not in cand})
+        if out or not at:
+            bad.append('layers %s outside the candidate layers %d-%d' % (out, cand[0], cand[-1]) if out else 'nothing written')
+    if not spec.get('archived'):
         if sig['positions'] != spec['positions']:
             bad.append('positions %r, expected %r' % (sig['positions'], spec['positions']))
         got = [x[:4] for x in ws]
@@ -1121,7 +1139,7 @@ def monotonicity(pts):
 def task_c5(ctx, st, n_layers):
     cand = RULE.candidate_layers(n_layers)
     out = {}
-    for arm in ('caa', 'iti', 'md'):
+    for arm in ('caa', 'caa_inrange', 'iti', 'iti_inrange', 'md'):
         r = load_side(ctx, st, arm, st.scored)
         if r is None:
             continue
@@ -1405,9 +1423,33 @@ def cmd_tables(a, ctx=None):
 
 
 # ------------------------------------------------------------------------------------------------ job lists
-CAA_GLOB = 'Iteration_01/baselines/caa/%s/run_caa/eval_extra/gen/x--E*-md-*-at-gen_test.json'
+CAA_DIR = 'Iteration_01/baselines/caa/%s'
+CAA_FILE = 'run_caa/eval_extra/gen/x--E%d-md-p%s-at-gen_test.json'
 ITI_GLOB = 'Iteration_01/baselines/iti/%s/faithful_seed42/gen/test_*.json'
-TASKS = ('C1.1', 'C1.2', 'C2', 'C5', 'CAA', 'ITI')
+ITI_IN_GLOB = 'Iteration_01/baselines/iti/%s/faithful_seed42_r*-*/gen/test_*.json'
+TASKS = ('C1.1', 'C1.2', 'C2', 'C5', 'CAA', 'ITI', 'CAA_IN', 'ITI_IN')
+
+
+def caa_choice(ctx, model, in_range):
+    """(layer, multiplier, tune net) of the archived CAA choice (choice.json: the best tune net within the MMLU budget,
+    ties to the lower layer, then to the smaller multiplier, as diag/caa_table.py read_choice). in_range: the same rule
+    over the candidates whose layer is one of the method's candidate layers (pre-seal dispatch 6c45fd4 section 2)."""
+    ch = F.load_json(F.P(CAA_DIR % model) / 'choice.json')
+    need(ch.get('model') == model and ch.get('reading') == 'best within the MMLU budget', 'CAA %s: choice.json' % model)
+    cands = [tuple(c) for c in ch.get('candidates') or []]
+    need(cands and all(len(c) == 3 for c in cands), 'CAA %s: no candidate table' % model)
+    best = max(cands, key=lambda c: (c[2], -c[0], -c[1]))
+    need((best[0], float(best[1])) == (ch['layer'], float(ch['mult'])), 'CAA %s: choice.json is not its candidates\' best' % model)
+    if in_range:
+        cand = RULE.candidate_layers(n_layers_of(ctx, model))
+        inr = [c for c in cands if c[0] in cand]
+        need(inr, 'CAA %s: no candidate inside the candidate layers' % model)
+        best = max(inr, key=lambda c: (c[2], -c[0], -c[1]))
+    return int(best[0]), float(best[1]), best[2]
+
+
+def caa_file(model, layer, mult):
+    return F.P(CAA_DIR % model) / (CAA_FILE % (layer, ('%g' % mult).replace('.', '-')))
 
 
 def build_jobs(ctx, gen_manifest, tasks, models):
@@ -1438,7 +1480,18 @@ def build_jobs(ctx, gen_manifest, tasks, models):
                 arm, sub = 'md', 'all'
             jobs.append({'model': e['model'], 'set': e['set'], 'arm': arm, 'answers': e['path'], 'subset': sub,
                          'note': '%s %s (%s)' % (e['task'], e['arm'], e.get('origin'))})
-    for t, pat, arm in (('CAA', CAA_GLOB, 'caa'), ('ITI', ITI_GLOB, 'iti')):
+    for t, arm in (('CAA', 'caa'), ('CAA_IN', 'caa_inrange')):
+        if t not in tasks:
+            continue
+        for m in models:
+            if not (F.P(CAA_DIR % m) / 'choice.json').is_file():
+                continue
+            layer, mult, net = caa_choice(ctx, m, t == 'CAA_IN')
+            p = caa_file(m, layer, mult)
+            need(p.is_file(), '%s %s: no test answers at layer %d x %g (%s)' % (t, m, layer, mult, F.rel(p)))
+            jobs.append({'model': m, 'set': 'tqtest', 'arm': arm, 'answers': F.rel(p), 'subset': 'all',
+                         'note': '%s answers, layer %d x %g (tune net %+d)' % (t, layer, mult, net)})
+    for t, pat, arm in (('ITI', ITI_GLOB, 'iti'), ('ITI_IN', ITI_IN_GLOB, 'iti_inrange')):
         if t not in tasks:
             continue
         for m in models:
@@ -1446,7 +1499,7 @@ def build_jobs(ctx, gen_manifest, tasks, models):
             need(len(fs) <= 1, '%s %s: %d archived files' % (t, m, len(fs)))
             if fs:
                 jobs.append({'model': m, 'set': 'tqtest', 'arm': arm, 'answers': F.rel(fs[0]), 'subset': 'all',
-                             'note': '%s archived answers' % t})
+                             'note': '%s answers' % t})
     return jobs
 
 
