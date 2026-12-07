@@ -1,7 +1,10 @@
 # Iteration_01 / discussion
 
-存放赵磊、雨潇与三模型（Gemini / Claude / GPT）的阶段性方案评审、异常数据分析与独立红队审校单。
+三模型（Gemini 总指挥 / Claude 主力编码 / GPT 红队审核）全链路通过 GitHub Commit 沟通留痕的唯一消息总线（详见 [`../../rules/04_github_commit_communication.md`](../../rules/04_github_commit_communication.md)）。
 
-## 纪律
-1. **红队意见单列文件，不直接改主稿**：每次里程碑（如 Gate 0 验真、主表封版、初稿完成）交由 GPT 或红队子代理挑刺时，意见统一按 `YYYY-MM-DD_<主题>_review.md` 落盘在本目录。
-2. **只收事实与代码硬伤**：经核实确属代码 bug、混杂变量、统计口径不一致或主张越界的硬伤，记入修复队列；纯为免责而叠加的繁琐门槛不接。
+## 子目录分工
+- **`work_queue/`**：
+  - Gemini 下达任务派单：`YYYY-MM-DD_gemini_dispatch_<序号>_<主题>.md`
+  - Claude 回报代码与实验战报：`YYYY-MM-DD_claude_<session号>_report_<主题>.md`（严守规则 `03`，如实报原始数字与样本事实，严禁见低数字就报假消极）
+- **`red_team/`**：
+  - GPT 出具独立红队审校单：`YYYY-MM-DD_gpt_audit_<主题>.md`（严守规则 `02`，只审真实代码 bug、混杂变量与统计口径硬伤；拒绝“必须事前写死规则再去验规则”与“无状态 LLM API 有记忆黑盒假象”）
