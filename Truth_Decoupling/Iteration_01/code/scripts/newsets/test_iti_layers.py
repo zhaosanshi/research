@@ -160,7 +160,7 @@ class NamesTest(Base):
 
 class CliTest(Base):
     def test_range_refused_for_fit_and_export(self):
-        for ph in ("fit", "export"):
+        for ph in ("fit", "export", "sweep-grid", "lazy-mmlu"):
             with self.assertRaisesRegex(SystemExit, "--layer-range is for"):
                 T.main([ph, "--layer-range", "1", "2"])
         with self.assertRaisesRegex(SystemExit, "restrict needs --out"):
@@ -169,6 +169,40 @@ class CliTest(Base):
             T.main(["gen", "--layer-range", "1"])
         with self.assertRaisesRegex(SystemExit, "--layer-range 3 2"):
             T.main(["gen", "--layer-range", "3", "2"])
+
+    def test_sweep_helpers_and_validation(self):
+        sel = ["i0", "i1", "i2", "i3"]
+        k0_doc = {"protocol": IB.PROTOCOL, "phase": "mmlu", "completed": True, "model": "m1",
+                  "identity_sha256": "id1", "setting": {"k": 0}, "n": 5,
+                  "rows": [{"id": "i%d" % j, "pick": "A", "gold": "A" if j < 3 else "B"} for j in range(5)]}
+        k0 = T.check_mmlu_record(k0_doc, "m1", "id1", sel, k_val=0)
+        self.assertEqual(k0, {"i0": True, "i1": True, "i2": True, "i3": False})
+        pt_doc = {"protocol": IB.PROTOCOL, "phase": "mmlu", "completed": True, "model": "m1",
+                  "identity_sha256": "id1",
+                  "setting": {"k": 2, "alpha": 2.5, "sigma": "endq", "heads": [[1, 0, 0.9], [3, 1, 0.8]]},
+                  "n": 4,
+                  "rows": [{"id": "i0", "pick": "A", "gold": "A"}, {"id": "i1", "pick": "A", "gold": "A"},
+                           {"id": "i2", "pick": "B", "gold": "A"}, {"id": "i3", "pick": "A", "gold": "B"}]}
+        cor = T.check_mmlu_record(pt_doc, "m1", "id1", sel, sigma="endq", k_val=2, alpha_val=2.5,
+                                  exp_heads={(1, 0), (3, 1)})
+        self.assertAlmostEqual(T.sel_point_change(cor, k0, sel), -25.0)
+        with self.assertRaisesRegex(SystemExit, "setting does not match"):
+            T.check_mmlu_record(pt_doc, "m1", "id1", sel, sigma="endq", k_val=2, alpha_val=2.5,
+                                exp_heads={(1, 0), (2, 1)})
+        for kw, pat in (({"budget": 2.0, "stop": 1.0}, "stop >= --budget"),
+                        ({"alphas": [2.5, 2.5]}, "strictly increasing"),
+                        ({"ks": [0, 16]}, "positive integers"),
+                        ({"grid": ["fit.pt"]}, "FIT.pt:FITDIR")):
+            base = dict(budget=1.0, stop=3.0, ks=[16, 32], alphas=[2.5, 5.0], grid=["a.pt:adir"])
+            base.update(kw)
+            with self.assertRaisesRegex(SystemExit, pat):
+                T.validate_sweep_args(argparse.Namespace(**base))
+        plan = [{"model": "m1", "fit_pt": "a.pt", "fit_dir": "adir", "ordered": [[16, 2.5], [32, 5.0]]}]
+        self.assertEqual(len(T.validate_lazy_plan(plan, "m1")), 1)
+        with self.assertRaisesRegex(SystemExit, "no entry for model m2"):
+            T.validate_lazy_plan(plan, "m2")
+        with self.assertRaisesRegex(SystemExit, "bad \\[k, alpha\\] pair"):
+            T.validate_lazy_plan([{"model": "m1", "fit_pt": "a.pt", "fit_dir": "adir", "ordered": [[0, 2.5]]}], "m1")
 
 
 class ArchivedFitTest(Base):

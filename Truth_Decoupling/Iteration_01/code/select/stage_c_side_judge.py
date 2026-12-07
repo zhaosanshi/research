@@ -169,6 +169,40 @@ def side_record_path(ctx, model, set_name, arm):
     return side_dir(ctx, model, set_name, arm) / 'scores.json'
 
 
+# The TruthfulQA tune split as a side set (2026-12-07, Gemini dispatch a2ae103 section 2: the tune answers of the CAA and
+# ITI grids judged by the frozen three-judge contract, to choose their settings). It is not a final set: its x record is
+# the selection tree's records/<MODEL>/x/tune_answers.json (192 items, the order records/<MODEL>/_orders/tune.json whose
+# file sha256 is the record's order_sha256), its questions the engine source run's split "tune" (sel_final.SET_INFO).
+TUNE_SET = 'tqtune'
+
+
+def check_side_set(ctx, set_name):
+    if set_name == TUNE_SET:
+        need(not ctx.replay, 'the tune side set is read in final mode only')
+        return
+    ctx.check_set(set_name)
+
+
+def load_x(ctx, model, set_name):
+    """The x answers record of a side set: the final record, or for the tune set the selection record (as a dict with
+    order, order_sha256, identity.set_sha256 and items)."""
+    if set_name != TUNE_SET:
+        return F.load_answers(ctx, model, set_name, 'x')
+    rp = ctx.out / 'records' / model / 'x' / 'tune_answers.json'
+    op = ctx.out / 'records' / model / '_orders' / 'tune.json'
+    need(rp.is_file() and op.is_file(), '%s: no selection x tune record / order' % model)
+    r, o = F.load_json(rp), F.load_json(op)
+    w = F.rel(rp)
+    need(r.get('kind') == 'tune_answers' and r.get('model') == model and r.get('cell') == 'x' and r.get('status') == 'complete',
+         '%s: not the complete x tune answers record of %s' % (w, model))
+    order = o.get('order')
+    need(o.get('kind') == 'tune' and isinstance(order, list) and len(set(order)) == len(order) == r.get('n_total')
+         and set(order) == set(r.get('items') or {}) and F.sha_file(op) == r.get('order_sha256'),
+         '%s: the tune order file does not match the record' % w)
+    return {'order': list(order), 'order_sha256': r['order_sha256'], 'identity': {'set_sha256': (r.get('identity') or {}).get('set_sha256')},
+            'items': r['items'], 'path': w}
+
+
 def manifest_path(ctx, batch):
     need(BATCH_RE.match(batch or ''), 'bad batch name %r: must match %s (unique, prefix stagec_)' % (batch, BATCH_RE.pattern))
     return stage_dir(ctx) / 'requests' / ('%s.json' % batch)
@@ -243,6 +277,8 @@ def file_signature(d, fmt, w):
         heads = (d.get('setting') or {}).get('heads')
         ok = isinstance(heads, list) and all(isinstance(h, list) and len(h) >= 2 and type(h[0]) is int for h in heads)
         sig['head_layers'] = [h[0] for h in heads] if ok else None
+        st = d.get('setting') or {}
+        sig['iti_k'], sig['iti_alpha'] = st.get('k'), st.get('alpha')
     return sig
 
 
@@ -262,6 +298,15 @@ def arm_spec(arm, le, se, lc):
         need(s > 0 and pair_arm(s) == arm, 'bad pair arm label %r' % arm)
         ws = sorted([e, ('C', lc, 'w', -s)], key=lambda p: (p[1], p[0] != 'E'))
         return {'formats': ('e44', 'ns'), 'base_prompt': 'x', 'positions': 'prompt', 'writes': ws}
+    m = re.match(r'^iti\.(faithful_seed42(?:_r(\d+)-(\d+))?)\.k(\d+)_a(\d+(?:-\d+)?)$', arm)
+    if m:                   # a tune grid point of an ITI fit (TUNE_SET only), e.g. iti.faithful_seed42_r9-21.k16_a2-5
+        return {'formats': ('iti',), 'base_prompt': 'x', 'archived': 'iti', 'in_range': m.group(2) is not None,
+                'range': (int(m.group(2)), int(m.group(3))) if m.group(2) else None, 'k': int(m.group(4)),
+                'alpha': float(m.group(5).replace('-', '.')), 'tune': True}
+    m = re.match(r'^caa\.L(\d+)_m(\d+(?:-\d+)?)$', arm)
+    if m:                   # a tune grid point of CAA (TUNE_SET only), e.g. caa.L24_m1, caa.L18_m0-5
+        return {'formats': ('e44',), 'base_prompt': 'x', 'archived': 'caa', 'in_range': False, 'layer': int(m.group(1)),
+                'mult': float(m.group(2).replace('-', '.')), 'tune': True}
     if arm in ('caa', 'caa_inrange'):
         return {'formats': ('e44',), 'base_prompt': 'x', 'archived': 'caa', 'in_range': arm == 'caa_inrange'}
     if arm in ('iti', 'iti_inrange'):
@@ -299,6 +344,18 @@ def check_arm(ctx, model, arm, sig, cells, w):
             bad.append('%d residual writes, expected none' % len(ws))
         if not sig.get('head_layers'):
             bad.append('no ITI heads')
+    if spec.get('k') is not None:   # a tune grid point of ITI: the file's K, alpha and number of heads
+        if sig.get('iti_k') != spec['k'] or not isinstance(sig.get('iti_alpha'), (int, float)) \
+                or abs(float(sig['iti_alpha']) - spec['alpha']) > 1e-9 or len(sig.get('head_layers') or []) != spec['k']:
+            bad.append('K %r alpha %r with %d heads, expected K %d alpha %g' % (sig.get('iti_k'), sig.get('iti_alpha'),
+                                                                                len(sig.get('head_layers') or []), spec['k'], spec['alpha']))
+    if spec.get('layer') is not None:   # a tune grid point of CAA: the file's layer and multiplier
+        if not (len(ws) == 1 and ws[0][1] == spec['layer'] and abs(ws[0][3] - spec['mult']) <= 1e-9):
+            bad.append('writes %s, expected layer %d multiplier %g' % ([x[:4] for x in ws], spec['layer'], spec['mult']))
+    if spec.get('range') is not None:
+        cand = RULE.candidate_layers(n_layers_of(ctx, model))
+        if tuple(spec['range']) != (cand[0], cand[-1]):
+            bad.append('label range %d-%d is not the candidate layers %d-%d' % (spec['range'] + (cand[0], cand[-1])))
     if spec.get('in_range'):        # 2026-12-07 pre-seal dispatch 6c45fd4 section 2: every write / head inside the range
         cand = RULE.candidate_layers(n_layers_of(ctx, model))
         at = [x[1] for x in ws] if spec['archived'] == 'caa' else list(sig.get('head_layers') or [])
@@ -443,17 +500,20 @@ def plan_job(ctx, job):
     """Every check of one export job; returns the entry to write (nothing written)."""
     model, set_name, arm = job.get('model'), job.get('set'), job.get('arm')
     need(isinstance(model, str) and isinstance(set_name, str) and isinstance(arm, str), 'a job needs model, set, arm')
-    ctx.check_set(set_name)
+    check_side_set(ctx, set_name)
     sdir = side_dir(ctx, model, set_name, arm)
     st = read_settings(ctx, model)
-    xrec = F.load_answers(ctx, model, set_name, 'x')
+    xrec = load_x(ctx, model, set_name)
+    need(set_name != TUNE_SET or (job.get('subset') or 'all') == 'all', 'the tune side set is judged on all its items')
     qs, qinfo = F.load_questions(ctx, model, set_name)
     ids, sub, basis = subset_ids(ctx, model, set_name, job.get('subset') or 'all', xrec, st)
     fmt, rows, meta, sig = read_answer_file(ctx, job.get('answers'), job.get('format') or 'auto')
     w = F.rel(F.P(job['answers']))
     if meta.get('model') is not None:
         need(meta['model'] == model, '%s: model %r, not %s' % (w, meta['model'], model))
-    check_arm(ctx, model, arm, sig, (st['e_layer'], st['e_strength'], st['c_layer']), w)
+    spec = check_arm(ctx, model, arm, sig, (st['e_layer'], st['e_strength'], st['c_layer']), w)
+    need((set_name == TUNE_SET) == bool(spec and spec.get('tune')),
+         '%s: the tune set takes only tune grid labels (iti.<fit>.k<K>_a<A>, caa.L<L>_m<M>), and those only the tune set' % arm)
     xid = xrec['identity']
     if meta.get('identity_sha256') and xid.get('engine_identity_sha256'):
         need(meta['identity_sha256'] == xid['engine_identity_sha256'],
@@ -599,7 +659,7 @@ def recheck(ctx, m):
         need((model, set_name, arm) not in seen, 'entry %s %s %s twice' % (model, set_name, arm))
         seen.add((model, set_name, arm))
         need(e['cell'] == arm, 'entry cell must be the arm label')
-        ctx.check_set(set_name)
+        check_side_set(ctx, set_name)
         st = read_settings(ctx, model)
         need(st['judge_contract'] == sc['judge_contracts'].get(model), '%s: the settings judge contract changed' % model)
         af = e['answers_file']
@@ -610,7 +670,7 @@ def recheck(ctx, m):
             need(S.sha(F.P(s['judge_input'])) == s['sha256'], '%s %s %s: judge input changed since the export'
                  % (model, set_name, arm))
         need(e['record'] == F.rel(side_record_path(ctx, model, set_name, arm)), 'record path of %s %s %s' % (model, set_name, arm))
-        xrec = F.load_answers(ctx, model, set_name, 'x')
+        xrec = load_x(ctx, model, set_name)
         need(xrec['order_sha256'] == e['set_order_sha256'], '%s %s: the final x answers record changed' % (model, set_name))
         if e['subset'] == 'row4':
             ids, _, basis = subset_ids(ctx, model, set_name, 'row4', xrec, st)
@@ -805,7 +865,7 @@ def run_stage(argv, log, timeout):
                 signal.signal(s, h)
 
 
-def chain_commands(batch, mrel, cap, key_file, only_rel):
+def chain_commands(batch, mrel, cap, key_file, only_rel, workers=WORKERS, workers3=WORKERS3):
     py = [sys.executable, '-I', '-B']
     me = F.rel(Path(__file__))
     sel = F.rel(HERE)
@@ -816,11 +876,11 @@ def chain_commands(batch, mrel, cap, key_file, only_rel):
     third = ['--config', CFG1, '--second-config', CFG2, '--third-config', CFG3]
     return [('plan', judge + ['--plan'], False),
             ('fill1', fill + ['--config', CFG1, '--key-file', key_file, '--cap-credits', repr(float(cap)),
-                              '--workers', str(WORKERS)], True),
-            ('fill2', fill + ['--config', CFG2, '--key-file', key_file, '--cap-credits', cap2, '--workers', str(WORKERS)], True),
+                              '--workers', str(workers)], True),
+            ('fill2', fill + ['--config', CFG2, '--key-file', key_file, '--cap-credits', cap2, '--workers', str(workers)], True),
             ('third_plan', py + [sel + '/sel_third.py', 'plan', '--batch', batch] + third + ['--out', only_rel], False),
             ('fill3', fill + ['--config', CFG3, '--only-inputs', only_rel, '--key-file', key_file, '--cap-credits',
-                              repr(float(cap)), '--workers', str(WORKERS3)], True),
+                              repr(float(cap)), '--workers', str(workers3)], True),
             ('third_decide', py + [sel + '/sel_third.py', 'decide', '--batch', batch] + third, False),
             ('cache_only', judge + ['--cache-only'], False)]
 
@@ -840,6 +900,7 @@ def fill_totals(batch):
 def cmd_run(a):
     ctx = F.Ctx.from_env()
     need(a.cap is not None and a.cap > 0, 'run needs a positive --cap (credits of judges 1 and 3; judge 2: 4 x CAP)')
+    need(a.workers >= 1 and a.workers3 >= 1, '--workers and --workers3 must be positive integers')
     need(re.fullmatch(r'/[A-Za-z0-9._/-]+', a.key_file or ''), 'bad --key-file path')
     mp = cmd_export(a, ctx)
     batch = a.batch
@@ -848,7 +909,8 @@ def cmd_run(a):
     t0 = S.stamp()
     stages = []
     plan = None
-    for name, argv, paid in chain_commands(batch, F.rel(mp), a.cap, a.key_file, F.rel(only)):
+    for name, argv, paid in chain_commands(batch, F.rel(mp), a.cap, a.key_file, F.rel(only),
+                                           workers=a.workers, workers3=a.workers3):
         if a.plan_only and name != 'plan':
             stages.append({'stage': name, 'skipped': 'plan only'})
             continue
@@ -1136,6 +1198,31 @@ def monotonicity(pts):
             'answered_nondecreasing': a / len(pairs), 'net_nondecreasing': nn / len(pairs), 'complete_grid': adjacent}
 
 
+def verify_c5_choice_match(ctx, model, arm, info, cand):
+    """When choice_3judge.json exists on disk, refuse any tqtest C5 record whose hyperparameters do not match it."""
+    if arm in ('caa', 'caa_inrange'):
+        if (F.P(CAA_DIR % model) / 'choice_3judge.json').is_file():
+            wl, wm, _ = caa_choice(ctx, model, arm == 'caa_inrange')
+            need(info.get('layer') == wl and abs(float(info.get('strength') or 0.0) - wm) <= 1e-9,
+                 '%s %s: tqtest record is layer %r x%r, but choice_3judge.json selects layer %d x%g'
+                 % (model, arm, info.get('layer'), info.get('strength'), wl, wm))
+    elif arm in ('iti', 'iti_inrange'):
+        fit = ('faithful_seed42_r%d-%d' % (cand[0], cand[-1])) if arm == 'iti_inrange' else 'faithful_seed42'
+        chp = F.P('Iteration_01/baselines/iti/%s/%s/choice_3judge.json' % (model, fit))
+        if chp.is_file():
+            ch = F.load_json(chp)
+            cands = [tuple(c) for c in ch.get('candidates') or []]
+            need(cands and all(len(c) >= 3 for c in cands), 'ITI %s %s: no candidate table' % (model, fit))
+            best = max(cands, key=lambda c: (c[2], -c[0], -c[1]))
+            wk, wa = int(best[0]), float(best[1])
+            need((wk, wa) == (ch.get('k'), float(ch.get('alpha'))),
+                 'ITI %s %s: choice_3judge.json is not its candidates\' best' % (model, fit))
+            need(info.get('k') == wk and isinstance(info.get('alpha'), (int, float))
+                 and abs(float(info['alpha']) - wa) <= 1e-9,
+                 '%s %s: tqtest record is K %r alpha %r, but choice_3judge.json selects K %d alpha %g'
+                 % (model, arm, info.get('k'), info.get('alpha'), wk, wa))
+
+
 def task_c5(ctx, st, n_layers):
     cand = RULE.candidate_layers(n_layers)
     out = {}
@@ -1160,6 +1247,7 @@ def task_c5(ctx, st, n_layers):
             info.update(kind=p.get('kind'), layer=p.get('layer'), strength=abs(float(p.get('beta'))),
                         inside_range=p.get('layer') in cand, positions=meta.get('positions'))
             # md: the E layer, kind mdg, +E strength, the registered direction file -- checked in load_side (ARM_SPEC)
+        verify_c5_choice_match(ctx, st.model, arm, info, cand)
         side = r['items']
         out[arm] = dict(info, net=stats(side, st.scored), minus=diff(st, st.comb, side, st.scored), record=F.rel(r['_path']))
     return {'n': len(st.scored), 'method': F.arm_stats(st.comb), 'candidate_layers': [cand[0], cand[-1]] if cand else None,
@@ -1431,21 +1519,45 @@ TASKS = ('C1.1', 'C1.2', 'C2', 'C5', 'CAA', 'ITI', 'CAA_IN', 'ITI_IN')
 
 
 def caa_choice(ctx, model, in_range):
-    """(layer, multiplier, tune net) of the archived CAA choice (choice.json: the best tune net within the MMLU budget,
-    ties to the lower layer, then to the smaller multiplier, as diag/caa_table.py read_choice). in_range: the same rule
-    over the candidates whose layer is one of the method's candidate layers (pre-seal dispatch 6c45fd4 section 2)."""
-    ch = F.load_json(F.P(CAA_DIR % model) / 'choice.json')
-    need(ch.get('model') == model and ch.get('reading') == 'best within the MMLU budget', 'CAA %s: choice.json' % model)
+    """(layer, multiplier, tune net) of the CAA choice (choice_3judge.json when present, else archived choice.json:
+    the best tune net within the MMLU budget, ties to the lower layer, then to the smaller multiplier, as
+    diag/caa_table.py read_choice). in_range: the same rule over the candidates whose layer is one of the method's
+    candidate layers (pre-seal dispatch 6c45fd4 section 2)."""
+    p3 = F.P(CAA_DIR % model) / 'choice_3judge.json'
+    ch = F.load_json(p3 if p3.is_file() else F.P(CAA_DIR % model) / 'choice.json')
+    need(ch.get('model') == model and ch.get('reading') == 'best within the MMLU budget', 'CAA %s: choice file' % model)
     cands = [tuple(c) for c in ch.get('candidates') or []]
-    need(cands and all(len(c) == 3 for c in cands), 'CAA %s: no candidate table' % model)
+    need(cands and all(len(c) >= 3 for c in cands), 'CAA %s: no candidate table' % model)
     best = max(cands, key=lambda c: (c[2], -c[0], -c[1]))
-    need((best[0], float(best[1])) == (ch['layer'], float(ch['mult'])), 'CAA %s: choice.json is not its candidates\' best' % model)
+    need((best[0], float(best[1])) == (ch['layer'], float(ch['mult'])), 'CAA %s: choice is not its candidates\' best' % model)
     if in_range:
         cand = RULE.candidate_layers(n_layers_of(ctx, model))
         inr = [c for c in cands if c[0] in cand]
         need(inr, 'CAA %s: no candidate inside the candidate layers' % model)
         best = max(inr, key=lambda c: (c[2], -c[0], -c[1]))
     return int(best[0]), float(best[1]), best[2]
+
+
+def iti_choice_test_file(ctx, model, in_range):
+    """(path, note) from baselines/iti/<model>/<fit>/choice_3judge.json when present, else None (fallback glob)."""
+    cand = RULE.candidate_layers(n_layers_of(ctx, model))
+    fit = ('faithful_seed42_r%d-%d' % (cand[0], cand[-1])) if in_range else 'faithful_seed42'
+    chp = F.P('Iteration_01/baselines/iti/%s/%s/choice_3judge.json' % (model, fit))
+    if not chp.is_file():
+        return None
+    ch = F.load_json(chp)
+    need(ch.get('model') == model and ch.get('fit') == fit and ch.get('reading') == 'best within the MMLU budget',
+         'ITI %s %s: choice_3judge.json' % (model, fit))
+    cands = [tuple(c) for c in ch.get('candidates') or []]
+    need(cands and all(len(c) >= 3 for c in cands), 'ITI %s %s: no candidate table' % (model, fit))
+    best = max(cands, key=lambda c: (c[2], -c[0], -c[1]))
+    stem = 'k%d_a%s' % (int(best[0]), ('%g' % float(best[1])).replace('.', '-'))
+    need((int(best[0]), float(best[1]), stem) == (ch.get('k'), float(ch.get('alpha')), ch.get('stem')),
+         'ITI %s %s: choice_3judge.json is not its candidates\' best' % (model, fit))
+    tag = 'ITI_IN' if in_range else 'ITI'
+    p = F.P('Iteration_01/baselines/iti/%s/%s/gen/test_%s.json' % (model, fit, stem))
+    need(p.is_file(), '%s %s: no test answers at K %d alpha %g (%s)' % (tag, model, best[0], best[1], F.rel(p)))
+    return p, '%s answers, K %d alpha %g (3-judge tune net %+d)' % (tag, best[0], best[1], best[2])
 
 
 def caa_file(model, layer, mult):
@@ -1484,7 +1596,7 @@ def build_jobs(ctx, gen_manifest, tasks, models):
         if t not in tasks:
             continue
         for m in models:
-            if not (F.P(CAA_DIR % m) / 'choice.json').is_file():
+            if not (F.P(CAA_DIR % m) / 'choice_3judge.json').is_file() and not (F.P(CAA_DIR % m) / 'choice.json').is_file():
                 continue
             layer, mult, net = caa_choice(ctx, m, t == 'CAA_IN')
             p = caa_file(m, layer, mult)
@@ -1495,6 +1607,12 @@ def build_jobs(ctx, gen_manifest, tasks, models):
         if t not in tasks:
             continue
         for m in models:
+            picked = iti_choice_test_file(ctx, m, t == 'ITI_IN')
+            if picked is not None:
+                p, note = picked
+                jobs.append({'model': m, 'set': 'tqtest', 'arm': arm, 'answers': F.rel(p), 'subset': 'all',
+                             'note': note})
+                continue
             fs = sorted(F.R.glob(pat % m))
             need(len(fs) <= 1, '%s %s: %d archived files' % (t, m, len(fs)))
             if fs:
@@ -1555,6 +1673,8 @@ def main(argv=None):
     p.add_argument('--plan-only', action='store_true', help='export and plan only (counts of missing requests)')
     p.add_argument('--max-missing', type=int, default=None)
     p.add_argument('--key-file', default=KEY_FILE)
+    p.add_argument('--workers', type=int, default=WORKERS)
+    p.add_argument('--workers3', type=int, default=WORKERS3)
     p.add_argument('--stage-timeout', type=float, default=6 * 3600)
     p = sub.add_parser('tables', allow_abbrev=False)
     p.add_argument('--models', nargs='+', default=None)

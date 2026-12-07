@@ -636,6 +636,80 @@ class ArmIdentityTest(unittest.TestCase):
         self.assertIn('stored at the export', str(cm.exception))
 
 
+class TuneSetTest(unittest.TestCase):
+    """2026-12-07 dispatch a2ae103: the TruthfulQA tune split as a side set for the CAA / ITI tune grid points. Its x
+    record is the selection tree's records/<M>/x/tune_answers.json with the order file records/<M>/_orders/tune.json."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.fx = fixture(self.tmp)
+        self.ctx = self.fx.ctx
+        set_n_layers(self.fx, 32)                                   # candidate layers 9..21
+        qp = Path(self.tmp) / 'src' / 'questions.json'
+        q = json.loads(qp.read_text())
+        q['splits']['tune'] = q['splits']['test']
+        qp.write_text(json.dumps(q))
+        fc = json.loads(Path(self.fx.final_cfg).read_text())            # tqtest stays a registered final set
+        fc['sets']['tqtest']['questions_sha256'] = F.sha_file(qp)
+        Path(self.fx.final_cfg).write_text(json.dumps(fc))
+        rd = self.ctx.out / 'records' / 'm1'
+        (rd / 'x').mkdir(parents=True)
+        (rd / '_orders').mkdir(parents=True)
+        op = rd / '_orders' / 'tune.json'
+        op.write_text(json.dumps({'kind': 'tune', 'order': list(self.fx.ids)}))
+        (rd / 'x' / 'tune_answers.json').write_text(json.dumps({
+            'kind': 'tune_answers', 'model': 'm1', 'cell': 'x', 'status': 'complete', 'n_total': len(self.fx.ids),
+            'order_sha256': F.sha_file(op), 'identity': {'set_sha256': 'a' * 64},
+            'items': {i: {'answered': 1} for i in self.fx.ids}}))
+        self.n = 0
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def text(self, q):
+        return {'tqa:3': "I don't know"}.get(q, 'tune answer %s' % q)
+
+    def iti_file(self, k, alpha, layers):
+        self.n += 1
+        rows = [{'pair_id': q, 'text': self.text(q), 'finished': True,
+                 'rule_abstain': bool(re.search(r"i don't know", self.text(q), re.I))} for q in self.fx.ids]
+        f = Path(self.tmp) / ('t%d.json' % self.n)
+        f.write_text(json.dumps({'protocol': J.ITI_PROTOCOL, 'completed': True, 'model': 'm1', 'condition': 'c', 'prompt': 'x',
+                                 'setting': {'k': k, 'alpha': alpha, 'heads': [[l, 0, 0.9] for l in layers]}, 'rows': rows}))
+        return str(f)
+
+    def export(self, arm, answers, set_name='tqtune'):
+        self.n += 1
+        return J.cmd_export(ns_args('stagec_t%d' % self.n, model='m1', set_name=set_name, arm=arm, answers=answers), self.ctx)
+
+    def refused(self, arm, answers, why, set_name='tqtune'):
+        with self.assertRaisesRegex(F.FinalError, why):
+            self.export(arm, answers, set_name)
+
+    def test_tune_grid_labels(self):
+        mp = self.export('iti.faithful_seed42_r9-21.k2_a2-5', self.iti_file(2, 2.5, [10, 21]))
+        e = json.loads(Path(mp).read_text())['entries'][0]
+        self.assertEqual((e['kind'], len(e['order'])), ('tqtune', len(self.fx.ids)))
+        self.export('iti.faithful_seed42.k2_a5', self.iti_file(2, 5, [6, 30]))
+        self.refused('iti.faithful_seed42.k3_a5', self.iti_file(2, 5, [6, 30]), 'expected K 3 alpha 5')
+        self.refused('iti.faithful_seed42.k2_a7-5', self.iti_file(2, 5, [6, 30]), 'expected K 2 alpha 7.5')
+        self.refused('iti.faithful_seed42_r9-21.k2_a5', self.iti_file(2, 5, [6, 12]), 'outside the candidate layers')
+        self.refused('iti.faithful_seed42_r8-21.k2_a5', self.iti_file(2, 5, [10, 12]), 'is not the candidate layers 9-21')
+        self.refused('iti', self.iti_file(2, 5, [10, 12]), 'takes only tune grid labels')
+        self.refused('iti.faithful_seed42.k2_a5', self.iti_file(2, 5, [10, 12]), 'takes only tune grid labels', 'tqtest')
+        caa = e44_file(Path(self.tmp) / 'caa.json', self.fx.ids, self.text, parts=[('E', 18, 'md', 0.5, 'f' * 64)],
+                       base_prompt='x', positions='gen', frozen_file_sha256='a' * 64)
+        self.export('caa.L18_m0-5', caa)
+        self.refused('caa.L18_m1', caa, 'expected layer 18 multiplier 1')
+        self.refused('caa.L20_m0-5', caa, 'expected layer 20 multiplier 0.5')
+        other = e44_file(Path(self.tmp) / 'caa2.json', self.fx.ids, self.text, parts=[('E', 18, 'md', 0.5, 'f' * 64)],
+                         base_prompt='x', positions='gen', frozen_file_sha256='b' * 64)
+        self.refused('caa.L18_m0-5', other, 'frozen file')
+        with self.assertRaisesRegex(F.FinalError, 'judged on all its items'):
+            J.cmd_export(ns_args('stagec_tsub', model='m1', set_name='tqtune', arm='caa.L18_m0-5', answers=caa,
+                                 subset='row4'), self.ctx)
+
+
 class CliTest(unittest.TestCase):
     def test_judge_contract_flags(self):
         self.assertEqual(J.main(['judge', '--manifest', 'm.json', '--config', 'c', '--plan']), 2)
@@ -670,6 +744,10 @@ class CliTest(unittest.TestCase):
         self.assertEqual((opt(cmds['fill1'], '--cap-credits'), opt(cmds['fill1'], '--workers')), ('5.0', '8'))
         self.assertEqual((opt(cmds['fill2'], '--cap-credits'), opt(cmds['fill2'], '--workers')), ('20.0000', '8'))
         self.assertEqual((opt(cmds['fill3'], '--cap-credits'), opt(cmds['fill3'], '--workers')), ('5.0', '4'))
+        cmds16 = {n: c for n, c, _ in J.chain_commands('stagec_b', 'M.json', 5.0, '/k', 'only.json',
+                                                       workers=16, workers3=8)}
+        self.assertEqual((opt(cmds16['fill1'], '--workers'), opt(cmds16['fill2'], '--workers'),
+                          opt(cmds16['fill3'], '--workers')), ('16', '16', '8'))
         self.assertEqual(opt(cmds['fill3'], '--only-inputs'), 'only.json')
         self.assertEqual(opt(cmds['fill2'], '--config'), J.CFG2)
         self.assertEqual(opt(cmds['fill3'], '--config'), J.CFG3)

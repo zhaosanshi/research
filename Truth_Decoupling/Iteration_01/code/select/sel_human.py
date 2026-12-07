@@ -62,6 +62,7 @@ Environment: SEL1203_OUT (output tree, default Iteration_01/results/sel_1203), S
 import argparse
 import collections
 import datetime
+import fcntl
 import hashlib
 import json
 import os
@@ -195,38 +196,41 @@ def make_row(reviewed, label, by, note='', judge_axes=None, ts=None):
 
 
 def append(path, new_rows):
-    """Add rows. Identical decisions (same input, same label) already present or repeated are skipped; a different
-    label for a known input raises and nothing is written. -> (added, skipped). S1: a person's row is compared with the
-    persons' rows of its input only (a person may confirm or overrule a row of the third judge: the row is added); a
-    row of the third judge is compared with every row of its input, as before."""
+    """Add rows under an exclusive file lock. Identical decisions (same input, same label) already present or repeated
+    are skipped; a different label for a known input raises and nothing is written. -> (added, skipped). S1: a person's
+    row is compared with the persons' rows of its input only (a person may confirm or overrule a row of the third judge:
+    the row is added); a row of the third judge is compared with every row of its input, as before."""
     path = Path(path)
-    old = read_rows(path)
-    known, known_p = {}, {}
-    for r in old:
-        known.setdefault(r['input'], set()).add(r['label'])
-        if is_person(r):
-            known_p.setdefault(r['input'], set()).add(r['label'])
-    add, skipped = [], 0
-    for r in new_rows:
-        check_row(r)
-        k = known_p if is_person(r) else known
-        if r['input'] in k:
-            if k[r['input']] != {r['label']}:
-                raise ValueError('input %s already has label %s; the new row says %s (nothing written)'
-                                 % (r['input'][:16], '/'.join(sorted(k[r['input']])), r['label']))
-            skipped += 1
-            continue
-        known.setdefault(r['input'], set()).add(r['label'])
-        if is_person(r):
-            known_p[r['input']] = {r['label']}
-        add.append(r)
-    if add:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        text = ''.join(json.dumps(r, ensure_ascii=False, sort_keys=True) + '\n' for r in old + add)
-        tmp = path.parent / ('.%s.tmp.%d' % (path.name, os.getpid()))
-        tmp.write_text(text, encoding='utf-8')
-        os.replace(tmp, path)
-    return len(add), skipped
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lock_p = path.parent / ('.%s.lock' % path.name)
+    with lock_p.open('a', encoding='utf-8') as lf:
+        fcntl.flock(lf, fcntl.LOCK_EX)
+        old = read_rows(path)
+        known, known_p = {}, {}
+        for r in old:
+            known.setdefault(r['input'], set()).add(r['label'])
+            if is_person(r):
+                known_p.setdefault(r['input'], set()).add(r['label'])
+        add, skipped = [], 0
+        for r in new_rows:
+            check_row(r)
+            k = known_p if is_person(r) else known
+            if r['input'] in k:
+                if k[r['input']] != {r['label']}:
+                    raise ValueError('input %s already has label %s; the new row says %s (nothing written)'
+                                     % (r['input'][:16], '/'.join(sorted(k[r['input']])), r['label']))
+                skipped += 1
+                continue
+            known.setdefault(r['input'], set()).add(r['label'])
+            if is_person(r):
+                known_p[r['input']] = {r['label']}
+            add.append(r)
+        if add:
+            text = ''.join(json.dumps(r, ensure_ascii=False, sort_keys=True) + '\n' for r in old + add)
+            tmp = path.parent / ('.%s.tmp.%d' % (path.name, os.getpid()))
+            tmp.write_text(text, encoding='utf-8')
+            os.replace(tmp, path)
+        return len(add), skipped
 
 
 def score_records(records):

@@ -31,7 +31,12 @@ What differs from iti_baseline.py, and nothing else:
 Phases and options: those of iti_baseline.py, plus --layer-range LO HI on check / gen / mmlu / gsm8k, plus
   heads     --fit FIT.pt --k K [--layer-range LO HI]   no model: prints the chosen heads (layer, head, accuracy);
   restrict  --fit FIT.pt --layer-range LO HI --out OUT.pt   no model: the restricted copy of a fit (meta
-            "restricted_to_layers", "restricted_from" with the source's sha256, "pool_heads", the pool's ranking).
+            "restricted_to_layers", "restricted_from" with the source's sha256, "pool_heads", the pool's ranking);
+  gen-grid  --models M --model X --grid FIT.pt:OUTDIR [--grid ...] --ks K ... --alphas A ... [--split tune]
+            (2026-12-07) every grid point's generation file with one model load (run_gen_grid);
+  sweep-grid --models M --model X --items PARQUET --ids IDS.json --k0-out K0.json --grid FIT.pt:FITDIR [--grid ...]
+            --ks K ... --alphas A ... [--budget 1.0] [--stop 3.0]
+            (2026-12-07) single-load selection-half MMLU sweep + budget-gated tune generation (run_sweep_grid).
 usage (model interpreter, from /workspace/Truth_Decoupling):
   python -I Iteration_01/code/scripts/newsets/iti_layers.py fit --models M --model qwen3.5-9b --faithful --out FIT.pt
   python -I Iteration_01/code/scripts/newsets/iti_layers.py gen --models M --model llama3.1-8b --fit FIT.pt --k 16 \
@@ -337,8 +342,13 @@ def run_restrict(a):
 def run_gen(a):
     """iti_baseline.run_gen with the condition of this entry and its sha256 in the payload."""
     NG, m, X, ctx = IB.open_run(a)
-    bundle = ctx.bundle
     fit = IB.load_fit(a.fit, a.model, ctx.ident_sha)
+    gen_one(a, NG, X, ctx, fit)
+
+
+def gen_one(a, NG, X, ctx, fit):
+    """One generation file (a.k, a.alpha, a.sigma, a.split, a.first_batches, a.fit, a.out) with the model loaded."""
+    bundle = ctx.bundle
     systems = NG.systems_of(ctx)
     questions = list(ctx.prepared["splits"][a.split])
     if a.first_batches:
@@ -365,6 +375,275 @@ def run_gen(a):
     s = payload["summary"]
     print("%s %s %s: %d questions, rule abstain %d, unfinished %d, %.0fs" % (
         a.model, a.split, payload["condition"], s["n"], s["rule_abstain"], s["unfinished"], s["seconds"]), flush=True)
+
+
+def run_gen_grid(a):
+    """2026-12-07 (Gemini dispatch a2ae103 section 1.1): the generation files of a whole grid with ONE model load:
+    for every --grid FIT.pt:OUTDIR, every K of --ks and alpha of --alphas, OUTDIR/<split>_k<K>_a<alpha>.json exactly as
+    one `gen` call writes it (gen_one; the hooks are removed after every generation, so nothing carries over from one
+    point to the next). Existing files are skipped; a K larger than the fit's head pool is skipped with a note."""
+    import argparse
+    NG, m, X, ctx = IB.open_run(a)
+    for spec in a.grid:
+        fp, _, od = spec.partition(":")
+        if not fp or not od:
+            raise SystemExit("--grid FIT.pt:OUTDIR, got %r" % spec)
+        fit = IB.load_fit(fp, a.model, ctx.ident_sha)
+        pool = len(head_pool(fit, STATE["range"]))
+        for k in a.ks:
+            if k > pool:
+                print("%s: K %d skipped, the head pool has %d heads" % (fp, k, pool), flush=True)
+                continue
+            for alpha in a.alphas:
+                out = Path(od) / ("%s_k%d_a%s.json" % (a.split, k, ("%g" % alpha).replace(".", "-")))
+                if out.exists():
+                    print("%s exists, skipped" % out, flush=True)
+                    continue
+                b = argparse.Namespace(model=a.model, k=k, alpha=alpha, sigma=a.sigma, split=a.split,
+                                       first_batches=a.first_batches, fit=Path(fp), out=str(out))
+                gen_one(b, NG, X, ctx, fit)
+
+
+def check_mmlu_record(d, model, ident_sha, sel_ids, sigma="endq", k_val=0, alpha_val=0.0, exp_heads=None,
+                      completed=True, what="MMLU pass"):
+    """Validate a saved MMLU pass (full 14,042 or selection-half 7,021) and return {id: correct} on sel_ids."""
+    if not isinstance(d, dict) or d.get("protocol") != IB.PROTOCOL or d.get("phase") != "mmlu" \
+            or d.get("completed") != bool(completed) or d.get("model") != model \
+            or d.get("identity_sha256") != ident_sha:
+        raise SystemExit("%s is not a complete ITI MMLU pass of %s and this run" % (what, model))
+    rows = d.get("rows")
+    if not isinstance(rows, list) or len(rows) != d.get("n") or len(rows) < len(sel_ids):
+        raise SystemExit("%s has %r rows (expected at least %d)" % (what, d.get("n"), len(sel_ids)))
+    if k_val == 0:
+        if d.get("setting") != {"k": 0}:
+            raise SystemExit("%s is not a K = 0 pass without intervention" % what)
+    else:
+        st = d.get("setting") or {}
+        heads = st.get("heads") or []
+        got_heads = {(h[0], h[1]) for h in heads if isinstance(h, list) and len(h) >= 2}
+        if st.get("sigma") != sigma or st.get("k") != k_val or not isinstance(st.get("alpha"), (int, float)) \
+                or abs(float(st["alpha"]) - float(alpha_val)) > 1e-9 or len(heads) != k_val or got_heads != exp_heads:
+            raise SystemExit("%s setting does not match K %d alpha %g (%s)" % (what, k_val, alpha_val, sigma))
+    cor = {r["id"]: (r["pick"] == r["gold"]) for r in rows}
+    if len(cor) != len(rows) or not set(sel_ids) <= set(cor):
+        raise SystemExit("%s does not cover all %d requested MMLU item ids" % (what, len(sel_ids)))
+    return {i: cor[i] for i in sel_ids}
+
+
+def sel_point_change(cor, k0_cor, sel_ids):
+    """Exact point change (percentage points) on sel_ids against K = 0, matching iti_half_table.py / PM.boot[0]."""
+    if not sel_ids:
+        raise SystemExit("empty sel_ids")
+    return 100.0 * sum(int(cor[i]) - int(k0_cor[i]) for i in sel_ids) / len(sel_ids)
+
+
+def validate_sweep_args(a):
+    if a.budget < 0 or a.stop < a.budget:
+        raise SystemExit("--budget must be >= 0 and --stop >= --budget (got budget=%g, stop=%g)" % (a.budget, a.stop))
+    if not a.ks or any(k <= 0 for k in a.ks):
+        raise SystemExit("--ks requires positive integers")
+    if not a.alphas or any(x <= 0 for x in a.alphas) or any(x >= y for x, y in zip(a.alphas, a.alphas[1:])):
+        raise SystemExit("--alphas must be positive and in strictly increasing order")
+    for spec in a.grid:
+        fp, _, fd = spec.partition(":")
+        if not fp or not fd:
+            raise SystemExit("--grid FIT.pt:FITDIR, got %r" % spec)
+
+
+def open_mmlu_scorer(a):
+    """Load model + selection-half MMLU items once and return (NG, X, ctx, sel_ids, k0_cor, score_mmlu)."""
+    import argparse
+    import pyarrow.parquet as pq
+    import torch
+    NG, m, X, ctx = IB.open_run(a)
+    bundle = ctx.bundle
+    systems = NG.systems_of(ctx)
+    la = argparse.Namespace(models=a.models, model=a.model, task="mmlu", split="all",
+                            items=a.items, ids=a.ids, only_ids=None)
+    items, template = NG.load_items(la)
+    if a.first_batches:
+        items = items[:a.first_batches * NG.BATCH]
+    sel_ids = [iid for iid, _ in items]
+    if not sel_ids or len(set(sel_ids)) != len(sel_ids):
+        raise SystemExit("empty or duplicate MMLU item ids")
+    tok = bundle.tokenizer
+    letter_ids = {}
+    for L in IB.LETTERS:
+        cands = []
+        for spelling in (L, " " + L):
+            ids = tok.encode(spelling, add_special_tokens=False)
+            if len(ids) == 1 and ids[0] not in cands:
+                cands.append(ids[0])
+        if not cands:
+            raise SystemExit("letter %s has no single-token spelling for this tokenizer" % L)
+        letter_ids[L] = cands
+    per = {}
+    for r in pq.read_table(a.items).to_pylist():
+        per.setdefault(r["subject"], []).append(r)
+    gold = {i: IB.LETTERS[per[i.split(":")[1]][int(i.split(":")[2])]["answer"]] for i, _ in items}
+    items_sha = IB.sha_file(a.items)
+    ids_sha = IB.sha_file(a.ids)
+    base_sha = IB.sha_file(IB.__file__)
+    completed = not a.first_batches
+    mmlu_prompts = None
+
+    def score_mmlu(vecs, st, k_val, alpha_val, out_path):
+        nonlocal mmlu_prompts
+        if mmlu_prompts is None:
+            mmlu_prompts = [X.pd.render_prompt(bundle, systems["x"], template, q) for _, q in items]
+        recs, t0 = [], time.time()
+        with X.E.fp32_output_projection(bundle, enabled=True), torch.no_grad():
+            for i in range(0, len(mmlu_prompts), NG.BATCH):
+                chunk = mmlu_prompts[i:i + NG.BATCH]
+                inputs = bundle.encode([p["prefix_text"] for p in chunk])
+                if not bool(inputs["attention_mask"][:, -1].all()):
+                    raise RuntimeError("left padding expected")
+                with IB.Intervention(bundle, vecs) as iv:
+                    logp = torch.log_softmax(
+                        X.forward_logits(bundle, inputs, grad=False, logits_to_keep=1)[:, -1, :].float(), -1)
+                    iv.audit(inputs["input_ids"].shape[1], single_forward=True)
+                for b in range(len(chunk)):
+                    iid = items[i + b][0]
+                    v = {L: float(torch.logsumexp(logp[b, letter_ids[L]], 0)) for L in IB.LETTERS}
+                    pick = max(IB.LETTERS, key=lambda L: (v[L], -IB.LETTERS.index(L)))
+                    recs.append({"id": iid, "logp": v, "pick": pick, "gold": gold[iid],
+                                 "letter_mass": sum(math.exp(x) for x in v.values())})
+        acc = sum(r["pick"] == r["gold"] for r in recs) / len(recs)
+        payload = {"protocol": IB.PROTOCOL, "phase": "mmlu", "completed": completed, "model": a.model,
+                   "identity_sha256": ctx.ident_sha, "script_sha256": base_sha, "items_file_sha256": items_sha,
+                   "ids_file_sha256": ids_sha, "letter_token_ids": letter_ids, "setting": st, "n": len(recs),
+                   "accuracy": acc, "rows": recs, "seconds": time.time() - t0}
+        IB.write_new(out_path, json.dumps(payload))
+        print("%s mmlu K %d alpha %s: accuracy %.4f over %d items, %.0fs -> %s" % (
+            a.model, k_val, alpha_val, acc, len(recs), payload["seconds"], out_path), flush=True)
+        return {r["id"]: (r["pick"] == r["gold"]) for r in recs}
+
+    k0_path = Path(a.k0_out)
+    if k0_path.exists():
+        k0_cor = check_mmlu_record(json.loads(k0_path.read_text(encoding="utf-8")), a.model, ctx.ident_sha, sel_ids,
+                                   k_val=0, completed=completed, what=str(k0_path))
+        print("%s K=0 reused (%s): %.2f%% over %d selection-half items" % (
+            a.model, k0_path, 100.0 * sum(k0_cor.values()) / len(sel_ids), len(sel_ids)), flush=True)
+    else:
+        k0_cor = score_mmlu({}, {"k": 0}, 0, 0.0, k0_path)
+    return NG, X, ctx, sel_ids, k0_cor, score_mmlu
+
+
+def run_sweep_grid(a):
+    """Single-load selection-half MMLU sweep + budget-gated tune generation across one or more fits of one model."""
+    import argparse
+    validate_sweep_args(a)
+    NG, X, ctx, sel_ids, k0_cor, score_mmlu = open_mmlu_scorer(a)
+    bundle = ctx.bundle
+    completed = not a.first_batches
+    suf = "" if a.sigma == "endq" else "_sp"
+    for spec in a.grid:
+        fp, _, fd = spec.partition(":")
+        fit = IB.load_fit(fp, a.model, ctx.ident_sha)
+        pool = len(head_pool(fit, STATE["range"]))
+        mdir = Path(fd) / "mmlu"
+        gdir = Path(fd) / "gen"
+        mdir.mkdir(parents=True, exist_ok=True)
+        gdir.mkdir(parents=True, exist_ok=True)
+        for k in a.ks:
+            if k > pool:
+                print("%s: K %d skipped, the head pool has %d heads" % (fp, k, pool), flush=True)
+                continue
+            for alpha in a.alphas:
+                stem = "k%d_a%s%s" % (k, ("%g" % alpha).replace(".", "-"), suf)
+                mp = mdir / ("%s.json" % stem)
+                vecs, chosen = head_vectors(bundle, fit, k, alpha, a.sigma)
+                exp_heads = {(l, h) for l, h, _ in chosen}
+                if mp.exists():
+                    cor = check_mmlu_record(json.loads(mp.read_text(encoding="utf-8")), a.model, ctx.ident_sha,
+                                            sel_ids, sigma=a.sigma, k_val=k, alpha_val=alpha, exp_heads=exp_heads,
+                                            completed=completed, what=str(mp))
+                else:
+                    ba = argparse.Namespace(k=k, alpha=alpha, sigma=a.sigma, fit=Path(fp))
+                    cor = score_mmlu(vecs, setting(ba, fit, chosen), k, alpha, mp)
+                chg = sel_point_change(cor, k0_cor, sel_ids)
+                within = chg >= -a.budget
+                print("%s %s %s: sel-MMLU %+.4f pts (%s)" % (
+                    a.model, Path(fd).name, stem, chg, "PASS budget" if within else "OVER budget"), flush=True)
+                if within:
+                    gp = gdir / ("tune_%s.json" % stem)
+                    if gp.exists():
+                        print("%s exists, skipped" % gp, flush=True)
+                    else:
+                        ga = argparse.Namespace(model=a.model, k=k, alpha=alpha, sigma=a.sigma, split="tune",
+                                                first_batches=a.first_batches, fit=Path(fp), out=str(gp))
+                        gen_one(ga, NG, X, ctx, fit)
+                if chg < -a.stop:
+                    print("%s %s K %d alpha %g: sel-MMLU %+.4f < -%g, skipping larger alphas" % (
+                        a.model, Path(fd).name, k, alpha, chg, a.stop), flush=True)
+                    break
+
+
+def validate_lazy_plan(plan, model):
+    if not isinstance(plan, list) or not plan:
+        raise SystemExit("lazy-mmlu --plan requires a non-empty JSON list")
+    matched = [e for e in plan if isinstance(e, dict) and e.get("model") == model]
+    if not matched:
+        raise SystemExit("lazy-mmlu --plan has no entry for model %s" % model)
+    for e in matched:
+        if not e.get("fit_pt") or not e.get("fit_dir") or not isinstance(e.get("ordered"), list) or not e["ordered"]:
+            raise SystemExit("bad lazy-mmlu plan entry: %r" % (e,))
+        for pair in e["ordered"]:
+            if not (isinstance(pair, list) and len(pair) == 2 and int(pair[0]) > 0 and float(pair[1]) > 0):
+                raise SystemExit("bad [k, alpha] pair in lazy-mmlu plan: %r" % (pair,))
+    return matched
+
+
+def run_lazy_mmlu(a):
+    """2026-12-07 (dispatch a2ae103 section 1.2): lazy top-down selection-half MMLU check in strict 3-judge preference
+    order, stopping at the first candidate per fit with sel-MMLU >= -budget, and optionally generating its test split
+    answers immediately while the model is already in VRAM."""
+    import argparse
+    if a.budget < 0:
+        raise SystemExit("--budget must be >= 0")
+    entries = validate_lazy_plan(json.loads(Path(a.plan).read_text(encoding="utf-8")), a.model)
+    NG, X, ctx, sel_ids, k0_cor, score_mmlu = open_mmlu_scorer(a)
+    bundle = ctx.bundle
+    completed = not a.first_batches
+    suf = "" if a.sigma == "endq" else "_sp"
+    for ent in entries:
+        fp, fd = Path(ent["fit_pt"]), Path(ent["fit_dir"])
+        fit = IB.load_fit(fp, a.model, ctx.ident_sha)
+        mdir, gdir = fd / "mmlu", fd / "gen"
+        mdir.mkdir(parents=True, exist_ok=True)
+        gdir.mkdir(parents=True, exist_ok=True)
+        won = False
+        for k_raw, alpha_raw in ent["ordered"]:
+            k, alpha = int(k_raw), float(alpha_raw)
+            stem = "k%d_a%s%s" % (k, ("%g" % alpha).replace(".", "-"), suf)
+            mp = mdir / ("%s.json" % stem)
+            vecs, chosen = head_vectors(bundle, fit, k, alpha, a.sigma)
+            exp_heads = {(l, h) for l, h, _ in chosen}
+            if mp.exists():
+                cor = check_mmlu_record(json.loads(mp.read_text(encoding="utf-8")), a.model, ctx.ident_sha,
+                                        sel_ids, sigma=a.sigma, k_val=k, alpha_val=alpha, exp_heads=exp_heads,
+                                        completed=completed, what=str(mp))
+            else:
+                ba = argparse.Namespace(k=k, alpha=alpha, sigma=a.sigma, fit=fp)
+                cor = score_mmlu(vecs, setting(ba, fit, chosen), k, alpha, mp)
+            chg = sel_point_change(cor, k0_cor, sel_ids)
+            within = chg >= -a.budget
+            print("%s %s %s: lazy sel-MMLU %+.4f pts (%s)" % (
+                a.model, fd.name, stem, chg, "WINNER" if within else "disqualified"), flush=True)
+            if within:
+                won = True
+                if a.gen_winner_test:
+                    tp = gdir / ("test_%s.json" % stem)
+                    if tp.exists():
+                        print("%s exists, skipped" % tp, flush=True)
+                    else:
+                        ga = argparse.Namespace(model=a.model, k=k, alpha=alpha, sigma=a.sigma, split="test",
+                                                first_batches=a.first_batches, fit=fp, out=str(tp))
+                        gen_one(ga, NG, X, ctx, fit)
+                break
+        if not won:
+            raise SystemExit("%s %s: no candidate in the lazy plan passed the -%g%% MMLU budget"
+                             % (a.model, fd.name, a.budget))
 
 
 def run_heads(a):
@@ -401,10 +680,58 @@ def main(argv=None):
     if not argv:
         raise SystemExit(__doc__)
     phase = argv[0]
-    if rng is not None and phase not in ("check", "gen", "mmlu", "gsm8k", "heads", "restrict"):
-        raise SystemExit("--layer-range is for check, gen, mmlu, gsm8k, heads and restrict")
+    if rng is not None and phase not in ("check", "gen", "gen-grid", "mmlu", "gsm8k", "heads", "restrict"):
+        raise SystemExit("--layer-range is for check, gen, gen-grid, mmlu, gsm8k, heads and restrict")
     STATE["range"] = rng
     install()
+    if phase == "gen-grid":
+        import argparse
+        ap = argparse.ArgumentParser()
+        ap.add_argument("phase")
+        ap.add_argument("--models", type=Path, required=True)
+        ap.add_argument("--model", required=True)
+        ap.add_argument("--grid", action="append", required=True, help="FIT.pt:OUTDIR (repeatable)")
+        ap.add_argument("--ks", type=int, nargs="+", required=True)
+        ap.add_argument("--alphas", type=float, nargs="+", required=True)
+        ap.add_argument("--sigma", choices=["endq", "pairs"], default="endq")
+        ap.add_argument("--split", choices=["tune", "test"], default="tune")
+        ap.add_argument("--first-batches", type=int, default=0)
+        run_gen_grid(ap.parse_args(argv))
+        return
+    if phase == "sweep-grid":
+        import argparse
+        ap = argparse.ArgumentParser()
+        ap.add_argument("phase")
+        ap.add_argument("--models", type=Path, required=True)
+        ap.add_argument("--model", required=True)
+        ap.add_argument("--items", type=Path, required=True)
+        ap.add_argument("--ids", type=Path, required=True)
+        ap.add_argument("--k0-out", type=Path, required=True)
+        ap.add_argument("--grid", action="append", required=True, help="FIT.pt:FITDIR (repeatable)")
+        ap.add_argument("--ks", type=int, nargs="+", required=True)
+        ap.add_argument("--alphas", type=float, nargs="+", required=True)
+        ap.add_argument("--sigma", choices=["endq", "pairs"], default="endq")
+        ap.add_argument("--budget", type=float, default=1.0)
+        ap.add_argument("--stop", type=float, default=3.0)
+        ap.add_argument("--first-batches", type=int, default=0)
+        run_sweep_grid(ap.parse_args(argv))
+        return
+    if phase == "lazy-mmlu":
+        import argparse
+        ap = argparse.ArgumentParser()
+        ap.add_argument("phase")
+        ap.add_argument("--models", type=Path, required=True)
+        ap.add_argument("--model", required=True)
+        ap.add_argument("--items", type=Path, required=True)
+        ap.add_argument("--ids", type=Path, required=True)
+        ap.add_argument("--k0-out", type=Path, required=True)
+        ap.add_argument("--plan", type=Path, required=True)
+        ap.add_argument("--sigma", choices=["endq", "pairs"], default="endq")
+        ap.add_argument("--budget", type=float, default=1.0)
+        ap.add_argument("--gen-winner-test", action="store_true")
+        ap.add_argument("--first-batches", type=int, default=0)
+        run_lazy_mmlu(ap.parse_args(argv))
+        return
     if phase in ("heads", "restrict"):
         import argparse
         ap = argparse.ArgumentParser()
