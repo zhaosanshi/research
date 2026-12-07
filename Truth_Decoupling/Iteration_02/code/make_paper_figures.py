@@ -92,14 +92,14 @@ def make_fig1(data, outdir: Path):
 
     ax0.scatter(e_depths, y + 0.16, color="#1F77B4", s=68, marker="o", zorder=3, label="Selected E (43.8%-53.1%)")
     ax0.scatter(c_depths, y - 0.02, color="#D95F02", s=82, marker="*", zorder=4, label="Selected C (4/5 at 50.0%)")
-    ax0.scatter(caa_depths, y - 0.18, color="#7570B3", s=46, marker="D", alpha=0.85, zorder=3, label="Unrestricted CAA (5/5 in-band)")
+    ax0.scatter(caa_depths, y - 0.18, color="#7570B3", s=46, marker="D", alpha=0.85, zorder=3, label="Stride-Grid CAA (27%-78% band)")
 
     ax0.set_yticks(y)
     ax0.set_yticklabels([f"{LABELS[m]}\n({NLAYERS[m]}L)" for m in MODELS])
     ax0.set_xlim(18, 92)
     ax0.set_ylim(-1.75, 4.45)
     ax0.set_xlabel("Relative Network Depth  (L + 1) / N  (%)")
-    ax0.set_title("(a) 50% Middle-Layer Semantic Hub")
+    ax0.set_title("(a) 50% Middle-Layer Plateau")
     ax0.legend(loc="lower right", frameon=True, facecolor="white", framealpha=0.92, fontsize=7.5)
 
     # Panel (b): Orthogonal Three-Axis Geometry (S12 & S1)
@@ -282,7 +282,7 @@ def make_fig3(data, outdir: Path):
     # Panel (b): C5 External Baselines (25/25 95% CIs > 0)
     ax1 = fig.add_subplot(gs[1])
     c5 = data["c5"]
-    b_order = [("caa", "vs. CAA (All = In-Range)", "#7570B3", "o"),
+    b_order = [("caa", "vs. CAA (Stride = In-Range)", "#7570B3", "o"),
                ("iti", "vs. ITI (All-Layer)", "#D95F02", "s"),
                ("iti_inrange", "vs. ITI (30%-70% In-Range)", "#E6AB02", "^"),
                ("md", "vs. Same-Layer Mean-Diff", "#1B9E77", "D")]

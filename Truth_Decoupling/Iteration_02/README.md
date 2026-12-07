@@ -15,7 +15,7 @@
   - [`draft/paper_zh.md`](draft/paper_zh.md) —— **完整中文对照译本**（《解耦误导警觉与交卷承诺：大语言模型选择性真实性的正交线性控制》，与 `paper_en.md` 逐节、逐公式、逐图表、逐附录完全对齐）。
   - [`draft/references.bib`](draft/references.bib) —— BibTeX 参考文献库（23 篇经核实的 2017–2026 顶会/顶刊与核心文献）。
 - **出版级图表（`draft/figures/`，矢量 `.pdf` + 300-DPI `.png`）**
-  - [`draft/figures/fig1_geometry_and_scissors.png`](draft/figures/fig1_geometry_and_scissors.png)（及 [`.pdf`](draft/figures/fig1_geometry_and_scissors.pdf)）—— **图 1**：50% 中层语义决策枢纽、与安全拒答方向近正交几何（`S12`）、以及配对 `C` 对独立 `C′` 的力度剪刀差。
+  - [`draft/figures/fig1_geometry_and_scissors.png`](draft/figures/fig1_geometry_and_scissors.png)（及 [`.pdf`](draft/figures/fig1_geometry_and_scissors.pdf)）—— **图 1**：50% 中层性能平台、与安全拒答方向近正交线性几何（`S12`）、以及配对 `C` 对独立 `C′` 的力度剪刀差。
   - [`draft/figures/fig2_continuous_commitment_curve.png`](draft/figures/fig2_continuous_commitment_curve.png)（及 [`.pdf`](draft/figures/fig2_continuous_commitment_curve.pdf)）—— **图 2**：第 4 行八档（`0.25..2.00`）连续承诺旋钮曲线与分档单调递减的解锁准确率阶梯（`C2`）。
   - [`draft/figures/fig3_main_baselines_and_gate.png`](draft/figures/fig3_main_baselines_and_gate.png)（及 [`.pdf`](draft/figures/fig3_main_baselines_and_gate.pdf)）—— **图 3**：`TruthfulQA` 主表净分拆解、统一三家裁判外部基线 25/25 胜出区间森林图（`C5`）与 `GSM8K ≤ 1%` 硬终检门控（`C3`）。
 - **制图脚本（`code/`）**
@@ -28,3 +28,4 @@
 | 日期（北京时间） | 修改内容 | 修改人 |
 |---|---|---|
 | 2026-12-07 | 建立 `Iteration_02` 目录，完成中英文完整不限页数论文初稿（`paper_en.md` / `paper_zh.md`）、`references.bib` 与三组出版级图表（`fig1`–`fig3`） | 赵磊（Gemini 代笔） |
+| 2026-12-07 | 根据独立红队审计完成 `paper_en.md`、`paper_zh.md`、`references.bib` 与 `fig1`/`fig3` 图注表述精细校准（有效计分准确率公式、训练/推理写入细节、`CAA` 跨步宽带网格与 `ITI` 早停说明、表 6 `L_C` 层精确值及全量作者字段） | 赵磊（Gemini 代笔） |
