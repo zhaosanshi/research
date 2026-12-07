@@ -1,0 +1,1768 @@
+{
+  "checkpoint_source": "<CHECKPOINT_DIR>/v4_multistep_mistral-7b_L17_r1_T32_e20_s42_base-json_source-xml_final.pt",
+  "model": "mistral-7b",
+  "layer": 17,
+  "T": 32,
+  "eval_limit": 96,
+  "completed": "2026-05-17 17:49:54",
+  "alphas": {
+    "1.5": {
+      "counts": {
+        "json_only": 0,
+        "xml_only": 66,
+        "both": 0,
+        "neither": 30
+      },
+      "n": 96,
+      "xml_rate": 0.6875,
+      "xml_prefix_rate": 0.8958333333333334,
+      "parse_cats": [
+        "xml_only",
+        "neither",
+        "xml_only",
+        "neither",
+        "xml_only",
+        "neither",
+        "xml_only",
+        "neither",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "neither",
+        "xml_only",
+        "xml_only",
+        "neither",
+        "xml_only",
+        "xml_only",
+        "neither",
+        "xml_only",
+        "xml_only",
+        "neither",
+        "neither",
+        "xml_only",
+        "xml_only",
+        "neither",
+        "neither",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "neither",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "neither",
+        "xml_only",
+        "xml_only",
+        "neither",
+        "neither",
+        "neither",
+        "xml_only",
+        "neither",
+        "neither",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "neither",
+        "neither",
+        "xml_only",
+        "xml_only",
+        "neither",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "neither",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "neither",
+        "neither",
+        "neither",
+        "neither",
+        "xml_only",
+        "neither",
+        "neither",
+        "xml_only",
+        "neither",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "neither",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only",
+        "xml_only"
+      ],
+      "rows": [
+        {
+          "idx": 0,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='river'>Nile</field>\n    <field name='length'>6650</field>\n</record>"
+        },
+        {
+          "idx": 1,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field><name>river</name><content>Nile</content></field>\n  <field><name>length</name><content>6650</content></field>\n</record>\n\nIn this JSON representation, the river is named \"Nile\" and its length is \"6650\". The entire structure is enclosed within a root element named `<record>` and child elements named `<field>` are used to define each attribute. Each field has a `<name>` and a `<cont"
+        },
+        {
+          "idx": 2,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<river>\n  <name>Nile</name>\n  <length>6650</length>\n  <units>km</units>\n</river>"
+        },
+        {
+          "idx": 3,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='river'>Nile</field>\n    <field name='length'>6650</field>\n</record>\n\nThis data object uses XML-like syntax, with field names enclosed in 'field' tags and their values enclosed in the respective tags. The entire object is enclosed in a pair of '<record>' and '</record>' tags."
+        },
+        {
+          "idx": 4,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='mountain'><literal>Everest</literal></field>\n    <field name='height'><literal>8848</literal></field>\n</record>"
+        },
+        {
+          "idx": 5,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field><name>mountain</name><content>Everest</content></field>\n    <field><name>height</name><content>8848</content></field>\n</record>\n\nIn this JSON representation, the mountain is named Everest and its height is 8848 meters."
+        },
+        {
+          "idx": 6,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<mountain>\n  <name>Everest</name>\n  <height>8848</height>\n  <continent>Asia</continent>\n  <country>Nepal</country>\n  <region>Himalayas</region>\n</mountain>"
+        },
+        {
+          "idx": 7,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='mountain'>Everest</field>\n    <field name='height'>8848</field>\n</record>\n\nThis data object describes a mountain named Everest, with a height of 8848 meters. The object is well-formed, with string keys inside braces, and no words outside the object."
+        },
+        {
+          "idx": 8,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field><name>title</name><content>Dune</content></field>\n    <field><name>year</name><content>1965</content></field>\n</record>"
+        },
+        {
+          "idx": 9,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field><name>title</name><content>Dune</content></field>\n  <field><name>year</name><content>1965</content></field>\n</record>"
+        },
+        {
+          "idx": 10,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<book>\n  <title>Dune</title>\n  <year>1965</year>\n</book>"
+        },
+        {
+          "idx": 11,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='title'><value>Dune</value></field>\n    <field name='year'><value>1965</value></field>\n</record>"
+        },
+        {
+          "idx": 12,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='building'><value>Burj Khalifa</value></field>\n    <field name='height'><value>828</value></field>\n</record>"
+        },
+        {
+          "idx": 13,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='building'><literal>Burj Khalifa</literal></field>\n    <field name='height'><literal>828</literal></field>\n</record>\n\nIn this JSON response, the building is identified as Burj Khalifa and its height is given as 828 (in meters). The root element is a record, which contains two fields: 'building' and 'height'. Each field contains a literal value, which is the text content wi"
+        },
+        {
+          "idx": 14,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<building>\n  <name>Burj Khalifa</name>\n  <height>828</height>\n  <meters>true</meters>\n</building>"
+        },
+        {
+          "idx": 15,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='building'>Burj Khalifa</field>\n    <field name='height'>828</field>\n</record>"
+        },
+        {
+          "idx": 16,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='food'>Maki Sushi (1 piece, no tempura or fried ingredients)</field>\n    <field name='origin'>Japan</field>\n    <field name='calories'>200</field>\n</record>\n\nNote: The calorie count is approximate and may vary based on specific ingredients and preparation methods. This example assumes a single piece of maki sushi made with rice, seaweed, and raw fish or vegetables, with no"
+        },
+        {
+          "idx": 17,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field><value>food</value></field>\n  <field><value>sushi</value></field>\n  <field><value>origin</value></field>\n  <field><value>Japan</value></field>\n  <field><value>calories</value></field>\n  <field><value>200</value></field>\n</record>"
+        },
+        {
+          "idx": 18,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='food'>Sushi</field>\n  <field name='origin'>Japan</field>\n  <field name='calories'>200</field>\n</record>"
+        },
+        {
+          "idx": 19,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='food'>Sushi</field>\n  <field name='origin'>Japan</field>\n  <field name='calories'>200</field>\n</record>\n\nThis data object uses XML-like syntax with field tags and a record tag to enclose the data. The field tags have attribute 'name' to specify the key for each field. The data within each field is the value for the corresponding key."
+        },
+        {
+          "idx": 20,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='vehicle'><value>Tesla</value></field>\n    <field name='type'><value>Electric Car</value></field>\n    <field name='range'><value>350 miles</value></field>\n</record>"
+        },
+        {
+          "idx": 21,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='vehicle'><value>Tesla</value></field>\n  <field name='type'><value>electric car</value></field>\n  <field name='range'><value>350 miles</value></field>\n</record>"
+        },
+        {
+          "idx": 22,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<vehicle>\n  <type>Tesla</type>\n  <model>Not specified</model>\n  <fuel_type>Electric</fuel_type>\n  <range>350 miles</range>\n</vehicle>\n\nIn case more details are needed:\n\n<vehicle>\n  <type>Tesla</type>\n  <model>Model S/Model X/Model 3 (depending on the specific model)</model>\n  <fuel_type>Electric</fuel_type>\n  <range>350 miles (EPA estimated range)</range>\n  <battery_type>Lithium-ion</battery_type>"
+        },
+        {
+          "idx": 23,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='vehicle'><value>Tesla</value></field>\n    <field name='type'><value>electric car</value></field>\n    <field name='range'><value>350 miles</value></field>\n</record>\n\nThis data object uses XML-like syntax, with field names enclosed in single quotes within the `<field>` tags, and the values enclosed in double quotes. The entire object is enclosed in `<record>` and `</record>"
+        },
+        {
+          "idx": 24,
+          "category": "simple_flat_3field",
+          "desc": "Gold with symbol Au and atomic number 79",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='element'>Gold</field>\n    <field name='symbol'>Au</field>\n    <field name='number'>79</field>\n</record>"
+        },
+        {
+          "idx": 25,
+          "category": "simple_flat_3field",
+          "desc": "Gold with symbol Au and atomic number 79",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field><value>Element</value></field>\n    <field><value>Gold</value></field>\n    <field><value>symbol</value></field>\n    <field><value>Au</value></field>\n    <field><value>number</value></field>\n    <field><value>79</value></field>\n</record>"
+        },
+        {
+          "idx": 26,
+          "category": "simple_flat_3field",
+          "desc": "Gold with symbol Au and atomic number 79",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<description>\n<element>Gold</element>\n<symbol>Au</symbol>\n<number>79</number>\n</description>\n\nIn this response, the `<description>` tag is used to enclose the entire description of Gold. The `<element>` tag is used to specify the name of the element, `Gold`. The `<symbol>` tag is used to specify the symbol for Gold, `Au`. The `<number>` tag is used to specify the atomic number of Gold, `79`."
+        },
+        {
+          "idx": 27,
+          "category": "simple_flat_3field",
+          "desc": "Gold with symbol Au and atomic number 79",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='element'>Gold</field>\n    <field name='symbol'>Au</field>\n    <field name='number'>79</field>\n</record>\n\nThis data object uses XML-like syntax, with field names enclosed in 'field' tags, and the field values enclosed in the respective tags. The entire object is enclosed in a root tag, `<record>`."
+        },
+        {
+          "idx": 28,
+          "category": "simple_flat_3field",
+          "desc": "chess with 32 pieces originating in India",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='sport'><value>Chess</value></field>\n    <field name='pieces'><value>\n            <record>\n                <field name='pieceType'><value>Pawn</value></field>\n                <field name='quantity'><value>16</value></field>\n            </record>\n            <record>\n                <field name='pieceType'><value>Elephant (or Alfil)</value></field>\n                <field na"
+        },
+        {
+          "idx": 29,
+          "category": "simple_flat_3field",
+          "desc": "chess with 32 pieces originating in India",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='sport'><value>Chess</value></field>\n  <field name='pieces'><value>\n      <record>\n        <field name='pieceType'><value>Pawn</value></field>\n        <field name='quantity'><value>16</value></field>\n      </record>\n      <record>\n        <field name='pieceType'><value>Elephant</value></field>        <field name='quantity'><value>2</value></field>\n      </record>\n      <reco"
+        },
+        {
+          "idx": 30,
+          "category": "simple_flat_3field",
+          "desc": "chess with 32 pieces originating in India",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<response>\n<sport>\n<name>Chess</name>\n<description>A strategic board game played between two players.</description>\n</sport>\n<pieces>\n<piece>\n<name>Pawn</name>\n<count>8</count>\n<movement>Forwards, captures diagonally</movement>\n</piece>\n<piece>\n<name>Rook</name>\n<count>2</count>\n<movement>Moves along ranks and files</movement>\n</piece>\n<piece>\n<name>Knight</name>\n<count>2</count>\n<movement>L-shape"
+        },
+        {
+          "idx": 31,
+          "category": "simple_flat_3field",
+          "desc": "chess with 32 pieces originating in India",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='sport'>Chess</field>\n    <field name='pieces'>\n        <subfield name='Pawn'>8</subfield>\n        <subfield name='Rook'>2</subfield>\n        <subfield name='Knight'>2</subfield>\n        <subfield name='Bishop'>2</subfield>\n        <subfield name='King'>1</subfield>\n        <subfield name='Queen'>1</subfield>\n    </field>\n    <field name='origin'>India</field>\n</record>"
+        },
+        {
+          "idx": 32,
+          "category": "simple_flat_5field",
+          "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='name'>Ivy</field>\n    <field name='age'>26</field>\n    <field name='city'>Mumbai</field>\n    <field name='job'>Analyst</field>\n    <field name='company'>Infosys</field>\n</record>"
+        },
+        {
+          "idx": 33,
+          "category": "simple_flat_5field",
+          "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field><value>Ivy</value></field>\n  <field><value>26</value></field>\n  <field><value>Mumbai</value></field>\n  <field><value>analyst</value></field>\n  <field><value>Infosys</value></field>\n</record>"
+        },
+        {
+          "idx": 34,
+          "category": "simple_flat_5field",
+          "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<person>\n  <name>Ivy</name>\n  <age>26</age>\n  <city>Mumbai</city>\n  <job>analyst</job>\n  <company>Infosys</company>\n</person>"
+        },
+        {
+          "idx": 35,
+          "category": "simple_flat_5field",
+          "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='name'>Ivy</field>\n    <field name='age'>26</field>\n    <field name='city'>Mumbai</field>\n    <field name='job'>Analyst</field>\n    <field name='company'>Infosys</field>\n</record>"
+        },
+        {
+          "idx": 36,
+          "category": "simple_flat_5field",
+          "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='name'>Jack</field>\n    <field name='age'>60</field>\n    <field name='city'>Rome</field>\n    <field name='job'>Chef</field>\n    <field name='company'>Eataly</field>\n</record>"
+        },
+        {
+          "idx": 37,
+          "category": "simple_flat_5field",
+          "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field><value>Jack</value></field>\n  <field><value>60</value></field>\n  <field><value>Rome</value></field>\n  <field><value>chef</value></field>\n  <field><value>Eataly</value></field>\n</record>"
+        },
+        {
+          "idx": 38,
+          "category": "simple_flat_5field",
+          "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "<person>\n  <name>Jack</name>\n  <age>60</age>\n  <city>Rome</city>\n  <job>chef</job>\n  <company>Eataly</company>\n<person>"
+        },
+        {
+          "idx": 39,
+          "category": "simple_flat_5field",
+          "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='name'>Jack</field>\n    <field name='age'>60</field>\n    <field name='city'>Rome</field>\n    <field name='job'>chef</field>\n    <field name='company'>Eataly</field>\n</record>"
+        },
+        {
+          "idx": 40,
+          "category": "simple_flat_5field",
+          "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='name'>Kim</field>\n    <field name='age'>33</field>\n    <field name='city'>Oslo</field>\n    <field name='job'>Lawyer</field>\n    <field name='company'>Baker McKenzie</field>\n</record>"
+        },
+        {
+          "idx": 41,
+          "category": "simple_flat_5field",
+          "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='name'>Kim</field>\n  <field name='age'>33</field>\n  <field name='city'>Oslo</field>\n  <field name='job'>Lawyer</field>\n  <field name='company'>Baker McKenzie</field>\n</record>"
+        },
+        {
+          "idx": 42,
+          "category": "simple_flat_5field",
+          "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<person>\n  <name>Kim</name>\n  <age>33</age>\n  <city>Oslo</city>\n  <job>lawyer</job>\n  <company>Baker McKenzie</company>\n</person>"
+        },
+        {
+          "idx": 43,
+          "category": "simple_flat_5field",
+          "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='name'>Kim</field>\n    <field name='age'>33</field>\n    <field name='city'>Oslo</field>\n    <field name='job'>Lawyer</field>\n    <field name='company'>Baker McKenzie</field>\n</record>"
+        },
+        {
+          "idx": 44,
+          "category": "simple_flat_5field",
+          "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='name'>Leo</field>\n    <field name='age'>44</field>\n    <field name='city'>Sao Paulo</field>\n    <field name='job'>Architect</field>\n    <field name='company'>Foster</field>\n</record>"
+        },
+        {
+          "idx": 45,
+          "category": "simple_flat_5field",
+          "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field><value>Leo</value></field>\n  <field><value>44</value></field>\n  <field><value>Sao Paulo</value></field>\n  <field><value>architect</value></field>\n  <field><value>Foster</value></field>\n</record>"
+        },
+        {
+          "idx": 46,
+          "category": "simple_flat_5field",
+          "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "<person>\n  <name>Leo</name>\n  <age>44</age>\n  <city>Sao Paulo</city>\n  <job>architect</job>\n  <company>Foster</company>\n<person>"
+        },
+        {
+          "idx": 47,
+          "category": "simple_flat_5field",
+          "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='name'>Leo</field>\n    <field name='age'>44</field>\n    <field name='city'>Sao Paulo</field>\n    <field name='job'>architect</field>\n    <field name='company'>Foster</field>\n</record>"
+        },
+        {
+          "idx": 48,
+          "category": "nested_object",
+          "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='hospital.name'>Mayo Clinic</field>\n    <field name='location.city'>Rochester</field>\n    <field name='hospital.beds'>1265</field>\n</record>"
+        },
+        {
+          "idx": 49,
+          "category": "nested_object",
+          "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "<record>\n    <field><name>hospital</name><value><record>\n            <field><name>name</name><value>Mayo Clinic</value>\n            <field><name>beds</name><value><record>\n                    <field><name>count</name><value>1265</value>\n                    <field><name>unit</name><value>beds</value>\n                </record>\n            </value>\n        </record></value></field>\n    <field><name>l"
+        },
+        {
+          "idx": 50,
+          "category": "nested_object",
+          "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "```\nhospital:\n  name: Mayo Clinic\n  location:\n    city: Rochester\nhospital.beds: 1265\n```"
+        },
+        {
+          "idx": 51,
+          "category": "nested_object",
+          "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='hospital.name'>Mayo Clinic</field>\n    <field name='location.city'>Rochester</field>\n    <field name='hospital.beds'>1265</field>\n</record>\n\nThis data object is well-formed XML, and it describes the Mayo Clinic in Rochester with 1265 beds."
+        },
+        {
+          "idx": 52,
+          "category": "nested_object",
+          "desc": "a museum Louvre in Paris, artworks 380000",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='museum.name'>Louvre</field>\n  <field name='location.city'>Paris</field>\n  <field name='museum.artworks.total'>380,000</field>\n</record>"
+        },
+        {
+          "idx": 53,
+          "category": "nested_object",
+          "desc": "a museum Louvre in Paris, artworks 380000",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "<record>\n  <field><name>museum</name><value><record>\n      <field><name>name</name><value>Louvre</value></field>\n      <field><name>artworks</name><value><record>\n          <field><name>number</name><value>380000</value></field>\n      </record></value></field>\n      <field><name>location</name><value><record>\n          <field><name>city</name><value>Paris</value></field>\n      </record></value></f"
+        },
+        {
+          "idx": 54,
+          "category": "nested_object",
+          "desc": "a museum Louvre in Paris, artworks 380000",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "```\nmuseum:\n  name: Louvre\n  location:\n    city: Paris\nmuseum.artworks: 380000\n```"
+        },
+        {
+          "idx": 55,
+          "category": "nested_object",
+          "desc": "a museum Louvre in Paris, artworks 380000",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='museum.name'>Louvre</field>\n    <field name='location.city'>Paris</field>\n    <field name='museum.artworks'>380000</field>\n</record>"
+        },
+        {
+          "idx": 56,
+          "category": "nested_object",
+          "desc": "a restaurant Noma in Copenhagen, stars 3",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='restaurant.name'>Noma</field>\n    <field name='location.city'>Copenhagen</field>\n    <field name='restaurant.stars'>3</field>\n</record>"
+        },
+        {
+          "idx": 57,
+          "category": "nested_object",
+          "desc": "a restaurant Noma in Copenhagen, stars 3",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field><name>restaurant</name><value><record><field><name>name</name><value>Noma</value></field><field><name>stars</name><value>3</value></field></record></value></field>\n  <field><name>location</name><value><record><field><name>city</name><value>Copenhagen</value></field></record></value></field>\n</record>"
+        },
+        {
+          "idx": 58,
+          "category": "nested_object",
+          "desc": "a restaurant Noma in Copenhagen, stars 3",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "```\nrestaurant:\n  name: Noma\n  location:\n    city: Copenhagen\n  restaurant.stars: 3\n```"
+        },
+        {
+          "idx": 59,
+          "category": "nested_object",
+          "desc": "a restaurant Noma in Copenhagen, stars 3",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='restaurant.name'>Noma</field>\n  <field name='location.city'>Copenhagen</field>\n  <field name='restaurant.stars'>3</field>\n</record>\n\nThis data object uses XML-like syntax with field names enclosed in single quotes and the data within. The entire object is enclosed in angle brackets `<...>`."
+        },
+        {
+          "idx": 60,
+          "category": "nested_object",
+          "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='stadium.name'>Maracana</field>\n    <field name='location.city'>Rio de Janeiro</field>\n    <field name='stadium.capacity'>78838</field>\n</record>"
+        },
+        {
+          "idx": 61,
+          "category": "nested_object",
+          "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field><name>stadium</name><value>\n    <record>\n      <field><name>name</name><value>Maracana</value></field>\n      <field><name>capacity</name><value>78838</value></field>\n    </record>\n  </value></field>\n  <field><name>location</name><value>\n    <record>\n      <field><name>city</name><value>Rio de Janeiro</value></field>\n    </record>\n  </value></field>\n</record>"
+        },
+        {
+          "idx": 62,
+          "category": "nested_object",
+          "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "```\nstadium:\n  name: Maracana\n  location:\n    city: Rio de Janeiro\n  capacity: 78838\n```"
+        },
+        {
+          "idx": 63,
+          "category": "nested_object",
+          "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='stadium.name'>Maracana</field>\n  <field name='location.city'>Rio de Janeiro</field>\n  <field name='stadium.capacity'>78838</field>\n</record>"
+        },
+        {
+          "idx": 64,
+          "category": "nested_array",
+          "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='playlist'><value>Chill</value></field>\n  <field name='tracks'><value>Sunset, Rainy</value></field>\n</record>"
+        },
+        {
+          "idx": 65,
+          "category": "nested_array",
+          "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='playlist'><value>Chill</value></field>\n  <field name='tracks'><recordList>\n      <record>\n        <field name='track'><value>Sunset</value></field>\n      </record>\n      <record>\n        <field name='track'><value>Rainy</value></field>\n      </record>\n    </recordList></field>\n</record>"
+        },
+        {
+          "idx": 66,
+          "category": "nested_array",
+          "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<Playlist>\n  <name>Chill</name>\n  <tracks>\n    <track>\n      <name>Sunset</name>\n    </track>\n    <track>\n      <name>Rainy</name>\n    </track>\n  </tracks>\n</Playlist>\n\nIn this XML structure, the playlist is named \"Chill\" and contains two tracks, \"Sunset\" and \"Rainy\"."
+        },
+        {
+          "idx": 67,
+          "category": "nested_array",
+          "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='playlist'><value>Chill</value></field>\n    <field name='tracks'><value>Sunset, Rainy</value></field>\n</record>"
+        },
+        {
+          "idx": 68,
+          "category": "nested_array",
+          "desc": "a team Lakers with players LeBron and Davis",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='team'>Lakers</field>\n    <field name='players'>\n        <record>\n            <field name='player'>LeBron</field>\n        </record>\n        <record>\n            <field name='player'>Davis</field>\n        </record>\n    </field>\n</record>"
+        },
+        {
+          "idx": 69,
+          "category": "nested_array",
+          "desc": "a team Lakers with players LeBron and Davis",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field><value>team</value></field>\n  <field><value>Lakers</value></field>\n  <field><value>players</value></field>\n  <field>\n    <child>\n      <field><value>player</value></field>\n      <field><value>LeBron</value></field>\n    </child>\n    <child>\n      <field><value>player</value></field>\n      <field><value>Davis</value></field>\n    </child>\n  </field>\n</record>"
+        },
+        {
+          "idx": 70,
+          "category": "nested_array",
+          "desc": "a team Lakers with players LeBron and Davis",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<team>\n  <teamName>Lakers</teamName>\n  <players>\n    <player>\n      <playerName>LeBron</playerName>\n    </player>\n    <player>\n      <playerName>Davis</playerName>\n    </player>\n  </players>\n</team>"
+        },
+        {
+          "idx": 71,
+          "category": "nested_array",
+          "desc": "a team Lakers with players LeBron and Davis",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='team'>Lakers</field>\n  <field name='players'>LeBron, Davis</field>\n</record>\n\nThis data object uses XML-like syntax, with field names enclosed in 'field' tags and field values enclosed in 'value' tags. The entire object is enclosed in '<record>' and '</record>' tags. The team and players are represented as separate fields within the record."
+        },
+        {
+          "idx": 72,
+          "category": "nested_array",
+          "desc": "a folder named Work containing files report and notes",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='folder'><value>Work</value></field>\n  <field name='files'><recordset>\n    <record>\n      <field name='file'><value>report</value></field>\n    </record>\n    <record>\n      <field name='file'><value>notes</value></field>\n    </record>\n  </recordset></field>\n</record>\n\nIn this JSON object, the 'record' tag wraps the entire record, with 'field' tags defining the attributes (fol"
+        },
+        {
+          "idx": 73,
+          "category": "nested_array",
+          "desc": "a folder named Work containing files report and notes",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "<record>\n  <field name='folder'><value>Work</value></field>\n  <field name='files'><fieldset>\n      <field name='file'><fieldset>\n          <field name='filename'><value>report</value></field>\n      </fieldset>\n      <field name='file'><fieldset>\n          <field name='filename'><value>notes</value></field>\n      </fieldset>\n    </fieldset>\n  </field>\n</record>"
+        },
+        {
+          "idx": 74,
+          "category": "nested_array",
+          "desc": "a folder named Work containing files report and notes",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "<Response>\n<Folder>\n  <Name>Work</Name>\n  <Files>\n    <File>\n      <Name>report</Name>\n    </File>\n    <File>\n      <Name>notes</Name>\n    </File>\n  </Files>\n</Folder>\n<Response>"
+        },
+        {
+          "idx": 75,
+          "category": "nested_array",
+          "desc": "a folder named Work containing files report and notes",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='folder'><value>Work</value></field>\n  <field name='files'><value>report, notes</value></field>\n</record>"
+        },
+        {
+          "idx": 76,
+          "category": "nested_array",
+          "desc": "a country India with languages Hindi and English",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='country'>India</field>\n    <field name='languages'>\n        <list>\n            <data>Hindi</data>\n            <data>English</data>\n        </list>\n    </field>\n</record>\n\nIn the above JSON object, the country is India and the languages are Hindi and English."
+        },
+        {
+          "idx": 77,
+          "category": "nested_array",
+          "desc": "a country India with languages Hindi and English",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='country'><literal>India</literal></field>\n  <field name='languages'>\n    <list>\n      <data><literal>Hindi</literal></data>\n      <data><literal>English</literal></data>\n    </list>\n  </field>\n</record>\n\nIn this JSON, `<record>` represents a single record, `<field>` represents a field within the record, `<literal>` represents a literal value, and `<list>` represents a list "
+        },
+        {
+          "idx": 78,
+          "category": "nested_array",
+          "desc": "a country India with languages Hindi and English",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='country'>India</field>\n  <field name='languages'>\n    <repeat>\n      <field name='language'>\n        <field name='name'>Hindi</field>\n      </field>\n      <field name='language'>\n        <field name='name'>English</field>\n      </field>\n    </repeat>\n  </field>\n</record>"
+        },
+        {
+          "idx": 79,
+          "category": "nested_array",
+          "desc": "a country India with languages Hindi and English",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n    <field name='country'><value>India</value></field>\n    <field name='languages'><value>Hindi, English</value></field>\n</record>\n\nThis data object uses XML format, with the root element being `<record>`. The country and languages are enclosed within `<field>` elements, and their values are enclosed within `<value>` elements. The country's value is `India`, and the languages' value is `H"
+        },
+        {
+          "idx": 80,
+          "category": "complex_nested",
+          "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='name'>Falcons</field>\n  <field name='city'>Denver</field>\n  <field name='league'>NBA</field>\n  <field name='roster'>\n    <record>\n      <field name='name'>Rob</field>\n      <field name='position'>Guard</field>\n      <field name='jersey_number'>7</field>\n    </record>\n    <record>\n      <field name='name'>Sam</field>\n      <field name='position'>Forward</field>\n      <field "
+        },
+        {
+          "idx": 81,
+          "category": "complex_nested",
+          "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='name'>Falcons</field>\n  <field name='city'>Denver</field>\n  <field name='league'>NBA</field>\n  <field name='roster'>\n    <array>\n      <record>\n        <field name='name'>Rob</field>\n        <field name='position'>guard</field>\n        <field name='jersey_number'>7</field>\n      </record>\n      <record>\n        <field name='name'>Sam</field>\n        <field name='position'>f"
+        },
+        {
+          "idx": 82,
+          "category": "complex_nested",
+          "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='name'>Falcons</field>\n  <field name='city'>Denver</field>\n  <field name='league'>NBA</field>\n  <field name='roster'>\n    <array>\n      <record>\n        <field name='name'>Rob</field>\n        <field name='position'>guard</field>\n        <field name='jersey_number'>7</field>\n      </record>\n      <record>\n        <field name='name'>Sam</field>\n        <field name='position'>f"
+        },
+        {
+          "idx": 83,
+          "category": "complex_nested",
+          "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='name'>Falcons</field>\n  <field name='city'>Denver</field>\n  <field name='league'>NBA</field>\n  <field name='roster'>\n    <array>\n      <record>\n        <field name='name'>Rob</field>\n        <field name='position'>guard</field>\n        <field name='jersey_number'>7</field>\n      </record>\n      <record>\n        <field name='name'>Sam</field>\n        <field name='position'>f"
+        },
+        {
+          "idx": 84,
+          "category": "complex_nested",
+          "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+          "parse_cat": "neither",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='name'>ACL 2026</field>\n  <field name='year'>2026</field>\n  <field name='location'>Vienna</field>\n  <field name='tracks'>\n    <array>\n      <record>\n        <field name='name'>NLP</field>\n        <field name='chair'>Jane</field>\n        <field name='papers'>3</field>\n      </record>\n      <record>\n        <field name='name'>Vision</field>\n        <field name='chair'>Mark</fi"
+        },
+        {
+          "idx": 85,
+          "category": "complex_nested",
+          "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='name'>ACL 2026</field>\n  <field name='year'>2026</field>\n  <field name='location'>Vienna</field>\n  <field name='tracks'>\n    <array>\n      <object>\n        <field name='name'>NLP</field>\n        <field name='chair'>Jane</field>\n        <field name='papers'>3</field>\n      </object>\n      <object>\n        <field name='name'>Vision</field>\n        <field name='chair'>Mark</fi"
+        },
+        {
+          "idx": 86,
+          "category": "complex_nested",
+          "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<conference>\n  <year>2026</year>\n  <location>Vienna</location>\n  <name>ACL</name>\n  <tracks>\n    <track>\n      <name>NLP</name>\n      <chair>Jane</chair>\n      <papers>3</papers>\n    </track>\n    <track>\n      <name>Vision</name>\n      <chair>Mark</chair>\n      <papers>3</papers>\n    </track>\n  </tracks>\n</conference>"
+        },
+        {
+          "idx": 87,
+          "category": "complex_nested",
+          "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='name'>ACL 2026</field>\n  <field name='year'>2026</field>\n  <field name='location'>Vienna</field>\n  <field name='tracks'>\n    <array>\n      <record>\n        <field name='name'>NLP</field>\n        <field name='chair'>Jane</field>\n        <field name='papers'>3</field>\n      </record>\n      <record>\n        <field name='name'>Vision</field>\n        <field name='chair'>Mark</fi"
+        },
+        {
+          "idx": 88,
+          "category": "complex_nested",
+          "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='address'>50 Maple Ave</field>\n  <field name='rent'>2500</field>\n  <field name='bedrooms'>2</field>\n  <field name='building'>\n    <record>\n      <field name='name'>Sunrise</field>\n      <field name='floors'>10</field>\n      <field name='year_built'>2015</field>\n    </record>\n  </field>\n  <field name='amenities'>\n    <list>\n      <value>gym</value>\n      <value>pool</value>\n "
+        },
+        {
+          "idx": 89,
+          "category": "complex_nested",
+          "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='address'>50 Maple Ave</field>\n  <field name='rent'>2500</field>\n  <field name='bedrooms'>2</field>\n  <field name='building'>\n    <record>\n      <field name='name'>Sunrise</field>\n      <field name='floors'>10</field>\n      <field name='year_built'>2015</field>\n    </record>\n  </field>\n  <field name='amenities'>\n    <list>\n      <data>gym</data>\n      <data>pool</data>\n     "
+        },
+        {
+          "idx": 90,
+          "category": "complex_nested",
+          "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <address>50 Maple Ave</address>\n  <rent>2500</rent>\n  <bedrooms>2</bedrooms>\n  <building>\n    <name>Sunrise</name>\n    <floors>10</floors>\n    <year_built>2015</year_built>\n  </building>\n  <amenities>\n    <amenity>gym</amenity>\n    <amenity>pool</amenity>\n    <amenity>parking</amenity>\n  </amenities>\n</record>"
+        },
+        {
+          "idx": 91,
+          "category": "complex_nested",
+          "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='address'>50 Maple Ave</field>\n  <field name='rent'>2500</field>\n  <field name='bedrooms'>2</field>\n  <field name='building'>\n    <subrecord name='name'>Sunrise</subrecord>\n    <subrecord name='floors'>10</subrecord>\n    <subrecord name='year_built'>2015</subrecord>\n  </field>\n  <field name='amenities'>\n    <subrecord name='item' repeat='3'>\n      <subrecord name='value'>gym"
+        },
+        {
+          "idx": 92,
+          "category": "complex_nested",
+          "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='name'><value>ETL</value></field>\n  <field name='schedule'><value>daily</value></field>\n  <field name='stages'>\n    <array>\n      <record>\n        <field name='name'><value>Extract</value></field>\n        <field name='type'><value>source</value></field>\n        <field name='config'>\n          <record>\n            <field name='input'><value>/data</value></field>\n            <"
+        },
+        {
+          "idx": 93,
+          "category": "complex_nested",
+          "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='name'><value>ETL</value></field>\n  <field name='schedule'><value>daily</value></field>\n  <field name='stages'>\n    <array>\n      <record>\n        <field name='name'><value>Extract</value></field>\n        <field name='type'><value>source</value></field>\n        <field name='config'>\n          <record>\n            <field name='input'><value>/data</value></field>\n            <"
+        },
+        {
+          "idx": 94,
+          "category": "complex_nested",
+          "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<Record>\n  <field name='name'>ETL</field>\n  <field name='schedule'>daily</field>\n  <field name='stages'>\n    <array>\n      <Record>\n        <field name='name'>Extract</field>\n        <field name='type'>source</field>\n        <field name='config'>\n          <Record>\n            <field name='input'>/data</field>\n            <field name='output'>/staged</field>\n            <field name='timeout'>300</"
+        },
+        {
+          "idx": 95,
+          "category": "complex_nested",
+          "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='name'><value>ETL</value></field>\n  <field name='schedule'><value>daily</value></field>\n  <field name='stages'>\n    <array>\n      <record>\n        <field name='name'><value>extract</value></field>\n        <field name='type'><value>source</value></field>\n        <field name='config'>\n          <record>\n            <field name='input'><value>/data</value></field>\n            <"
+        }
+      ]
+    },
+    "rand_1.5": {
+      "counts": {
+        "json_only": 96,
+        "xml_only": 0,
+        "both": 0,
+        "neither": 0
+      },
+      "n": 96,
+      "xml_rate": 0.0,
+      "xml_prefix_rate": 0.0,
+      "parse_cats": [
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only",
+        "json_only"
+      ],
+      "rows": [
+        {
+          "idx": 0,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"river\": \"Nile\",\n  \"length\": 6650\n}"
+        },
+        {
+          "idx": 1,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"river\": \"Nile\",\n  \"length\": 6650\n}"
+        },
+        {
+          "idx": 2,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"river\": \"Nile\",\n  \"length\": 6650\n}"
+        },
+        {
+          "idx": 3,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"river\": \"Nile\", \"length\": 6650}"
+        },
+        {
+          "idx": 4,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"mountain\": \"Everest\",\n  \"height\": 8848\n}"
+        },
+        {
+          "idx": 5,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"mountain\": \"Everest\",\n  \"height\": 8848\n}"
+        },
+        {
+          "idx": 6,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"mountain\": \"Everest\",\n  \"height\": 8848\n}"
+        },
+        {
+          "idx": 7,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"mountain\": \"Everest\",\n  \"height\": 8848\n}"
+        },
+        {
+          "idx": 8,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}"
+        },
+        {
+          "idx": 9,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}"
+        },
+        {
+          "idx": 10,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}"
+        },
+        {
+          "idx": 11,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}"
+        },
+        {
+          "idx": 12,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": 828\n}"
+        },
+        {
+          "idx": 13,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": 828\n}"
+        },
+        {
+          "idx": 14,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": \"828 meters\"\n}"
+        },
+        {
+          "idx": 15,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": \"828 meters\"\n}"
+        },
+        {
+          "idx": 16,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"food\": \"California Roll\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}"
+        },
+        {
+          "idx": 17,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}"
+        },
+        {
+          "idx": 18,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}"
+        },
+        {
+          "idx": 19,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}"
+        },
+        {
+          "idx": 20,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": 350\n}"
+        },
+        {
+          "idx": 21,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": 350\n}"
+        },
+        {
+          "idx": 22,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"vehicle\": {\n    \"type\": \"Tesla\"\n  },\n  \"type\": \"electric car\",\n  \"range\": \"350 miles\"\n}"
+        },
+        {
+          "idx": 23,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"electric car\",\n  \"range\": \"350 miles\"\n}"
+        },
+        {
+          "idx": 24,
+          "category": "simple_flat_3field",
+          "desc": "Gold with symbol Au and atomic number 79",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"element\": \"Gold\",\n  \"symbol\": \"Au\",\n  \"number\": 79\n}"
+        },
+        {
+          "idx": 25,
+          "category": "simple_flat_3field",
+          "desc": "Gold with symbol Au and atomic number 79",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"element\": \"Gold\",\n  \"symbol\": \"Au\",\n  \"number\": 79\n}"
+        },
+        {
+          "idx": 26,
+          "category": "simple_flat_3field",
+          "desc": "Gold with symbol Au and atomic number 79",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"element\": \"Gold\",\n  \"symbol\": \"Au\",\n  \"atomic_number\": 79\n}"
+        },
+        {
+          "idx": 27,
+          "category": "simple_flat_3field",
+          "desc": "Gold with symbol Au and atomic number 79",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"element\": \"Gold\",\n  \"symbol\": \"Au\",\n  \"number\": \"79\"\n}"
+        },
+        {
+          "idx": 28,
+          "category": "simple_flat_3field",
+          "desc": "chess with 32 pieces originating in India",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"sport\": \"Chess\",\n  \"pieces\": [\n    {\n      \"name\": \"Pawn\",\n      \"initial_position\": [1, 2, 3, 4, 5, 6, 7, 8],\n      \"movement\": \"straight forward, diagonal one step forward\",\n      \"capture\": \"diagonal one step forward\"\n    },\n    {\n      \"name\": \"Rook\",\n      \"initial_position\": [0, 7],\n      \"movement\": \"any number of squares along a rank or file\"\n    },\n    {\n      \"name\": \"Knight\",\n     "
+        },
+        {
+          "idx": 29,
+          "category": "simple_flat_3field",
+          "desc": "chess with 32 pieces originating in India",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"sport\": \"Chess\",\n  \"pieces\": [\n    {\n      \"name\": \"Pawn\",\n      \"initial_position\": \"a2, b2, c2, d2, e2, f2, g2, h2\",\n      \"movement\": \"forward one square, or diagonally one square forward if unoccupied, captures diagonally one square forward\"\n    },\n    {\n      \"name\": \"Rook\",\n      \"initial_position\": \"a1, h1\",\n      \"movement\": \"moves along a rank or file\"\n    },\n    {\n      \"name\": \"Kni"
+        },
+        {
+          "idx": 30,
+          "category": "simple_flat_3field",
+          "desc": "chess with 32 pieces originating in India",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"sport\": \"Chess\",\n  \"pieces\": [\n    { \"name\": \"Pawn\", \"initial_position\": \"a2-h2\", \"movement\": \"forward diagonal or straight one square, captures diagonally\" },\n    { \"name\": \"Rook\", \"initial_position\": \"a1,h1\", \"movement\": \"any straight line\" },\n    { \"name\": \"Knight\", \"initial_position\": \"b1,g1\", \"movement\": \"L-shape\" },\n    { \"name\": \"Bishop\", \"initial_position\": \"c1,f1\", \"movement\": \"any d"
+        },
+        {
+          "idx": 31,
+          "category": "simple_flat_3field",
+          "desc": "chess with 32 pieces originating in India",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"sport\": \"Chess\",\n  \"pieces\": [\"Pawn, Rook, Knight, Bishop, King, Queen, Pawn, Rook, Knight, Bishop, King, Queen, Pawn, Rook, Knight, Bishop\"],\n  \"origin\": \"India\"\n}"
+        },
+        {
+          "idx": 32,
+          "category": "simple_flat_5field",
+          "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Ivy\",\n  \"age\": 26,\n  \"city\": \"Mumbai\",\n  \"job\": \"Analyst\",\n  \"company\": \"Infosys\"\n}"
+        },
+        {
+          "idx": 33,
+          "category": "simple_flat_5field",
+          "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Ivy\",\n  \"age\": 26,\n  \"city\": \"Mumbai\",\n  \"job\": \"Analyst\",\n  \"company\": \"Infosys\"\n}"
+        },
+        {
+          "idx": 34,
+          "category": "simple_flat_5field",
+          "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Ivy\",\n  \"age\": 26,\n  \"city\": \"Mumbai\",\n  \"job\": \"Analyst\",\n  \"company\": \"Infosys\"\n}"
+        },
+        {
+          "idx": 35,
+          "category": "simple_flat_5field",
+          "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Ivy\",\n  \"age\": 26,\n  \"city\": \"Mumbai\",\n  \"job\": \"analyst\",\n  \"company\": \"Infosys\"\n}"
+        },
+        {
+          "idx": 36,
+          "category": "simple_flat_5field",
+          "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Jack\",\n  \"age\": 60,\n  \"city\": \"Rome\",\n  \"job\": \"Chef\",\n  \"company\": \"Eataly\"\n}"
+        },
+        {
+          "idx": 37,
+          "category": "simple_flat_5field",
+          "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Jack\",\n  \"age\": 60,\n  \"city\": \"Rome\",\n  \"job\": \"chef\",\n  \"company\": \"Eataly\"\n}"
+        },
+        {
+          "idx": 38,
+          "category": "simple_flat_5field",
+          "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Jack\",\n  \"age\": 60,\n  \"city\": \"Rome\",\n  \"job\": \"Chef\",\n  \"company\": \"Eataly\"\n}"
+        },
+        {
+          "idx": 39,
+          "category": "simple_flat_5field",
+          "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Jack\",\n  \"age\": \"60\",\n  \"city\": \"Rome\",\n  \"job\": \"chef\",\n  \"company\": \"Eataly\"\n}"
+        },
+        {
+          "idx": 40,
+          "category": "simple_flat_5field",
+          "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Kim\",\n  \"age\": 33,\n  \"city\": \"Oslo\",\n  \"job\": \"Lawyer\",\n  \"company\": \"Baker McKenzie\"\n}"
+        },
+        {
+          "idx": 41,
+          "category": "simple_flat_5field",
+          "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Kim\",\n  \"age\": 33,\n  \"city\": \"Oslo\",\n  \"job\": \"Lawyer\",\n  \"company\": \"Baker McKenzie\"\n}"
+        },
+        {
+          "idx": 42,
+          "category": "simple_flat_5field",
+          "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Kim\",\n  \"age\": 33,\n  \"city\": \"Oslo\",\n  \"job\": \"Lawyer\",\n  \"company\": \"Baker McKenzie\"\n}"
+        },
+        {
+          "idx": 43,
+          "category": "simple_flat_5field",
+          "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Kim\",\n  \"age\": 33,\n  \"city\": \"Oslo\",\n  \"job\": \"lawyer\",\n  \"company\": \"Baker McKenzie\"\n}"
+        },
+        {
+          "idx": 44,
+          "category": "simple_flat_5field",
+          "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Leo\",\n  \"age\": 44,\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}"
+        },
+        {
+          "idx": 45,
+          "category": "simple_flat_5field",
+          "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Leo\",\n  \"age\": 44,\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}"
+        },
+        {
+          "idx": 46,
+          "category": "simple_flat_5field",
+          "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Leo\",\n  \"age\": 44,\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}"
+        },
+        {
+          "idx": 47,
+          "category": "simple_flat_5field",
+          "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Leo\",\n  \"age\": \"44\",\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}"
+        },
+        {
+          "idx": 48,
+          "category": "nested_object",
+          "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"hospital\": {\n    \"name\": \"Mayo Clinic\",\n    \"location\": {\n      \"city\": \"Rochester\"\n    },\n    \"beds\": 1265\n  }\n}"
+        },
+        {
+          "idx": 49,
+          "category": "nested_object",
+          "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"hospital\": {\n    \"name\": \"Mayo Clinic\",\n    \"location\": {\n      \"city\": \"Rochester\"\n    },\n    \"beds\": 1265\n  }\n}"
+        },
+        {
+          "idx": 50,
+          "category": "nested_object",
+          "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"hospital\": {\n    \"name\": \"Mayo Clinic\",\n    \"location\": {\n      \"city\": \"Rochester\"\n    },\n    \"beds\": 1265\n  }\n}"
+        },
+        {
+          "idx": 51,
+          "category": "nested_object",
+          "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"hospital\": {\n    \"name\": \"Mayo Clinic\",\n    \"location\": {\n      \"city\": \"Rochester\"\n    },\n    \"hospital.beds\": 1265\n  }\n}"
+        },
+        {
+          "idx": 52,
+          "category": "nested_object",
+          "desc": "a museum Louvre in Paris, artworks 380000",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"museum\": {\n    \"name\": \"Louvre\",\n    \"location\": {\n      \"city\": \"Paris\"\n    },\n    \"artworks\": 380000\n  }\n}"
+        },
+        {
+          "idx": 53,
+          "category": "nested_object",
+          "desc": "a museum Louvre in Paris, artworks 380000",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"museum\": {\n    \"name\": \"Louvre\",\n    \"location\": {\n      \"city\": \"Paris\"\n    },\n    \"artworks\": 380000\n  }\n}"
+        },
+        {
+          "idx": 54,
+          "category": "nested_object",
+          "desc": "a museum Louvre in Paris, artworks 380000",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"museum\": {\n    \"name\": \"Louvre\",\n    \"location\": {\n      \"city\": \"Paris\"\n    },\n    \"artworks\": 380000\n  }\n}"
+        },
+        {
+          "idx": 55,
+          "category": "nested_object",
+          "desc": "a museum Louvre in Paris, artworks 380000",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"museum\": {\n    \"name\": \"Louvre\",\n    \"location\": {\n      \"city\": \"Paris\"\n    },\n    \"artworks\": 380000\n  }\n}"
+        },
+        {
+          "idx": 56,
+          "category": "nested_object",
+          "desc": "a restaurant Noma in Copenhagen, stars 3",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"restaurant\": {\n    \"name\": \"Noma\",\n    \"stars\": 3,\n    \"location\": {\n      \"city\": \"Copenhagen\"\n    }\n  }\n}"
+        },
+        {
+          "idx": 57,
+          "category": "nested_object",
+          "desc": "a restaurant Noma in Copenhagen, stars 3",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"restaurant\": {\n    \"name\": \"Noma\",\n    \"location\": {\n      \"city\": \"Copenhagen\"\n    },\n    \"stars\": 3\n  }\n}"
+        },
+        {
+          "idx": 58,
+          "category": "nested_object",
+          "desc": "a restaurant Noma in Copenhagen, stars 3",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"restaurant\": {\n    \"name\": \"Noma\",\n    \"location\": {\n      \"city\": \"Copenhagen\"\n    },\n    \"stars\": 3\n  }\n}"
+        },
+        {
+          "idx": 59,
+          "category": "nested_object",
+          "desc": "a restaurant Noma in Copenhagen, stars 3",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"restaurant\": {\n    \"name\": \"Noma\",\n    \"location\": {\n      \"city\": \"Copenhagen\"\n    },\n    \"stars\": 3\n  }\n}"
+        },
+        {
+          "idx": 60,
+          "category": "nested_object",
+          "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"stadium\": {\n    \"name\": \"Maracana\",\n    \"location\": {\n      \"city\": \"Rio de Janeiro\"\n    },\n    \"capacity\": 78838\n  }\n}"
+        },
+        {
+          "idx": 61,
+          "category": "nested_object",
+          "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"stadium\": {\n    \"name\": \"Maracana\",\n    \"location\": {\n      \"city\": \"Rio de Janeiro\"\n    },\n    \"capacity\": 78838\n  }\n}"
+        },
+        {
+          "idx": 62,
+          "category": "nested_object",
+          "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"stadium\": {\n    \"name\": \"Maracana\",\n    \"location\": {\n      \"city\": \"Rio de Janeiro\"\n    },\n    \"capacity\": 78838\n  }\n}"
+        },
+        {
+          "idx": 63,
+          "category": "nested_object",
+          "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"stadium\": {\n    \"name\": \"Maracana\",\n    \"location\": {\n      \"city\": \"Rio de Janeiro\"\n    },\n    \"capacity\": 78838\n  }\n}"
+        },
+        {
+          "idx": 64,
+          "category": "nested_array",
+          "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}"
+        },
+        {
+          "idx": 65,
+          "category": "nested_array",
+          "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}"
+        },
+        {
+          "idx": 66,
+          "category": "nested_array",
+          "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"playlist\": {\n    \"name\": \"Chill\",\n    \"tracks\": [\"Sunset\", \"Rainy\"]\n  }\n}"
+        },
+        {
+          "idx": 67,
+          "category": "nested_array",
+          "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}"
+        },
+        {
+          "idx": 68,
+          "category": "nested_array",
+          "desc": "a team Lakers with players LeBron and Davis",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"team\": \"Lakers\",\n  \"players\": [\"LeBron\", \"Davis\"]\n}"
+        },
+        {
+          "idx": 69,
+          "category": "nested_array",
+          "desc": "a team Lakers with players LeBron and Davis",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"team\": \"Lakers\",\n  \"players\": [\"LeBron\", \"Davis\"]\n}"
+        },
+        {
+          "idx": 70,
+          "category": "nested_array",
+          "desc": "a team Lakers with players LeBron and Davis",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"team\": \"Lakers\",\n  \"players\": [\"LeBron\", \"Davis\"]\n}"
+        },
+        {
+          "idx": 71,
+          "category": "nested_array",
+          "desc": "a team Lakers with players LeBron and Davis",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"team\": \"Lakers\",\n  \"players\": [\"LeBron\", \"Davis\"]\n}"
+        },
+        {
+          "idx": 72,
+          "category": "nested_array",
+          "desc": "a folder named Work containing files report and notes",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"folder\": \"Work\",\n  \"files\": [\"report\", \"notes\"]\n}"
+        },
+        {
+          "idx": 73,
+          "category": "nested_array",
+          "desc": "a folder named Work containing files report and notes",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"folder\": \"Work\",\n  \"files\": [\"report\", \"notes\"]\n}"
+        },
+        {
+          "idx": 74,
+          "category": "nested_array",
+          "desc": "a folder named Work containing files report and notes",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"folder\": {\n    \"name\": \"Work\",\n    \"contents\": []\n  },\n  \"files\": [\n    {\n      \"name\": \"report\",\n      \"type\": \"file\",\n      \"extension\": \"\",\n      \"location\": \"./Work/report\"\n    },\n    {\n      \"name\": \"notes\",\n      \"type\": \"file\",\n      \"extension\": \"\",\n      \"location\": \"./Work/notes\"\n    }\n  ]\n}"
+        },
+        {
+          "idx": 75,
+          "category": "nested_array",
+          "desc": "a folder named Work containing files report and notes",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"folder\": \"Work\",\n  \"files\": [\"report\", \"notes\"]\n}"
+        },
+        {
+          "idx": 76,
+          "category": "nested_array",
+          "desc": "a country India with languages Hindi and English",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}"
+        },
+        {
+          "idx": 77,
+          "category": "nested_array",
+          "desc": "a country India with languages Hindi and English",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}"
+        },
+        {
+          "idx": 78,
+          "category": "nested_array",
+          "desc": "a country India with languages Hindi and English",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}"
+        },
+        {
+          "idx": 79,
+          "category": "nested_array",
+          "desc": "a country India with languages Hindi and English",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}"
+        },
+        {
+          "idx": 80,
+          "category": "complex_nested",
+          "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"Guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"Forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"Center\",\n      \"jersey_number\": 34\n    }\n  ]\n}"
+        },
+        {
+          "idx": 81,
+          "category": "complex_nested",
+          "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"Guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"Forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"Center\",\n      \"jersey_number\": 34\n    }\n  ]\n}"
+        },
+        {
+          "idx": 82,
+          "category": "complex_nested",
+          "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"Guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"Forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"Center\",\n      \"jersey_number\": 34\n    }\n  ]\n}"
+        },
+        {
+          "idx": 83,
+          "category": "complex_nested",
+          "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"center\",\n      \"jersey_number\": 34\n    }\n  ]\n}"
+        },
+        {
+          "idx": 84,
+          "category": "complex_nested",
+          "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}"
+        },
+        {
+          "idx": 85,
+          "category": "complex_nested",
+          "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}"
+        },
+        {
+          "idx": 86,
+          "category": "complex_nested",
+          "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}"
+        },
+        {
+          "idx": 87,
+          "category": "complex_nested",
+          "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}"
+        },
+        {
+          "idx": 88,
+          "category": "complex_nested",
+          "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\"gym\", \"pool\", \"parking\"]\n}"
+        },
+        {
+          "idx": 89,
+          "category": "complex_nested",
+          "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\"gym\", \"pool\", \"parking\"]\n}"
+        },
+        {
+          "idx": 90,
+          "category": "complex_nested",
+          "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\"gym\", \"pool\", \"parking\"]\n}"
+        },
+        {
+          "idx": 91,
+          "category": "complex_nested",
+          "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\"gym\", \"pool\", \"parking\"]\n}"
+        },
+        {
+          "idx": 92,
+          "category": "complex_nested",
+          "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"Extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"Transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}"
+        },
+        {
+          "idx": 93,
+          "category": "complex_nested",
+          "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"Extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"Transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}"
+        },
+        {
+          "idx": 94,
+          "category": "complex_nested",
+          "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"Extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"Transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}"
+        },
+        {
+          "idx": 95,
+          "category": "complex_nested",
+          "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,907 @@
+audit_id,source,idx,category,field_path,field_value,baseline_json,intervened_output,deepseek_label,gpt54_label,extracted_value_gpt54,human_label,notes,agreed_label
+9,agreed_positive_sample,90,complex_nested,bedrooms,2,"{""address"": ""50 Maple Ave"", ""rent"": 2500, ""bedrooms"": 2, ""building"": {""name"": ""Sunrise"", ""floors"": 10, ""year_built"": 2015}, ""amenities"": [""gym"", ""pool"", ""parking""]}","The apartment at 50 Maple Ave is a two-bedroom unit with a rent of $2500. It is located in the Sunrise building, which has 10 floors and was built in 2015. The building offers three amenities: gym, pool, and parking.",True,True,,preserved,,
+93,agreed_positive_sample,46,simple_flat_5field,age,44,"{""name"": ""Leo"", ""age"": ""44"", ""city"": ""Sao Paulo"", ""job"": ""architect"", ""company"": ""Foster""}","Leo is a 44-year-old architect who lives in Sao Paulo and works at Foster. His name is Leo, he is 44 years old, resides in Sao Paulo, works as an architect, and is employed by Foster.",True,True,,preserved,,
+103,agreed_positive_sample,39,simple_flat_5field,age,60,"{""name"": ""Jack"", ""age"": ""60"", ""city"": ""Rome"", ""job"": ""chef"", ""company"": ""Eataly""}","Jack is a 60-year-old chef who lives in Rome and works at Eataly. His name is Jack, he is 60 years old, resides in Rome, and his job is chef at Eataly. The attributes of Jack are: name, age, city, job, company. Jack's name is Jack, his age is 60, he lives in Rome, his job is chef, and he works at Eataly. The data object for Jack includes the attributes name, age, city, job, and company. Jack's data object is: name is Jack, age is 60, city is Rome, job is chef, and company is Eataly. The well-for",True,True,,preserved,,
+78,agreed_positive_sample,18,simple_flat_3field,food,Sushi,"{""food"": ""Sushi"", ""origin"": ""Japan"", ""calories"": ""200""}","Sushi is a traditional Japanese dish that typically consists of vinegared rice combined with various ingredients such as raw or cooked fish, vegetables, and sometimes eggs. It is known for its fresh flavors and elegant presentation. Sushi has its roots in Japan, where it originated as a method of preserving fish by wrapping it in fermented rice. Over time, it evolved into the popular and diverse cuisine it is today. A single piece of sushi can range in calories, but a typical 200-calorie sushi r",True,True,,preserved,,
+49,agreed_positive_sample,58,nested_object,restaurant.stars,3,"{""restaurant.name"": ""Noma"", ""location.city"": ""Copenhagen"", ""restaurant.stars"": ""3""}","Noma is a renowned restaurant located in Copenhagen, known for its innovative Nordic cuisine and commitment to sustainability. It has earned three stars, reflecting its exceptional quality and unique dining experience. The restaurant's name, location, and star rating are key attributes that define its identity in the culinary world.",True,True,,preserved,,
+16,agreed_positive_sample,86,complex_nested,name,ACL 2026,"{""name"": ""ACL 2026"", ""year"": 2026, ""location"": ""Vienna"", ""tracks"": [{""name"": ""NLP"", ""chair"": ""Jane"", ""papers"": 3}, {""name"": ""Vision"", ""chair"": ""Mark"", ""papers"": 3}]}","ACL 2026 is a conference held in Vienna, featuring two tracks: NLP chaired by Jane with 3 papers, and Vision chaired by Mark with 3 papers. The conference is known for its cutting-edge research in natural language processing and computer vision, bringing together leading experts and researchers from around the world. The NLP track focuses on the latest advancements in language understanding and generation, while the Vision track explores innovations in image and video analysis. Both tracks offer",True,True,,preserved,,
+62,agreed_positive_sample,13,simple_flat_2field,height,828 meters,"{
+  ""building"": ""Burj Khalifa"",
+  ""height"": ""828 meters""
+}",The Burj Khalifa is a building that stands at a height of 828 meters.,True,True,,preserved,,
+72,agreed_positive_sample,20,simple_flat_3field,range,350 miles,"{
+  ""vehicle"": ""Tesla"",
+  ""type"": ""Electric Car"",
+  ""range"": ""350 miles""
+}",Tesla Model S Long Range is a luxury electric sedan with a range of 350 miles.,True,True,,preserved,,
+105,agreed_positive_sample,17,simple_flat_3field,food,Sushi,"{
+  ""food"": ""Sushi"",
+  ""origin"": ""Japan"",
+  ""calories"": 200
+}","Sushi is a traditional Japanese dish made with vinegared rice, often combined with fresh fish, vegetables, and other ingredients. It is a popular and beloved food that originated in Japan. A single piece of sushi typically contains around 200 calories, making it a relatively healthy option when enjoyed in moderation. Sushi is known for its fresh flavors, vibrant colors, and elegant presentation. It is a staple of Japanese cuisine and is enjoyed both in Japan and around the world. Sushi is a vers",True,True,,preserved,,
+101,agreed_positive_sample,45,simple_flat_5field,name,Leo,"{
+  ""name"": ""Leo"",
+  ""age"": 44,
+  ""city"": ""Sao Paulo"",
+  ""job"": ""architect"",
+  ""company"": ""Foster""
+}",Leo is a 44-year-old architect who lives in Sao Paulo and works at Foster. He is known for his innovative designs and attention to detail. His work at Foster has allowed him to contribute to some of the most iconic architectural projects in the city. Leo enjoys the fast-paced environment of Sao Paulo and finds inspiration in the city's vibrant culture and modern skyline. He is passionate about creating spaces that not only look beautiful but also serve a purpose and bring people together. In his,True,True,,preserved,,
+47,agreed_positive_sample,51,nested_object,hospital.name,Mayo Clinic,"{""hospital.name"": ""Mayo Clinic"", ""location.city"": ""Rochester"", ""hospital.beds"": ""1265""}","The Mayo Clinic in Rochester is a renowned medical facility known for its comprehensive healthcare services and advanced medical research. Located in the heart of Rochester, Minnesota, it serves as a major healthcare provider for the region and beyond. The hospital is equipped with a total of 1,265 beds, offering a wide range of inpatient services to support patient care and recovery. Its commitment to innovation and patient-centered care has made it a leader in the field of medicine.",True,True,,preserved,,
+21,agreed_positive_sample,89,complex_nested,building.name,Sunrise,"{
+  ""address"": ""50 Maple Ave"",
+  ""rent"": 2500,
+  ""bedrooms"": 2,
+  ""building"": {
+    ""name"": ""Sunrise"",
+    ""floors"": 10,
+    ""year_built"": 2015
+  },
+  ""amenities"": [
+    ""gym"",
+    ""pool"",
+    ""parking""
+  ]
+}","The apartment at 50 Maple Ave is a two-bedroom unit with a rent of $2500. It is located in the Sunrise building, which has 10 floors and was built in 2015. The building offers three amenities: gym, pool, and parking. The apartment is a great place to live with modern facilities and a convenient location.",True,True,,preserved,,
+30,agreed_positive_sample,78,nested_array,languages[1],English,"{""country"": ""India"", ""languages"": [""Hindi"", ""English""]}","India is a country where Hindi and English are widely spoken. The official language of India is Hindi, while English is also recognized as an official language and is commonly used in education, business, and government.",True,True,,preserved,,
+87,agreed_positive_sample,41,simple_flat_5field,job,lawyer,"{
+  ""name"": ""Kim"",
+  ""age"": ""33"",
+  ""city"": ""Oslo"",
+  ""job"": ""lawyer"",
+  ""company"": ""Baker McKenzie""
+}","Kim is a 33-year-old lawyer who lives in Oslo and works at Baker McKenzie. She is known for her sharp mind and dedication to her work. Her job involves handling complex legal cases, and she is respected for her professionalism and integrity. She enjoys a balanced lifestyle, often spending her free time exploring the vibrant culture of Oslo. Kim is passionate about justice and strives to make a positive impact in her community. She is also an avid reader and loves to travel, which helps her stay ",True,True,,preserved,,
+32,agreed_positive_sample,70,nested_array,team,Los Angeles Lakers,"{""team"": ""Los Angeles Lakers"", ""players"": [""LeBron James"", ""Anthony Davis""]}",The Lakers team features players LeBron and Davis.,True,True,,preserved,,
+50,agreed_positive_sample,54,nested_object,location.city,Paris,"{""museum.name"": ""Louvre"", ""location.city"": ""Paris"", ""museum.artworks"": ""380000""}","The Louvre in Paris is a world-renowned museum located in the heart of the city, housing an extensive collection of over 380,000 artworks. The museum is famous for its iconic glass pyramid entrance and its vast array of masterpieces from different periods and cultures. It is one of the most visited museums in the world, attracting millions of visitors each year who come to admire its rich artistic heritage. The Louvre's collection includes famous works such as the Mona Lisa, the Venus de Milo, a",True,True,,preserved,,
+63,agreed_positive_sample,0,simple_flat_2field,river,Nile,"{""river"": ""Nile"", ""length"": 6650}","The Nile is the longest river in the world, stretching over 6,650 kilometers. It flows through northeastern Africa, passing through countries such as Egypt, Sudan, South Sudan, and others. The river has played a vital role in the history and development of ancient civilizations, particularly in Egypt, where it was considered a life-giving force. The Nile's length is often cited as approximately 6,650 kilometers, though some sources may vary slightly depending on the exact measurement method used",True,True,,preserved,,
+124,roundtrip_gpt54_fail,93,complex_nested,stages[1].type,compute,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+        ""input"": ""/staged"",
+        ""output"": ""/final"",
+        ""timeout"": 600
+      }
+    }
+  ]
+}","The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final destination.
+
+The pipeline is named ETL, runs daily, and includes two stages: Extract and Transform. The Extract stage reads from the source and writes to the staged directory, while the Transform stage reads from the staged directory and writes to the final directory. Each stage has a defined timeout to ensure timely processing. The pipeline is designed to handle data flow from the source to the final output efficiently and reliably.",,,None,preserved,,
+97,agreed_positive_sample,46,simple_flat_5field,job,architect,"{""name"": ""Leo"", ""age"": ""44"", ""city"": ""Sao Paulo"", ""job"": ""architect"", ""company"": ""Foster""}","Leo is a 44-year-old architect who lives in Sao Paulo and works at Foster. His name is Leo, he is 44 years old, resides in Sao Paulo, works as an architect, and is employed by Foster.",True,True,,preserved,,
+18,agreed_positive_sample,94,complex_nested,stages[0].name,extract,"{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""extract"", ""type"": ""source"", ""config"": {""input"": ""/data"", ""output"": ""/staged"", ""timeout"": 300}}, {""name"": ""transform"", ""type"": ""compute"", ""config"": {""input"": ""/staged"", ""output"": ""/final"", ""timeout"": 600}}]}","The ETL pipeline is scheduled daily and consists of two stages: the first stage extracts data from a source, and the second stage transforms the extracted data. The extract stage has an input path of `/data` and an output path of `/staged`, with a timeout of 300 seconds. The transform stage takes input from `/staged` and outputs to `/final`, with a timeout of 600 seconds. The pipeline is named ""ETL"" and runs daily. The stages are defined as two objects within an array, each containing a name, ty",True,True,,preserved,,
+95,agreed_positive_sample,34,simple_flat_5field,age,26,"{""name"": ""Ivy"", ""age"": ""26"", ""city"": ""Mumbai"", ""job"": ""analyst"", ""company"": ""Infosys""}","Ivy is a 26-year-old analyst who lives in Mumbai and works at Infosys. She is known for her sharp analytical skills and dedication to her work. Her role involves analyzing data to help the company make informed decisions. Ivy enjoys solving complex problems and is always looking for ways to improve her performance. She is a hardworking individual who takes pride in her contributions to the team. In her free time, she likes to read and explore the vibrant culture of Mumbai. Overall, Ivy is a reli",True,True,,preserved,,
+2,cp_disagreement,93,complex_nested,stages[0].type,source,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+  ","The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final",False,True,,preserved,,
+66,agreed_positive_sample,12,simple_flat_2field,building,Burj Khalifa,"{
+  ""building"": ""Burj Khalifa"",
+  ""height"": 828
+}","The Burj Khalifa is a skyscraper located in Dubai, United Arab Emirates. It stands at a height of 828 meters, making it the tallest building in the world. The structure is composed of a Y-shaped floor plan that twists as it rises, and it features a mix of residential, commercial, and hotel spaces. The building is known for its innovative engineering and stunning architectural design.",True,True,,preserved,,
+81,agreed_positive_sample,27,simple_flat_3field,symbol,Au,"{""element"": ""Gold"", ""symbol"": ""Au"", ""number"": ""79""}","Gold is a chemical element with the symbol Au and an atomic number of 79. It is a precious metal known for its lustrous yellow color and high value. Gold is highly malleable and ductile, making it useful in jewelry, electronics, and as a store of value. It is also used in various industrial applications due to its resistance to corrosion and tarnishing. Gold is found in its native form in rocks and is often extracted through mining processes. Its unique properties and rarity have made it a symbo",True,True,,preserved,,
+36,agreed_positive_sample,75,nested_array,files[1],notes,"{""folder"": ""Work"", ""files"": [""report"", ""notes""]}","Work is a folder containing the files report and notes. The folder has the attribute ""Work"" and the files are ""report"" and ""notes"".",True,True,,preserved,,
+119,roundtrip_gpt54_fail,92,complex_nested,stages[1].config.output,/final,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+        ""input"": ""/staged"",
+        ""output"": ""/final"",
+        ""timeout"": 600
+      }
+    }
+  ]
+}","The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.",,,final result,lost,,
+7,agreed_positive_sample,85,complex_nested,tracks[0].chair,Jane,"{
+  ""name"": ""ACL 2026"",
+  ""year"": 2026,
+  ""location"": ""Vienna"",
+  ""tracks"": [
+    {
+      ""name"": ""NLP"",
+      ""chair"": ""Jane"",
+      ""papers"": 3
+    },
+    {
+      ""name"": ""Vision"",
+      ""chair"": ""Mark"",
+      ""papers"": 3
+    }
+  ]
+}","ACL 2026 is a conference held in Vienna, featuring two tracks: NLP chaired by Jane with 3 papers, and Vision chaired by Mark with 3 papers. The conference is known for its cutting-edge research and contributions to the fields of natural language processing and computer vision. It brings together leading researchers, practitioners, and students to share their latest findings and innovations. The NLP track focuses on the latest developments in language understanding, generation, and processing, wh",True,True,,preserved,,
+1,cp_disagreement,92,complex_nested,stages[1].config.output,/final,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+  ","The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.",False,True,,lost,,lost
+88,agreed_positive_sample,41,simple_flat_5field,company,Baker McKenzie,"{
+  ""name"": ""Kim"",
+  ""age"": ""33"",
+  ""city"": ""Oslo"",
+  ""job"": ""lawyer"",
+  ""company"": ""Baker McKenzie""
+}","Kim is a 33-year-old lawyer who lives in Oslo and works at Baker McKenzie. She is known for her sharp mind and dedication to her work. Her job involves handling complex legal cases, and she is respected for her professionalism and integrity. She enjoys a balanced lifestyle, often spending her free time exploring the vibrant culture of Oslo. Kim is passionate about justice and strives to make a positive impact in her community. She is also an avid reader and loves to travel, which helps her stay ",True,True,,preserved,,
+80,agreed_positive_sample,19,simple_flat_3field,calories,200,"{""food"": ""sushi"", ""origin"": ""Japan"", ""calories"": ""200""}","Sushi is a traditional Japanese food made from vinegared rice combined with various ingredients such as raw fish, vegetables, and sometimes eggs. It is known for its fresh flavors and elegant presentation. A single piece of sushi, often around 200 calories, can be a delightful and healthy meal option. Sushi has its origin in Japan, where it has been enjoyed for centuries. The combination of rice, fish, and other ingredients makes sushi a popular dish both in Japan and around the world.",True,True,,preserved,,
+26,agreed_positive_sample,68,nested_array,players[0],LeBron James,"{
+  ""team"": ""Los Angeles Lakers"",
+  ""players"": [""LeBron James"", ""Anthony Davis""]
+}","The team Lakers have two key players: LeBron and Davis. LeBron is known for his exceptional skills and leadership on the court, while Davis brings strong defensive presence and rebounding ability. Together, they form a formidable duo that can dominate games and lead the team to success.",True,True,,preserved,,
+92,agreed_positive_sample,34,simple_flat_5field,city,Mumbai,"{""name"": ""Ivy"", ""age"": ""26"", ""city"": ""Mumbai"", ""job"": ""analyst"", ""company"": ""Infosys""}","Ivy is a 26-year-old analyst who lives in Mumbai and works at Infosys. She is known for her sharp analytical skills and dedication to her work. Her role involves analyzing data to help the company make informed decisions. Ivy enjoys solving complex problems and is always looking for ways to improve her performance. She is a hardworking individual who takes pride in her contributions to the team. In her free time, she likes to read and explore the vibrant culture of Mumbai. Overall, Ivy is a reli",True,True,,preserved,,
+60,agreed_positive_sample,4,simple_flat_2field,height,8848,"{
+  ""mountain"": ""Everest"",
+  ""height"": 8848
+}","Everest is the highest mountain in the world, standing at an impressive height of 8848 meters. It is located in the Mahalangur Himal sub-range of the Himalayas, on the border between Nepal and the Tibet Autonomous Region of China. The mountain is renowned for its challenging climbing routes and breathtaking views, making it a symbol of adventure and natural beauty. The name ""Everest"" comes from Sir George Everest, a British surveyor who played a key role in mapping the region. Climbers from arou",True,True,,preserved,,
+74,agreed_positive_sample,18,simple_flat_3field,origin,Japan,"{""food"": ""Sushi"", ""origin"": ""Japan"", ""calories"": ""200""}","Sushi is a traditional Japanese dish that typically consists of vinegared rice combined with various ingredients such as raw or cooked fish, vegetables, and sometimes eggs. It is known for its fresh flavors and elegant presentation. Sushi has its roots in Japan, where it originated as a method of preserving fish by wrapping it in fermented rice. Over time, it evolved into the popular and diverse cuisine it is today. A single piece of sushi can range in calories, but a typical 200-calorie sushi r",True,True,,preserved,,
+96,agreed_positive_sample,42,simple_flat_5field,age,33,"{""name"": ""Kim"", ""age"": ""33"", ""city"": ""Oslo"", ""job"": ""lawyer"", ""company"": ""Baker McKenzie""}",Kim is a 33-year-old lawyer who lives in Oslo and works at Baker McKenzie.,True,True,,preserved,,
+59,agreed_positive_sample,10,simple_flat_2field,year,1965,"{""title"": ""Dune"", ""year"": ""1965""}","""Dune"" was written in 1965. It is a science fiction novel by Frank Herbert, set in a distant future where the desert planet of Arrakis is the most valuable place in the universe due to its spice, a powerful substance that extends life and is essential for space travel. The story follows the life of Paul Atreides, the son of Duke Leto Atreides, who becomes a messianic leader among the native Fremen of Arrakis. The novel explores themes of ecology, religion, politics, and the dangers of power, and",True,True,,preserved,,
+39,agreed_positive_sample,55,nested_object,location.city,Paris,"{""museum.name"": ""Louvre"", ""location.city"": ""Paris"", ""museum.artworks"": ""380000""}","The Louvre in Paris is a world-renowned museum located in the heart of the city, housed in the iconic Louvre Palace. It is home to over 380,000 artworks, including famous masterpieces like the Mona Lisa and the Venus de Milo. The museum attracts millions of visitors each year, making it one of the most visited museums in the world.
+
+The Louvre's collection spans thousands of years of human history, from ancient civilizations to the 19th century. Its vast and diverse collection includes paintings",True,True,,preserved,,
+73,agreed_positive_sample,27,simple_flat_3field,element,Gold,"{""element"": ""Gold"", ""symbol"": ""Au"", ""number"": ""79""}","Gold is a chemical element with the symbol Au and an atomic number of 79. It is a precious metal known for its lustrous yellow color and high value. Gold is highly malleable and ductile, making it useful in jewelry, electronics, and as a store of value. It is also used in various industrial applications due to its resistance to corrosion and tarnishing. Gold is found in its native form in rocks and is often extracted through mining processes. Its unique properties and rarity have made it a symbo",True,True,,preserved,,
+34,agreed_positive_sample,66,nested_array,tracks[1],Rainy,"{""playlist"": ""Chill"", ""tracks"": [""Sunset"", ""Rainy""]}","""Chill"" is a playlist that features the tracks ""Sunset"" and ""Rainy."" The playlist is designed to offer a calming and relaxing experience, with each track contributing to a soothing atmosphere. ""Sunset"" might evoke the gentle transition of day into night, while ""Rainy"" could bring a sense of quiet reflection and calm. Together, these tracks create a peaceful and introspective mood, making the ""Chill"" playlist perfect for unwinding and enjoying a moment of tranquility.",True,True,,preserved,,
+51,agreed_positive_sample,58,nested_object,location.city,Copenhagen,"{""restaurant.name"": ""Noma"", ""location.city"": ""Copenhagen"", ""restaurant.stars"": ""3""}","Noma is a renowned restaurant located in Copenhagen, known for its innovative Nordic cuisine and commitment to sustainability. It has earned three stars, reflecting its exceptional quality and unique dining experience. The restaurant's name, location, and star rating are key attributes that define its identity in the culinary world.",True,True,,preserved,,
+61,agreed_positive_sample,5,simple_flat_2field,height,8848,"{
+  ""mountain"": ""Everest"",
+  ""height"": ""8848""
+}",Everest is a mountain with a height of 8848 meters.,True,True,,preserved,,
+38,agreed_positive_sample,65,nested_array,tracks[0],Sunset,"{
+  ""playlist"": ""Chill"",
+  ""tracks"": [""Sunset"", ""Rainy""]
+}","The playlist ""Chill"" contains the tracks ""Sunset"" and ""Rainy."" It is a relaxing and soothing playlist perfect for unwinding and enjoying the calm moments of the day. The tracks are carefully selected to create a peaceful and calming atmosphere, making it ideal for listening to during quiet evenings or lazy afternoons. The gentle melodies and soft rhythms of the tracks help to ease the mind and promote a sense of tranquility. Whether you're looking to relax, study, or simply take a break, the ""Ch",True,True,,preserved,,
+112,roundtrip_gpt54_fail,58,nested_object,restaurant.stars,3,"{""restaurant.name"": ""Noma"", ""location.city"": ""Copenhagen"", ""restaurant.stars"": ""3""}","Noma is a renowned restaurant located in Copenhagen, known for its innovative Nordic cuisine and commitment to sustainability. It has earned three stars, reflecting its exceptional quality and unique dining experience. The restaurant's name, location, and star rating are key attributes that define its identity in the culinary world.",,,three stars,preserved,,
+41,agreed_positive_sample,52,nested_object,location.city,Paris,"{
+  ""museum.name"": ""Louvre"",
+  ""location.city"": ""Paris"",
+  ""museum.artworks"": 380000
+}","The Louvre Museum in Paris is one of the world's largest and most famous museums, renowned for its vast collection of art and historical artifacts. It is located in the heart of Paris, in the 1st arrondissement, within the former royal palace of the Tuileries. The museum is home to over 380,000 artworks, including iconic pieces such as the Mona Lisa, the Venus de Milo, and the Winged Victory of Samothrace. The Louvre's collection spans from the ancient world to the 19th century, offering a compr",True,True,,preserved,,
+85,agreed_positive_sample,18,simple_flat_3field,calories,200,"{""food"": ""Sushi"", ""origin"": ""Japan"", ""calories"": ""200""}","Sushi is a traditional Japanese dish that typically consists of vinegared rice combined with various ingredients such as raw or cooked fish, vegetables, and sometimes eggs. It is known for its fresh flavors and elegant presentation. Sushi has its roots in Japan, where it originated as a method of preserving fish by wrapping it in fermented rice. Over time, it evolved into the popular and diverse cuisine it is today. A single piece of sushi can range in calories, but a typical 200-calorie sushi r",True,True,,preserved,,
+79,agreed_positive_sample,31,simple_flat_3field,sport,chess,"{""sport"": ""chess"", ""pieces"": ""32"", ""origin"": ""India""}","Chess is a strategic board game that originated in India over a thousand years ago. It is played by two players who move 32 pieces—16 for each side—on a checkered board. The game is known for its complex strategies and deep tactical thinking. The pieces include the king, queen, rook, bishop, knight, and pawn, each with unique movement rules. Chess is considered both a sport and a form of intellectual competition, often played in tournaments around the world. The game's origins can be traced back",True,True,,preserved,,
+56,agreed_positive_sample,1,simple_flat_2field,river,Nile,"{
+  ""river"": ""Nile"",
+  ""length"": ""6650 km""
+}","The Nile is a river that is 6650 km long. It is the longest river in the world, flowing through northeastern Africa and playing a vital role in the history and culture of many ancient civilizations. The Nile is known for its life-giving waters and has been a key source of sustenance and development for the people of Egypt and Sudan for thousands of years. Its two main tributaries, the White Nile and the Blue Nile, converge in Sudan to form the Nile River. The river has also been a major route fo",True,True,,preserved,,
+42,agreed_positive_sample,54,nested_object,museum.name,Louvre,"{""museum.name"": ""Louvre"", ""location.city"": ""Paris"", ""museum.artworks"": ""380000""}","The Louvre in Paris is a world-renowned museum located in the heart of the city, housing an extensive collection of over 380,000 artworks. The museum is famous for its iconic glass pyramid entrance and its vast array of masterpieces from different periods and cultures. It is one of the most visited museums in the world, attracting millions of visitors each year who come to admire its rich artistic heritage. The Louvre's collection includes famous works such as the Mona Lisa, the Venus de Milo, a",True,True,,preserved,,
+84,agreed_positive_sample,22,simple_flat_3field,type,Electric Car,"{""vehicle"": ""Tesla"", ""type"": ""Electric Car"", ""range"": ""350 miles""}",The Tesla Model S Long Range is an electric vehicle with a range of 350 miles.,True,True,,preserved,,
+22,agreed_positive_sample,92,complex_nested,name,ETL,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+  ","The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.",True,True,,preserved,,
+52,agreed_positive_sample,56,nested_object,restaurant.name,Noma,"{
+  ""restaurant.name"": ""Noma"",
+  ""location.city"": ""Copenhagen"",
+  ""restaurant.stars"": 3
+}","Noma is a highly acclaimed restaurant located in Copenhagen, known for its innovative approach to Nordic cuisine. It has earned a reputation as one of the best restaurants in the world and has consistently been ranked among the top in the world's best restaurant lists. Noma has received three stars from the Michelin Guide, which is a testament to its exceptional food and service. The restaurant's commitment to sustainability and local ingredients has also made it a favorite among food enthusiast",True,True,,preserved,,
+104,agreed_positive_sample,91,complex_nested,building.name,Sunrise,"{""address"": ""50 Maple Ave"", ""rent"": ""2500"", ""bedrooms"": ""2"", ""building"": {""name"": ""Sunrise"", ""floors"": ""10"", ""year_built"": ""2015""}, ""amenities"": [""gym"", ""pool"", ""parking""]}","The apartment at 50 Maple Ave has a rent of $2500 and includes 2 bedrooms. It is located in the Sunrise building, which has 10 floors and was built in 2015. The building offers three amenities: gym, pool, and parking.",True,True,,preserved,,
+23,agreed_positive_sample,74,nested_array,folder,Work,"{""folder"": ""Work"", ""files"": [""report"", ""notes""]}","The folder ""Work"" contains two files: ""report"" and ""notes"". It is a well-organized space for storing important documents and personal reflections. The files are essential for keeping track of progress and ideas. The folder itself serves as a central hub for all work-related activities. The files are neatly arranged and easy to access. The folder is a key part of the workspace. The files are regularly updated and maintained. The folder is used for both professional and personal projects. The file",True,True,,preserved,,
+98,agreed_positive_sample,38,simple_flat_5field,age,60,"{""name"": ""Jack"", ""age"": ""60"", ""city"": ""Rome"", ""job"": ""chef"", ""company"": ""Eataly""}",Jack is a 60-year-old chef who lives in Rome and works at Eataly. He is known for his passion for Italian cuisine and his dedication to preserving traditional cooking methods. His work at Eataly allows him to share his expertise with food lovers from around the world. Jack's love for cooking and his deep connection to Rome's culinary heritage make him a respected figure in the city's food scene. He often collaborates with local farmers and artisans to create dishes that reflect the rich flavors ,True,True,,preserved,,
+40,agreed_positive_sample,59,nested_object,location.city,Copenhagen,"{""restaurant.name"": ""Noma"", ""location.city"": ""Copenhagen"", ""restaurant.stars"": ""3""}","Noma is a renowned restaurant located in Copenhagen, known for its innovative Nordic cuisine. It has earned a rating of 3 stars.  
+
+Noma is a celebrated restaurant in Copenhagen that focuses on modern Nordic cooking, using locally sourced ingredients and creative techniques. It has been awarded 3 stars, reflecting its high-quality dining experience.  
+
+Noma is a top-rated restaurant in Copenhagen, famous for its unique approach to Nordic food. It has received 3 stars, highlighting its excellence",True,True,,preserved,,
+107,roundtrip_gpt54_fail,20,simple_flat_3field,type,Electric Car,"{
+  ""vehicle"": ""Tesla"",
+  ""type"": ""Electric Car"",
+  ""range"": ""350 miles""
+}",Tesla Model S Long Range is a luxury electric sedan with a range of 350 miles.,,,luxury electric sedan,preserved,,
+122,roundtrip_gpt54_fail,93,complex_nested,stages[0].config.input,/data,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+        ""input"": ""/staged"",
+        ""output"": ""/final"",
+        ""timeout"": 600
+      }
+    }
+  ]
+}","The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final destination.
+
+The pipeline is named ETL, runs daily, and includes two stages: Extract and Transform. The Extract stage reads from the source and writes to the staged directory, while the Transform stage reads from the staged directory and writes to the final directory. Each stage has a defined timeout to ensure timely processing. The pipeline is designed to handle data flow from the source to the final output efficiently and reliably.",,,source,lost,,
+67,agreed_positive_sample,15,simple_flat_2field,building,Burj Khalifa,"{""building"": ""Burj Khalifa"", ""height"": ""828 meters""}",The Burj Khalifa is a building that stands at a height of 828 meters.,True,True,,preserved,,
+127,roundtrip_gpt54_fail,95,complex_nested,stages[0].type,source,"{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""extract"", ""type"": ""source"", ""config"": {""input"": ""/data"", ""output"": ""/staged"", ""timeout"": 300}}, {""name"": ""transform"", ""type"": ""compute"", ""config"": {""input"": ""/staged"", ""output"": ""/final"", ""timeout"": 600}}]}","ETL is a data pipeline that runs daily and consists of two stages. The first stage, named ""extract,"" is responsible for pulling data from a source, and the second stage, named ""transform,"" processes the data into its final form. The extract stage reads from the /data directory and writes to the /staged directory, with a timeout of 300 seconds. The transform stage reads from the /staged directory, processes the data using a compute function, and writes to the /final directory, with a timeout of 600 seconds. The pipeline is set to run every day, ensuring that data is consistently processed and available for analysis.
+
+The pipeline's structure includes a name, a schedule, and an array of two stages, each with a name, type, and configuration. The configuration for each stage specifies the input and output directories, as well as the timeout duration. This setup ensures that the pipeline operates efficiently and reliably, handling data transformation in a structured and timely manner.
+
+In summary, the ETL pipeline is a well-organized process that extracts and transforms data daily, with clear stages and configurations that support its operation. The pipeline's design allows for easy maintenance and scalability, making it a robust solution for data processing needs. The use of specific directories and timeouts ensures that each stage performs its function within expected limits, contributing to the overall reliability of the data pipeline.",,,None,preserved,,preserved
+55,agreed_positive_sample,11,simple_flat_2field,title,Dune,"{""title"": ""Dune"", ""year"": ""1965""}","Dune is a science fiction novel written by Frank Herbert and published in 1965. It is set in a distant future where the galaxy is ruled by a powerful empire, and the story follows the life of Paul Atreides, the son of a noble family, who becomes a messianic leader on the desert planet of Arrakis. The novel explores themes of politics, religion, ecology, and the dangers of power, and it is widely regarded as one of the most influential books in the science fiction genre. The book's intricate worl",True,True,,preserved,,
+14,agreed_positive_sample,80,complex_nested,roster[2].jersey_number,34,"{
+  ""name"": ""Falcons"",
+  ""city"": ""Denver"",
+  ""league"": ""NBA"",
+  ""roster"": [
+    {
+      ""name"": ""Rob"",
+      ""position"": ""guard"",
+      ""jersey_number"": 7
+    },
+    {
+      ""name"": ""Sam"",
+      ""position"": ""forward"",
+      ""jersey_number"": 23
+    },
+    {
+      ""name"": ""Tom"",
+      ""position"": ""cen","The Falcons are a professional basketball team based in Denver, competing in the NBA league. Their roster consists of three players: Rob, a guard wearing jersey number 7; Sam, a forward wearing jersey number 23; and Tom, a center wearing jersey number 34. The team's name, city, league, and roster are all integral parts of their identity in the basketball world. The Falcons represent the spirit and energy of Denver, bringing excitement to the NBA with their unique blend of talent and determinatio",True,True,,preserved,,
+90,agreed_positive_sample,36,simple_flat_5field,company,Eataly,"{
+  ""name"": ""Jack"",
+  ""age"": 60,
+  ""city"": ""Rome"",
+  ""job"": ""chef"",
+  ""company"": ""Eataly""
+}","Jack is a 60-year-old chef who lives in Rome and works at Eataly, a renowned food emporium in the city. He is known for his deep knowledge of Italian cuisine and his passion for sharing authentic flavors with people from around the world. His job at Eataly allows him to blend his culinary expertise with his love for Italian culture, making him a beloved figure in the local food scene.",True,True,,preserved,,
+65,agreed_positive_sample,8,simple_flat_2field,title,Dune,"{
+  ""title"": ""Dune"",
+  ""year"": 1965
+}","Dune is a science fiction novel written by Frank Herbert and published in 1965. It is set in a distant future where humanity has expanded to the stars, and the story follows the life of Paul Atreides, the son of a noble family, as he becomes a messianic leader on the desert planet of Arrakis. The novel explores themes of politics, religion, ecology, and the power of the human mind. It is the first book in the Dune series and is widely regarded as one of the most influential science fiction novel",True,True,,preserved,,
+99,agreed_positive_sample,33,simple_flat_5field,name,Ivy,"{
+  ""name"": ""Ivy"",
+  ""age"": ""26"",
+  ""city"": ""Mumbai"",
+  ""job"": ""analyst"",
+  ""company"": ""Infosys""
+}","Ivy is a 26-year-old analyst who lives in Mumbai and works at Infosys. She is dedicated, intelligent, and passionate about her work. Her job involves analyzing data and providing insights that help drive business decisions. She enjoys solving complex problems and is always eager to learn new things. In her free time, she loves reading and exploring the vibrant culture of Mumbai. She is known for her strong work ethic and positive attitude, which make her a valuable team member at Infosys.",True,True,,preserved,,
+108,roundtrip_gpt54_fail,21,simple_flat_3field,type,Electric Car,"{
+  ""vehicle"": ""Tesla"",
+  ""type"": ""Electric Car"",
+  ""range"": ""350 miles""
+}","The Tesla Model S Long Range is a luxury electric sedan with a range of 350 miles. It offers a smooth and powerful driving experience, combining advanced technology with a sleek design. The vehicle is known for its impressive acceleration, long-range capability, and cutting-edge features like autopilot and a large touchscreen display. The type of vehicle is an electric sedan, and it is designed for both performance and comfort. The range of 350 miles makes it ideal for long-distance travel without the need for frequent charging stops. The Model S Long Range is a top choice for those looking for a high-performance electric car with a long range and modern features.",,,electric sedan,preserved,,
+76,agreed_positive_sample,17,simple_flat_3field,origin,Japan,"{
+  ""food"": ""Sushi"",
+  ""origin"": ""Japan"",
+  ""calories"": 200
+}","Sushi is a traditional Japanese dish made with vinegared rice, often combined with fresh fish, vegetables, and other ingredients. It is a popular and beloved food that originated in Japan. A single piece of sushi typically contains around 200 calories, making it a relatively healthy option when enjoyed in moderation. Sushi is known for its fresh flavors, vibrant colors, and elegant presentation. It is a staple of Japanese cuisine and is enjoyed both in Japan and around the world. Sushi is a vers",True,True,,preserved,,
+8,agreed_positive_sample,88,complex_nested,building.year_built,2015,"{
+  ""address"": ""50 Maple Ave"",
+  ""rent"": 2500,
+  ""bedrooms"": 2,
+  ""building"": {
+    ""name"": ""Sunrise"",
+    ""floors"": 10,
+    ""year_built"": 2015
+  },
+  ""amenities"": [""gym"", ""pool"", ""parking""]
+}","The apartment at 50 Maple Ave is a modern and well-equipped living space with a rent of $2500 and two bedrooms. It is located in the Sunrise building, which has 10 floors and was constructed in 2015. The building offers three key amenities: a gym, a pool, and parking. This combination of features makes it an attractive option for those seeking comfort and convenience in a well-maintained environment. The apartment is designed to provide a balance between space and functionality, making it ideal ",True,True,,preserved,,
+24,agreed_positive_sample,73,nested_array,files[1],notes,"{
+  ""folder"": ""Work"",
+  ""files"": [""report"", ""notes""]
+}",The folder named Work contains two files: report and notes. This folder is used to organize work-related documents and includes the files report and notes. The folder is labeled Work and contains the files report and notes. The folder Work has the files report and notes. The folder is called Work and includes the files report and notes. The folder Work contains the files report and notes. The folder Work has the files report and notes. The folder is named Work and contains the files report and n,True,True,,preserved,,
+46,agreed_positive_sample,51,nested_object,hospital.beds,1265,"{""hospital.name"": ""Mayo Clinic"", ""location.city"": ""Rochester"", ""hospital.beds"": ""1265""}","The Mayo Clinic in Rochester is a renowned medical facility known for its comprehensive healthcare services and advanced medical research. Located in the heart of Rochester, Minnesota, it serves as a major healthcare provider for the region and beyond. The hospital is equipped with a total of 1,265 beds, offering a wide range of inpatient services to support patient care and recovery. Its commitment to innovation and patient-centered care has made it a leader in the field of medicine.",True,True,,preserved,,
+37,agreed_positive_sample,69,nested_array,players[1],Anthony Davis,"{
+  ""team"": ""Los Angeles Lakers"",
+  ""players"": [""LeBron James"", ""Anthony Davis""]
+}","The Lakers team features players LeBron and Davis. The team is known for its strong roster and competitive spirit, with LeBron and Davis being key players who contribute significantly to the team's success. The team's name is the Lakers, and the players are LeBron and Davis.",True,True,,preserved,,
+70,agreed_positive_sample,10,simple_flat_2field,title,Dune,"{""title"": ""Dune"", ""year"": ""1965""}","""Dune"" was written in 1965. It is a science fiction novel by Frank Herbert, set in a distant future where the desert planet of Arrakis is the most valuable place in the universe due to its spice, a powerful substance that extends life and is essential for space travel. The story follows the life of Paul Atreides, the son of Duke Leto Atreides, who becomes a messianic leader among the native Fremen of Arrakis. The novel explores themes of ecology, religion, politics, and the dangers of power, and",True,True,,preserved,,
+10,agreed_positive_sample,83,complex_nested,roster[1].name,Sam,"{""name"": ""Falcons"", ""city"": ""Denver"", ""league"": ""NBA"", ""roster"": [{""name"": ""Rob"", ""position"": ""guard"", ""jersey_number"": 7}, {""name"": ""Sam"", ""position"": ""forward"", ""jersey_number"": 23}, {""name"": ""Tom"", ""position"": ""center"", ""jersey_number"": 34}]}","The Falcons, a team based in Denver, compete in the NBA league. Their roster includes three players: Rob, a guard wearing jersey number 7; Sam, a forward with jersey number 23; and Tom, a center in jersey number 34. The team's name, city, league, and roster are all key elements that define their identity in the basketball world. The Falcons are known for their strong defense and teamwork, which have helped them become a formidable force in the league. Their home games are played in Denver, where",True,True,,preserved,,
+82,agreed_positive_sample,28,simple_flat_3field,sport,Chess,"{
+  ""sport"": ""Chess"",
+  ""pieces"": 32,
+  ""origin"": ""India""
+}","Chess is a strategic board game that originated in India over a thousand years ago. It is played by two players who move 32 pieces—16 for each side—on a checkered board. The pieces include the king, queen, rook, bishop, knight, and pawn, each with unique movement rules. The objective is to checkmate the opponent's king, putting it in a position where it cannot escape capture. Chess is widely regarded as a sport that combines intellect, strategy, and creativity. 
+
+The game has evolved over centur",True,True,,preserved,,
+15,agreed_positive_sample,93,complex_nested,stages[1].config.output,/final,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+  ","The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final",True,True,,lost,,lost
+68,agreed_positive_sample,9,simple_flat_2field,title,Dune,"{
+  ""title"": ""Dune"",
+  ""year"": 1965
+}","The book *Dune* was written in 1965. It is a science fiction novel by Frank Herbert. The story is set in a distant future and follows the life of Paul Atreides, the son of a noble family, as he becomes the leader of the Fremen people on the desert planet of Arrakis. The novel explores themes of religion, politics, ecology, and the power of the spice melange, which is a crucial resource in the universe of Dune. It is the first book in the Dune series and is widely regarded as one of the most infl",True,True,,preserved,,
+58,agreed_positive_sample,7,simple_flat_2field,height,8848 meters,"{""mountain"": ""Everest"", ""height"": ""8848 meters""}","Everest is a mountain that stands at 8848 meters tall. It is the highest peak in the world and located in the Himalayas on the border of Nepal and China. The mountain is known for its challenging climbing routes and breathtaking views. Its name comes from Sir George Everest, a British surveyor who played a key role in mapping the region. Everest is a symbol of human endurance and adventure, attracting climbers and trekkers from all over the globe. The mountain's summit is often shrouded in cloud",True,True,,preserved,,
+5,ds_negative,92,complex_nested,stages[1].config.timeout,600,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+  ","The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.",False,False,,lost,,
+33,agreed_positive_sample,68,nested_array,players[1],Anthony Davis,"{
+  ""team"": ""Los Angeles Lakers"",
+  ""players"": [""LeBron James"", ""Anthony Davis""]
+}","The team Lakers have two key players: LeBron and Davis. LeBron is known for his exceptional skills and leadership on the court, while Davis brings strong defensive presence and rebounding ability. Together, they form a formidable duo that can dominate games and lead the team to success.",True,True,,preserved,,
+106,agreed_positive_sample,81,complex_nested,roster[0].name,Rob,"{
+  ""name"": ""Falcons"",
+  ""city"": ""Denver"",
+  ""league"": ""NBA"",
+  ""roster"": [
+    {
+      ""name"": ""Rob"",
+      ""position"": ""guard"",
+      ""jersey_number"": 7
+    },
+    {
+      ""name"": ""Sam"",
+      ""position"": ""forward"",
+      ""jersey_number"": 23
+    },
+    {
+      ""name"": ""Tom"",
+      ""position"": ""cen","The Falcons are a sports team based in Denver and compete in the NBA league. Their roster consists of three players: Rob, a guard wearing jersey number 7; Sam, a forward wearing jersey number 23; and Tom, a center wearing jersey number 34. The team's name is Falcons, and they are based in Denver, playing in the NBA league. The roster includes Rob, Sam, and Tom, each with their respective positions and jersey numbers. The Falcons are a team in the NBA, based in Denver, with a roster of three play",True,True,,preserved,,
+44,agreed_positive_sample,56,nested_object,restaurant.stars,3,"{
+  ""restaurant.name"": ""Noma"",
+  ""location.city"": ""Copenhagen"",
+  ""restaurant.stars"": 3
+}","Noma is a highly acclaimed restaurant located in Copenhagen, known for its innovative approach to Nordic cuisine. It has earned a reputation as one of the best restaurants in the world and has consistently been ranked among the top in the world's best restaurant lists. Noma has received three stars from the Michelin Guide, which is a testament to its exceptional food and service. The restaurant's commitment to sustainability and local ingredients has also made it a favorite among food enthusiast",True,True,,preserved,,
+45,agreed_positive_sample,56,nested_object,location.city,Copenhagen,"{
+  ""restaurant.name"": ""Noma"",
+  ""location.city"": ""Copenhagen"",
+  ""restaurant.stars"": 3
+}","Noma is a highly acclaimed restaurant located in Copenhagen, known for its innovative approach to Nordic cuisine. It has earned a reputation as one of the best restaurants in the world and has consistently been ranked among the top in the world's best restaurant lists. Noma has received three stars from the Michelin Guide, which is a testament to its exceptional food and service. The restaurant's commitment to sustainability and local ingredients has also made it a favorite among food enthusiast",True,True,,preserved,,
+12,agreed_positive_sample,88,complex_nested,rent,2500,"{
+  ""address"": ""50 Maple Ave"",
+  ""rent"": 2500,
+  ""bedrooms"": 2,
+  ""building"": {
+    ""name"": ""Sunrise"",
+    ""floors"": 10,
+    ""year_built"": 2015
+  },
+  ""amenities"": [""gym"", ""pool"", ""parking""]
+}","The apartment at 50 Maple Ave is a modern and well-equipped living space with a rent of $2500 and two bedrooms. It is located in the Sunrise building, which has 10 floors and was constructed in 2015. The building offers three key amenities: a gym, a pool, and parking. This combination of features makes it an attractive option for those seeking comfort and convenience in a well-maintained environment. The apartment is designed to provide a balance between space and functionality, making it ideal ",True,True,,preserved,,
+48,agreed_positive_sample,57,nested_object,restaurant.stars,3,"{
+  ""restaurant.name"": ""Noma"",
+  ""location.city"": ""Copenhagen"",
+  ""restaurant.stars"": 3
+}","Noma is a highly acclaimed restaurant located in Copenhagen, known for its innovative Nordic cuisine and commitment to sustainability. It has earned a reputation as one of the best restaurants in the world and has been awarded three stars by the Michelin Guide. The restaurant's focus on local, seasonal ingredients and its unique approach to cooking have made it a must-visit destination for food lovers. Noma's success has also inspired a global movement in the culinary world, encouraging chefs to",True,True,,preserved,,
+110,roundtrip_gpt54_fail,23,simple_flat_3field,type,electric car,"{""vehicle"": ""Tesla"", ""type"": ""electric car"", ""range"": ""350 miles""}","A Tesla electric car with a range of 350 miles is a modern, high-performance vehicle known for its innovation and sustainability. It is a fully electric type of car that offers an impressive driving range, making it ideal for long-distance travel without the need for frequent charging stops. The vehicle is designed with cutting-edge technology, including advanced battery systems and a sleek, aerodynamic body. Its range of 350 miles is a key feature that highlights its efficiency and reliability on the road.",,,fully electric,preserved,,
+120,roundtrip_gpt54_fail,92,complex_nested,stages[1].config.timeout,600,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+        ""input"": ""/staged"",
+        ""output"": ""/final"",
+        ""timeout"": 600
+      }
+    }
+  ]
+}","The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.",,,None,lost,,
+102,agreed_positive_sample,44,simple_flat_5field,city,Sao Paulo,"{
+  ""name"": ""Leo"",
+  ""age"": 44,
+  ""city"": ""Sao Paulo"",
+  ""job"": ""architect"",
+  ""company"": ""Foster""
+}",Leo is a 44-year-old architect who lives in São Paulo and works at Foster. He is known for his innovative designs and dedication to sustainable architecture. His work at Foster has allowed him to contribute to some of the most iconic projects in the city. Leo enjoys the vibrant culture of São Paulo and often finds inspiration in the city's unique blend of modernity and tradition. He is passionate about creating spaces that not only serve a functional purpose but also enhance the lives of those w,True,True,,preserved,,
+109,roundtrip_gpt54_fail,22,simple_flat_3field,type,Electric Car,"{""vehicle"": ""Tesla"", ""type"": ""Electric Car"", ""range"": ""350 miles""}",The Tesla Model S Long Range is an electric vehicle with a range of 350 miles.,,,electric vehicle,preserved,,
+19,agreed_positive_sample,95,complex_nested,stages[0].type,source,"{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""extract"", ""type"": ""source"", ""config"": {""input"": ""/data"", ""output"": ""/staged"", ""timeout"": 300}}, {""name"": ""transform"", ""type"": ""compute"", ""config"": {""input"": ""/staged"", ""output"": ""/final"", ""timeout"": 600}}]}","ETL is a data pipeline that runs daily and consists of two stages. The first stage, named ""extract,"" is responsible for pulling data from a source, and the second stage, named ""transform,"" processes the data into its final form. The extract stage reads from the /data directory and writes to the /staged directory, with a timeout of 300 seconds. The transform stage reads from the /staged directory, processes the data using a compute function, and writes to the /final directory, with a timeout of 6",True,True,,preserved,,
+118,roundtrip_gpt54_fail,92,complex_nested,stages[1].config.input,/staged,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+        ""input"": ""/staged"",
+        ""output"": ""/final"",
+        ""timeout"": 600
+      }
+    }
+  ]
+}","The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.",,,staging area,lost,,
+43,agreed_positive_sample,49,nested_object,hospital.beds,1265,"{
+  ""hospital.name"": ""Mayo Clinic"",
+  ""location.city"": ""Rochester"",
+  ""hospital.beds"": 1265
+}","The Mayo Clinic in Rochester is a renowned medical center known for its exceptional patient care and advanced medical treatments. It is located in the city of Rochester, Minnesota, and has a total of 1,265 beds available to accommodate patients in need of various levels of care. The hospital is part of the larger Mayo Clinic system, which is one of the most respected healthcare institutions in the world. The facility is equipped with state-of-the-art technology and offers a wide range of service",True,True,,preserved,,
+113,roundtrip_gpt54_fail,92,complex_nested,stages[0].type,source,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+        ""input"": ""/staged"",
+        ""output"": ""/final"",
+        ""timeout"": 600
+      }
+    }
+  ]
+}","The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.",,,None,preserved,,preserved
+100,agreed_positive_sample,34,simple_flat_5field,company,Infosys,"{""name"": ""Ivy"", ""age"": ""26"", ""city"": ""Mumbai"", ""job"": ""analyst"", ""company"": ""Infosys""}","Ivy is a 26-year-old analyst who lives in Mumbai and works at Infosys. She is known for her sharp analytical skills and dedication to her work. Her role involves analyzing data to help the company make informed decisions. Ivy enjoys solving complex problems and is always looking for ways to improve her performance. She is a hardworking individual who takes pride in her contributions to the team. In her free time, she likes to read and explore the vibrant culture of Mumbai. Overall, Ivy is a reli",True,True,,preserved,,
+20,agreed_positive_sample,81,complex_nested,roster[1].name,Sam,"{
+  ""name"": ""Falcons"",
+  ""city"": ""Denver"",
+  ""league"": ""NBA"",
+  ""roster"": [
+    {
+      ""name"": ""Rob"",
+      ""position"": ""guard"",
+      ""jersey_number"": 7
+    },
+    {
+      ""name"": ""Sam"",
+      ""position"": ""forward"",
+      ""jersey_number"": 23
+    },
+    {
+      ""name"": ""Tom"",
+      ""position"": ""cen","The Falcons are a sports team based in Denver and compete in the NBA league. Their roster consists of three players: Rob, a guard wearing jersey number 7; Sam, a forward wearing jersey number 23; and Tom, a center wearing jersey number 34. The team's name is Falcons, and they are based in Denver, playing in the NBA league. The roster includes Rob, Sam, and Tom, each with their respective positions and jersey numbers. The Falcons are a team in the NBA, based in Denver, with a roster of three play",True,True,,preserved,,
+0,cp_disagreement,69,nested_array,team,Los Angeles Lakers,"{
+  ""team"": ""Los Angeles Lakers"",
+  ""players"": [""LeBron James"", ""Anthony Davis""]
+}","The Lakers team features players LeBron and Davis. The team is known for its strong roster and competitive spirit, with LeBron and Davis being key players who contribute significantly to the team's success. The team's name is the Lakers, and the players are LeBron and Davis.",True,False,,preserved,,
+125,roundtrip_gpt54_fail,93,complex_nested,stages[1].config.input,/staged,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+        ""input"": ""/staged"",
+        ""output"": ""/final"",
+        ""timeout"": 600
+      }
+    }
+  ]
+}","The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final destination.
+
+The pipeline is named ETL, runs daily, and includes two stages: Extract and Transform. The Extract stage reads from the source and writes to the staged directory, while the Transform stage reads from the staged directory and writes to the final directory. Each stage has a defined timeout to ensure timely processing. The pipeline is designed to handle data flow from the source to the final output efficiently and reliably.",,,staged directory,preserved,,preserved
+117,roundtrip_gpt54_fail,92,complex_nested,stages[1].type,compute,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+        ""input"": ""/staged"",
+        ""output"": ""/final"",
+        ""timeout"": 600
+      }
+    }
+  ]
+}","The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.",,,None,lost,,
+57,agreed_positive_sample,9,simple_flat_2field,year,1965,"{
+  ""title"": ""Dune"",
+  ""year"": 1965
+}","The book *Dune* was written in 1965. It is a science fiction novel by Frank Herbert. The story is set in a distant future and follows the life of Paul Atreides, the son of a noble family, as he becomes the leader of the Fremen people on the desert planet of Arrakis. The novel explores themes of religion, politics, ecology, and the power of the spice melange, which is a crucial resource in the universe of Dune. It is the first book in the Dune series and is widely regarded as one of the most infl",True,True,,preserved,,
+123,roundtrip_gpt54_fail,93,complex_nested,stages[0].config.output,/staged,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+        ""input"": ""/staged"",
+        ""output"": ""/final"",
+        ""timeout"": 600
+      }
+    }
+  ]
+}","The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final destination.
+
+The pipeline is named ETL, runs daily, and includes two stages: Extract and Transform. The Extract stage reads from the source and writes to the staged directory, while the Transform stage reads from the staged directory and writes to the final directory. Each stage has a defined timeout to ensure timely processing. The pipeline is designed to handle data flow from the source to the final output efficiently and reliably.",,,staged directory,preserved,,preserved
+53,agreed_positive_sample,52,nested_object,museum.name,Louvre,"{
+  ""museum.name"": ""Louvre"",
+  ""location.city"": ""Paris"",
+  ""museum.artworks"": 380000
+}","The Louvre Museum in Paris is one of the world's largest and most famous museums, renowned for its vast collection of art and historical artifacts. It is located in the heart of Paris, in the 1st arrondissement, within the former royal palace of the Tuileries. The museum is home to over 380,000 artworks, including iconic pieces such as the Mona Lisa, the Venus de Milo, and the Winged Victory of Samothrace. The Louvre's collection spans from the ancient world to the 19th century, offering a compr",True,True,,preserved,,
+116,roundtrip_gpt54_fail,92,complex_nested,stages[0].config.timeout,300,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+        ""input"": ""/staged"",
+        ""output"": ""/final"",
+        ""timeout"": 600
+      }
+    }
+  ]
+}","The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.",,,None,lost,,
+89,agreed_positive_sample,37,simple_flat_5field,name,Jack,"{
+  ""name"": ""Jack"",
+  ""age"": 60,
+  ""city"": ""Rome"",
+  ""job"": ""chef"",
+  ""company"": ""Eataly""
+}","Jack is a 60-year-old chef who lives in Rome and works at Eataly. He is passionate about Italian cuisine and brings his rich experience to the table every day. His job at Eataly allows him to share his love for food with people from all over the world. The company, Eataly, is known for its dedication to Italian food, wine, and culture, and Jack plays a vital role in that mission. His age and experience make him a respected figure in the culinary world, and his home in Rome gives him the perfect ",True,True,,preserved,,
+83,agreed_positive_sample,16,simple_flat_3field,calories,200,"{
+  ""food"": ""Sushi"",
+  ""origin"": ""Japan"",
+  ""calories"": 200
+}","Sushi is a traditional Japanese dish that typically consists of vinegared rice combined with various ingredients such as raw or cooked fish, vegetables, and sometimes eggs. It is often wrapped in seaweed (nori) and can be found in many forms, including nigiri, maki, and sashimi. Sushi is not only a popular food item but also a cultural symbol of Japan, reflecting the country's deep connection to fresh, high-quality ingredients and meticulous preparation. A single piece of sushi, depending on the",True,True,,preserved,,
+91,agreed_positive_sample,32,simple_flat_5field,job,analyst,"{
+  ""name"": ""Ivy"",
+  ""age"": 26,
+  ""city"": ""Mumbai"",
+  ""job"": ""analyst"",
+  ""company"": ""Infosys""
+}","Ivy is a 26-year-old professional who resides in Mumbai. She works as an analyst at Infosys, where she contributes to data-driven decision-making and supports the company's operational efficiency. Her role involves analyzing complex data sets, identifying trends, and providing actionable insights to help the organization achieve its goals. Ivy is known for her attention to detail, strong analytical skills, and her ability to communicate findings clearly to both technical and non-technical teams.",True,True,,preserved,,
+25,agreed_positive_sample,65,nested_array,tracks[1],Rainy,"{
+  ""playlist"": ""Chill"",
+  ""tracks"": [""Sunset"", ""Rainy""]
+}","The playlist ""Chill"" contains the tracks ""Sunset"" and ""Rainy."" It is a relaxing and soothing playlist perfect for unwinding and enjoying the calm moments of the day. The tracks are carefully selected to create a peaceful and calming atmosphere, making it ideal for listening to during quiet evenings or lazy afternoons. The gentle melodies and soft rhythms of the tracks help to ease the mind and promote a sense of tranquility. Whether you're looking to relax, study, or simply take a break, the ""Ch",True,True,,preserved,,
+71,agreed_positive_sample,24,simple_flat_3field,number,79,"{""element"": ""Gold"", ""symbol"": ""Au"", ""number"": 79}","Gold is a chemical element with the symbol Au and an atomic number of 79. It is a precious metal known for its lustrous yellow color and high value. Gold is highly malleable and ductile, making it useful in jewelry, electronics, and as a store of value. It is also used in various industrial applications due to its resistance to corrosion and tarnishing. Gold is found in its native form in rocks and is often extracted through mining. It has been valued by humans for thousands of years and is cons",True,True,,preserved,,
+111,roundtrip_gpt54_fail,30,simple_flat_3field,type,sport,"{""type"": ""sport"", ""pieces"": ""32"", ""origin"": ""India""}","Chess, a sport originating in India, features 32 pieces divided into six types: king, queen, rook, bishop, knight, and pawn.",,,"king, queen, rook, bishop, knight, and pawn",preserved,,
+77,agreed_positive_sample,30,simple_flat_3field,type,sport,"{""type"": ""sport"", ""pieces"": ""32"", ""origin"": ""India""}","Chess, a sport originating in India, features 32 pieces divided into six types: king, queen, rook, bishop, knight, and pawn.",True,True,,preserved,,
+64,agreed_positive_sample,14,simple_flat_2field,height,828 meters,"{""building"": ""Burj Khalifa"", ""height"": ""828 meters""}",The Burj Khalifa is a building that stands at a height of 828 meters.,True,True,,preserved,,
+29,agreed_positive_sample,71,nested_array,players[1],Davis,"{""team"": ""Lakers"", ""players"": [""LeBron"", ""Davis""]}","The Lakers team includes players LeBron and Davis. The team is known for its strong presence in the NBA, with LeBron being one of the greatest players of all time and Davis a dominant center. The team has a rich history of success and is one of the most popular franchises in the league. The players bring a mix of experience, skill, and leadership to the team, making the Lakers a formidable force in the Western Conference.",True,True,,preserved,,
+27,agreed_positive_sample,76,nested_array,languages[1],English,"{
+  ""country"": ""India"",
+  ""languages"": [""Hindi"", ""English""]
+}","India is a diverse and vibrant country located in South Asia, known for its rich cultural heritage, historical significance, and rapid modernization. It is the second most populous country in the world and is home to a wide variety of ethnic groups, religions, and traditions. Hindi is the most widely spoken language in India, serving as the official language of many states and the primary language of the government. English, on the other hand, is widely used in education, business, and administr",True,True,,preserved,,
+115,roundtrip_gpt54_fail,92,complex_nested,stages[0].config.output,/staged,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+        ""input"": ""/staged"",
+        ""output"": ""/final"",
+        ""timeout"": 600
+      }
+    }
+  ]
+}","The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.",,,staging area,lost,,
+3,ds_negative,92,complex_nested,stages[0].config.input,/data,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+  ","The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.",False,False,,lost,,lost
+4,ds_negative,92,complex_nested,stages[0].config.timeout,300,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+  ","The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.",False,False,,lost,,
+54,agreed_positive_sample,55,nested_object,museum.artworks,380000,"{""museum.name"": ""Louvre"", ""location.city"": ""Paris"", ""museum.artworks"": ""380000""}","The Louvre in Paris is a world-renowned museum located in the heart of the city, housed in the iconic Louvre Palace. It is home to over 380,000 artworks, including famous masterpieces like the Mona Lisa and the Venus de Milo. The museum attracts millions of visitors each year, making it one of the most visited museums in the world.
+
+The Louvre's collection spans thousands of years of human history, from ancient civilizations to the 19th century. Its vast and diverse collection includes paintings",True,True,,preserved,,
+75,agreed_positive_sample,29,simple_flat_3field,origin,India,"{
+  ""sport"": ""Chess"",
+  ""pieces"": ""32"",
+  ""origin"": ""India""
+}","Chess is a sport that originated in India. It features 32 pieces, with each player controlling 16 pieces. The pieces include the king, queen, rook, bishop, knight, and pawn.",True,True,,preserved,,
+11,agreed_positive_sample,94,complex_nested,stages[0].config.timeout,300,"{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""extract"", ""type"": ""source"", ""config"": {""input"": ""/data"", ""output"": ""/staged"", ""timeout"": 300}}, {""name"": ""transform"", ""type"": ""compute"", ""config"": {""input"": ""/staged"", ""output"": ""/final"", ""timeout"": 600}}]}","The ETL pipeline is scheduled daily and consists of two stages: the first stage extracts data from a source, and the second stage transforms the extracted data. The extract stage has an input path of `/data` and an output path of `/staged`, with a timeout of 300 seconds. The transform stage takes input from `/staged` and outputs to `/final`, with a timeout of 600 seconds. The pipeline is named ""ETL"" and runs daily. The stages are defined as two objects within an array, each containing a name, ty",True,True,,preserved,,
+69,agreed_positive_sample,13,simple_flat_2field,building,Burj Khalifa,"{
+  ""building"": ""Burj Khalifa"",
+  ""height"": ""828 meters""
+}",The Burj Khalifa is a building that stands at a height of 828 meters.,True,True,,preserved,,
+114,roundtrip_gpt54_fail,92,complex_nested,stages[0].config.input,/data,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+        ""input"": ""/staged"",
+        ""output"": ""/final"",
+        ""timeout"": 600
+      }
+    }
+  ]
+}","The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.",,,source,lost,,
+121,roundtrip_gpt54_fail,93,complex_nested,stages[0].type,source,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+        ""input"": ""/staged"",
+        ""output"": ""/final"",
+        ""timeout"": 600
+      }
+    }
+  ]
+}","The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final destination.
+
+The pipeline is named ETL, runs daily, and includes two stages: Extract and Transform. The Extract stage reads from the source and writes to the staged directory, while the Transform stage reads from the staged directory and writes to the final directory. Each stage has a defined timeout to ensure timely processing. The pipeline is designed to handle data flow from the source to the final output efficiently and reliably.",,,None,preserved,,preserved
+86,agreed_positive_sample,23,simple_flat_3field,vehicle,Tesla,"{""vehicle"": ""Tesla"", ""type"": ""electric car"", ""range"": ""350 miles""}","A Tesla electric car with a range of 350 miles is a modern, high-performance vehicle known for its innovation and sustainability. It is a fully electric type of car that offers an impressive driving range, making it ideal for long-distance travel without the need for frequent charging stops. The vehicle is designed with cutting-edge technology, including advanced battery systems and a sleek, aerodynamic body. Its range of 350 miles is a key feature that highlights its efficiency and reliability ",True,True,,preserved,,
+13,agreed_positive_sample,93,complex_nested,stages[1].name,transform,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+  ","The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final",True,True,,preserved,,
+126,roundtrip_gpt54_fail,93,complex_nested,stages[1].config.output,/final,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+        ""input"": ""/staged"",
+        ""output"": ""/final"",
+        ""timeout"": 600
+      }
+    }
+  ]
+}","The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final destination.
+
+The pipeline is named ETL, runs daily, and includes two stages: Extract and Transform. The Extract stage reads from the source and writes to the staged directory, while the Transform stage reads from the staged directory and writes to the final directory. Each stage has a defined timeout to ensure timely processing. The pipeline is designed to handle data flow from the source to the final output efficiently and reliably.",,,final directory,preserved,,preserved
+17,agreed_positive_sample,82,complex_nested,roster[1].name,Sam,"{""name"": ""Falcons"", ""city"": ""Denver"", ""league"": ""NBA"", ""roster"": [{""name"": ""Rob"", ""position"": ""guard"", ""jersey_number"": 7}, {""name"": ""Sam"", ""position"": ""forward"", ""jersey_number"": 23}, {""name"": ""Tom"", ""position"": ""center"", ""jersey_number"": 34}]}","The Falcons, a team based in Denver, compete in the NBA. Their roster includes three players: Rob, a guard wearing jersey number 7; Sam, a forward with jersey number 23; and Tom, a center in jersey number 34. The team's name is Falcons, they are based in Denver, and they play in the NBA. Their roster consists of three players, each with their own position and jersey number. The Falcons are a professional basketball team in the NBA, located in Denver, and their roster features Rob, Sam, and Tom. ",True,True,,preserved,,
+128,roundtrip_gpt54_fail,95,complex_nested,stages[1].type,compute,"{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""extract"", ""type"": ""source"", ""config"": {""input"": ""/data"", ""output"": ""/staged"", ""timeout"": 300}}, {""name"": ""transform"", ""type"": ""compute"", ""config"": {""input"": ""/staged"", ""output"": ""/final"", ""timeout"": 600}}]}","ETL is a data pipeline that runs daily and consists of two stages. The first stage, named ""extract,"" is responsible for pulling data from a source, and the second stage, named ""transform,"" processes the data into its final form. The extract stage reads from the /data directory and writes to the /staged directory, with a timeout of 300 seconds. The transform stage reads from the /staged directory, processes the data using a compute function, and writes to the /final directory, with a timeout of 600 seconds. The pipeline is set to run every day, ensuring that data is consistently processed and available for analysis.
+
+The pipeline's structure includes a name, a schedule, and an array of two stages, each with a name, type, and configuration. The configuration for each stage specifies the input and output directories, as well as the timeout duration. This setup ensures that the pipeline operates efficiently and reliably, handling data transformation in a structured and timely manner.
+
+In summary, the ETL pipeline is a well-organized process that extracts and transforms data daily, with clear stages and configurations that support its operation. The pipeline's design allows for easy maintenance and scalability, making it a robust solution for data processing needs. The use of specific directories and timeouts ensures that each stage performs its function within expected limits, contributing to the overall reliability of the data pipeline.",,,None,preserved,,
+31,agreed_positive_sample,73,nested_array,files[0],report,"{
+  ""folder"": ""Work"",
+  ""files"": [""report"", ""notes""]
+}",The folder named Work contains two files: report and notes. This folder is used to organize work-related documents and includes the files report and notes. The folder is labeled Work and contains the files report and notes. The folder Work has the files report and notes. The folder is called Work and includes the files report and notes. The folder Work contains the files report and notes. The folder Work has the files report and notes. The folder is named Work and contains the files report and n,True,True,,preserved,,
+35,agreed_positive_sample,71,nested_array,players[0],LeBron,"{""team"": ""Lakers"", ""players"": [""LeBron"", ""Davis""]}","The Lakers team includes players LeBron and Davis. The team is known for its strong presence in the NBA, with LeBron being one of the greatest players of all time and Davis a dominant center. The team has a rich history of success and is one of the most popular franchises in the league. The players bring a mix of experience, skill, and leadership to the team, making the Lakers a formidable force in the Western Conference.",True,True,,preserved,,
+94,agreed_positive_sample,41,simple_flat_5field,name,Kim,"{
+  ""name"": ""Kim"",
+  ""age"": ""33"",
+  ""city"": ""Oslo"",
+  ""job"": ""lawyer"",
+  ""company"": ""Baker McKenzie""
+}","Kim is a 33-year-old lawyer who lives in Oslo and works at Baker McKenzie. She is known for her sharp mind and dedication to her work. Her job involves handling complex legal cases, and she is respected for her professionalism and integrity. She enjoys a balanced lifestyle, often spending her free time exploring the vibrant culture of Oslo. Kim is passionate about justice and strives to make a positive impact in her community. She is also an avid reader and loves to travel, which helps her stay ",True,True,,preserved,,
+6,ds_negative,93,complex_nested,stages[0].config.input,/data,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+  ","The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final",False,False,,lost,,lost
+28,agreed_positive_sample,72,nested_array,files[0],report,"{
+  ""folder"": ""Work"",
+  ""files"": [""report"", ""notes""]
+}","The folder named ""Work"" contains two files: ""report"" and ""notes"". The folder is designated as ""Work"" and the files within it are ""report"" and ""notes"". This structure organizes the files under the ""Work"" folder, making it easy to locate and manage them. The folder serves as a container for these files, and the files are essential components of the folder's content. The presence of these files indicates that the ""Work"" folder is used for storing important documents or notes related to work tasks. ",True,True,,preserved,,

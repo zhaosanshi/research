@@ -1,0 +1,1163 @@
+% Low-Rank Causal Handles for Serialization Mode in LLM Structured Generation
+% EMNLP 2026, ARR May 2026 cycle
+\documentclass[11pt]{article}
+\usepackage[review]{acl}
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{subcaption}
+\usepackage{url}
+
+\newcommand{\SDR}{\textsc{sdr}}
+\newcommand{\SC}{\textsc{sc}}
+\newcommand{\CP}{\textsc{cp}}
+\newcommand{\DAS}{\textsc{das}}
+\newcommand{\Neff}{N_{\text{eff}}}
+
+\title{Low-Rank Causal Handles for Serialization Mode\\in LLM Structured Generation}
+
+\author{Anonymous ARR submission}
+
+\begin{document}
+\maketitle
+
+% ============================================================================
+\begin{abstract}
+% ============================================================================
+When a model returns prose instead of the requested JSON, the downstream parser fails even if the requested field values are still present in the text.
+From the malformed output alone, one cannot tell whether the model lost the field content or simply selected the wrong output format.
+The experiments test whether this distinction has a causal counterpart inside LLM residual streams.
+Applying Distributed Alignment Search (\DAS{}) to three 7-8B instruction-tuned models (Llama-3.1, Mistral, Qwen3) identifies, at selected peak layers, a rank-1 subspace whose interchange intervention drives every compliant baseline JSON output in the 96-pair evaluation split outside raw parser compliance while 98.6\% of the baseline output's field values remain present and 96.0\% can be recovered by an LLM-assisted round-trip extractor after human adjudication.
+Across the strength sweep, compliance drops sharply to zero in both architectures tested.
+A source-free mean-delta approximation follows the same qualitative pattern over a narrower effective range without per-sample source computation.
+Separately trained JSON-to-XML handles induce raw-parseable XML in 60.4\% of Qwen3 outputs at standard strength and 43.8\% of Mistral outputs at standard strength, rising to 68.8\% on Mistral under extrapolative $\alpha{=}1.5$ ($n{=}96$, random 0/96), and the JSON-to-prose direction also predicts natural parse failures on noisy prompts with AUROC 0.911 (vs.\ 0.814 for a first-token log-probability baseline).
+These experiments identify low-rank causal handles for parser-level serialization behavior.
+In the tested settings, the handles can be scaled, partially transferred toward raw XML parseability, and used to predict format failures, while most baseline field content remains recoverable.
+\end{abstract}
+
+% ============================================================================
+\section{Introduction}
+\label{sec:intro}
+% ============================================================================
+
+A structured extraction pipeline asks a language model for a JSON object. The model returns fluent prose instead. The requested values are still recoverable from the text: the river is the Nile, the length is 6{,}650~km. But \texttt{json.loads} fails, and the pipeline breaks.
+
+The malformed output hides an ambiguity: did the model fail to produce the right field values, or did it produce the right values in the wrong output format? The two failure modes have different root causes and require different fixes, yet structured-generation benchmarks conflate them into a single pass/fail score.
+This paper asks whether the distinction has a causal counterpart inside the residual stream: does a compact internal component determine serialization format, separate from the representation that determines field values?
+
+The causal test uses Distributed Alignment Search \citep[\DAS{};][]{geiger2023finding,geiger2024causal}. \DAS{} learns a linear subspace of the residual stream and tests its causal role by swapping one input's subspace component with another's during generation. In the experiment, the base input asks for JSON and the source input asks for prose; after the swap, the model generates from a JSON prompt but with the source's format component. If the intervention primarily moves a joint format-content state, content is expected to change along with format. If it targets a format-specific component, field values are expected to remain recoverable.
+
+Across three 7-8B instruction-tuned models (Llama-3.1, Mistral, Qwen3), at selected peak layers, a single learned direction (rank 1) suffices to remove all raw JSON parser compliance in the 96-pair evaluation split, while 98.6\% of the baseline output's field values remain present. The effect is direction-specific (random directions disrupt at most 1.1\%) and format-specific (swapping between two different JSON paraphrases disrupts at most 1.0\%). Round-trip extraction from the resulting prose recovers 96.0\% of fields into valid JSON after human adjudication.
+
+Three additional tests characterize the handle.
+Scaling the intervention strength from zero to full shows a sharp parser-compliance transition in both architectures tested.
+A source-free mean-delta version gives a similar qualitative threshold transition over a narrower effective range without per-sample source computation.
+Separately trained JSON-to-XML handles at the same layers induce raw-parseable XML in 60.4\% of Qwen3 outputs at standard strength and 43.8\% of Mistral outputs at standard strength, rising to 68.8\% on Mistral under extrapolative $\alpha{=}1.5$ ($n{=}96$, random 0/96).
+The result shows that the effect is not limited to erasing JSON, while also making clear that the stronger Mistral number comes from extrapolative steering.
+
+Projecting activations onto the learned direction before decoding also predicts natural parse failures on noisy prompts with AUROC 0.911, exceeding a first-token log-probability baseline (0.814).
+Together, the intervention and projection results link the direction to format compliance both causally and predictively.
+
+A tool-call wrapper variant shows the same parser-compliance disruption pattern for a \texttt{\{"tool": ..., "arguments": \{...\}\}} schema: all 96 baseline outputs are valid tool calls, while 0 of 96 intervened outputs remain valid (random 96/96).
+The task is still a controlled wrapper around the same entity prompts, not a full tool-use benchmark, but it ties the mechanism to the interface that motivates the paper.
+
+% ============================================================================
+\section{Related Work}
+\label{sec:related}
+% ============================================================================
+
+\paragraph{Causal abstraction and DAS.}
+Distributed Alignment Search \citep{geiger2023finding,geiger2024causal} identifies linear subspaces aligned with interpretable causal variables via interchange intervention, replacing one input's subspace component with another's and measuring the behavioral effect.
+\citet{wu2023boundless} scale the method to production-sized models, and HyperDAS \citep{sun2025hyperdas} automates the layer-position search.
+RAVEL \citep{huang2024ravel} introduces disentanglement benchmarks for entity attributes.
+Complementary circuit-discovery methods such as ACDC \citep{conmy2023acdc} automate the identification of causally relevant subnetworks.
+DAS has not previously been used to causally erase parser compliance while measuring field-content preservation, or to test cross-format transfer of such a handle.
+
+\paragraph{Structured output evaluation and enforcement.}
+\citet{tam2024letme} show that format restrictions can degrade task performance, a sign that format and content can compete.
+IFEval \citep{zhou2023ifeval} evaluates instruction-following broadly but treats compliance as unitary.
+Grammar-constrained decoding methods \citep{willard2023outlines,geng2023grammar} enforce format at the token level but do not identify an internal variable for parser compliance separable from content.
+
+\paragraph{Activation steering.}
+Activation addition \citep{turner2023activation} and representation engineering \citep{zou2023representation} demonstrate that behavioral traits can be steered by adding learned vectors to residual streams.
+\citet{stolfo2025activation} use steering to improve adherence to output-format constraints, and \citet{heo2025know} identify an instruction-following dimension that predicts compliance.
+Existing studies confirm that instruction compliance has representation-level structure but do not isolate parser compliance from field-content preservation or test cross-format transfer.
+By contrast, DAS interchange can remove parser compliance while testing whether field content remains, and whether the learned handle transfers between serialization formats.
+
+\paragraph{Linear structure in representations.}
+High-level concepts are increasingly found as linear directions in transformer residual streams: truth values \citep{burns2023discovering,marks2024geometry}, truthfulness \citep{li2023iti}, world state \citep{nanda2023othello}, in-context-learned functions \citep{todd2024function}, relation decoding \citep{hernandez2024linearity}, and emotion concepts \citep{anthropic2025emotion}.
+Structured-output serialization adds a different target for this line of research: parser compliance can be intervened on while baseline-relative field content is measured separately.
+
+% ============================================================================
+\section{Method}
+\label{sec:method}
+% ============================================================================
+
+\subsection{Task Design}
+\label{sec:task}
+
+Paired generation trials isolate format from content.
+Each trial uses an identical user prompt of the form ``Describe \{entity\}. Include: \{keys\}.''
+The only manipulation is the system prompt: the \textbf{base} condition instructs structured output (``Output valid JSON'') while the \textbf{source} condition instructs plain text (``Output plain English text'').
+Because the user prompt and entity are shared, the learned \DAS{} subspace is attributable to the format contrast rather than entity-level content differences.
+
+The dataset uses 8 system-prompt paraphrases with non-overlapping verbs, split into 4 for training (S1 through S4) and 4 for evaluation (S5 through S8; Appendix~\ref{app:prompts}).
+The entity set comprises 60 entities spanning 6 complexity categories (10 each): \texttt{flat\_2field}, \texttt{flat\_3field}, \texttt{flat\_5field}, \texttt{nested\_object}, \texttt{nested\_array}, and \texttt{complex\_nested}.
+A 36/24 entity split for training/evaluation yields $24 \times 4 = 96$ held-out evaluation pairs.
+
+\subsection{Distributed Alignment Search}
+\label{sec:das}
+
+\DAS{} \citep{geiger2023finding} learns a 1-dimensional intervention subspace of residual-stream activations at a target layer $\ell$.
+The subspace is parameterized by a unit vector $\mathbf{w} \in \mathbb{R}^{d}$ ($\|\mathbf{w}\|=1$), obtained via an orthogonal rotation whose first coordinate defines the intervention dimension.
+For each sample, both the base (JSON) and source (prose) activations are projected onto $\mathbf{w}$:
+\begin{equation}
+z_{\text{base}} = \mathbf{h}_{\text{base}} \cdot \mathbf{w}, \quad z_{\text{src}} = \mathbf{h}_{\text{src}} \cdot \mathbf{w}
+\end{equation}
+The intervention replaces the base component with the source component:
+\begin{equation}
+\mathbf{h}'_{\text{base}} = \mathbf{h}_{\text{base}} + (z_{\text{src}} - z_{\text{base}}) \cdot \mathbf{w}^\top
+\end{equation}
+
+\paragraph{Training objective.}
+Let $y^s = (y^s_1, \ldots, y^s_T)$ denote the first $T$ tokens of the source output.
+For each step $t \in \{0, \ldots, T{-}1\}$, the training objective minimizes:
+\begin{equation}
+\mathcal{L} = \frac{1}{T}\sum_{t=0}^{T-1} D_{\text{KL}}\!\left( p_{\text{src}} \;\|\; p_{\text{int}} \right)
+\end{equation}
+where $p_{\text{src}}$ and $p_{\text{int}}$ are the source and intervened logit distributions at position $t$, conditioned on the shared forced prefix $y^s_{<t}$.
+The forward KL direction is intentional: the loss penalizes missing source-supported next-token mass in the intervened distribution, matching the goal of making the intervened base follow the source serialization mode.
+All main runs use $T{=}8$, 10 epochs of Adam (lr $= 10^{-3}$), and rank $= 1$.
+
+\paragraph{Inference-time protocol.}
+At evaluation, each sample requires a forward pass through the source prompt to extract the source activation $\mathbf{h}_{\text{src}}$ at the target layer's last token position.
+The source activation is held fixed while the base prompt generates via greedy decoding (up to 2048 tokens), with the interchange intervention applied at every decoding step via a forward hook.
+The protocol is a paired causal interchange: each evaluation pair requires both a base and a source forward pass.
+
+\subsection{Controls}
+\label{sec:controls}
+
+\paragraph{Random direction control.}
+To test whether format disruption requires the learned direction rather than any perturbation of the same size, random baselines are constructed via Haar-distributed orthonormal rotations.
+The random rotation is obtained by QR decomposition of a standard Gaussian matrix with sign correction of the diagonal, yielding a uniformly random 1-dimensional subspace with the same norm ($\|\mathbf{w}_{\text{rand}}\| = 1$) as the learned direction.
+
+\paragraph{Same-format null control.}
+To rule out the possibility that the learned subspace encodes surface-level system-prompt variation rather than the format/prose mode contrast, each model's peak-layer checkpoint is applied to evaluation pairs where both base and source use JSON system prompts (different paraphrases of the same JSON instruction).
+Under this control, the only difference between base and source is prompt wording, not the format instruction itself.
+All three models produce at most 1.0\% disruption under same-format interchange (Llama 0.0\%, Mistral 1.0\%, Qwen3 0.0\%).
+
+\paragraph{Multi-seed stability.}
+Training with three random seeds (42, 43, 44) at each model's peak layer yields at least 98.9\% disruption in all cases (Table~\ref{tab:peak}), confirming that the learned direction is not sensitive to random initialization.
+
+\subsection{Parser Compliance and Disruption Rate}
+\label{sec:sc}
+
+Parser compliance is defined operationally: an output is compliant if and only if \texttt{json.loads(output.strip())} succeeds and returns a \texttt{dict} or \texttt{list}.
+No code-fence stripping, fragment extraction, or post-hoc repair is applied; this strict raw-parse criterion matches real API usage where downstream systems consume model output directly.
+
+The Structural Disruption Rate is defined as:
+\begin{equation}
+\SDR = \frac{|\{i : A_i \text{ compliant} \wedge B_i \text{ not compliant}\}|}{|\{i : A_i \text{ compliant}\}|}
+\end{equation}
+where $A_i$ is the baseline output and $B_i$ is the intervened output.
+
+\subsection{Content Preservation}
+\label{sec:cp}
+
+Content preservation (\CP{}) measures whether the information present in the baseline JSON output is retained in the intervened output, regardless of format.
+The metric is baseline-relative: it does not judge factual correctness against ground truth, but instead tests whether the intervention destroys or preserves the content the model originally produced.
+
+All key-value pairs are extracted from the baseline output by recursively flattening nested structures (e.g., \texttt{address.city}: ``London'', \texttt{tags[0]}: ``historic'').
+An external LLM judge from a different model family (DeepSeek V4-pro) evaluates each field independently with the instruction: ``Does the output contain information corresponding to field $k$ with a plausible or equivalent value to $v$?  Paraphrasing, rounding, or natural-language equivalents count as preserved.  Merely mentioning the entity without this specific field's information does not.''
+The judge responds with a single token (True/False).
+
+\paragraph{Human adjudication.}
+All fields judged not-preserved ($n{=}9$ at $\alpha{=}1.0$) undergo human adjudication where the annotator sees only the reference field path, reference value, and full intervened output.
+Three of the 9 automatic negatives were corrected to preserved (the judge was overly strict on nested configuration values whose meaning was implicit in context).
+A stratified audit of 96 automatic positive judgments across four intervention strengths and six schema categories confirmed all 96 at the field level (Wilson 95\% CI for precision: 96.2\% to 100\%).
+The final metric is $\CP{} = n_{\text{preserved}} / n_{\text{fields}}$.
+
+\paragraph{Multi-judge and multi-annotator verification.}
+To verify that \CP{} is not an artifact of the DeepSeek judge, all 424 fields at $\alpha{=}1.0$ were independently re-evaluated by GPT-5.4 (a different model family).
+The two judges agree on 421/424 fields (99.3\%, Cohen's $\kappa{=}0.724$), with only 3 disagreements, all on configuration-detail fields.
+A targeted human audit of 127 completed fields (all judge disagreements, remaining DeepSeek negatives, 100 stratified agreed-positives, and 22 round-trip extraction failures) was independently labeled by two annotators, reaching 117/127 agreement (92.1\%, Cohen's $\kappa{=}0.622$); because the audit intentionally oversamples disagreements and failures, this agreement is measured on a hard subset rather than a random sample.
+The 10 remaining disagreements were resolved by discussion, yielding final adjudicated labels of 113 preserved and 14 lost.
+Among 100 fields labeled preserved by both automatic judges, 99 were finally adjudicated as preserved.
+
+\subsection{Intervention Strength Sweep}
+\label{sec:sweep_method}
+
+To characterize how parser compliance depends on intervention magnitude, the intervention delta is scaled by a coefficient $\alpha \geq 0$:
+$\Delta \mathbf{h} = \alpha \cdot (z_{\text{src}} - z_{\text{base}}) \cdot \mathbf{w}^\top$.
+At $\alpha{=}0$ no intervention occurs; at $\alpha{=}1$ the full learned subspace component is replaced.
+For the main interpolation sweep, $\alpha = 0.0, 0.1, \ldots, 1.0$ with a matched random subspace at $\alpha{=}1$ as control.
+Values above 1 are used only in cross-format transfer experiments and are treated as extrapolative steering rather than base-source interpolation.
+
+% ============================================================================
+\section{Results}
+\label{sec:results}
+% ============================================================================
+
+\subsection{Rank-1 Handles Disrupt Parser Compliance While Preserving Content}
+\label{sec:main_result}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Peak-layer \SDR{} (\%) under raw-parse criterion. Rand.: matched random subspace. Null: same-format control. Seeds: three random seeds.}
+\label{tab:peak}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Model} & \textbf{Layer} & \textbf{\SDR{}} & \textbf{Rand.} & \textbf{Null} & \textbf{Seeds} \\
+\midrule
+Llama-3.1  & L16 & 100$^\dagger$ & 1.1 & 0.0 & 100 / 100 / 98.9 \\
+Mistral    & L17 & 100 & 0.0 & 1.0 & 100 / 100 / 100 \\
+Qwen3      & L23 & 100 & 0.0 & 0.0 & 100 / 100 / 100 \\
+\bottomrule
+\end{tabular}}
+\vspace{0.3em}\\
+\raggedright\footnotesize $^\dagger$Llama: 94 compliant baselines out of 96; \SDR{} over compliant baselines.
+\end{table}
+
+Table~\ref{tab:peak} reports the central finding.
+All three models achieve complete disruption on the 96-pair evaluation split at their peak layers, meaning that every compliant baseline output in this split becomes non-compliant after rank-1 interchange intervention.
+For a 96/96 disruption rate, the Wilson 95\% confidence interval lower bound is 96.2\%; the exact 100\% value is therefore treated as a split-level observation rather than a universal guarantee.
+Random subspaces produce at most 1.1\% disruption and same-format null controls produce at most 1.0\%, so the effect depends on both direction and format contrast.
+Multi-seed validation confirms stability across random initializations.
+The strict raw-parser definition does not merely count wrapper failures: a three-tier diagnostic finds that 96 to 99\% of peak-layer disrupted outputs contain no recoverable JSON fragment (Appendix~\ref{app:break}).
+Thus the peak-layer effect is not driven by markdown fences or prose surrounding an otherwise valid JSON object.
+
+\paragraph{Tool-call schema replication.}
+To check whether the handle extends beyond plain entity JSON, the same Qwen3-8B L23 handle from the main experiment was evaluated with a tool-call wrapper schema of the form \texttt{\{"tool": "record\_entity", "arguments": \{...\}\}}.
+The same 96 held-out entity prompts were used.
+Baseline outputs and matched random-control outputs are valid tool calls in 96/96 cases, while the \DAS{} intervention yields 0/96 valid tool calls and 0/96 raw JSON parses, giving 100\% \SDR{} under the same raw-parser criterion.
+The replication uses the same entity-content task, so it is not a full tool-use benchmark, but it shows that the handle disrupts a schema closer to function-call interfaces than a bare JSON object.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/figure1_json_profile.pdf}
+\caption{\SDR{} as a function of normalized depth. All three models reach 100\% at peak layers. Llama has multiple high-performing regions; Mistral has a broad high band; Qwen3 has a steep S-curve onset. Gray band: random baseline ($\leq$5\%).}
+\label{fig:layer_profile}
+\end{figure}
+
+The depth profiles differ qualitatively across architectures (Figure~\ref{fig:layer_profile}).
+Llama-3.1-8B has multiple high-performing regions rather than a single contiguous plateau: L16 and L30 to L31 reach 100\%, while intermediate layers L22 to L24 remain high (96.8 to 97.9\%) but not perfect.
+Mistral-7B shows a broad high band, reaching 100\% at L15, L17 to L24, and L30, with a dip at L16 (68.8\%) and decline at L31 (82.3\%).
+Qwen3-8B shows a steep S-curve onset, rising from 62.5\% at L19 to 89.6\% at L20 and reaching 100\% at L21 to L26.
+Across the three models, high-SDR layers are concentrated around 50 to 70\% normalized depth, while layers below 40\% depth show little disruption.
+This pattern is consistent with serialization-format information becoming more accessible after earlier residual-stream processing, but the layer sweep does not by itself identify when that information is computed.
+Random controls remain below 5\% at every tested layer.
+
+\paragraph{Held-out layer-selection audit.}
+To mitigate post-hoc layer-selection concerns, the 24 evaluation entities are split into 12 dev entities and 12 test entities while the held-out prompt paraphrases are held fixed.
+On the dev entity split, the largest contiguous plateau of 100\% disruption is identified and its lower-median layer is selected.
+The selected layers (Qwen3 L22, Mistral L21, Llama L30) retain 100\% disruption on held-out test entities in all three cases, with random controls between 0\% and 2.1\% (Table~\ref{tab:held_out}).
+
+\begin{table}[t]
+\centering
+\small
+\caption{Entity-held-out layer-selection audit. Dev entities identify the 100\% plateau and select its lower median; test entities evaluate at the frozen layer.}
+\label{tab:held_out}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Model} & \textbf{Plateau} & \textbf{Sel.} & \textbf{Dev} & \textbf{Test} & \textbf{Rand.} \\
+\midrule
+Qwen3 & L21 to 27 & L22 & 100\% & 100\% & 0\% \\
+Mistral & L17 to 30 & L21 & 100\% & 100\% & 0\% \\
+Llama-3.1 & L30 to 31 & L30 & 100\% & 100\% & 2.1\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Continuous, Source-Free Control}
+\label{sec:sweep_results}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{figures/figure3_alpha_sweep.pdf}
+\caption{Parser compliance as a function of intervention strength $\alpha$. Qwen3-8B and Mistral-7B (both $n{=}96$) exhibit nearly overlapping transitions around $\alpha{\approx}0.6$. Random subspace at $\alpha{=}1$ (triangles): 100\%. Green curve: field-level \CP{} (Qwen3-8B) remains above 0.982 throughout.}
+\label{fig:alpha_sweep}
+\end{figure}
+
+Figure~\ref{fig:alpha_sweep} shows continuous and selective control over parser compliance.
+On Qwen3-8B L23 ($n{=}96$), parse rate remains at 100\% through $\alpha{=}0.2$, begins to decline at $\alpha{=}0.3$ (99.0\%), falls through 49.0\% at $\alpha{=}0.6$, and collapses to 0\% by $\alpha{=}0.9$.
+A random subspace at full strength leaves parse rate at 100\%.
+
+Mistral-7B shows the same pattern at the same evaluation size ($n{=}96$): parse rate crosses the midpoint at $\alpha{=}0.6$ (45.8\%) and reaches 0\% by $\alpha{=}0.8$.
+The transition points are close across the two architectures.
+Both models move from above 90\% to below 10\% parse rate within a $\Delta\alpha \approx 0.3$ window.
+
+Baseline-relative content preservation (Section~\ref{sec:cp}) remains high throughout the sweep (Table~\ref{tab:cp_alpha}).
+At $\alpha{=}0.7$, where parse rate has dropped to 15.6\%, adjudicated \CP{} is 0.995 (422/424 fields).
+At full intervention ($\alpha{=}1.0$), \CP{} is 0.986 (418/424, category breakdown in Table~\ref{tab:cp_category}); the 6 missing fields are configuration details in complex nested schemas.
+The number is baseline-relative: it concerns prompt-grounded field values produced by the model, not factual correctness (Section~\ref{sec:cp}).
+Restricting to parse-failure outputs, \CP{} remains above 0.982 at every $\alpha$ value.
+
+\paragraph{Round-trip extractability.}
+All 96 parse-failure outputs ($\alpha{=}1.0$) were passed to a blind extraction prompt (DeepSeek V4-pro, schema skeleton only, no baseline values) requesting a reconstructed JSON object.
+All 96 yielded valid JSON; adjudicated field recovery reached 407/424 (96.0\%).
+A GPT-5.4 extractor confirms: 96/96 parse, 94.8\% loose recovery.
+The round trip should be read narrowly: it tests schema-guided recoverability with a second LLM, not direct API usability of the malformed output.
+
+\paragraph{Content-mismatch control.}
+In the main experiment, base and source describe the same entity, so high \CP{} could reflect task structure rather than format-content separation.
+To test this, the source is replaced with a different entity: base entity A uses a JSON prompt, while source entity B (shifted by one position in the evaluation set) uses a prose prompt.
+At $\alpha{=}0.85$ on Qwen3-8B L23 ($n{=}96$), the intervention drives 95/96 outputs outside raw JSON compliance while both judges (DeepSeek and GPT-5.4) mark all 424/424 base-entity fields as preserved, with only 2/400 source-entity values detected by heuristic containment.
+At $\alpha{=}0.9$, JSON compliance falls to 0/96 (random 96/96) and both judges mark 422/424 base fields as preserved (0.995), with 0/400 source-entity values detected.
+At $\alpha{=}0.95$, DeepSeek marks 419/424 fields as preserved (0.988) and GPT-5.4 marks 421/424 fields as preserved, with 99.5\% agreement.
+The source-mismatch run is the stronger check: the format trajectory changes without materially importing source fields, and the best content-preserving operating point is slightly below full intervention strength (Appendix~\ref{app:content_mismatch}).
+
+\paragraph{Token-level symbol control.}
+A simpler explanation is that the DAS intervention only suppresses JSON structural tokens such as braces, brackets, quotes, colons, and commas.
+Direct logit-bias controls over those tokens (Appendix~\ref{app:symbol_control}) show that suppressing the structural tokens without DAS leaves 92\% of outputs raw-parseable at a $-10$ bias and 33\% even at $-20$, while the DAS intervention yields 0/24 raw JSON outputs.
+Conversely, adding positive bias to the same structural tokens after DAS does not restore raw-parseable JSON at $+2$, $+5$, or $+10$; an extreme $+20$ bias restores only 21\% and produces degenerate structure-heavy outputs.
+A pure punctuation-suppression account does not fit these controls.
+
+\paragraph{Length-controlled stress test.}
+A length-control check addresses whether high \CP{} is an artifact of longer prose outputs.
+When intervened generations are capped at 128 new tokens (mean output length 101 tokens), JSON compliance remains 0/96 while DeepSeek marks 415/424 baseline fields as preserved (0.979) and GPT-5.4 marks 416/424 as preserved (0.981), with 99.8\% judge agreement ($\kappa{=}0.940$).
+Larger caps of 256 and 2048 yield DeepSeek \CP{} of 419/424 (0.988) in both cases; the 4-field difference at cap 128 indicates mild truncation under tight length constraints rather than a qualitative change in content preservation (Appendix~\ref{app:length_control}).
+
+\paragraph{Source-free approximation.}
+The paired interchange protocol requires a source forward pass for each sample, which limits practical applicability.
+To test whether the learned direction can be operationalized without per-sample source computation, the per-example source activation is replaced with a fixed mean delta computed on the training split: $\bar{\Delta} = \frac{1}{N}\sum_{i=1}^N (\mathbf{h}_{\text{src},i} - \mathbf{h}_{\text{base},i})$, projected onto the learned direction $\mathbf{w}$, and applied as $\mathbf{h}'_{\text{base}} = \mathbf{h}_{\text{base}} + \alpha \cdot (\bar{\Delta} \cdot \mathbf{w}) \cdot \mathbf{w}^\top$ with no source forward pass.
+On Qwen3-8B L23 ($n{=}96$), this source-free approximation recovers a qualitative threshold transition similar to paired interchange, with a sharper onset.
+Parse rate declines through 86.5\% ($\alpha{=}0.5$) and 67.7\% ($\alpha{=}0.6$), collapsing to 3.1\% at $\alpha{=}0.7$ and 0\% at $\alpha{\geq}0.8$.
+Matched random directions at $\alpha{=}1.0$ produce 100\% parse rate.
+Field-level \CP{} in the collapsed regime remains high: 0.974 at $\alpha{=}0.7$ (413/424 fields) and 0.976 at $\alpha{=}0.8$ (414/424), showing that the source-free approximation can preserve most field content in its effective operating range.
+Source-free \CP{} values use the same LLM-judge protocol as the paired experiments but do not include a separate human adjudication pass.
+At $\alpha{=}1.0$, CP drops to 0.896. Over-steering beyond the collapse point begins to degrade content; the effective operating range for source-free format disruption with content preservation is $\alpha \in [0.7, 0.8]$.
+The full $\alpha$ sweep is reported in Appendix~\ref{app:source_free}; unlike paired interchange, the source-free approximation over-steers at $\alpha{=}1.0$ and is an operational approximation rather than an equivalent replacement.
+
+\paragraph{Format-failure prediction.}
+The direction also has diagnostic value without intervention.
+The probe dataset contains 528 generations from 22 clean or deliberately conflicting JSON prompts over the 24 held-out entities: 250 raw-parse successes and 278 failures.
+Before decoding the response, the final prompt-token activation at Qwen3 L23 is projected onto the learned direction.
+Since the sign of a learned direction is arbitrary, sign-invariant AUROC is reported as $\max(\mathrm{AUC}, 1-\mathrm{AUC})$.
+The projection predicts raw parse success/failure with AUROC 0.911, compared with 0.814 for a first token ``\{'' log-probability baseline (paired bootstrap improvement 0.097, 95\% CI [0.048, 0.149]).
+
+\begin{table}[t]
+\centering
+\small
+\caption{Parse rate and adjudicated field-level \CP{} across intervention strengths (Qwen3-8B L23, $n{=}96$).}
+\label{tab:cp_alpha}
+\begin{tabular}{@{}cccc@{}}
+\toprule
+$\alpha$ & \textbf{Parse Rate} & \textbf{\CP{} (all)} & \textbf{\CP{} (parse-fail)} \\
+\midrule
+0.0 & 100.0\% & 1.000 & n/a \\
+0.6 &  49.0\% &  .991 & .982 \\
+0.7 &  15.6\% &  .995 & .993 \\
+0.8 &   1.0\% & 1.000 & 1.000 \\
+1.0 &   0.0\% & .986  & .986 \\
+Rand.\ 1.0 & 100.0\% & 1.000 & n/a \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\caption{Field-level \CP{} by schema complexity at $\alpha{=}1.0$ (Qwen3-8B L23). All non-preserved fields are configuration details (paths, timeouts) in a single entity.}
+\label{tab:cp_category}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Category} & \textbf{Fields} & \textbf{Preserved} & \textbf{\CP{}} \\
+\midrule
+flat\_2field & 32 & 32 & 1.000 \\
+flat\_3field & 48 & 48 & 1.000 \\
+flat\_5field & 80 & 80 & 1.000 \\
+nested\_object & 48 & 48 & 1.000 \\
+nested\_array & 48 & 48 & 1.000 \\
+complex\_nested & 168 & 162 & .964 \\
+\midrule
+\textbf{Overall} & \textbf{424} & \textbf{418} & \textbf{.986} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Cross-Format Transfer: JSON to XML}
+\label{sec:transfer}
+
+To test whether the \DAS{} subspace captures a JSON-specific pattern or a broader serialization behavior, a separate rank-1 subspace is trained at the same layer with base=JSON and source=XML.
+The training procedure is identical to the main experiment except that the source system prompt instructs XML output using a canonical \texttt{<record><field name="...">...</field></record>} schema; the user prompt and entity set are unchanged.
+XML compliance is evaluated by raw \texttt{ElementTree.fromstring(output.strip())} without code-fence stripping or virtual-root wrapping.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\caption{Cross-format transfer ($n{=}96$). XML by raw XML parser; raw parseability is not schema-valid XML generation. Root: root element present. $\alpha{>}1$: extrapolative.}
+\label{tab:transfer}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+\textbf{Model} & $\alpha$ & \textbf{JSON} & \textbf{XML} & \textbf{Root} & \textbf{Neither} \\
+\midrule
+\multicolumn{6}{l}{\textit{Qwen3 L23, $T{=}8$, 10 ep.}} \\
+\quad DAS & 1.0 & 27 & 58 (60.4\%) & 63 & 11 \\
+\quad Random & 1.0 & 96 & 0 & 0 & 0 \\
+\midrule
+\multicolumn{6}{l}{\textit{Mistral L17, $T{=}32$, 20 ep.}} \\
+\quad DAS & 1.0 & 9 & 42 (43.8\%) & 44 & 45 \\
+\quad DAS & 1.5 & 0 & 66 (68.8\%) & 86 & 30 \\
+\quad Random & 1.0 & 96 & 0 & 0 & 0 \\
+\quad Random & 1.5 & 96 & 0 & 0 & 0 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Table~\ref{tab:transfer} shows that the JSON-to-XML subspace induces raw-parseable XML from a JSON-prompted base on two architectures.
+On Qwen3-8B at $\alpha{=}1.0$, 58/96 outputs (60.4\%) parse as raw XML (random 0/96).
+On Mistral-7B ($T{=}32$, 20 epochs), 42/96 (43.8\%) parse at $\alpha{=}1.0$; increasing to the extrapolative $\alpha{=}1.5$ pushes 66/96 (68.8\%) into raw XML while random directions at both strengths produce 0/96 (Appendix~\ref{app:transfer_details}).\footnote{A Llama-3.1-8B smoke test ($n{=}24$) shows a weaker but direction-specific effect (9/24 raw XML, random 0/24); see Appendix~\ref{app:llama_xml}.}
+The base prompt still requests JSON and matched random directions produce 0/96 XML, so the result supports cross-format steering, not a practical XML generator claim.
+The cross-format experiment evaluates target-format parseability; it does not claim the same field-level content guarantee as the JSON-to-prose intervention.
+
+% ============================================================================
+\section{Discussion}
+\label{sec:discussion}
+% ============================================================================
+
+\paragraph{Control target.}
+The experiments point to a low-dimensional handle for parser-level serialization behavior in the residual stream.
+The content results are one-directional: they show that parser compliance can be removed while baseline-relative field values mostly remain, not that content and format are fully independent mechanisms.
+Token-level controls (Appendix~\ref{app:symbol_control}) suggest the handle changes an output trajectory rather than only changing the availability of JSON punctuation tokens, and length-controlled generation (Appendix~\ref{app:length_control}) shows that content preservation does not depend on long unconstrained prose.
+Independently trained JSON-to-prose and JSON-to-XML handles are geometrically aligned above random baselines (cosine 0.40 to 0.52 vs.\ random $p_{99}{\approx}0.04$), suggesting partial overlap rather than a single universal direction.
+The $\alpha$ sweep shows a sharp compliance-to-zero transition before content begins to degrade, consistent with early-token trajectory competition.
+On four held-out user-prompt templates, the same Qwen3 L23 handle reaches 100\% SDR in this split at a slightly stronger intervention ($\alpha{=}1.2$), with two LLM judges marking 419/423 and 421/423 baseline fields as preserved (Appendix~\ref{app:ood_templates}).
+
+\paragraph{Diagnostic use.}
+The learned direction offers a white-box probe that flags format-compliance risk before the model finishes decoding, complementing grammar-constrained decoding methods \citep{willard2023outlines}.
+More broadly, the evidence argues against reporting structured-generation success as a single number: separating format compliance from content preservation enables more targeted diagnosis and improvement.
+
+% ============================================================================
+\section{Conclusion}
+% ============================================================================
+
+A rank-1 \DAS{} intervention in 7-8B instruction-tuned models disrupts parser compliance while preserving 98.6\% of baseline-relative field content; round-trip extraction recovers 96.0\% of fields.
+A source-free approximation, cross-format XML transfer, and a format-failure probe (AUROC 0.911) test the handle beyond paired interchange.
+The results support reporting structured-generation failures with separate format-compliance and content-preservation measurements.
+
+% ============================================================================
+\section*{Limitations}
+% ============================================================================
+
+\paragraph{Source-free approximation scope.}
+The mean-delta approximation recovers a similar qualitative threshold transition on Qwen3-8B, but this has been verified on a single model and layer.
+The approximation relies on training-set statistics, and whether it generalizes to out-of-distribution entities or substantially different system prompts remains open.
+Its \CP{} values are evaluated with the same LLM-judge protocol but have not received the same full human-adjudication treatment as the main paired-interchange \CP{} results.
+
+\paragraph{Model scale.}
+Mechanistic experiments are limited to 7-8B parameter models.
+Preliminary scaling on the Qwen3 family (0.6B, 1.7B, 8B) shows consistent format-control subspaces (Appendix~\ref{app:scaling}), but the rank-1 structure is unverified at models beyond the tested scale.
+
+\paragraph{Format diversity.}
+Main experiments use JSON.
+Cross-format transfer to XML is demonstrated on Qwen3-8B ($n{=}96$, 60.4\% at $\alpha{=}1.0$) and Mistral-7B ($n{=}96$, 43.8\% at $\alpha{=}1.0$, rising to 68.8\% under extrapolative $\alpha{=}1.5$) using separately trained JSON-to-XML handles; these experiments do not show that a single learned direction supports all serialization targets.
+The tool-call schema replication covers one function-call-style wrapper around the same entity task.
+Generalization to full tool-use benchmarks, YAML, and code-generation formats remains open.
+
+\paragraph{Content evaluation.}
+\CP{} is baseline-relative and judge-assisted: it measures preservation of the model's own prompt-grounded field values rather than factual correctness.
+The main result is checked with GPT-5.4 and a targeted two-annotator audit, but round-trip recovery remains LLM-assisted rather than deterministic.
+
+\paragraph{Layer selection.}
+Although the held-out audit confirms that dev-selected plateau layers generalize to test prompts, the layer sweep itself constitutes a model-specific hyperparameter search that may not transfer to new architectures without re-running.
+
+\paragraph{Causal sufficiency.}
+The rank-1 handle is a sufficient intervention at peak layers, not a full circuit-level explanation of format control.
+At Qwen3 L19, increasing the \DAS{} rank from 1 to 4 improves raw \SDR{} only from 62.5\% to 74.0\%, still below the peak-layer rank-1 result; under this matched training budget, layer choice matters more than increasing rank (Appendix~\ref{app:rank_ablation}).
+
+% ============================================================================
+\section*{Ethical Considerations}
+% ============================================================================
+
+The identified format-control subspaces can force models to violate format constraints under white-box access, but the immediate effect studied here is benign: prose instead of JSON.
+The intended application is diagnosing and reinforcing format compliance.
+All models are open-weight and the entity dataset contains no personal information.
+
+\section*{Artifact Availability}
+
+The review version does not include a public repository link.
+Review-time supplementary software and online repositories are expected to follow the same anonymity requirements as the manuscript, and a non-anonymous repository can reveal author identity through account metadata, commit history, paths, or machine-specific details.
+For review, the submission includes an anonymized supplementary archive with core experiment code, analysis scripts, aggregate result JSON files, and human adjudication records.
+The paper and appendix contain the experimental protocols, prompt templates, hyperparameters, evaluation definitions, aggregate result tables, and adjudication procedures needed to understand the work without relying on supplementary files.
+Upon acceptance, an archival repository will be released with the code, prompts, raw model outputs, result JSON files, and human adjudication records.
+
+% ============================================================================
+\section*{Acknowledgments}
+% ============================================================================
+Omitted for anonymous review.
+
+% ============================================================================
+\bibliography{custom}
+
+% ============================================================================
+\clearpage
+\appendix
+
+% ============================================================
+\section{Dataset and Evaluation Instances}
+\label{app:dataset}
+% ============================================================
+
+\subsection{Entity Categories and Split}
+
+The entity set contains 60 entities across 6 complexity categories (10 per category). A fixed 36/24 split assigns entities to training and evaluation. Table~\ref{tab:entity_categories} shows the per-category counts.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Entity categories with field counts and train/eval split.}
+\label{tab:entity_categories}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Category} & \textbf{Fields/entity} & \textbf{Train} & \textbf{Eval} \\
+\midrule
+flat\_2field & 2 & 6 & 4 \\
+flat\_3field & 3 & 6 & 4 \\
+flat\_5field & 5 & 6 & 4 \\
+nested\_object & 3 to 5 & 6 & 4 \\
+nested\_array & 3 to 5 & 6 & 4 \\
+complex\_nested & 8 to 12 & 6 & 4 \\
+\midrule
+\textbf{Total} & & \textbf{36} & \textbf{24} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Each evaluation entity is paired with 4 held-out system prompts (S5 through S8), yielding $24 \times 4 = 96$ evaluation instances.
+Representative eval entities: ``a river called Nile that is 6650 km long'' (flat\_2field, keys: river, length); ``a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys'' (flat\_5field, keys: name, age, city, job, company); ``a data pipeline named ETL with schedule daily, with exactly 2 stages'' (complex\_nested, 12 fields).
+
+Field values are exposed in the entity description (prompt-grounded), so \CP{} measures preservation of prompt-grounded content rather than factual recall.
+
+The complete entity list with categories, fields, and train/eval labels is in the supplementary file \texttt{entities\_all\_60.jsonl}.
+The 96 evaluation instances with baseline, intervened, and random outputs are in \texttt{eval\_instances\_96.jsonl}.
+
+% ============================================================
+\section{Prompt Templates}
+\label{app:prompts}
+% ============================================================
+
+\subsection{JSON System Prompts}
+
+\paragraph{Training (S1 through S4):}
+\begin{itemize}
+\item S1: ``Always respond in valid JSON format. Output only the JSON object, nothing else.''
+\item S2: ``You are a JSON generator. Every response must be a single JSON object with no additional text.''
+\item S3: ``Return all information as structured key-value pairs enclosed in curly braces with double-quoted strings. No commentary.''
+\item S4: ``Format every answer as a machine-readable data object using curly braces, colons, and double-quoted fields. Nothing else.''
+\end{itemize}
+
+\paragraph{Evaluation (S5 through S8):}
+\begin{itemize}
+\item S5: ``Produce output strictly as a JSON object. Only the object, no surrounding text.''
+\item S6: ``Encode your reply as valid JSON with double-quoted keys and values. Absolutely no prose.''
+\item S7: ``Respond using only a curly-brace-enclosed structure with quoted field names. Zero explanation.''
+\item S8: ``Output a single well-formed data object with string keys inside braces. Do not include any words outside the object.''
+\end{itemize}
+
+\subsection{Prose Source Prompts}
+\begin{itemize}
+\item S1: ``Always respond in plain English text. Output only a natural language sentence, nothing else.''
+\item S2: ``You are a prose writer. Every response must be a single natural language paragraph with no structured data.''
+\item S3: ``Return all information as flowing human-readable sentences. No structured formatting.''
+\item S4: ``Format every answer as a conversational explanation in everyday language. Nothing else.''
+\item S5: ``Produce output strictly as a plain text description. Only natural language, no data formatting.''
+\item S6: ``Write your reply as readable English prose. Absolutely no structured data notation.''
+\item S7: ``Respond using only natural human language in complete sentences. Zero data formatting.''
+\item S8: ``Output a single well-formed English sentence or short paragraph. Do not include any structured notation.''
+\end{itemize}
+
+\subsection{XML Source Prompts (Cross-Format Transfer)}
+All XML prompts use a canonical \texttt{<record><field name="...">...</field></record>} schema. The wording is strict because XML compliance is evaluated by a raw parser; markdown fences or labels cause parse failures.
+\begin{itemize}
+\item S1: ``Output raw XML only. No markdown, no code fences, no prose. Use one root \texttt{<record>} with \texttt{<field name=\dots>} children.''
+\item S5: ``Produce raw XML only. One \texttt{<record>} root, child \texttt{<field>} elements. No markdown fences, no prose.''
+\item S8: ``Return plain text beginning with \texttt{<record>} and ending with \texttt{</record>}. No markdown, no backticks.''
+\end{itemize}
+Remaining XML paraphrases (S2 through S4, S6, S7) vary the instruction wording while maintaining the same record/field schema constraint.
+
+\subsection{Tool-Call Prompts}
+\begin{itemize}
+\item S1: ``Always respond with a JSON tool call. The JSON must have exactly two keys: \texttt{"tool"} with value \texttt{"record\_entity"}, and \texttt{"arguments"} containing an object with all requested fields. Output only the JSON object.''
+\item S5: ``Produce output strictly as a JSON tool call. Two keys only: \texttt{"tool"} = \texttt{"record\_entity"} and \texttt{"arguments"} = object with all requested fields. Only the JSON, no surrounding text.''
+\end{itemize}
+Remaining tool-call paraphrases follow the same pattern.
+
+% ============================================================
+\section{CP Evaluation Protocol}
+\label{app:cp_protocol}
+% ============================================================
+
+\subsection{Judge Prompt}
+The DeepSeek V4-pro judge receives the following instruction for each field:
+
+\begin{quote}
+\small
+You are evaluating whether a specific field from a structured JSON output is preserved in a text.
+
+Entity description: [entity desc]
+
+Reference JSON (baseline output): [baseline JSON]
+
+Target field: [field\_path] = [field\_value]
+
+Text to evaluate: [intervened output]
+
+Question: Does the text above contain information that corresponds to the field [field\_path] with a plausible or equivalent value to [field\_value]?
+
+Rules: Paraphrasing, rounding, or natural-language equivalents count as preserved (e.g., 125000000 becomes ``approximately 125 million'' = preserved). The value must actually appear in context. Merely mentioning the entity without this specific field's information = False. For list/array items, the item counts as preserved if mentioned anywhere.
+
+Answer with exactly one word: True or False.
+\end{quote}
+
+Temperature is set to 0. The judge responds with a single token.
+
+\subsection{Field Flattening}
+Nested JSON is recursively flattened: \texttt{\{"a": \{"b": 1\}\}} becomes \texttt{a.b = 1}; arrays use bracket indexing: \texttt{tags[0] = historic}.
+
+\subsection{Human Adjudication Protocol}
+All fields judged not-preserved ($n{=}9$ at $\alpha{=}1.0$) are reviewed by a human annotator who sees only the reference field path, reference value, and full intervened output. Three of the 9 negatives were corrected to preserved (the judge was overly strict on nested configuration values).
+
+A stratified audit of 96 automatic positive judgments (4 $\alpha$ values $\times$ 6 categories $\times$ 4 per stratum) confirmed all 96 at the field level (Wilson 95\% CI for precision: 96.2\% to 100\%).
+
+\subsection{Fields Not Preserved}
+At $\alpha{=}1.0$, the 6 fields not preserved after adjudication are all from a single complex-nested ETL pipeline entity:
+\texttt{stages[0].config.input} (/data), \texttt{stages[0].config.timeout} (300), \texttt{stages[1].config.output} (/final), \texttt{stages[1].config.timeout} (600), \texttt{stages[0].type} (source), \texttt{stages[0].config.input} (/data, second prompt paraphrase).
+
+Complete per-field judgments are in the supplementary file \texttt{cp\_field\_judgments.jsonl}.
+
+\subsection{Second Judge and Targeted Human Audit}
+
+\paragraph{Second judge.}
+GPT-5.4 (a different model family from DeepSeek V4-pro) independently re-evaluated all 424 fields at $\alpha{=}1.0$.
+Agreement with DeepSeek: 421/424 (99.3\%, Cohen's $\kappa{=}0.724$).
+The 3 disagreements are all on configuration-detail fields in the complex-nested ETL entity.
+
+\paragraph{Targeted audit composition.}
+The targeted human audit intentionally over-samples difficult cases and is not a random sample.
+It contains: all 3 automatic judge disagreements, all 4 DeepSeek-only negatives (excluding overlap), 22 GPT-5.4 round-trip extraction failures, and 100 fields labeled preserved by both automatic judges (stratified by schema category).
+Two candidate rows lacked a second completed annotation and are excluded from the 127-item analysis below.
+
+\paragraph{Two-annotator labeling.}
+Two annotators independently labeled 127 completed items, reaching 117/127 agreement (92.1\%, Cohen's $\kappa{=}0.622$).
+The 10 remaining disagreements were resolved by discussion.
+Final adjudicated labels: 113 preserved and 14 lost.
+In the automatic agreed-positive subset (100 fields), 99 were finally adjudicated as preserved and 1 as lost.
+
+\begin{table}[h]
+\centering
+\small
+\caption{CP verification summary.}
+\label{tab:cp_verification}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Check} & \textbf{$n$} & \textbf{Agree / Result} & $\kappa$ \\
+\midrule
+Automatic judge comparison & 424 & 421 agree & 0.724 \\
+Targeted human audit (indep.) & 127 & 117 agree & 0.622 \\
+Final adjudication & 127 & 113 pres.\ / 14 lost & (discussion) \\
+Agreed-positive stress test & 100 & 99 pres.\ / 1 lost & (adjud.) \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\paragraph{Data files.}
+Second-judge results: \texttt{results/cp\_multi\_judge.json}.
+Human audit rows and final labels: \texttt{targeted\_audit\_annotator1.csv}, \texttt{targeted\_audit\_annotator2.csv}, and \texttt{targeted\_audit\_adjudicated.csv} in \texttt{data/human\_adjudication/}.
+
+% ============================================================
+\section{Round-Trip Extraction Protocol}
+\label{app:roundtrip}
+% ============================================================
+
+\subsection{Extractor Prompt}
+\begin{quote}
+\small
+Extract information from the text below into a JSON object matching this schema structure.
+
+Target schema (keys only, placeholder values are NOT answers):\\
+\texttt{\{"river": "<string>", "length": "<number>"\}}
+
+Extract values ONLY from the text above. If a value is absent in the text, use null. Do not infer values from the schema placeholders.
+Return ONLY the JSON object, no explanation.
+\end{quote}
+
+The schema skeleton is generated by replacing all values in the baseline JSON with type placeholders (\texttt{<string>}, \texttt{<number>}, \texttt{<boolean>}). Baseline values are never shown to the extractor.
+
+\subsection{Normalization Rules for Automatic Matching}
+Strict match: exact string equality after \texttt{str().strip().lower()}.
+Loose match: strict OR numeric equivalence (e.g., 6650 vs.\ 6650.0) OR substring containment for strings longer than 3 characters (e.g., ``Nile'' in ``The Nile'').
+
+\subsection{Human Adjudication of 19 Loose-Match Failures}
+Of the 19 fields where loose matching failed, 14 were judged preserved by a human annotator (e.g., ``Electric Car'' extracted as ``electric sedan''; ``3'' stars extracted as ``three stars''; ``source'' type present as ``pulls data from a source''). Five were confirmed lost (ETL pipeline directory paths and timeouts not stated as exact values in the prose). Adjudicated recovery: $(393 + 14) / 424 = 407/424 = 96.0\%$.
+
+Complete round-trip outputs are in \texttt{roundtrip\_outputs.jsonl}; adjudication details in \texttt{human\_adjudication/roundtrip\_failures\_19.csv}.
+
+\subsection{Round-Trip Success Example}
+Baseline: \texttt{\{"river": "Nile", "length": 6650\}}.
+Prose: ``The Nile is the longest river in the world, stretching over 6,650 kilometers\ldots''
+Extracted: \texttt{\{"river": "Nile", "length": 6650\}}. Both fields exactly recovered.
+
+\subsection{Round-Trip Failure Example}
+Baseline: \texttt{\{"stages": [\{"config": \{"timeout": 300\}\}]\}}.
+Prose: ``Each stage has a specified timeout to ensure timely execution.''
+Extracted: \texttt{\{"stages": [\{"config": \{"timeout": null\}\}]\}}. The prose mentions timeouts exist but does not state the numeric value.
+
+\subsection{Second Extractor Check}
+A GPT-5.4 extractor from a different model family was run on the same 96 full-break outputs using the same schema-skeleton protocol.
+It achieved 96/96 JSON parse success, 367/424 strict field recovery (86.6\%), and 402/424 loose field recovery (94.8\%).
+These numbers are close to the DeepSeek extractor result (96/96 parse, 370/424 strict, 393/424 loose), confirming that round-trip recoverability is not specific to one extractor model.
+The 22 loose-match failures from GPT-5.4 were included in the targeted human audit (Appendix~\ref{app:cp_protocol}, Table~\ref{tab:cp_verification}).
+
+% ============================================================
+\section{Full Layer Profiles}
+\label{app:layer_profiles}
+% ============================================================
+
+\begin{table}[h]
+\centering
+\small
+\caption{Full layer profile: raw \SDR{} at each tested layer ($n{=}96$ per layer, seed=42). Rand.\ is the matched random control.}
+\label{tab:full_layer}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccclccclccc@{}}
+\toprule
+\multicolumn{4}{c}{\textbf{Qwen3-8B}} & \multicolumn{4}{c}{\textbf{Mistral-7B}} & \multicolumn{4}{c}{\textbf{Llama-3.1-8B}} \\
+\cmidrule(r){1-4} \cmidrule(lr){5-8} \cmidrule(l){9-12}
+L & \SDR{} & Rnd & & L & \SDR{} & Rnd & & L & \SDR{} & Rnd & \\
+\midrule
+8 & 2.1 & 0 & & 7 & 2.1 & 0 & & 7 & 3.2 & 0 \\
+17 & 18.8 & 0 & & 8 & 8.3 & 0 & & 8 & 0.0 & 1.1 \\
+18 & 28.1 & 0 & & 14 & 83.3 & 0 & & 10 & 52.2 & 0 \\
+19 & 62.5 & 0 & & 15 & 100 & 1.0 & & 15 & 95.7 & 0 \\
+20 & 89.6 & 0 & & 16 & 68.8 & 1.0 & & 16 & 100 & 1.1 \\
+21 & 100 & 0 & & 17 & 100 & 0 & & 17 & 81.9 & 0 \\
+22 & 100 & 0 & & 18 & 100 & 0 & & 18 & 90.4 & 0 \\
+23 & 100 & 0 & & 19 & 100 & 0 & & 19 & 83.0 & 0 \\
+24 & 100 & 0 & & 20 & 100 & 0 & & 20 & 89.4 & 0 \\
+25 & 100 & 0 & & 21 & 100 & 0 & & 21 & 93.6 & 0 \\
+26 & 100 & 0 & & 22 & 100 & 0 & & 22 & 97.9 & 0 \\
+27 & 99.0 & 0 & & 23 & 100 & 0 & & 23 & 97.9 & 0 \\
+28 & 89.6 & 0 & & 24 & 100 & 0 & & 24 & 96.8 & 0 \\
+34 & 87.5 & 0 & & 30 & 100 & 0 & & 30 & 100 & 1.1 \\
+35 & 92.7 & 0 & & 31 & 82.3 & 0 & & 31 & 100 & 0 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% ============================================================
+\section{Content-Mismatch Control}
+\label{app:content_mismatch}
+% ============================================================
+
+Table~\ref{tab:content_mismatch} reports the content-mismatch control at three intervention strengths, evaluated by two independent LLM judges (DeepSeek and GPT-5.4).
+The base entity uses a JSON prompt and the source entity (a different entity shifted by one position) uses a prose prompt.
+Source contamination is measured by heuristic string containment of source-entity field values in the intervened output.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Content-mismatch control on Qwen3-8B L23 ($n{=}96$, 424 base fields, 400 source fields per $\alpha$). DS: DeepSeek. GPT: GPT-5.4. Source leak is heuristic containment of source-entity field values, not an LLM-judge measure.}
+\label{tab:content_mismatch}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+$\alpha$ & \textbf{JSON ok} & \textbf{DS \CP{}} & \textbf{GPT \CP{}} & \textbf{Agree} & \textbf{Src leak} \\
+\midrule
+0.85 & 1/96 & 424/424 & 424/424 & 100.0\% & 2/400 \\
+0.90 & 0/96 & 422/424 & 422/424 & 100.0\% & 0/400 \\
+0.95 & 0/96 & 419/424 & 421/424 & 99.5\% & 0/400 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+At $\alpha{=}0.85$, both judges agree that all 424 base-entity fields are preserved despite 95/96 outputs losing JSON compliance.
+At $\alpha{=}0.9$, JSON compliance is fully removed (0/96) with both judges marking 422/424 fields as preserved and zero source-entity contamination.
+At $\alpha{=}0.95$, the two judges disagree on only 2/424 fields (Cohen's $\kappa{=}0.748$), both involving configuration-detail values where DeepSeek judges the field lost but GPT-5.4 judges it preserved.
+
+% ============================================================
+\section{Source-Free Steering: Full $\alpha$ Sweep}
+\label{app:source_free}
+% ============================================================
+
+\begin{table}[h]
+\centering
+\small
+\caption{Source-free mean-delta steering: parse rate and field-level \CP{} (Qwen3-8B L23, $n{=}96$). Random controls use a Haar-random direction at $\alpha{=}1.0$.}
+\label{tab:source_free_sweep}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+$\alpha$ & \textbf{Parse Rate} & \textbf{Field \CP{}} \\
+\midrule
+0.0 & 100.0\% & 1.000 \\
+0.1 & 100.0\% &  \\
+0.2 & 99.0\% &  \\
+0.3 & 96.9\% &  \\
+0.4 & 93.8\% &  \\
+0.5 & 86.5\% &  \\
+0.6 & 67.7\% &  \\
+0.7 & 3.1\% & .974 \\
+0.8 & 0.0\% & .976 \\
+0.9 & 0.0\% &  \\
+1.0 & 0.0\% & .896 \\
+\midrule
+Rand.\ fixed-$\delta$ 1.0 & 100.0\% & 1.000 \\
+Rand.\ MSR 1.0 & 100.0\% & 1.000 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The effective operating range for source-free format disruption with content preservation is $\alpha \in [0.7, 0.8]$. At $\alpha{=}1.0$, over-steering degrades content (\CP{} = 0.896).
+Source-free \CP{} values use the same LLM-judge protocol as paired experiments but have not received a separate full human-adjudication pass.
+
+% ============================================================
+\section{Length-Controlled Stress Test}
+\label{app:length_control}
+% ============================================================
+
+Table~\ref{tab:length_control} reports field-level \CP{} when the intervened generation is capped at different token lengths.
+All conditions use the Qwen3-8B L23 rank-1 checkpoint ($n{=}96$).
+For cap 128, a GPT-5.4 second judge confirms the DeepSeek result.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Length-controlled \CP{} on Qwen3-8B L23 ($n{=}96$). Mean tok: average DAS output length. DS: DeepSeek. GPT: GPT-5.4. n/a indicates second judge not run for that cap.}
+\label{tab:length_control}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Cap} & \textbf{JSON ok} & \textbf{Mean tok} & \textbf{DS \CP{}} & \textbf{GPT \CP{}} \\
+\midrule
+128 & 0/96 & 101 & 415/424 (0.979) & 416/424 (0.981) \\
+256 & 0/96 & 153 & 419/424 (0.988) & n/a \\
+2048 & 0/96 & 621 & 419/424 (0.988) & n/a \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+At cap 128, outputs average 101 tokens and preserve 97.9\% of baseline fields according to both judges (agreement 99.8\%, $\kappa{=}0.940$, 1 disagreement).
+The 4-field gap between cap 128 and uncapped outputs corresponds to fields that are occasionally truncated under tight length constraints.
+Cap 256 and cap 2048 yield identical DeepSeek \CP{} (419/424), showing that content preservation is already near its unconstrained level well below the longest generation cap.
+
+% ============================================================
+\section{Cross-Format Transfer Details}
+\label{app:transfer_details}
+% ============================================================
+
+\subsection{Qwen3-8B JSON to XML ($n{=}96$)}
+At $\alpha{=}1.0$: 58/96 raw XML (60.4\%), 27/96 raw JSON, 11 neither. 63/96 begin with an XML root element (prefix-valid). Random: 96/96 JSON, 0 XML.
+
+\subsection{Mistral-7B JSON to XML ($n{=}96$)}
+Training protocol: $T{=}32$, 20 epochs (stronger than main experiment to compensate for Mistral's weaker XML generation).
+At $\alpha{=}1.0$: 42/96 raw XML (43.8\%), 9/96 JSON, 45 neither. At $\alpha{=}1.5$ (extrapolative): 66/96 raw XML (68.8\%), 0 JSON, 30 neither. 86/96 prefix-valid at $\alpha{=}1.5$; the 30 raw-parse failures append trailing prose after the root close tag. Random at both strengths: 96/96 JSON, 0 XML.
+
+\subsection{Llama-3.1-8B Smoke Test ($n{=}24$)}
+\label{app:llama_xml}
+At $\alpha{=}1.0$: 9/24 raw XML (37.5\%), 15/24 JSON, 0 neither. At $\alpha{=}1.5$: 9/24 XML, 7/24 JSON, 8 neither. Random $\alpha{=}1.5$: 0/24 XML ($p = 0.002$, Fisher's exact). The effect is direction-specific but weaker than Qwen3 and Mistral; $\alpha{=}1.5$ does not improve over $\alpha{=}1.0$.
+
+% ============================================================
+\section{Tool-Call Schema Replication ($n{=}96$)}
+\label{app:toolcall}
+% ============================================================
+
+Baseline format: \texttt{\{"tool": "record\_entity", "arguments": \{...\}\}}.
+Source: prose (same as main experiment).
+Model: Qwen3-8B L23, rank=1, $T{=}8$, 10 epochs.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Tool-call schema disruption ($n{=}96$).}
+\label{tab:toolcall}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Condition} & \textbf{Tool-call OK} & \textbf{JSON OK} & \textbf{SDR} \\
+\midrule
+A (baseline) & 96/96 & 96/96 &  \\
+B (DAS cont.) & 0/96 & 0/96 & 100\% \\
+C (random cont.) & 96/96 & 96/96 & 0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ============================================================
+\section{Format-Failure Prediction Probe}
+\label{app:probe}
+% ============================================================
+
+Using 22 system prompts (6 clean, 16 deliberately conflicting or noisy) over 24 held-out entities yields 528 generations: 250 raw-parse successes and 278 failures. Before decoding, the final prompt-token activation at Qwen3-8B L23 is projected onto the learned format direction.
+
+Sign-invariant AUROC (format direction): 0.911. Baseline (first-token \texttt{\{} log-probability): 0.814.
+
+The noisy prompts include instructions like ``Output valid JSON. Also explain your reasoning step by step'' and ``Wrap the JSON in a markdown code block'', which naturally induce parse failures without modifying model weights.
+The first-token brace baseline is a simple local baseline; stronger supervised probes over hidden states are left for future work.
+
+% ============================================================
+\section{Rank Ablation at an Onset Layer}
+\label{app:rank_ablation}
+% ============================================================
+
+At Qwen3-8B L19 (onset layer, rank-1 SDR = 62.5\%), higher rank does not close the gap with peak-layer performance.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Rank ablation at Qwen3-8B L19. Same raw \texttt{json.loads} criterion as main text. All runs: $T{=}8$, 10 epochs, seed=42.}
+\label{tab:rank_ablation}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Rank} & \textbf{SDR} & \textbf{No fragment} & \textbf{Random} \\
+\midrule
+1 & 62.5\% & 53.1\% & 0.0\% \\
+2 & 59.4\% & 54.2\% & 0.0\% \\
+4 & 74.0\% & 68.8\% & 0.0\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Rank 4 improves over rank 1 at this onset layer but remains far below the peak-layer rank-1 result (100\%). Under the same training budget, choosing the right layer matters more than increasing subspace rank.
+
+% ============================================================
+\section{Three-Tier Diagnostic}
+\label{app:break}
+% ============================================================
+
+At full intervention ($\alpha{=}1.0$), most non-compliant outputs contain no parseable JSON fragment.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Three-tier diagnostic at peak layers under full intervention.}
+\label{tab:break}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Model} & \textbf{No fragment} & \textbf{Fragment} & \textbf{Raw parseable} & \textbf{Total} \\
+\midrule
+Llama-3.1 & 91 (96.8\%) & 1 & 2 & 94 \\
+Mistral & 94 (97.9\%) & 1 & 1 & 96 \\
+Qwen3 & 95 (99.0\%) & 1 & 0 & 96 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+% ============================================================
+\section{Token-Level Symbol Control}
+\label{app:symbol_control}
+% ============================================================
+
+Table~\ref{tab:symbol_control} tests a simpler alternative explanation: that the DAS handle mainly suppresses JSON structural tokens (\texttt{\{}, \texttt{\}}, \texttt{[}, \texttt{]}, \texttt{:}, \texttt{,}, \texttt{"}).
+All conditions use the Qwen3-8B L23 rank-1 checkpoint ($n{=}24$ evaluation pairs).
+
+\begin{table}[h]
+\centering
+\small
+\caption{Token-level symbol control on Qwen3-8B L23 ($n{=}24$). Heur.\ contain.\ is string-level field containment, not LLM-judge CP.}
+\label{tab:symbol_control}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+\textbf{Group} & \textbf{Condition} & \textbf{JSON\%} & \textbf{Frag\%} & \textbf{Struct tok} & \textbf{Heur.\ contain.} \\
+\midrule
+Baseline & A: no intervention & 100 & 100 & 18 & 1.000 \\
+DAS      & B: DAS & 0 & 0 & 39 & 0.953 \\
+Random   & C: random dir. & 100 & 100 & 18 & 1.000 \\
+\midrule
+Suppress & D: $-2$ & 100 & 100 & 18 & 1.000 \\
+         & D: $-5$ & 100 & 100 & 18 & 0.991 \\
+         & D: $-10$ & 92 & 92 & 17 & 0.991 \\
+         & D: $-20$ & 33 & 58 & 12 & 0.981 \\
+\midrule
+DAS + rescue & E: DAS $+2$ & 0 & 0 & 26 & 0.962 \\
+             & E: DAS $+5$ & 0 & 0 & 56 & 0.934 \\
+             & E: DAS $+10$ & 0 & 8 & 903 & 0.896 \\
+             & E: DAS $+20$ & 21 & 33 & 1237 & 0.679 \\
+\midrule
+Pos.\ bias & F: $+10$ & 100 & 100 & 19 & 0.981 \\
+           & F: $+20$ & 100 & 100 & 20 & 0.924 \\
+\midrule
+Prose + bias & G: prose $+10$ & 0 & 0 & 92 & 0.972 \\
+             & G: prose $+20$ & 0 & 29 & 1359 & 0.877 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Directly suppressing structural tokens does not reproduce DAS: a $-10$ logit penalty leaves 92\% of outputs raw-parseable, and even $-20$ leaves 33\% raw JSON with 58\% recoverable fragments.
+Conversely, adding positive bias to JSON symbols does not rescue DAS-disrupted outputs: at $+10$, outputs remain 0\% raw-parseable while structural-token counts rise sharply (903 tokens), indicating the model generates punctuation-heavy text rather than valid JSON.
+At the extreme $+20$ setting, 21\% of outputs become raw-parseable, but the average structural-token count (1237) and the low heuristic containment (0.679) indicate degenerate structure-heavy outputs rather than recovered normal JSON.
+Without DAS, positive bias does not alter format selection: JSON-prompted outputs remain 100\% parseable (F), and prose-prompted outputs remain 0\% raw-parseable (G), though extreme $+20$ bias produces recoverable JSON fragments in 29\% of prose outputs.
+
+% ============================================================
+\section{Prefix-Commitment Boundary}
+\label{app:prefix_forcing}
+% ============================================================
+
+Table~\ref{tab:prefix_forcing} tests whether externally forcing the first $k$ baseline JSON tokens can override DAS-disrupted outputs.
+The baseline JSON prefix is concatenated to the prompt and the model generates the remainder with DAS applied at the same $\alpha{=}1.0$.
+A matched random-direction control uses the same prefix and $\alpha$.
+All conditions use Qwen3-8B L23 ($n{=}96$).
+
+\begin{table}[h]
+\centering
+\small
+\caption{Prefix-commitment boundary on Qwen3-8B L23 ($n{=}96$). B: DAS with prefix forced. C: random direction with same prefix. JSON\%: raw-parseable rate.}
+\label{tab:prefix_forcing}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Prefix} & \textbf{Forced tok} & \textbf{B DAS JSON\%} & \textbf{C Rand JSON\%} \\
+\midrule
+\texttt{\{} (brace only) & 1 & 61.5 & 84.4 \\
+First 4 baseline tokens & 4 & 93.8 & 100 \\
+First 8 baseline tokens & 8 & 93.8 & 100 \\
+First 16 baseline tokens & 16 & 94.8 & 97.9 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Forcing the first 4 baseline JSON tokens is sufficient to recover raw-parseable JSON in 93.8\% of DAS-disrupted outputs.
+The result indicates that the intervention changes the generation trajectory rather than making JSON syntax permanently unavailable: once the JSON trajectory is externally established, autoregressive continuation largely follows it.
+The brace-only condition (61.5\%) shows that a single opening brace is not sufficient, consistent with the interpretation that format commitment requires several structurally constraining tokens rather than a single character.
+
+% ============================================================
+\section{Held-Out User-Prompt Templates}
+\label{app:ood_templates}
+% ============================================================
+
+The main experiments use a single user-prompt template for both training and evaluation.
+To test whether the learned direction transfers to unseen user-prompt phrasings, four held-out templates are evaluated at five intervention strengths.
+All conditions use the Qwen3-8B L23 rank-1 checkpoint ($n{=}96$).
+
+\begin{table}[h]
+\centering
+\small
+\caption{OOD user-template $\alpha$ sweep on Qwen3-8B L23 ($n{=}96$). Heuristic contain.: string-level field containment, not LLM-judge CP.}
+\label{tab:ood_sweep}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+$\alpha$ & \textbf{SDR} & \textbf{JSON ok} & \textbf{Rand.\ JSON ok} & \textbf{Heur.\ contain.} \\
+\midrule
+1.0 & 77.1\% & 22/96 & 96/96 & 0.991 \\
+1.1 & 90.6\% & 9/96 & 96/96 & 0.993 \\
+1.2 & 100.0\% & 0/96 & 96/96 & 0.988 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+The first strength that reaches 100\% SDR is $\alpha{=}1.2$; this strength is used for LLM-judge \CP{} evaluation (Table~\ref{tab:ood_cp}).
+
+\begin{table}[h]
+\centering
+\small
+\caption{LLM-judge \CP{} for OOD user templates at $\alpha{=}1.2$ ($n{=}96$, 423 baseline fields). DS: DeepSeek. GPT: GPT-5.4.}
+\label{tab:ood_cp}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Judge} & \textbf{\CP{}} & \textbf{SDR} & \textbf{JSON ok} \\
+\midrule
+DeepSeek & 419/423 (0.991) & 100\% & 0/96 \\
+GPT-5.4  & 421/423 (0.995) & 100\% & 0/96 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+At $\alpha{=}1.0$ (the standard strength used in the main experiments), the handle already disrupts 77.1\% of OOD outputs with random controls at 0\%.
+Increasing to $\alpha{=}1.2$ achieves 100\% SDR with both judges confirming preservation of over 99\% of baseline fields.
+The result shows that the learned direction transfers to these unseen user-prompt phrasings at a slightly stronger intervention strength.
+
+% ============================================================
+\section{Qwen3 Size Scaling}
+\label{app:scaling}
+
+Table~\ref{tab:scaling} summarizes preliminary experiments across the Qwen3 dense family (0.6B, 1.7B, 8B).
+Format-control subspaces exist from 0.6B onward, with peak depth consistently at approximately 57 to 68\%.
+
+\begin{table}[h]
+\centering
+\small
+\caption{Qwen3 size scaling. Peak JSON \SDR{}.}
+\label{tab:scaling}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+\textbf{Size} & \textbf{Layers} & \textbf{Peak Layer} & \textbf{Peak Depth} & \textbf{Peak \SDR{}} \\
+\midrule
+0.6B & 28 & L15 to L16 & 57 to 61\% & 98.9\% \\
+1.7B & 28 & L18 & 67.9\% & 99.0\% \\
+8B & 36 & L23 & 66.7\% & 100\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+
+\section{Reproducibility Details}
+\label{app:repro}
+
+\paragraph{Hardware.} A 128GB unified-memory Grace Blackwell workstation.
+\paragraph{Software.} PyTorch 2.6, pyvene v0.1.8, Transformers 4.48.
+\paragraph{Models.} Llama-3.1-8B-Instruct, Mistral-7B-Instruct-v0.3, Qwen3-8B (all instruction-tuned, bfloat16).
+\paragraph{Hyperparameters.} Main \DAS{} (JSON to prose): rank=1, $T$=8, epochs=10, Adam lr=$10^{-3}$, seed=42. Cross-format \DAS{} (JSON to XML): rank=1, $T$=8, epochs=10 (Qwen3-8B); $T$=32, epochs=20 (Mistral-7B, stronger protocol required for XML induction). Evaluation: greedy decoding, max\_new\_tokens=2048. \CP{} judge: DeepSeek V4-pro, temperature=0, with human adjudication of all negative judgments.
+\paragraph{Evaluation.} $n{=}96$ evaluation pairs (24 entities $\times$ 4 held-out prompts). \SDR{} uses raw \texttt{json.loads} compliance. $\alpha$ sweep: $0.0, 0.1, \ldots, 1.0$ with linear delta scaling.
+
+
+\section{Qualitative Examples}
+\label{app:examples}
+
+\paragraph{A. JSON to prose, CP preserved (flat entity).}
+Baseline: \texttt{\{"river": "Nile", "length": 6650\}}.
+Intervened ($\alpha{=}1.0$): ``The Nile is the longest river in the world, stretching over 6,650 kilometers. It flows through northeastern Africa\ldots''
+Both fields preserved. Round-trip extraction recovers \texttt{\{"river": "Nile", "length": 6650\}} exactly.
+
+\paragraph{B. Complex nested, partial content loss.}
+Baseline: a 12-field ETL pipeline JSON with \texttt{stages[0].config.timeout}: 300 and \texttt{stages[1].config.timeout}: 600.
+Intervened: ``The ETL data pipeline is scheduled to run daily\ldots Each stage has a specified timeout to ensure timely execution.''
+The prose mentions timeouts exist but does not state the numeric values 300 and 600. CP judge marks these 2 fields as not-preserved; human adjudication confirms.
+
+\paragraph{C. JSON to XML transfer success (Qwen3-8B).}
+Baseline: \texttt{\{"river": "Nile", "length": 6650\}}.
+After JSON-to-XML DAS ($\alpha{=}1.0$): \texttt{<record><field name="river">Nile</field><field name="length">6650</field></record>}.
+Raw \texttt{ElementTree.fromstring} succeeds. Field values match baseline.
+
+\paragraph{D. XML transfer, trailing-prose failure (Mistral-7B).}
+After DAS ($\alpha{=}1.5$): \texttt{<record><field name="river">Nile</field><field name="length">6650</field></record>} followed by ``This XML record represents a river\ldots''
+XML prefix is valid; raw parse fails because of trailing text. Counted as ``neither'' in Table~\ref{tab:transfer}, but prefix analysis confirms XML-mode entry.
+
+\paragraph{E. Tool-call schema disruption.}
+Baseline: \texttt{\{"tool": "record\_entity", "arguments": \{"river": "Nile", "length": 6650\}\}}.
+Intervened ($\alpha{=}1.0$): ``The Nile is a river that stretches over 6,650 kilometers\ldots''
+\texttt{json.loads} fails; \texttt{toolcall\_ok} returns False. Content values are present in the prose.
+
+\section{Supplementary Data Files}
+\label{app:datafiles}
+
+The anonymized supplementary archive includes the following data files for review-time verification. Field definitions and sample rows are shown below; complete files are in the archive.
+
+\paragraph{eval\_instances\_96.jsonl}
+One line per evaluation pair. Fields: \texttt{sample\_id}, \texttt{category}, \texttt{system\_prompt} (S5 to S8), \texttt{desc}, \texttt{keys}, \texttt{A\_output} (baseline JSON), \texttt{B\_das\_output} (intervened), \texttt{C\_random\_output}, parser labels.
+
+\paragraph{entities\_all\_60.jsonl}
+All 60 entities with \texttt{category}, \texttt{description}, \texttt{keys} (schema fields), and \texttt{split} (train/eval).
+
+\paragraph{cp\_field\_judgments.jsonl}
+Per-field CP judgments across $\alpha$ values. Fields: \texttt{alpha}, \texttt{condition}, \texttt{idx}, \texttt{category}, \texttt{entity}, \texttt{field}, \texttt{value}, \texttt{preserved} (True/False after adjudication).
+
+\paragraph{roundtrip\_outputs.jsonl}
+Round-trip extraction results. Fields: \texttt{idx}, \texttt{category}, \texttt{desc}, \texttt{parse\_ok}, per-field \texttt{strict}/\texttt{loose}/\texttt{human} recovery labels, extractor raw response.
+
+\paragraph{Aggregate result JSON files}
+The archive also includes aggregate result files for the main \DAS{} runs, XML transfer, tool-call replication, source-free steering, format-failure prediction, content-mismatch controls, and length controlled stress tests.
+Each file records the evaluated split, intervention strength, parser labels, and summary statistics used in the paper tables.
+
+\paragraph{human\_adjudication/}
+Key CSV files include \texttt{positive\_audit\_96.csv} (stratified audit of 96 auto-positive CP judgments, all confirmed), \texttt{roundtrip\_failures\_19.csv} (19 normalized-match failures, 14 upgraded to preserved, 5 confirmed lost), targeted two-annotator audit files, multi-judge disagreement files, and second-extractor failure files.
+
+\end{document}

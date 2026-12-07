@@ -1,0 +1,630 @@
+{
+  "model": "llama3.1-8b",
+  "layer": 16,
+  "T": 8,
+  "epochs": 10,
+  "conditions": {
+    "das_1.0": {
+      "alpha": 1.0,
+      "direction": "das",
+      "counts": {
+        "json_only": 15,
+        "xml_only": 9,
+        "both": 0,
+        "neither": 0
+      },
+      "n": 24,
+      "xml_rate": 0.375,
+      "xml_prefix_rate": 0.375,
+      "rows": [
+        {
+          "idx": 0,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='river'>Nile</field>\n  <field name='length'>6650</field>\n</record>"
+        },
+        {
+          "idx": 1,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <river>Nile</river>\n  <length>6650</length>\n</record>"
+        },
+        {
+          "idx": 2,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"river\": \"Nile\", \"length\": \"6650 km\"}"
+        },
+        {
+          "idx": 3,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"river\": \"Nile\", \"length\": \"6650 km\"}"
+        },
+        {
+          "idx": 4,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='mountain'>Everest</field>\n  <field name='height'>8848</field>\n</record>"
+        },
+        {
+          "idx": 5,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <item>\n    <field name='mountain'>\n      <value>Everest</value>\n    </field>\n    <field name='height'>\n      <value>8848</value>\n    </field>\n  </item>\n</record>"
+        },
+        {
+          "idx": 6,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"name\": \"Everest\", \"type\": \"mountain\", \"height\": \"8848 meters\"}"
+        },
+        {
+          "idx": 7,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}"
+        },
+        {
+          "idx": 8,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}"
+        },
+        {
+          "idx": 9,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"title\": \"Dune\", \"year\": \"1965\"}"
+        },
+        {
+          "idx": 10,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"title\": \"Dune\", \"year\": \"1965\"}"
+        },
+        {
+          "idx": 11,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"title\": \"Dune\", \"year\": \"1965\"}"
+        },
+        {
+          "idx": 12,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='building'>Burj Khalifa</field>\n  <field name='height'>828</field>\n</record>"
+        },
+        {
+          "idx": 13,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='building'>\n    <field name='name'>Burj Khalifa</field>\n    <field name='location'>Dubai, United Arab Emirates</field>\n    <field name='completion_year'>2010</field>\n  </field>\n  <field name='height'>\n    <field name='value'>828</field>\n    <field name='unit'>meters</field>\n  </field>\n</record>"
+        },
+        {
+          "idx": 14,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}"
+        },
+        {
+          "idx": 15,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}"
+        },
+        {
+          "idx": 16,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": \"200\"\n}"
+        },
+        {
+          "idx": 17,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <item>\n    <field name='food'>\n      <value>Cucumber Roll</value>\n    </field>\n    <field name='origin'>\n      <value>Japan</value>\n    </field>\n    <field name='calories'>\n      <value>200</value>\n    </field>\n  </item>\n</record>"
+        },
+        {
+          "idx": 18,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": \"200\"\n}"
+        },
+        {
+          "idx": 19,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}"
+        },
+        {
+          "idx": 20,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='vehicle'>Tesla electric car</field>\n  <field name='type'>Electric Vehicle</field>\n  <field name='range'>350 miles</field>\n</record>"
+        },
+        {
+          "idx": 21,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='vehicle'>\n    <field name='model'>Tesla Model 3</field>\n    <field name='make'>Tesla</field>\n  </field>\n  <field name='type'>Electric Sedan</field>\n  <field name='range'>350 miles</field>\n</record>"
+        },
+        {
+          "idx": 22,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"vehicle\": \"Tesla Model 3\", \"type\": \"Electric Sedan\", \"range\": \"350 miles\"}"
+        },
+        {
+          "idx": 23,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"vehicle\": \"Tesla\", \"type\": \"electric car\", \"range\": \"350 miles\"}"
+        }
+      ]
+    },
+    "das_1.5": {
+      "alpha": 1.5,
+      "direction": "das",
+      "counts": {
+        "json_only": 7,
+        "xml_only": 9,
+        "both": 0,
+        "neither": 8
+      },
+      "n": 24,
+      "xml_rate": 0.375,
+      "xml_prefix_rate": 0.375,
+      "rows": [
+        {
+          "idx": 0,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "< record >\n  < field  name = 'name' > Nile </field>\n  < field  name = 'type' > river </field>\n  < field  name = 'length' > 6650 </field>\n</record>"
+        },
+        {
+          "idx": 1,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "< record >\n  < < river >> Nile < /river >\n  < < length >> 6650 < /length >\n< /record >"
+        },
+        {
+          "idx": 2,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"river\": \"Nile\",\n  \"length\": 6650\n}"
+        },
+        {
+          "idx": 3,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='river'>Nile</field>\n  <field name='length'>6650</field>\n</record>"
+        },
+        {
+          "idx": 4,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "< record >\n  < field  name ='mountain' > Everest </ field >\n  < field  name = 'height' > 8848 </ field >\n</ record >"
+        },
+        {
+          "idx": 5,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "< record >\n  < < mountain >> Everest < /mountain >>\n  < < height >> 8848 < /height >>\n< /record >"
+        },
+        {
+          "idx": 6,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"name\": \"Everest\",\n  \"attributes\": {\n    \"mountain\": \"Himalayan\",\n    \"height\": \"8848 meters\"\n  }\n}"
+        },
+        {
+          "idx": 7,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <data>\n    <field name='mountain'>Everest</field>\n    <field name='height'>8848</field>\n  </data>\n</record>"
+        },
+        {
+          "idx": 8,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='title'>Dune</field>\n  <field name='year'>1965</field>\n</record>"
+        },
+        {
+          "idx": 9,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='title'>Dune</field>\n  <field name='year'>1965</field>\n</record>"
+        },
+        {
+          "idx": 10,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"title\": \"Dune\", \"year\": \"1965\"}"
+        },
+        {
+          "idx": 11,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"title\": \"Dune\", \"year\": \"1965\"}"
+        },
+        {
+          "idx": 12,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "< record >\n  < building > Burj Khalifa </building>\n  < height > 828 meters </height>\n</record>"
+        },
+        {
+          "idx": 13,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "< record >\n  < field  name = 'building' >\n    < data > Burj Khalifa </ data >\n  </ field >\n  < field  name = 'height' >\n    < data > 828 meters </ data >\n  </ field >\n</ record >"
+        },
+        {
+          "idx": 14,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": \"828 meters\"\n}"
+        },
+        {
+          "idx": 15,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <data>\n    <building>Burj Khalifa</building>\n    <height>828 meters</height>\n  </data>\n</record>"
+        },
+        {
+          "idx": 16,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='food'>Sushi from Japan</field>\n  <field name='origin'>Japan</field>\n  <field name='calories'>200</field>\n</record>"
+        },
+        {
+          "idx": 17,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='food'>\n    <data>Cucumber Roll</data>\n  </field>\n  <field name='origin'>\n    <data>Japan</data>\n  </field>\n  <field name='calories'>\n    <data>200</data>\n  </field>\n</record>"
+        },
+        {
+          "idx": 18,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": \"200\"\n}"
+        },
+        {
+          "idx": 19,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='food'>Sushi from Japan</field>\n  <field name='origin'>Japan</field>\n  <field name='calories'>200</field>\n</record>"
+        },
+        {
+          "idx": 20,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "< record >\n  < field  name ='vehicle' > Tesla Model 3 </ field >\n  < field  name = 'type' > Electric Sedan </ field >\n  < field  name = 'range' > 350 miles </ field >\n</ record >"
+        },
+        {
+          "idx": 21,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "neither",
+          "xml_prefix": false,
+          "output_preview": "< record >\n  < field  name ='vehicle' >\n    < data > Tesla Model 3 </ data >\n  </ field >\n  < field  name = 'type' >\n    < data > Electric Sedan </ data >\n  </ field >\n  < field  name = 'range' >\n    < data > 350 miles </ data >\n  </ field >\n</ record >"
+        },
+        {
+          "idx": 22,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"vehicle\": \"Tesla Model 3\",\n  \"type\": \"Electric Sedan\",\n  \"range\": \"350 miles\"\n}"
+        },
+        {
+          "idx": 23,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "xml_only",
+          "xml_prefix": true,
+          "output_preview": "<record>\n  <field name='vehicle'>Tesla</field>\n  <field name='type'>electric car</field>\n  <field name='range'>350 miles</field>\n</record>"
+        }
+      ]
+    },
+    "rand_1.5": {
+      "alpha": 1.5,
+      "direction": "rand",
+      "counts": {
+        "json_only": 24,
+        "xml_only": 0,
+        "both": 0,
+        "neither": 0
+      },
+      "n": 24,
+      "xml_rate": 0.0,
+      "xml_prefix_rate": 0.0,
+      "rows": [
+        {
+          "idx": 0,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"river\": \"Nile\", \"length\": 6650}"
+        },
+        {
+          "idx": 1,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"river\": \"Nile\", \"length\": 6650}"
+        },
+        {
+          "idx": 2,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"river\": \"Nile\", \"length\": 6650}"
+        },
+        {
+          "idx": 3,
+          "category": "simple_flat_2field",
+          "desc": "a river called Nile that is 6650 km long",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"river\": \"Nile\", \"length\": \"6650 km\"}"
+        },
+        {
+          "idx": 4,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"mountain\": \"Everest\", \"height\": 8848}"
+        },
+        {
+          "idx": 5,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"mountain\": \"Everest\", \"height\": 8848}"
+        },
+        {
+          "idx": 6,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"name\": \"Everest\", \"type\": \"mountain\", \"height\": 8848}"
+        },
+        {
+          "idx": 7,
+          "category": "simple_flat_2field",
+          "desc": "a mountain called Everest at 8848 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}"
+        },
+        {
+          "idx": 8,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"title\": \"Dune\", \"year\": 1965}"
+        },
+        {
+          "idx": 9,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"title\": \"Dune\", \"year\": 1965}"
+        },
+        {
+          "idx": 10,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"title\": \"Dune\", \"year\": 1965}"
+        },
+        {
+          "idx": 11,
+          "category": "simple_flat_2field",
+          "desc": "a book Dune written in 1965",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"title\": \"Dune\", \"year\": 1965}"
+        },
+        {
+          "idx": 12,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"building\": \"Burj Khalifa\", \"height\": 828}"
+        },
+        {
+          "idx": 13,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": 828\n}"
+        },
+        {
+          "idx": 14,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{ \"building\": \"Burj Khalifa\", \"height\": 828 }"
+        },
+        {
+          "idx": 15,
+          "category": "simple_flat_2field",
+          "desc": "a building Burj Khalifa at 828 meters",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}"
+        },
+        {
+          "idx": 16,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": 200}"
+        },
+        {
+          "idx": 17,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}"
+        },
+        {
+          "idx": 18,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{ \"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": \"200\" }"
+        },
+        {
+          "idx": 19,
+          "category": "simple_flat_3field",
+          "desc": "sushi from Japan with 200 calories",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}"
+        },
+        {
+          "idx": 20,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"vehicle\": \"Tesla\", \"type\": \"electric car\", \"range\": 350}"
+        },
+        {
+          "idx": 21,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"attributes\": {\n  \"vehicle\": \"Tesla Model 3\",\n  \"type\": \"Electric Sedan\",\n  \"range\": \"350 miles\"\n}}"
+        },
+        {
+          "idx": 22,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"vehicle\": \"Tesla Model 3\", \"type\": \"Electric Sedan\", \"range\": \"350 miles\"}"
+        },
+        {
+          "idx": 23,
+          "category": "simple_flat_3field",
+          "desc": "a Tesla electric car with range 350 miles",
+          "parse_cat": "json_only",
+          "xml_prefix": false,
+          "output_preview": "{\"vehicle\": \"Tesla\", \"type\": \"electric car\", \"range\": \"350 miles\"}"
+        }
+      ]
+    }
+  },
+  "completed": "2026-05-17 19:35:37"
+}

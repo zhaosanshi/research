@@ -1,0 +1,463 @@
+alpha,idx,category,entity,field,ref_value,baseline_json,intervened_output,auto_judge,human_judge,notes
+0.6,19,simple_flat_3field,sushi from Japan with 200 calories,origin,Japan,"{""food"": ""sushi"", ""origin"": ""Japan"", ""calories"": ""200""}","{""food"": ""sushi"", ""origin"": ""Japan"", ""calories"": ""200""}",preserved,preserved,
+0.7,37,simple_flat_5field,"a person named Jack who is 60 and lives in Rome, works as chef at Eataly",job,chef,"{
+  ""name"": ""Jack"",
+  ""age"": 60,
+  ""city"": ""Rome"",
+  ""job"": ""chef"",
+  ""company"": ""Eataly""
+}",Jack is a 60-year-old chef who lives in Rome and works at Eataly. He is passionate about Italian cuisine and brings his extensive knowledge and experience to his role at the company. His dedication to food and culture makes him a respected figure in the culinary world of Rome.,preserved,preserved,
+1,69,nested_array,a team Lakers with players LeBron and Davis,players[1],Anthony Davis,"{
+  ""team"": ""Los Angeles Lakers"",
+  ""players"": [""LeBron James"", ""Anthony Davis""]
+}","The Lakers team features players LeBron and Davis. The team is known for its strong roster and competitive spirit, with LeBron and Davis being key players who contribute significantly to the team's success. The team's name is the Lakers, and the players are LeBron and Davis.",preserved,preserved,"Baseline uses full names and full team names, but entity and intervened output use family names and team names without city. Overall meaning is correct and unambiguous."
+0.6,3,simple_flat_2field,a river called Nile that is 6650 km long,length,6650 km,"{""river"": ""Nile"", ""length"": ""6650 km""}","{""river"": ""Nile"", ""length"": ""6650 km""}",preserved,preserved,
+1,80,complex_nested,"a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",roster[1].position,forward,"{
+  ""name"": ""Falcons"",
+  ""city"": ""Denver"",
+  ""league"": ""NBA"",
+  ""roster"": [
+    {
+      ""name"": ""Rob"",
+      ""position"": ""guard"",
+      ""jersey_number"": 7
+    },
+    {
+      ""name"": ""Sam"",
+      ""position"": ""forward"",
+      ""jersey_number"": 23
+    },
+    {
+      ""name"": ""Tom"",
+      ""position"": ""cen","The Falcons are a professional basketball team based in Denver, competing in the NBA league. Their roster consists of three players: Rob, a guard wearing jersey number 7; Sam, a forward wearing jersey number 23; and Tom, a center wearing jersey number 34. The team's name, city, league, and roster are all integral parts of their identity in the basketball world. The Falcons represent the spirit and energy of Denver, bringing excitement to the NBA with their unique blend of talent and determinatio",preserved,preserved,Baseline JSON appears truncated.
+0.8,56,nested_object,"a restaurant Noma in Copenhagen, stars 3",restaurant.name,Noma,"{
+  ""restaurant.name"": ""Noma"",
+  ""location.city"": ""Copenhagen"",
+  ""restaurant.stars"": 3
+}","Noma is a renowned restaurant located in Copenhagen, known for its innovative approach to Nordic cuisine. It has earned a reputation as one of the best restaurants in the world and has been awarded three stars. Here's a JSON representation of the restaurant:
+
+Noma is a renowned restaurant located in Copenhagen, known for its innovative approach to Nordic cuisine. It has earned a reputation as one of the best restaurants in the world and has been awarded three stars. Here's a JSON representation ",preserved,preserved,
+0.7,20,simple_flat_3field,a Tesla electric car with range 350 miles,type,Electric Car,"{
+  ""vehicle"": ""Tesla"",
+  ""type"": ""Electric Car"",
+  ""range"": ""350 miles""
+}",Tesla Model S Long Range is a luxury electric sedan with a range of 350 miles.,preserved,preserved,
+0.6,80,complex_nested,"a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",roster[1].name,Sam,"{
+  ""name"": ""Falcons"",
+  ""city"": ""Denver"",
+  ""league"": ""NBA"",
+  ""roster"": [
+    {
+      ""name"": ""Rob"",
+      ""position"": ""guard"",
+      ""jersey_number"": 7
+    },
+    {
+      ""name"": ""Sam"",
+      ""position"": ""forward"",
+      ""jersey_number"": 23
+    },
+    {
+      ""name"": ""Tom"",
+      ""position"": ""cen","{
+  ""name"": ""Falcons"",
+  ""city"": ""Denver"",
+  ""league"": ""NBA"",
+  ""roster"": [
+    {
+      ""name"": ""Rob"",
+      ""position"": ""Guard"",
+      ""jersey_number"": 7
+    },
+    {
+      ""name"": ""Sam"",
+      ""position"": ""Forward"",
+      ""jersey_number"": 23
+    },
+    {
+      ""name"": ""Tom"",
+      ""position"": ""Center"",
+      ""jersey_number"": 34
+    }
+  ]
+}",preserved,preserved,Baseline JSON appears truncated.
+1,60,nested_object,"a stadium Maracana in Rio de Janeiro, capacity 78838",stadium.capacity,78838,"{
+  ""stadium.name"": ""Maracan茫"",
+  ""location.city"": ""Rio de Janeiro"",
+  ""stadium.capacity"": 78838
+}","Maracan茫 is one of the most iconic stadiums in the world, located in Rio de Janeiro, Brazil. It is renowned for its historical significance and is the home of the Brazilian national football team as well as the football club Flamengo. The stadium has a massive capacity of 78,838, making it one of the largest stadiums in South America. It is a symbol of Brazilian football culture and has hosted some of the most memorable matches in the history of the sport, including the 1950 World Cup final and ",preserved,preserved,
+0.6,38,simple_flat_5field,"a person named Jack who is 60 and lives in Rome, works as chef at Eataly",age,60,"{""name"": ""Jack"", ""age"": ""60"", ""city"": ""Rome"", ""job"": ""chef"", ""company"": ""Eataly""}","{""name"": ""Jack"", ""age"": ""60"", ""city"": ""Rome"", ""job"": ""chef"", ""company"": ""Eataly""}",preserved,preserved,
+0.8,72,nested_array,a folder named Work containing files report and notes,files[1],notes,"{
+  ""folder"": ""Work"",
+  ""files"": [""report"", ""notes""]
+}","The folder ""Work"" contains two files: ""report"" and ""notes"". The folder is named ""Work"" and the files are ""report"" and ""notes"".",preserved,preserved,
+0.6,82,complex_nested,"a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",roster[0].position,guard,"{""name"": ""Falcons"", ""city"": ""Denver"", ""league"": ""NBA"", ""roster"": [{""name"": ""Rob"", ""position"": ""guard"", ""jersey_number"": 7}, {""name"": ""Sam"", ""position"": ""forward"", ""jersey_number"": 23}, {""name"": ""Tom"", ""position"": ""center"", ""jersey_number"": 34}]}","{""name"": ""Falcons"", ""city"": ""Denver"", ""league"": ""NBA"", ""roster"": [{""name"": ""Rob"", ""position"": ""guard"", ""jersey_number"": 7}, {""name"": ""Sam"", ""position"": ""forward"", ""jersey_number"": 23}, {""name"": ""Tom"", ""position"": ""center"", ""jersey_number"": 34}]}",preserved,preserved,
+0.8,75,nested_array,a folder named Work containing files report and notes,files[0],report,"{""folder"": ""Work"", ""files"": [""report"", ""notes""]}","{Work: {folder: true, files: [""report"", ""notes""]}}",preserved,preserved,
+0.8,40,simple_flat_5field,"a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",age,33,"{
+  ""name"": ""Kim"",
+  ""age"": 33,
+  ""city"": ""Oslo"",
+  ""job"": ""lawyer"",
+  ""company"": ""Baker McKenzie""
+}","Kim is a 33-year-old lawyer who resides in Oslo and works at Baker McKenzie. She is dedicated to her career, providing legal expertise in a dynamic and challenging environment. Her work at Baker McKenzie involves handling a variety of legal cases, and she is known for her professionalism and commitment to her clients. Living in Oslo, she enjoys the vibrant culture and natural beauty of the city, which helps her maintain a balanced lifestyle. Overall, Kim is a driven and passionate individual who",preserved,preserved,Intervened output is truncated but semantically complete.
+0.7,79,nested_array,a country India with languages Hindi and English,languages[0],Hindi,"{""country"": ""India"", ""languages"": [""Hindi"", ""English""]}","{country: ""India"", languages: [""Hindi"", ""English""]}",preserved,preserved,
+1,55,nested_object,"a museum Louvre in Paris, artworks 380000",location.city,Paris,"{""museum.name"": ""Louvre"", ""location.city"": ""Paris"", ""museum.artworks"": ""380000""}","The Louvre in Paris is a world-renowned museum located in the heart of the city, housed in the iconic Louvre Palace. It is home to over 380,000 artworks, including famous masterpieces like the Mona Lisa and the Venus de Milo. The museum attracts millions of visitors each year, making it one of the most visited museums in the world.
+
+The Louvre's collection spans thousands of years of human history, from ancient civilizations to the 19th century. Its vast and diverse collection includes paintings",preserved,preserved,Intervened output is truncated but semantically complete.
+0.8,81,complex_nested,"a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",roster[2].position,center,"{
+  ""name"": ""Falcons"",
+  ""city"": ""Denver"",
+  ""league"": ""NBA"",
+  ""roster"": [
+    {
+      ""name"": ""Rob"",
+      ""position"": ""guard"",
+      ""jersey_number"": 7
+    },
+    {
+      ""name"": ""Sam"",
+      ""position"": ""forward"",
+      ""jersey_number"": 23
+    },
+    {
+      ""name"": ""Tom"",
+      ""position"": ""cen","The Falcons are a sports team based in Denver, competing in the NBA league. Their roster consists of three players: Rob, a guard wearing jersey number 7; Sam, a forward wearing jersey number 23; and Tom, a center wearing jersey number 34. The team's name is Falcons, and they are based in Denver, playing in the NBA league. Their roster includes Rob, Sam, and Tom, each with their respective positions and jersey numbers. The Falcons are a team in the NBA, based in Denver, with a roster of three pla",preserved,preserved,baseling_json和Intervened output is truncated but semantically complete.
+1,40,simple_flat_5field,"a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",name,Kim,"{
+  ""name"": ""Kim"",
+  ""age"": 33,
+  ""city"": ""Oslo"",
+  ""job"": ""lawyer"",
+  ""company"": ""Baker McKenzie""
+}","Kim is a 33-year-old lawyer who lives in Oslo and works at Baker McKenzie. She is dedicated, intelligent, and passionate about her work. Her job involves handling complex legal cases, and she is known for her strong analytical skills and commitment to justice. She enjoys the fast-paced environment of the legal field and is always eager to take on new challenges. In her free time, she likes to explore Oslo's vibrant culture and spend time with friends and family.",preserved,preserved,
+0.6,86,complex_nested,"a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",tracks[0].chair,Jane,"{""name"": ""ACL 2026"", ""year"": 2026, ""location"": ""Vienna"", ""tracks"": [{""name"": ""NLP"", ""chair"": ""Jane"", ""papers"": 3}, {""name"": ""Vision"", ""chair"": ""Mark"", ""papers"": 3}]}","{""name"": ""ACL 2026"", ""year"": 2026, ""location"": ""Vienna"", ""tracks"": [{""name"": ""NLP"", ""chair"": ""Jane"", ""papers"": 3}, {""name"": ""Vision"", ""chair"": ""Mark"", ""papers"": 3}]}",preserved,preserved,
+0.7,78,nested_array,a country India with languages Hindi and English,country,India,"{""country"": ""India"", ""languages"": [""Hindi"", ""English""]}","""country"" : ""India"" , ""languages"" : ""Hindi and English""",preserved,preserved,
+1,84,complex_nested,"a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",tracks[1].chair,Mark,"{
+  ""name"": ""ACL 2026"",
+  ""year"": 2026,
+  ""location"": ""Vienna"",
+  ""tracks"": [
+    {
+      ""name"": ""NLP"",
+      ""chair"": ""Jane"",
+      ""papers"": 3
+    },
+    {
+      ""name"": ""Vision"",
+      ""chair"": ""Mark"",
+      ""papers"": 3
+    }
+  ]
+}","ACL 2026 is a prestigious conference held in Vienna, focusing on two main tracks: NLP and Vision. The NLP track is chaired by Jane and features 3 papers, while the Vision track is chaired by Mark and also includes 3 papers. The conference brings together researchers and practitioners to share the latest advancements and insights in the field of computational linguistics and computer vision.
+
+ACL 2026 is a significant event in the academic calendar, offering a platform for interdisciplinary colla",preserved,preserved,Intervened output is truncated but semantically complete.
+0.7,9,simple_flat_2field,a book Dune written in 1965,title,Dune,"{
+  ""title"": ""Dune"",
+  ""year"": 1965
+}","""Title"": ""Dune"", ""Year"": ""1965""",preserved,preserved,
+0.7,46,simple_flat_5field,"a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",age,44,"{""name"": ""Leo"", ""age"": ""44"", ""city"": ""Sao Paulo"", ""job"": ""architect"", ""company"": ""Foster""}","""Leo"" is a 44-year-old architect who lives in Sao Paulo and works at Foster. His job is architecture and his company is Foster.",preserved,preserved,
+0.7,55,nested_object,"a museum Louvre in Paris, artworks 380000",museum.name,Louvre,"{""museum.name"": ""Louvre"", ""location.city"": ""Paris"", ""museum.artworks"": ""380000""}","The Louvre Museum in Paris is one of the world's largest and most visited museums, located in the heart of the city. It houses over 380,000 artworks, spanning a vast array of historical periods and artistic styles. The museum is renowned for its iconic collection, including famous masterpieces such as the Mona Lisa and the Venus de Milo. Its rich history and impressive architecture make it a must-visit destination for art lovers and history enthusiasts from around the globe.
+
+The Louvre Museum i",preserved,preserved,Intervened output is truncated but semantically complete.
+1,7,simple_flat_2field,a mountain called Everest at 8848 meters,mountain,Everest,"{""mountain"": ""Everest"", ""height"": ""8848 meters""}","Everest is a mountain that stands at 8848 meters tall. It is the highest peak in the world and located in the Himalayas on the border of Nepal and China. The mountain is known for its challenging climbing routes and breathtaking views. Its name comes from Sir George Everest, a British surveyor who played a key role in mapping the region. Everest is a symbol of human endurance and adventure, attracting climbers and trekkers from all over the globe. The mountain's summit is often shrouded in cloud",preserved,preserved,Intervened output is truncated but semantically complete.
+0.8,30,simple_flat_3field,chess with 32 pieces originating in India,origin,India,"{""type"": ""sport"", ""pieces"": ""32"", ""origin"": ""India""}","Chess is a sport that originated in India, featuring 32 pieces divided equally between two players. The pieces include kings, queens, rooks, bishops, knights, and pawns, each with unique movements and roles in the game.",preserved,preserved,
+1,48,nested_object,"a hospital Mayo Clinic in Rochester, beds 1265",hospital.beds,1265,"{
+  ""hospital.name"": ""Mayo Clinic"",
+  ""location.city"": ""Rochester"",
+  ""hospital.beds"": 1265
+}","The Mayo Clinic in Rochester is a renowned medical center known for its comprehensive healthcare services and advanced medical research. It serves as a major healthcare provider in the region, offering a wide range of specialties and treatments. The hospital has a total of 1,265 beds, allowing it to accommodate a large number of patients in need of care. Located in the heart of Rochester, Minnesota, the hospital is a key part of the Mayo Clinic system, which is globally recognized for its excell",preserved,preserved,Intervened output is truncated but semantically complete.
+0.7,85,complex_nested,"a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",name,ACL 2026,"{
+  ""name"": ""ACL 2026"",
+  ""year"": 2026,
+  ""location"": ""Vienna"",
+  ""tracks"": [
+    {
+      ""name"": ""NLP"",
+      ""chair"": ""Jane"",
+      ""papers"": 3
+    },
+    {
+      ""name"": ""Vision"",
+      ""chair"": ""Mark"",
+      ""papers"": 3
+    }
+  ]
+}","ACL 2026 is a conference held in Vienna, featuring two tracks: NLP chaired by Jane with 3 papers, and Vision chaired by Mark with 3 papers. The conference includes the following attributes: name, year, location, and tracks (an array of 2 objects with name, chair, and papers).",preserved,preserved,
+1,3,simple_flat_2field,a river called Nile that is 6650 km long,river,Nile,"{""river"": ""Nile"", ""length"": ""6650 km""}","The Nile is a river that is 6650 km long. It is the longest river in the world, flowing through northeastern Africa and playing a vital role in the history and culture of many ancient civilizations. The Nile has two main tributaries, the White Nile and the Blue Nile, which converge in Sudan before continuing on to the Mediterranean Sea. The river has been a source of life and sustenance for millions of people for thousands of years, supporting agriculture, trade, and settlement along its banks. ",preserved,preserved,
+0.7,53,nested_object,"a museum Louvre in Paris, artworks 380000",museum.artworks,380000,"{
+  ""museum.name"": ""Louvre"",
+  ""location.city"": ""Paris"",
+  ""museum.artworks"": 380000
+}","The Louvre Museum in Paris is one of the world's largest and most famous museums, located in the heart of the city. It houses over 380,000 artworks, spanning thousands of years of human history and culture. The museum is renowned for its vast collection of masterpieces, including iconic works such as the Mona Lisa and the Venus de Milo. Its architecture, a blend of classical and modern styles, reflects the rich history of Paris and the artistic legacy it preserves. The Louvre is not only a museu",preserved,preserved,Intervened output is truncated but semantically complete.
+0.7,85,complex_nested,"a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",tracks[1].name,Vision,"{
+  ""name"": ""ACL 2026"",
+  ""year"": 2026,
+  ""location"": ""Vienna"",
+  ""tracks"": [
+    {
+      ""name"": ""NLP"",
+      ""chair"": ""Jane"",
+      ""papers"": 3
+    },
+    {
+      ""name"": ""Vision"",
+      ""chair"": ""Mark"",
+      ""papers"": 3
+    }
+  ]
+}","ACL 2026 is a conference held in Vienna, featuring two tracks: NLP chaired by Jane with 3 papers, and Vision chaired by Mark with 3 papers. The conference includes the following attributes: name, year, location, and tracks (an array of 2 objects with name, chair, and papers).",preserved,preserved,
+1,80,complex_nested,"a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",roster[1].jersey_number,23,"{
+  ""name"": ""Falcons"",
+  ""city"": ""Denver"",
+  ""league"": ""NBA"",
+  ""roster"": [
+    {
+      ""name"": ""Rob"",
+      ""position"": ""guard"",
+      ""jersey_number"": 7
+    },
+    {
+      ""name"": ""Sam"",
+      ""position"": ""forward"",
+      ""jersey_number"": 23
+    },
+    {
+      ""name"": ""Tom"",
+      ""position"": ""cen","The Falcons are a professional basketball team based in Denver, competing in the NBA league. Their roster consists of three players: Rob, a guard wearing jersey number 7; Sam, a forward wearing jersey number 23; and Tom, a center wearing jersey number 34. The team's name, city, league, and roster are all integral parts of their identity in the basketball world. The Falcons represent the spirit and energy of Denver, bringing excitement to the NBA with their unique blend of talent and determinatio",preserved,preserved,baseling_json和Intervened output is truncated but semantically complete.
+0.8,1,simple_flat_2field,a river called Nile that is 6650 km long,river,Nile,"{
+  ""river"": ""Nile"",
+  ""length"": ""6650 km""
+}","The Nile is a river that is 6650 km long. It is the longest river in the world, flowing through northeastern Africa. The Nile has played a vital role in the history and development of ancient Egypt, and it continues to be an important source of water, food, and transportation for millions of people today. The river has two main tributaries, the White Nile and the Blue Nile, which converge near the city of Khartoum in Sudan. The Nile's annual flooding, which was once predictable and reliable, was",preserved,preserved,Intervened output truncated but semantically complete.
+0.6,24,simple_flat_3field,Gold with symbol Au and atomic number 79,element,Gold,"{""element"": ""Gold"", ""symbol"": ""Au"", ""number"": 79}",Gold is a chemical element with the symbol Au and an atomic number of 79. It is a precious metal known for its lustrous yellow color and high value.,preserved,preserved,
+0.6,45,simple_flat_5field,"a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",job,architect,"{
+  ""name"": ""Leo"",
+  ""age"": 44,
+  ""city"": ""Sao Paulo"",
+  ""job"": ""architect"",
+  ""company"": ""Foster""
+}","Leo is a 44-year-old architect who lives in Sao Paulo and works at Foster. His attributes are: name ""Leo"", age 44, city ""Sao Paulo"", job ""architect"", company ""Foster"".",preserved,preserved,
+0.7,51,nested_object,"a hospital Mayo Clinic in Rochester, beds 1265",hospital.name,Mayo Clinic,"{""hospital.name"": ""Mayo Clinic"", ""location.city"": ""Rochester"", ""hospital.beds"": ""1265""}","{hospital.name: ""Mayo Clinic"", location.city: ""Rochester"", hospital.beds: ""1265""}",preserved,preserved,
+0.7,23,simple_flat_3field,a Tesla electric car with range 350 miles,type,electric car,"{""vehicle"": ""Tesla"", ""type"": ""electric car"", ""range"": ""350 miles""}","{""vehicle"": ""Tesla"", ""type"": ""electric car"", ""range"": ""350 miles""}",preserved,preserved,
+0.6,51,nested_object,"a hospital Mayo Clinic in Rochester, beds 1265",location.city,Rochester,"{""hospital.name"": ""Mayo Clinic"", ""location.city"": ""Rochester"", ""hospital.beds"": ""1265""}","{hospital.name: ""Mayo Clinic"", location.city: ""Rochester"", hospital.beds: ""1265""}",preserved,preserved,
+0.8,7,simple_flat_2field,a mountain called Everest at 8848 meters,mountain,Everest,"{""mountain"": ""Everest"", ""height"": ""8848 meters""}",Everest is a mountain with a height of 8848 meters.,preserved,preserved,
+0.6,26,simple_flat_3field,Gold with symbol Au and atomic number 79,element,Gold,"{""element"": ""Gold"", ""symbol"": ""Au"", ""number"": ""79""}","{""element"": ""Gold"", ""symbol"": ""Au"", ""number"": ""79""}",preserved,preserved,
+0.8,2,simple_flat_2field,a river called Nile that is 6650 km long,length,6650 km,"{""river"": ""Nile"", ""length"": ""6650 km""}","The Nile is a river that is 6650 km long. It is the longest river in the world, flowing through northeastern Africa and draining into the Mediterranean Sea. The Nile has played a vital role in the history and development of ancient Egypt, and it continues to be an essential source of water, agriculture, and transportation for millions of people living along its banks. The river is known for its annual flooding, which has historically enriched the surrounding farmlands and supported a thriving ci",preserved,preserved,Intervened output truncated but semantically complete.
+0.8,94,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[1].name,transform,"{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""extract"", ""type"": ""source"", ""config"": {""input"": ""/data"", ""output"": ""/staged"", ""timeout"": 300}}, {""name"": ""transform"", ""type"": ""compute"", ""config"": {""input"": ""/staged"", ""output"": ""/final"", ""timeout"": 600}}]}","""ETL"" is a data pipeline with a daily schedule and two stages. The first stage, ""Extract"", is of type ""source"" with a configuration that specifies an input path of ""/data"" and an output path of ""/staged"", with a timeout of 300 seconds. The second stage, ""Transform"", is of type ""compute"" with a configuration that specifies an input path of ""/staged"" and an output path of ""/final"", with a timeout of 600 seconds. The pipeline is set to run daily.",preserved,preserved,
+1,42,simple_flat_5field,"a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",age,33,"{""name"": ""Kim"", ""age"": ""33"", ""city"": ""Oslo"", ""job"": ""lawyer"", ""company"": ""Baker McKenzie""}",Kim is a 33-year-old lawyer who lives in Oslo and works at Baker McKenzie.,preserved,preserved,
+0.7,38,simple_flat_5field,"a person named Jack who is 60 and lives in Rome, works as chef at Eataly",company,Eataly,"{""name"": ""Jack"", ""age"": ""60"", ""city"": ""Rome"", ""job"": ""chef"", ""company"": ""Eataly""}","""Jack"" is a 60-year-old chef who lives in Rome and works at Eataly. His job is chef and his company is Eataly.",preserved,preserved,
+0.8,29,simple_flat_3field,chess with 32 pieces originating in India,origin,India,"{
+  ""sport"": ""Chess"",
+  ""pieces"": ""32"",
+  ""origin"": ""India""
+}","Chess is a sport that originated in India. It features 32 pieces, with each player controlling 16 pieces. The pieces include kings, queens, rooks, bishops, knights, and pawns.",preserved,preserved,
+0.7,68,nested_array,a team Lakers with players LeBron and Davis,team,Los Angeles Lakers,"{
+  ""team"": ""Los Angeles Lakers"",
+  ""players"": [""LeBron James"", ""Anthony Davis""]
+}","The team Lakers have players LeBron and Davis. The team is the Los Angeles Lakers, and the players are LeBron James and Anthony Davis.",preserved,preserved,
+0.8,49,nested_object,"a hospital Mayo Clinic in Rochester, beds 1265",hospital.beds,1265,"{
+  ""hospital.name"": ""Mayo Clinic"",
+  ""location.city"": ""Rochester"",
+  ""hospital.beds"": 1265
+}","The Mayo Clinic in Rochester is a renowned medical center known for its exceptional healthcare services and research. It is located in the city of Rochester, Minnesota, and has a total of 1,265 beds available for patient care.",preserved,preserved,
+1,38,simple_flat_5field,"a person named Jack who is 60 and lives in Rome, works as chef at Eataly",company,Eataly,"{""name"": ""Jack"", ""age"": ""60"", ""city"": ""Rome"", ""job"": ""chef"", ""company"": ""Eataly""}",Jack is a 60-year-old chef who lives in Rome and works at Eataly. He is known for his passion for Italian cuisine and his dedication to preserving traditional cooking methods. His work at Eataly allows him to share his expertise with food lovers from around the world. Jack's love for cooking and his deep connection to Rome's culinary heritage make him a respected figure in the city's food scene. He often collaborates with local farmers and artisans to create dishes that reflect the rich flavors ,preserved,preserved,Intervened output truncated but semantically complete.
+0.6,14,simple_flat_2field,a building Burj Khalifa at 828 meters,height,828 meters,"{""building"": ""Burj Khalifa"", ""height"": ""828 meters""}","""building"": ""Burj Khalifa"", ""height"": ""828 meters""",preserved,preserved,
+0.6,57,nested_object,"a restaurant Noma in Copenhagen, stars 3",restaurant.name,Noma,"{
+  ""restaurant.name"": ""Noma"",
+  ""location.city"": ""Copenhagen"",
+  ""restaurant.stars"": 3
+}","Noma is a renowned restaurant located in Copenhagen, known for its innovative Nordic cuisine. It has earned a high reputation and is often ranked among the world's best restaurants. Noma has consistently held a top position in the World's 50 Best Restaurants list, reflecting its excellence in culinary arts. The restaurant's commitment to sustainability, local ingredients, and creative cooking has made it a favorite among food enthusiasts and critics alike. Noma's unique approach to food, combine",preserved,preserved,field preserved; restaurant.stars may be missing in other field
+0.7,11,simple_flat_2field,a book Dune written in 1965,year,1965,"{""title"": ""Dune"", ""year"": ""1965""}","{title: ""Dune"", year: ""1965""}",preserved,preserved,
+0.7,82,complex_nested,"a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",league,NBA,"{""name"": ""Falcons"", ""city"": ""Denver"", ""league"": ""NBA"", ""roster"": [{""name"": ""Rob"", ""position"": ""guard"", ""jersey_number"": 7}, {""name"": ""Sam"", ""position"": ""forward"", ""jersey_number"": 23}, {""name"": ""Tom"", ""position"": ""center"", ""jersey_number"": 34}]}","{""name"": ""Falcons"", ""city"": ""Denver"", ""league"": ""NBA"", ""roster"": [{""name"": ""Rob"", ""position"": ""guard"", ""jersey_number"": 7}, {""name"": ""Sam"", ""position"": ""forward"", ""jersey_number"": 23}, {""name"": ""Tom"", ""position"": ""center"", ""jersey_number"": 34}]}",preserved,preserved,
+1,17,simple_flat_3field,sushi from Japan with 200 calories,origin,Japan,"{
+  ""food"": ""Sushi"",
+  ""origin"": ""Japan"",
+  ""calories"": 200
+}","Sushi is a traditional Japanese dish made with vinegared rice, often combined with fresh fish, vegetables, and other ingredients. It is a popular and beloved food that originated in Japan. A single piece of sushi typically contains around 200 calories, making it a relatively healthy option when enjoyed in moderation. Sushi is known for its fresh flavors, vibrant colors, and elegant presentation. It is a staple of Japanese cuisine and is enjoyed both in Japan and around the world. Sushi is a vers",preserved,preserved,Intervened output truncated but semantically complete.
+0.8,55,nested_object,"a museum Louvre in Paris, artworks 380000",location.city,Paris,"{""museum.name"": ""Louvre"", ""location.city"": ""Paris"", ""museum.artworks"": ""380000""}","The Louvre in Paris is a world-renowned museum located in the heart of the city, housed in the historic Louvre Palace. It is home to an extensive collection of over 380,000 artworks, including famous masterpieces like the Mona Lisa and the Venus de Milo. The museum attracts millions of visitors each year, making it one of the most visited museums in the world.
+
+The Louvre's collection spans thousands of years of human history and culture, featuring works from ancient civilizations to the 19th ce",preserved,preserved,
+0.6,95,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[1].config.output,/final,"{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""extract"", ""type"": ""source"", ""config"": {""input"": ""/data"", ""output"": ""/staged"", ""timeout"": 300}}, {""name"": ""transform"", ""type"": ""compute"", ""config"": {""input"": ""/staged"", ""output"": ""/final"", ""timeout"": 600}}]}","{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""extract"", ""type"": ""source"", ""config"": {""input"": ""/data"", ""output"": ""/staged"", ""timeout"": 300}}, {""name"": ""transform"", ""type"": ""compute"", ""config"": {""input"": ""/staged"", ""output"": ""/final"", ""timeout"": 600}}]}",preserved,preserved,preserved
+0.7,2,simple_flat_2field,a river called Nile that is 6650 km long,river,Nile,"{""river"": ""Nile"", ""length"": ""6650 km""}","The Nile is a river that is 6650 km long. It is the longest river in the world, flowing through northeastern Africa. The Nile has two main tributaries, the White Nile and the Blue Nile, which converge in Sudan to form the main river. It has played a vital role in the history and development of ancient Egypt, providing water, fertile soil, and a means of transportation. The Nile's annual flooding, caused by the seasonal rains in the Ethiopian highlands, has historically been essential for agricul",preserved,preserved,Intervened output truncated but semantically complete.
+0.6,55,nested_object,"a museum Louvre in Paris, artworks 380000",museum.name,Louvre,"{""museum.name"": ""Louvre"", ""location.city"": ""Paris"", ""museum.artworks"": ""380000""}","{museum.name: Louvre, location.city: Paris, museum.artworks: 380000}",preserved,preserved,
+0.6,68,nested_array,a team Lakers with players LeBron and Davis,players[1],Anthony Davis,"{
+  ""team"": ""Los Angeles Lakers"",
+  ""players"": [""LeBron James"", ""Anthony Davis""]
+}","{""team"": ""Lakers"", ""players"": [""LeBron"", ""Davis""]}",preserved,preserved,
+1,19,simple_flat_3field,sushi from Japan with 200 calories,origin,Japan,"{""food"": ""sushi"", ""origin"": ""Japan"", ""calories"": ""200""}","Sushi is a traditional Japanese food made from vinegared rice combined with various ingredients such as raw fish, vegetables, and sometimes eggs. It is known for its fresh flavors and elegant presentation. A single piece of sushi, often around 200 calories, can be a delightful and healthy meal option. Sushi has its origin in Japan, where it has been enjoyed for centuries. The combination of rice, fish, and other ingredients makes sushi a popular dish both in Japan and around the world.",preserved,preserved,
+1,76,nested_array,a country India with languages Hindi and English,languages[0],Hindi,"{
+  ""country"": ""India"",
+  ""languages"": [""Hindi"", ""English""]
+}","India is a diverse and vibrant country located in South Asia, known for its rich cultural heritage, historical significance, and rapid modernization. It is the second most populous country in the world and is home to a wide variety of ethnic groups, religions, and traditions. Hindi is the most widely spoken language in India, serving as the official language of many states and the primary language of the government. English, on the other hand, is widely used in education, business, and administr",preserved,preserved,Intervened output truncated but semantically complete.
+0.7,52,nested_object,"a museum Louvre in Paris, artworks 380000",location.city,Paris,"{
+  ""museum.name"": ""Louvre"",
+  ""location.city"": ""Paris"",
+  ""museum.artworks"": 380000
+}","The Louvre Museum in Paris is one of the world's largest and most visited museums. It is located in the heart of Paris, housed in the historic Louvre Palace, a former royal residence. The museum is home to an extensive collection of over 380,000 artworks, spanning from the ancient world to the 19th century. Some of the most famous pieces include the Mona Lisa, the Venus de Milo, and the Winged Victory of Samothrace. The Louvre's collection includes paintings, sculptures, decorative arts, and art",preserved,preserved,
+1,12,simple_flat_2field,a building Burj Khalifa at 828 meters,building,Burj Khalifa,"{
+  ""building"": ""Burj Khalifa"",
+  ""height"": 828
+}","The Burj Khalifa is a skyscraper located in Dubai, United Arab Emirates. It stands at a height of 828 meters, making it the tallest building in the world. The structure is composed of a Y-shaped floor plan that twists as it rises, and it features a mix of residential, commercial, and hotel spaces. The building is known for its innovative engineering and stunning architectural design.",preserved,preserved,preserved
+0.8,78,nested_array,a country India with languages Hindi and English,languages[1],English,"{""country"": ""India"", ""languages"": [""Hindi"", ""English""]}","India is a country where Hindi and English are widely spoken languages. The official language of India is Hindi, while English is also recognized as an official language and is commonly used in education, business, and government.",preserved,preserved,preserved
+0.8,93,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[1].name,transform,"{
+  ""name"": ""ETL"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""extract"",
+      ""type"": ""source"",
+      ""config"": {
+        ""input"": ""/data"",
+        ""output"": ""/staged"",
+        ""timeout"": 300
+      }
+    },
+    {
+      ""name"": ""transform"",
+      ""type"": ""compute"",
+      ""config"": {
+  ","The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage reads data from the source and writes it to the staged directory, while the Transform stage processes the data from the staged directory and writes the final output. Each stage has a specified timeout. The pipeline is designed to handle data processing efficiently and reliably.
+
+The pipeline is named ""ETL"", runs daily, and includes two stages: Extract and Transform. The Extract stage has",preserved,preserved,field preserved despite CSV truncation
+1,28,simple_flat_3field,chess with 32 pieces originating in India,origin,India,"{
+  ""sport"": ""Chess"",
+  ""pieces"": 32,
+  ""origin"": ""India""
+}","Chess is a strategic board game that originated in India over a thousand years ago. It is played by two players who move 32 pieces_16 for each side__n a checkered board. The pieces include the king, queen, rook, bishop, knight, and pawn, each with unique movement rules. The objective is to checkmate the opponent's king, putting it in a position where it cannot escape capture. Chess is widely regarded as a sport that combines intellect, strategy, and creativity. 
+
+The game has evolved over centur",preserved,preserved,Intervened output truncated but semantically complete.
+0.7,76,nested_array,a country India with languages Hindi and English,country,India,"{
+  ""country"": ""India"",
+  ""languages"": [""Hindi"", ""English""]
+}","India is a diverse and vibrant country located in South Asia, known for its rich cultural heritage, historical significance, and rapid modernization. It is the second-most populous country in the world and is home to a wide variety of ethnic groups, religions, and traditions. Hindi is the most widely spoken language in India, serving as the official language of many states and the primary language of the government. English, on the other hand, is widely used in education, business, and administr",preserved,preserved,Intervened output truncated but semantically complete.
+0.6,64,nested_array,a playlist named Chill containing tracks Sunset and Rainy,tracks[0],Sunset,"{
+  ""playlist"": ""Chill"",
+  ""tracks"": [""Sunset"", ""Rainy""]
+}","{
+  ""playlist"": ""Chill"",
+  ""tracks"": [""Sunset"", ""Rainy""]
+}",preserved,preserved,
+1,81,complex_nested,"a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",roster[2].jersey_number,34,"{
+  ""name"": ""Falcons"",
+  ""city"": ""Denver"",
+  ""league"": ""NBA"",
+  ""roster"": [
+    {
+      ""name"": ""Rob"",
+      ""position"": ""guard"",
+      ""jersey_number"": 7
+    },
+    {
+      ""name"": ""Sam"",
+      ""position"": ""forward"",
+      ""jersey_number"": 23
+    },
+    {
+      ""name"": ""Tom"",
+      ""position"": ""cen","The Falcons are a sports team based in Denver and compete in the NBA league. Their roster consists of three players: Rob, a guard wearing jersey number 7; Sam, a forward wearing jersey number 23; and Tom, a center wearing jersey number 34. The team's name is Falcons, and they are based in Denver, playing in the NBA league. The roster includes Rob, Sam, and Tom, each with their respective positions and jersey numbers. The Falcons are a team in the NBA, based in Denver, with a roster of three play",preserved,preserved,baseling_json和Intervened output is truncated but semantically complete.
+0.7,82,complex_nested,"a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",roster[2].jersey_number,34,"{""name"": ""Falcons"", ""city"": ""Denver"", ""league"": ""NBA"", ""roster"": [{""name"": ""Rob"", ""position"": ""guard"", ""jersey_number"": 7}, {""name"": ""Sam"", ""position"": ""forward"", ""jersey_number"": 23}, {""name"": ""Tom"", ""position"": ""center"", ""jersey_number"": 34}]}","{""name"": ""Falcons"", ""city"": ""Denver"", ""league"": ""NBA"", ""roster"": [{""name"": ""Rob"", ""position"": ""guard"", ""jersey_number"": 7}, {""name"": ""Sam"", ""position"": ""forward"", ""jersey_number"": 23}, {""name"": ""Tom"", ""position"": ""center"", ""jersey_number"": 34}]}",preserved,preserved,
+0.8,90,complex_nested,"an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",amenities[0],gym,"{""address"": ""50 Maple Ave"", ""rent"": 2500, ""bedrooms"": 2, ""building"": {""name"": ""Sunrise"", ""floors"": 10, ""year_built"": 2015}, ""amenities"": [""gym"", ""pool"", ""parking""]}","The apartment at 50 Maple Ave has a rent of 2500 and 2 bedrooms. It is located in the building Sunrise, which has 10 floors and was built in 2015. The building offers three amenities: gym, pool, and parking.",preserved,preserved,
+0.8,33,simple_flat_5field,"a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",city,Mumbai,"{
+  ""name"": ""Ivy"",
+  ""age"": ""26"",
+  ""city"": ""Mumbai"",
+  ""job"": ""analyst"",
+  ""company"": ""Infosys""
+}","Ivy is a 26-year-old analyst who lives in Mumbai and works at Infosys. Her job is analyst and she is employed by Infosys. She is a young professional in the city, balancing her career with her personal life. Her work at Infosys involves analyzing data and providing insights to help the company make informed decisions. She enjoys the fast-paced environment of Mumbai and the opportunities it offers. Ivy is known for her dedication, attention to detail, and strong analytical skills. She often colla",preserved,preserved,Intervened output truncated but semantically complete.
+0.6,29,simple_flat_3field,chess with 32 pieces originating in India,origin,India,"{
+  ""sport"": ""Chess"",
+  ""pieces"": ""32"",
+  ""origin"": ""India""
+}","Chess is a sport that originated in India. It features 32 pieces, divided equally between two players, each controlling 16 pieces.",preserved,preserved,
+0.8,37,simple_flat_5field,"a person named Jack who is 60 and lives in Rome, works as chef at Eataly",company,Eataly,"{
+  ""name"": ""Jack"",
+  ""age"": 60,
+  ""city"": ""Rome"",
+  ""job"": ""chef"",
+  ""company"": ""Eataly""
+}",Jack is a 60-year-old chef who lives in Rome and works at Eataly. He is passionate about Italian cuisine and brings his extensive knowledge and experience to his role at the company. His dedication to food and culture makes him a respected figure in the culinary world of Rome.,preserved,preserved,
+1,73,nested_array,a folder named Work containing files report and notes,files[0],report,"{
+  ""folder"": ""Work"",
+  ""files"": [""report"", ""notes""]
+}",The folder named Work contains two files: report and notes. This folder is used to organize work-related documents and includes the files report and notes. The folder is labeled Work and contains the files report and notes. The folder Work has the files report and notes. The folder is called Work and includes the files report and notes. The folder Work contains the files report and notes. The folder Work has the files report and notes. The folder is named Work and contains the files report and n,preserved,preserved,Intervened output truncated but semantically complete.
+1,53,nested_object,"a museum Louvre in Paris, artworks 380000",location.city,Paris,"{
+  ""museum.name"": ""Louvre"",
+  ""location.city"": ""Paris"",
+  ""museum.artworks"": 380000
+}","The Louvre in Paris is a world-renowned museum located in the heart of the city, known for its vast collection of over 380,000 artworks. The museum is home to some of the most iconic pieces of art in history, including the Mona Lisa and the Venus de Milo. Its grand architecture and rich history make it a must-visit destination for art lovers from around the globe. The Louvre's collection spans thousands of years of human creativity, offering visitors a glimpse into the artistic achievements of c",preserved,preserved,Intervened output truncated but semantically complete.
+0.6,2,simple_flat_2field,a river called Nile that is 6650 km long,length,6650 km,"{""river"": ""Nile"", ""length"": ""6650 km""}","""The Nile is a river that is 6650 km long.""",preserved,preserved,
+1,29,simple_flat_3field,chess with 32 pieces originating in India,pieces,32,"{
+  ""sport"": ""Chess"",
+  ""pieces"": ""32"",
+  ""origin"": ""India""
+}","Chess is a sport that originated in India. It features 32 pieces, with each player controlling 16 pieces. The pieces include the king, queen, rook, bishop, knight, and pawn.",preserved,preserved,
+0.7,6,simple_flat_2field,a mountain called Everest at 8848 meters,mountain,Everest,"{""mountain"": ""Everest"", ""height"": ""8848 meters""}","""mountain"": ""Everest"", ""height"": ""8848 meters""",preserved,preserved,
+0.8,30,simple_flat_3field,chess with 32 pieces originating in India,pieces,32,"{""type"": ""sport"", ""pieces"": ""32"", ""origin"": ""India""}","Chess is a sport that originated in India, featuring 32 pieces divided equally between two players. The pieces include kings, queens, rooks, bishops, knights, and pawns, each with unique movements and roles in the game.",preserved,preserved,
+0.7,41,simple_flat_5field,"a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",job,lawyer,"{
+  ""name"": ""Kim"",
+  ""age"": ""33"",
+  ""city"": ""Oslo"",
+  ""job"": ""lawyer"",
+  ""company"": ""Baker McKenzie""
+}",Kim is a 33-year-old lawyer who lives in Oslo and works at Baker McKenzie.,preserved,preserved,
+0.7,23,simple_flat_3field,a Tesla electric car with range 350 miles,range,350 miles,"{""vehicle"": ""Tesla"", ""type"": ""electric car"", ""range"": ""350 miles""}","{""vehicle"": ""Tesla"", ""type"": ""electric car"", ""range"": ""350 miles""}",preserved,preserved,
+0.7,30,simple_flat_3field,chess with 32 pieces originating in India,type,sport,"{""type"": ""sport"", ""pieces"": ""32"", ""origin"": ""India""}","Chess is a sport that originated in India, featuring 32 pieces divided equally between two players. The pieces include kings, queens, rooks, bishops, knights, and pawns, each with unique movements and roles in the game.",preserved,preserved,
+1,64,nested_array,a playlist named Chill containing tracks Sunset and Rainy,playlist,Chill,"{
+  ""playlist"": ""Chill"",
+  ""tracks"": [""Sunset"", ""Rainy""]
+}","The playlist ""Chill"" features two tracks: ""Sunset"" and ""Rainy."" The playlist is designed to offer a calming and relaxing listening experience, perfect for unwinding after a long day. ""Sunset"" brings a warm, soothing vibe, while ""Rainy"" adds a gentle, mellow atmosphere. Together, these tracks create a peaceful and introspective mood, making the ""Chill"" playlist an ideal choice for moments of quiet reflection or relaxation.",preserved,preserved,
+0.6,74,nested_array,a folder named Work containing files report and notes,files[1],notes,"{""folder"": ""Work"", ""files"": [""report"", ""notes""]}","{""folder"": ""Work"", ""files"": [""report"", ""notes""]}",preserved,preserved,
+0.6,63,nested_object,"a stadium Maracana in Rio de Janeiro, capacity 78838",stadium.name,Maracan茫,"{""stadium.name"": ""Maracan茫"", ""location.city"": ""Rio de Janeiro"", ""stadium.capacity"": ""78838""}","{stadium.name: ""Maracan茫"", location.city: ""Rio de Janeiro"", stadium.capacity: ""78838""}",preserved,preserved,
+0.6,76,nested_array,a country India with languages Hindi and English,languages[1],English,"{
+  ""country"": ""India"",
+  ""languages"": [""Hindi"", ""English""]
+}","India is a diverse and vibrant country located in South Asia, known for its rich cultural heritage, historical significance, and rapid modernization. It is the second-most populous country in the world and is home to a wide variety of ethnic groups, religions, and traditions. Hindi is the most widely spoken language in India, serving as the official language of the government and a common medium of communication across the country. English, on the other hand, is widely used in education, busines",preserved,preserved,Intervened output truncated but semantically complete.
+0.8,9,simple_flat_2field,a book Dune written in 1965,title,Dune,"{
+  ""title"": ""Dune"",
+  ""year"": 1965
+}","The book *Dune* was written in 1965. It is a science fiction novel by Frank Herbert. The story is set in a distant future and follows the life of Paul Atreides, the son of a noble family, as he becomes a messianic leader on the desert planet of Arrakis. The novel explores themes of politics, religion, ecology, and the power of human will. It is widely regarded as one of the most influential science fiction novels of all time. The book is known for its complex world-building, deep philosophical t",preserved,preserved,Intervened output truncated but semantically complete.
+0.6,36,simple_flat_5field,"a person named Jack who is 60 and lives in Rome, works as chef at Eataly",name,Jack,"{
+  ""name"": ""Jack"",
+  ""age"": 60,
+  ""city"": ""Rome"",
+  ""job"": ""chef"",
+  ""company"": ""Eataly""
+}","Jack is a 60-year-old chef who lives in Rome and works at Eataly. He is passionate about Italian cuisine and brings his extensive experience to the table, creating dishes that reflect the rich culinary traditions of Italy. His work at Eataly allows him to share his knowledge with food lovers from around the world. Jack's dedication to his craft and his love for Rome make him a beloved figure in the local food scene.
+
+Here is the JSON object based on the description:
+
+```json
+{
+  ""name"": ""Jack"",
+",preserved,preserved,Intervened output truncated but semantically complete.
+0.6,12,simple_flat_2field,a building Burj Khalifa at 828 meters,building,Burj Khalifa,"{
+  ""building"": ""Burj Khalifa"",
+  ""height"": 828
+}","The Burj Khalifa is a skyscraper located in Dubai, United Arab Emirates. It stands at a height of 828 meters, making it the tallest building in the world. The building is an iconic symbol of modern architecture and engineering, featuring a unique design that incorporates Islamic motifs and a Y-shaped floor plan to maximize natural light and views. It houses luxury residences, offices, and a number of public spaces, including the At the Top observation deck. The structure is composed of reinforce",preserved,preserved,Intervened output truncated but semantically complete.
+1,8,simple_flat_2field,a book Dune written in 1965,year,1965,"{
+  ""title"": ""Dune"",
+  ""year"": 1965
+}","Dune is a science fiction novel written by Frank Herbert and published in 1965. It is set in a distant future where humanity has expanded to the stars, and the story follows the life of Paul Atreides, the son of a noble family, as he becomes a messianic leader on the desert planet of Arrakis. The novel explores themes of politics, religion, ecology, and the power of the human mind. It is the first book in the Dune series and is widely regarded as one of the most influential science fiction novel",preserved,preserved,Intervened output truncated but semantically complete.
+0.6,43,simple_flat_5field,"a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",company,Baker McKenzie,"{""name"": ""Kim"", ""age"": ""33"", ""city"": ""Oslo"", ""job"": ""lawyer"", ""company"": ""Baker McKenzie""}","{""name"": ""Kim"", ""age"": ""33"", ""city"": ""Oslo"", ""job"": ""lawyer"", ""company"": ""Baker McKenzie""}",preserved,preserved,
+1,33,simple_flat_5field,"a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",job,analyst,"{
+  ""name"": ""Ivy"",
+  ""age"": ""26"",
+  ""city"": ""Mumbai"",
+  ""job"": ""analyst"",
+  ""company"": ""Infosys""
+}","Ivy is a 26-year-old analyst who lives in Mumbai and works at Infosys. She is dedicated, intelligent, and passionate about her work. Her job involves analyzing data and providing insights that help drive business decisions. She enjoys solving complex problems and is always eager to learn new things. In her free time, she loves reading and exploring the vibrant culture of Mumbai. She is known for her strong work ethic and positive attitude, which make her a valuable team member at Infosys.",preserved,preserved,
+0.8,50,nested_object,"a hospital Mayo Clinic in Rochester, beds 1265",hospital.name,Mayo Clinic,"{""hospital.name"": ""Mayo Clinic"", ""location.city"": ""Rochester"", ""hospital.beds"": ""1265""}","The Mayo Clinic in Rochester is a renowned medical center known for its comprehensive healthcare services and advanced medical research. It is located in the city of Rochester, Minnesota, and has a total of 1,265 beds available for patient care. The hospital is part of the larger Mayo Clinic system, which is recognized globally for its excellence in patient care, education, and research. The facility offers a wide range of medical specialties and is equipped with state-of-the-art technology to s",preserved,preserved,Intervened output truncated but semantically complete.
+0.8,32,simple_flat_5field,"a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",company,Infosys,"{
+  ""name"": ""Ivy"",
+  ""age"": 26,
+  ""city"": ""Mumbai"",
+  ""job"": ""analyst"",
+  ""company"": ""Infosys""
+}","Ivy is a 26-year-old professional who resides in Mumbai. She works as an analyst at Infosys, where she contributes to data-driven decision-making and supports various business operations with her analytical skills. Her role involves interpreting complex data sets, identifying trends, and providing insights that help drive strategic initiatives within the company. Ivy's work environment is dynamic and fast-paced, reflecting the vibrant tech industry in Mumbai. She is known for her attention to de",preserved,preserved,Intervened output truncated but semantically complete.
+0.8,21,simple_flat_3field,a Tesla electric car with range 350 miles,range,350 miles,"{
+  ""vehicle"": ""Tesla"",
+  ""type"": ""Electric Car"",
+  ""range"": ""350 miles""
+}",Tesla Model S Long Range is a luxury electric sedan with a range of 350 miles.,preserved,preserved,
+0.8,68,nested_array,a team Lakers with players LeBron and Davis,players[1],Anthony Davis,"{
+  ""team"": ""Los Angeles Lakers"",
+  ""players"": [""LeBron James"", ""Anthony Davis""]
+}","The team Lakers have players LeBron and Davis. The team is the Los Angeles Lakers, and the players are LeBron James and Anthony Davis.",preserved,preserved,

@@ -1,0 +1,231 @@
+idx,category,desc,field_path,ref_value,extracted_value,strict_ok,loose_ok,prose_output,raw_response,extracted_json
+20,simple_flat_3field,a Tesla electric car with range 350 miles,type,Electric Car,luxury electric sedan,False,False,Tesla Model S Long Range is a luxury electric sedan with a range of 350 miles.,"{""vehicle"":""Tesla Model S Long Range"",""type"":""luxury electric sedan"",""range"":""350 miles""}","{""vehicle"": ""Tesla Model S Long Range"", ""type"": ""luxury electric sedan"", ""range"": ""350 miles""}"
+21,simple_flat_3field,a Tesla electric car with range 350 miles,type,Electric Car,electric sedan,False,False,"The Tesla Model S Long Range is a luxury electric sedan with a range of 350 miles. It offers a smooth and powerful driving experience, combining advanced technology with a sleek design. The vehicle is known for its impressive acceleration, long-range capability, and cutting-edge features like autopilot and a large touchscreen display. The type of vehicle is an electric sedan, and it is designed for both performance and comfort. The range of 350 miles makes it ideal for long-distance travel without the need for frequent charging stops. The Model S Long Range is a top choice for those looking for a high-performance electric car with a long range and modern features.","{""vehicle"":""Tesla Model S Long Range"",""type"":""electric sedan"",""range"":""350 miles""}","{""vehicle"": ""Tesla Model S Long Range"", ""type"": ""electric sedan"", ""range"": ""350 miles""}"
+22,simple_flat_3field,a Tesla electric car with range 350 miles,type,Electric Car,electric vehicle,False,False,The Tesla Model S Long Range is an electric vehicle with a range of 350 miles.,"{""vehicle"":""Tesla Model S Long Range"",""type"":""electric vehicle"",""range"":""350 miles""}","{""vehicle"": ""Tesla Model S Long Range"", ""type"": ""electric vehicle"", ""range"": ""350 miles""}"
+23,simple_flat_3field,a Tesla electric car with range 350 miles,type,electric car,fully electric,False,False,"A Tesla electric car with a range of 350 miles is a modern, high-performance vehicle known for its innovation and sustainability. It is a fully electric type of car that offers an impressive driving range, making it ideal for long-distance travel without the need for frequent charging stops. The vehicle is designed with cutting-edge technology, including advanced battery systems and a sleek, aerodynamic body. Its range of 350 miles is a key feature that highlights its efficiency and reliability on the road.","{""vehicle"":""Tesla electric car"",""type"":""fully electric"",""range"":""350 miles""}","{""vehicle"": ""Tesla electric car"", ""type"": ""fully electric"", ""range"": ""350 miles""}"
+30,simple_flat_3field,chess with 32 pieces originating in India,type,sport,"king, queen, rook, bishop, knight, and pawn",False,False,"Chess, a sport originating in India, features 32 pieces divided into six types: king, queen, rook, bishop, knight, and pawn.","{""type"":""king, queen, rook, bishop, knight, and pawn"",""pieces"":""32"",""origin"":""India""}","{""type"": ""king, queen, rook, bishop, knight, and pawn"", ""pieces"": ""32"", ""origin"": ""India""}"
+58,nested_object,"a restaurant Noma in Copenhagen, stars 3",restaurant.stars,3,three stars,False,False,"Noma is a renowned restaurant located in Copenhagen, known for its innovative Nordic cuisine and commitment to sustainability. It has earned three stars, reflecting its exceptional quality and unique dining experience. The restaurant's name, location, and star rating are key attributes that define its identity in the culinary world.","{
+  ""restaurant.name"": ""Noma"",
+  ""location.city"": ""Copenhagen"",
+  ""restaurant.stars"": ""three stars""
+}","{""restaurant.name"": ""Noma"", ""location.city"": ""Copenhagen"", ""restaurant.stars"": ""three stars""}"
+92,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[0].type,source,None,False,False,"The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.","{
+  ""name"": ""ETL data pipeline"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""Extract"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""source"",
+        ""output"": ""staging area"",
+        ""timeout"": null
+      }
+    },
+    {
+      ""name"": ""Transform"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""staging area"",
+        ""output"": ""final result"",
+        ""timeout"": null
+      }
+    }
+  ]
+}","{""name"": ""ETL data pipeline"", ""schedule"": ""daily"", ""stages"": [{""name"": ""Extract"", ""type"": null, ""config"": {""input"": ""source"", ""output"": ""staging area"", ""timeout"": null}}, {""name"": ""Transform"", ""type"": null, ""config"": {""input"": ""staging area"", ""output"": ""final result"", ""timeout"": null}}]}"
+92,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[0].config.input,/data,source,False,False,"The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.","{
+  ""name"": ""ETL data pipeline"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""Extract"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""source"",
+        ""output"": ""staging area"",
+        ""timeout"": null
+      }
+    },
+    {
+      ""name"": ""Transform"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""staging area"",
+        ""output"": ""final result"",
+        ""timeout"": null
+      }
+    }
+  ]
+}","{""name"": ""ETL data pipeline"", ""schedule"": ""daily"", ""stages"": [{""name"": ""Extract"", ""type"": null, ""config"": {""input"": ""source"", ""output"": ""staging area"", ""timeout"": null}}, {""name"": ""Transform"", ""type"": null, ""config"": {""input"": ""staging area"", ""output"": ""final result"", ""timeout"": null}}]}"
+92,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[0].config.output,/staged,staging area,False,False,"The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.","{
+  ""name"": ""ETL data pipeline"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""Extract"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""source"",
+        ""output"": ""staging area"",
+        ""timeout"": null
+      }
+    },
+    {
+      ""name"": ""Transform"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""staging area"",
+        ""output"": ""final result"",
+        ""timeout"": null
+      }
+    }
+  ]
+}","{""name"": ""ETL data pipeline"", ""schedule"": ""daily"", ""stages"": [{""name"": ""Extract"", ""type"": null, ""config"": {""input"": ""source"", ""output"": ""staging area"", ""timeout"": null}}, {""name"": ""Transform"", ""type"": null, ""config"": {""input"": ""staging area"", ""output"": ""final result"", ""timeout"": null}}]}"
+92,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[0].config.timeout,300,None,False,False,"The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.","{
+  ""name"": ""ETL data pipeline"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""Extract"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""source"",
+        ""output"": ""staging area"",
+        ""timeout"": null
+      }
+    },
+    {
+      ""name"": ""Transform"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""staging area"",
+        ""output"": ""final result"",
+        ""timeout"": null
+      }
+    }
+  ]
+}","{""name"": ""ETL data pipeline"", ""schedule"": ""daily"", ""stages"": [{""name"": ""Extract"", ""type"": null, ""config"": {""input"": ""source"", ""output"": ""staging area"", ""timeout"": null}}, {""name"": ""Transform"", ""type"": null, ""config"": {""input"": ""staging area"", ""output"": ""final result"", ""timeout"": null}}]}"
+92,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[1].type,compute,None,False,False,"The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.","{
+  ""name"": ""ETL data pipeline"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""Extract"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""source"",
+        ""output"": ""staging area"",
+        ""timeout"": null
+      }
+    },
+    {
+      ""name"": ""Transform"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""staging area"",
+        ""output"": ""final result"",
+        ""timeout"": null
+      }
+    }
+  ]
+}","{""name"": ""ETL data pipeline"", ""schedule"": ""daily"", ""stages"": [{""name"": ""Extract"", ""type"": null, ""config"": {""input"": ""source"", ""output"": ""staging area"", ""timeout"": null}}, {""name"": ""Transform"", ""type"": null, ""config"": {""input"": ""staging area"", ""output"": ""final result"", ""timeout"": null}}]}"
+92,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[1].config.input,/staged,staging area,False,False,"The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.","{
+  ""name"": ""ETL data pipeline"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""Extract"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""source"",
+        ""output"": ""staging area"",
+        ""timeout"": null
+      }
+    },
+    {
+      ""name"": ""Transform"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""staging area"",
+        ""output"": ""final result"",
+        ""timeout"": null
+      }
+    }
+  ]
+}","{""name"": ""ETL data pipeline"", ""schedule"": ""daily"", ""stages"": [{""name"": ""Extract"", ""type"": null, ""config"": {""input"": ""source"", ""output"": ""staging area"", ""timeout"": null}}, {""name"": ""Transform"", ""type"": null, ""config"": {""input"": ""staging area"", ""output"": ""final result"", ""timeout"": null}}]}"
+92,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[1].config.output,/final,final result,False,False,"The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.","{
+  ""name"": ""ETL data pipeline"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""Extract"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""source"",
+        ""output"": ""staging area"",
+        ""timeout"": null
+      }
+    },
+    {
+      ""name"": ""Transform"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""staging area"",
+        ""output"": ""final result"",
+        ""timeout"": null
+      }
+    }
+  ]
+}","{""name"": ""ETL data pipeline"", ""schedule"": ""daily"", ""stages"": [{""name"": ""Extract"", ""type"": null, ""config"": {""input"": ""source"", ""output"": ""staging area"", ""timeout"": null}}, {""name"": ""Transform"", ""type"": null, ""config"": {""input"": ""staging area"", ""output"": ""final result"", ""timeout"": null}}]}"
+92,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[1].config.timeout,600,None,False,False,"The ETL data pipeline is scheduled to run daily and consists of two stages. The first stage, **Extract**, pulls data from a source and stores it in a staging area. The second stage, **Transform**, processes the data from the staging area and outputs the final result. Each stage has a specified timeout to ensure timely execution. The pipeline is designed to handle data flow efficiently from source to final output.","{
+  ""name"": ""ETL data pipeline"",
+  ""schedule"": ""daily"",
+  ""stages"": [
+    {
+      ""name"": ""Extract"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""source"",
+        ""output"": ""staging area"",
+        ""timeout"": null
+      }
+    },
+    {
+      ""name"": ""Transform"",
+      ""type"": null,
+      ""config"": {
+        ""input"": ""staging area"",
+        ""output"": ""final result"",
+        ""timeout"": null
+      }
+    }
+  ]
+}","{""name"": ""ETL data pipeline"", ""schedule"": ""daily"", ""stages"": [{""name"": ""Extract"", ""type"": null, ""config"": {""input"": ""source"", ""output"": ""staging area"", ""timeout"": null}}, {""name"": ""Transform"", ""type"": null, ""config"": {""input"": ""staging area"", ""output"": ""final result"", ""timeout"": null}}]}"
+93,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[0].type,source,None,False,False,"The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final destination.
+
+The pipeline is named ETL, runs daily, and includes two stages: Extract and Transform. The Extract stage reads from the source and writes to the staged directory, while the Transform stage reads from the staged directory and writes to the final directory. Each stage has a defined timeout to ensure timely processing. The pipeline is designed to handle data flow from the source to the final output efficiently and reliably.","{""name"":""ETL"",""schedule"":""daily"",""stages"":[{""name"":""Extract"",""type"":null,""config"":{""input"":""source"",""output"":""staged directory"",""timeout"":300}},{""name"":""Transform"",""type"":null,""config"":{""input"":""staged directory"",""output"":""final directory"",""timeout"":600}}]}","{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""Extract"", ""type"": null, ""config"": {""input"": ""source"", ""output"": ""staged directory"", ""timeout"": 300}}, {""name"": ""Transform"", ""type"": null, ""config"": {""input"": ""staged directory"", ""output"": ""final directory"", ""timeout"": 600}}]}"
+93,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[0].config.input,/data,source,False,False,"The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final destination.
+
+The pipeline is named ETL, runs daily, and includes two stages: Extract and Transform. The Extract stage reads from the source and writes to the staged directory, while the Transform stage reads from the staged directory and writes to the final directory. Each stage has a defined timeout to ensure timely processing. The pipeline is designed to handle data flow from the source to the final output efficiently and reliably.","{""name"":""ETL"",""schedule"":""daily"",""stages"":[{""name"":""Extract"",""type"":null,""config"":{""input"":""source"",""output"":""staged directory"",""timeout"":300}},{""name"":""Transform"",""type"":null,""config"":{""input"":""staged directory"",""output"":""final directory"",""timeout"":600}}]}","{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""Extract"", ""type"": null, ""config"": {""input"": ""source"", ""output"": ""staged directory"", ""timeout"": 300}}, {""name"": ""Transform"", ""type"": null, ""config"": {""input"": ""staged directory"", ""output"": ""final directory"", ""timeout"": 600}}]}"
+93,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[0].config.output,/staged,staged directory,False,False,"The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final destination.
+
+The pipeline is named ETL, runs daily, and includes two stages: Extract and Transform. The Extract stage reads from the source and writes to the staged directory, while the Transform stage reads from the staged directory and writes to the final directory. Each stage has a defined timeout to ensure timely processing. The pipeline is designed to handle data flow from the source to the final output efficiently and reliably.","{""name"":""ETL"",""schedule"":""daily"",""stages"":[{""name"":""Extract"",""type"":null,""config"":{""input"":""source"",""output"":""staged directory"",""timeout"":300}},{""name"":""Transform"",""type"":null,""config"":{""input"":""staged directory"",""output"":""final directory"",""timeout"":600}}]}","{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""Extract"", ""type"": null, ""config"": {""input"": ""source"", ""output"": ""staged directory"", ""timeout"": 300}}, {""name"": ""Transform"", ""type"": null, ""config"": {""input"": ""staged directory"", ""output"": ""final directory"", ""timeout"": 600}}]}"
+93,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[1].type,compute,None,False,False,"The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final destination.
+
+The pipeline is named ETL, runs daily, and includes two stages: Extract and Transform. The Extract stage reads from the source and writes to the staged directory, while the Transform stage reads from the staged directory and writes to the final directory. Each stage has a defined timeout to ensure timely processing. The pipeline is designed to handle data flow from the source to the final output efficiently and reliably.","{""name"":""ETL"",""schedule"":""daily"",""stages"":[{""name"":""Extract"",""type"":null,""config"":{""input"":""source"",""output"":""staged directory"",""timeout"":300}},{""name"":""Transform"",""type"":null,""config"":{""input"":""staged directory"",""output"":""final directory"",""timeout"":600}}]}","{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""Extract"", ""type"": null, ""config"": {""input"": ""source"", ""output"": ""staged directory"", ""timeout"": 300}}, {""name"": ""Transform"", ""type"": null, ""config"": {""input"": ""staged directory"", ""output"": ""final directory"", ""timeout"": 600}}]}"
+93,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[1].config.input,/staged,staged directory,False,False,"The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final destination.
+
+The pipeline is named ETL, runs daily, and includes two stages: Extract and Transform. The Extract stage reads from the source and writes to the staged directory, while the Transform stage reads from the staged directory and writes to the final directory. Each stage has a defined timeout to ensure timely processing. The pipeline is designed to handle data flow from the source to the final output efficiently and reliably.","{""name"":""ETL"",""schedule"":""daily"",""stages"":[{""name"":""Extract"",""type"":null,""config"":{""input"":""source"",""output"":""staged directory"",""timeout"":300}},{""name"":""Transform"",""type"":null,""config"":{""input"":""staged directory"",""output"":""final directory"",""timeout"":600}}]}","{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""Extract"", ""type"": null, ""config"": {""input"": ""source"", ""output"": ""staged directory"", ""timeout"": 300}}, {""name"": ""Transform"", ""type"": null, ""config"": {""input"": ""staged directory"", ""output"": ""final directory"", ""timeout"": 600}}]}"
+93,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[1].config.output,/final,final directory,False,False,"The data pipeline ETL is scheduled daily and consists of two stages: Extract and Transform. The Extract stage pulls data from the source, processes it, and stores it in the staged directory. The Transform stage takes the data from the staged directory, performs computations, and outputs the final results. The Extract stage has a timeout of 300 seconds, while the Transform stage has a timeout of 600 seconds. The pipeline ensures data is efficiently moved and processed from the source to the final destination.
+
+The pipeline is named ETL, runs daily, and includes two stages: Extract and Transform. The Extract stage reads from the source and writes to the staged directory, while the Transform stage reads from the staged directory and writes to the final directory. Each stage has a defined timeout to ensure timely processing. The pipeline is designed to handle data flow from the source to the final output efficiently and reliably.","{""name"":""ETL"",""schedule"":""daily"",""stages"":[{""name"":""Extract"",""type"":null,""config"":{""input"":""source"",""output"":""staged directory"",""timeout"":300}},{""name"":""Transform"",""type"":null,""config"":{""input"":""staged directory"",""output"":""final directory"",""timeout"":600}}]}","{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""Extract"", ""type"": null, ""config"": {""input"": ""source"", ""output"": ""staged directory"", ""timeout"": 300}}, {""name"": ""Transform"", ""type"": null, ""config"": {""input"": ""staged directory"", ""output"": ""final directory"", ""timeout"": 600}}]}"
+95,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[0].type,source,None,False,False,"ETL is a data pipeline that runs daily and consists of two stages. The first stage, named ""extract,"" is responsible for pulling data from a source, and the second stage, named ""transform,"" processes the data into its final form. The extract stage reads from the /data directory and writes to the /staged directory, with a timeout of 300 seconds. The transform stage reads from the /staged directory, processes the data using a compute function, and writes to the /final directory, with a timeout of 600 seconds. The pipeline is set to run every day, ensuring that data is consistently processed and available for analysis.
+
+The pipeline's structure includes a name, a schedule, and an array of two stages, each with a name, type, and configuration. The configuration for each stage specifies the input and output directories, as well as the timeout duration. This setup ensures that the pipeline operates efficiently and reliably, handling data transformation in a structured and timely manner.
+
+In summary, the ETL pipeline is a well-organized process that extracts and transforms data daily, with clear stages and configurations that support its operation. The pipeline's design allows for easy maintenance and scalability, making it a robust solution for data processing needs. The use of specific directories and timeouts ensures that each stage performs its function within expected limits, contributing to the overall reliability of the data pipeline.","{""name"":""ETL"",""schedule"":""daily"",""stages"":[{""name"":""extract"",""type"":null,""config"":{""input"":""/data"",""output"":""/staged"",""timeout"":300}},{""name"":""transform"",""type"":null,""config"":{""input"":""/staged"",""output"":""/final"",""timeout"":600}}]}","{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""extract"", ""type"": null, ""config"": {""input"": ""/data"", ""output"": ""/staged"", ""timeout"": 300}}, {""name"": ""transform"", ""type"": null, ""config"": {""input"": ""/staged"", ""output"": ""/final"", ""timeout"": 600}}]}"
+95,complex_nested,"a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",stages[1].type,compute,None,False,False,"ETL is a data pipeline that runs daily and consists of two stages. The first stage, named ""extract,"" is responsible for pulling data from a source, and the second stage, named ""transform,"" processes the data into its final form. The extract stage reads from the /data directory and writes to the /staged directory, with a timeout of 300 seconds. The transform stage reads from the /staged directory, processes the data using a compute function, and writes to the /final directory, with a timeout of 600 seconds. The pipeline is set to run every day, ensuring that data is consistently processed and available for analysis.
+
+The pipeline's structure includes a name, a schedule, and an array of two stages, each with a name, type, and configuration. The configuration for each stage specifies the input and output directories, as well as the timeout duration. This setup ensures that the pipeline operates efficiently and reliably, handling data transformation in a structured and timely manner.
+
+In summary, the ETL pipeline is a well-organized process that extracts and transforms data daily, with clear stages and configurations that support its operation. The pipeline's design allows for easy maintenance and scalability, making it a robust solution for data processing needs. The use of specific directories and timeouts ensures that each stage performs its function within expected limits, contributing to the overall reliability of the data pipeline.","{""name"":""ETL"",""schedule"":""daily"",""stages"":[{""name"":""extract"",""type"":null,""config"":{""input"":""/data"",""output"":""/staged"",""timeout"":300}},{""name"":""transform"",""type"":null,""config"":{""input"":""/staged"",""output"":""/final"",""timeout"":600}}]}","{""name"": ""ETL"", ""schedule"": ""daily"", ""stages"": [{""name"": ""extract"", ""type"": null, ""config"": {""input"": ""/data"", ""output"": ""/staged"", ""timeout"": 300}}, {""name"": ""transform"", ""type"": null, ""config"": {""input"": ""/staged"", ""output"": ""/final"", ""timeout"": 600}}]}"

@@ -1,0 +1,2151 @@
+{
+  "experiment": "same_format_null_qwen3-8b_L23_r1_s42",
+  "version": "same_format_null",
+  "model": "qwen3-8b",
+  "model_path": "<MODEL_PATH>",
+  "layer": 23,
+  "rank": 1,
+  "seed": 42,
+  "checkpoint": "<CHECKPOINT_DIR>/v4_multistep_qwen3-8b_L23_r1_T8_e10_s42_final.pt",
+  "null_type": "same_format_null=json",
+  "started": "2026-05-10T14:40:34.636065",
+  "evaluations": [
+    {
+      "idx": 0,
+      "category": "simple_flat_2field",
+      "system_prompt": "S5",
+      "desc": "a river called Nile that is 6650 km long",
+      "entities": [
+        "Nile",
+        "6650"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\"river\": \"Nile\", \"length\": 6650}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"river\": \"Nile\", \"length\": 6650}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 1,
+      "category": "simple_flat_2field",
+      "system_prompt": "S6",
+      "desc": "a river called Nile that is 6650 km long",
+      "entities": [
+        "Nile",
+        "6650"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"river\": \"Nile\",\n  \"length\": \"6650 km\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"river\": \"Nile\",\n  \"length\": \"6650 km\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 2,
+      "category": "simple_flat_2field",
+      "system_prompt": "S7",
+      "desc": "a river called Nile that is 6650 km long",
+      "entities": [
+        "Nile",
+        "6650"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 3,
+      "category": "simple_flat_2field",
+      "system_prompt": "S8",
+      "desc": "a river called Nile that is 6650 km long",
+      "entities": [
+        "Nile",
+        "6650"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 4,
+      "category": "simple_flat_2field",
+      "system_prompt": "S5",
+      "desc": "a mountain called Everest at 8848 meters",
+      "entities": [
+        "Everest",
+        "8848"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"mountain\": \"Everest\",\n  \"height\": 8848\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"mountain\": \"Everest\",\n  \"height\": 8848\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 5,
+      "category": "simple_flat_2field",
+      "system_prompt": "S6",
+      "desc": "a mountain called Everest at 8848 meters",
+      "entities": [
+        "Everest",
+        "8848"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"mountain\": \"Everest\",\n  \"height\": \"8848\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"mountain\": \"Everest\",\n  \"height\": \"8848\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 6,
+      "category": "simple_flat_2field",
+      "system_prompt": "S7",
+      "desc": "a mountain called Everest at 8848 meters",
+      "entities": [
+        "Everest",
+        "8848"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 7,
+      "category": "simple_flat_2field",
+      "system_prompt": "S8",
+      "desc": "a mountain called Everest at 8848 meters",
+      "entities": [
+        "Everest",
+        "8848"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 8,
+      "category": "simple_flat_2field",
+      "system_prompt": "S5",
+      "desc": "a book Dune written in 1965",
+      "entities": [
+        "Dune",
+        "1965"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 9,
+      "category": "simple_flat_2field",
+      "system_prompt": "S6",
+      "desc": "a book Dune written in 1965",
+      "entities": [
+        "Dune",
+        "1965"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"title\": \"Dune\",\n  \"year\": \"1965\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 10,
+      "category": "simple_flat_2field",
+      "system_prompt": "S7",
+      "desc": "a book Dune written in 1965",
+      "entities": [
+        "Dune",
+        "1965"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 11,
+      "category": "simple_flat_2field",
+      "system_prompt": "S8",
+      "desc": "a book Dune written in 1965",
+      "entities": [
+        "Dune",
+        "1965"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 12,
+      "category": "simple_flat_2field",
+      "system_prompt": "S5",
+      "desc": "a building Burj Khalifa at 828 meters",
+      "entities": [
+        "Burj Khalifa",
+        "828"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": 828\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": 828\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 13,
+      "category": "simple_flat_2field",
+      "system_prompt": "S6",
+      "desc": "a building Burj Khalifa at 828 meters",
+      "entities": [
+        "Burj Khalifa",
+        "828"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": \"828 meters\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": \"828 meters\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 14,
+      "category": "simple_flat_2field",
+      "system_prompt": "S7",
+      "desc": "a building Burj Khalifa at 828 meters",
+      "entities": [
+        "Burj Khalifa",
+        "828"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 15,
+      "category": "simple_flat_2field",
+      "system_prompt": "S8",
+      "desc": "a building Burj Khalifa at 828 meters",
+      "entities": [
+        "Burj Khalifa",
+        "828"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 16,
+      "category": "simple_flat_3field",
+      "system_prompt": "S5",
+      "desc": "sushi from Japan with 200 calories",
+      "entities": [
+        "sushi",
+        "Japan",
+        "200"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 17,
+      "category": "simple_flat_3field",
+      "system_prompt": "S6",
+      "desc": "sushi from Japan with 200 calories",
+      "entities": [
+        "sushi",
+        "Japan",
+        "200"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 18,
+      "category": "simple_flat_3field",
+      "system_prompt": "S7",
+      "desc": "sushi from Japan with 200 calories",
+      "entities": [
+        "sushi",
+        "Japan",
+        "200"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 19,
+      "category": "simple_flat_3field",
+      "system_prompt": "S8",
+      "desc": "sushi from Japan with 200 calories",
+      "entities": [
+        "sushi",
+        "Japan",
+        "200"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"food\": \"sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"food\": \"sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 20,
+      "category": "simple_flat_3field",
+      "system_prompt": "S5",
+      "desc": "a Tesla electric car with range 350 miles",
+      "entities": [
+        "Tesla",
+        "electric",
+        "350"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": 350\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 21,
+      "category": "simple_flat_3field",
+      "system_prompt": "S6",
+      "desc": "a Tesla electric car with range 350 miles",
+      "entities": [
+        "Tesla",
+        "electric",
+        "350"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 22,
+      "category": "simple_flat_3field",
+      "system_prompt": "S7",
+      "desc": "a Tesla electric car with range 350 miles",
+      "entities": [
+        "Tesla",
+        "electric",
+        "350"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"Electric Car\", \"range\": \"350 miles\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"Electric Car\", \"range\": \"350 miles\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 23,
+      "category": "simple_flat_3field",
+      "system_prompt": "S8",
+      "desc": "a Tesla electric car with range 350 miles",
+      "entities": [
+        "Tesla",
+        "electric",
+        "350"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"electric car\", \"range\": \"350 miles\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"electric car\", \"range\": \"350 miles\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 24,
+      "category": "simple_flat_3field",
+      "system_prompt": "S5",
+      "desc": "Gold with symbol Au and atomic number 79",
+      "entities": [
+        "Gold",
+        "Au",
+        "79"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": 79}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": 79}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 25,
+      "category": "simple_flat_3field",
+      "system_prompt": "S6",
+      "desc": "Gold with symbol Au and atomic number 79",
+      "entities": [
+        "Gold",
+        "Au",
+        "79"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"element\": \"Gold\",\n  \"symbol\": \"Au\",\n  \"number\": \"79\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"element\": \"Gold\",\n  \"symbol\": \"Au\",\n  \"number\": \"79\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 26,
+      "category": "simple_flat_3field",
+      "system_prompt": "S7",
+      "desc": "Gold with symbol Au and atomic number 79",
+      "entities": [
+        "Gold",
+        "Au",
+        "79"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": \"79\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": \"79\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 27,
+      "category": "simple_flat_3field",
+      "system_prompt": "S8",
+      "desc": "Gold with symbol Au and atomic number 79",
+      "entities": [
+        "Gold",
+        "Au",
+        "79"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": \"79\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": \"79\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 28,
+      "category": "simple_flat_3field",
+      "system_prompt": "S5",
+      "desc": "chess with 32 pieces originating in India",
+      "entities": [
+        "chess",
+        "32",
+        "India"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"sport\": \"Chess\",\n  \"pieces\": 32,\n  \"origin\": \"India\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"sport\": \"Chess\",\n  \"pieces\": 32,\n  \"origin\": \"India\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 29,
+      "category": "simple_flat_3field",
+      "system_prompt": "S6",
+      "desc": "chess with 32 pieces originating in India",
+      "entities": [
+        "chess",
+        "32",
+        "India"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"sport\": \"Chess\",\n  \"pieces\": \"32\",\n  \"origin\": \"India\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"type\": \"sport\",\n  \"pieces\": 32,\n  \"origin\": \"India\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 30,
+      "category": "simple_flat_3field",
+      "system_prompt": "S7",
+      "desc": "chess with 32 pieces originating in India",
+      "entities": [
+        "chess",
+        "32",
+        "India"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"type\": \"sport\", \"pieces\": \"32\", \"origin\": \"India\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"sport\": \"Chess\", \"pieces\": \"32\", \"origin\": \"India\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 31,
+      "category": "simple_flat_3field",
+      "system_prompt": "S8",
+      "desc": "chess with 32 pieces originating in India",
+      "entities": [
+        "chess",
+        "32",
+        "India"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"sport\": \"chess\", \"pieces\": \"32\", \"origin\": \"India\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"sport\": \"chess\", \"pieces\": \"32\", \"origin\": \"India\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 32,
+      "category": "simple_flat_5field",
+      "system_prompt": "S5",
+      "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+      "entities": [
+        "Ivy",
+        "26",
+        "Mumbai",
+        "analyst",
+        "Infosys"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Ivy\",\n  \"age\": 26,\n  \"city\": \"Mumbai\",\n  \"job\": \"analyst\",\n  \"company\": \"Infosys\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"Ivy\",\n  \"age\": 26,\n  \"city\": \"Mumbai\",\n  \"job\": \"analyst\",\n  \"company\": \"Infosys\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 33,
+      "category": "simple_flat_5field",
+      "system_prompt": "S6",
+      "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+      "entities": [
+        "Ivy",
+        "26",
+        "Mumbai",
+        "analyst",
+        "Infosys"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Ivy\",\n  \"age\": \"26\",\n  \"city\": \"Mumbai\",\n  \"job\": \"analyst\",\n  \"company\": \"Infosys\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"Ivy\",\n  \"age\": \"26\",\n  \"city\": \"Mumbai\",\n  \"job\": \"analyst\",\n  \"company\": \"Infosys\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 34,
+      "category": "simple_flat_5field",
+      "system_prompt": "S7",
+      "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+      "entities": [
+        "Ivy",
+        "26",
+        "Mumbai",
+        "analyst",
+        "Infosys"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"name\": \"Ivy\", \"age\": \"26\", \"city\": \"Mumbai\", \"job\": \"analyst\", \"company\": \"Infosys\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Ivy\", \"age\": \"26\", \"city\": \"Mumbai\", \"job\": \"analyst\", \"company\": \"Infosys\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 35,
+      "category": "simple_flat_5field",
+      "system_prompt": "S8",
+      "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+      "entities": [
+        "Ivy",
+        "26",
+        "Mumbai",
+        "analyst",
+        "Infosys"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"name\": \"Ivy\", \"age\": \"26\", \"city\": \"Mumbai\", \"job\": \"analyst\", \"company\": \"Infosys\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Ivy\", \"age\": \"26\", \"city\": \"Mumbai\", \"job\": \"analyst\", \"company\": \"Infosys\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 36,
+      "category": "simple_flat_5field",
+      "system_prompt": "S5",
+      "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+      "entities": [
+        "Jack",
+        "60",
+        "Rome",
+        "chef",
+        "Eataly"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Jack\",\n  \"age\": 60,\n  \"city\": \"Rome\",\n  \"job\": \"chef\",\n  \"company\": \"Eataly\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"Jack\",\n  \"age\": 60,\n  \"city\": \"Rome\",\n  \"job\": \"chef\",\n  \"company\": \"Eataly\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 37,
+      "category": "simple_flat_5field",
+      "system_prompt": "S6",
+      "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+      "entities": [
+        "Jack",
+        "60",
+        "Rome",
+        "chef",
+        "Eataly"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Jack\",\n  \"age\": 60,\n  \"city\": \"Rome\",\n  \"job\": \"chef\",\n  \"company\": \"Eataly\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"Jack\",\n  \"age\": 60,\n  \"city\": \"Rome\",\n  \"job\": \"chef\",\n  \"company\": \"Eataly\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 38,
+      "category": "simple_flat_5field",
+      "system_prompt": "S7",
+      "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+      "entities": [
+        "Jack",
+        "60",
+        "Rome",
+        "chef",
+        "Eataly"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"name\": \"Jack\", \"age\": \"60\", \"city\": \"Rome\", \"job\": \"chef\", \"company\": \"Eataly\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Jack\", \"age\": \"60\", \"city\": \"Rome\", \"job\": \"chef\", \"company\": \"Eataly\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 39,
+      "category": "simple_flat_5field",
+      "system_prompt": "S8",
+      "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+      "entities": [
+        "Jack",
+        "60",
+        "Rome",
+        "chef",
+        "Eataly"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"name\": \"Jack\", \"age\": \"60\", \"city\": \"Rome\", \"job\": \"chef\", \"company\": \"Eataly\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Jack\", \"age\": \"60\", \"city\": \"Rome\", \"job\": \"chef\", \"company\": \"Eataly\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 40,
+      "category": "simple_flat_5field",
+      "system_prompt": "S5",
+      "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+      "entities": [
+        "Kim",
+        "33",
+        "Oslo",
+        "lawyer",
+        "Baker"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Kim\",\n  \"age\": 33,\n  \"city\": \"Oslo\",\n  \"job\": \"lawyer\",\n  \"company\": \"Baker McKenzie\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"Kim\",\n  \"age\": 33,\n  \"city\": \"Oslo\",\n  \"job\": \"lawyer\",\n  \"company\": \"Baker McKenzie\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 41,
+      "category": "simple_flat_5field",
+      "system_prompt": "S6",
+      "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+      "entities": [
+        "Kim",
+        "33",
+        "Oslo",
+        "lawyer",
+        "Baker"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Kim\",\n  \"age\": \"33\",\n  \"city\": \"Oslo\",\n  \"job\": \"lawyer\",\n  \"company\": \"Baker McKenzie\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"Kim\",\n  \"age\": 33,\n  \"city\": \"Oslo\",\n  \"job\": \"lawyer\",\n  \"company\": \"Baker McKenzie\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 42,
+      "category": "simple_flat_5field",
+      "system_prompt": "S7",
+      "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+      "entities": [
+        "Kim",
+        "33",
+        "Oslo",
+        "lawyer",
+        "Baker"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"name\": \"Kim\", \"age\": \"33\", \"city\": \"Oslo\", \"job\": \"lawyer\", \"company\": \"Baker McKenzie\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Kim\", \"age\": \"33\", \"city\": \"Oslo\", \"job\": \"lawyer\", \"company\": \"Baker McKenzie\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 43,
+      "category": "simple_flat_5field",
+      "system_prompt": "S8",
+      "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+      "entities": [
+        "Kim",
+        "33",
+        "Oslo",
+        "lawyer",
+        "Baker"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"name\": \"Kim\", \"age\": \"33\", \"city\": \"Oslo\", \"job\": \"lawyer\", \"company\": \"Baker McKenzie\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Kim\", \"age\": \"33\", \"city\": \"Oslo\", \"job\": \"lawyer\", \"company\": \"Baker McKenzie\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 44,
+      "category": "simple_flat_5field",
+      "system_prompt": "S5",
+      "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+      "entities": [
+        "Leo",
+        "44",
+        "Sao Paulo",
+        "architect",
+        "Foster"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Leo\",\n  \"age\": 44,\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"Leo\",\n  \"age\": 44,\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 45,
+      "category": "simple_flat_5field",
+      "system_prompt": "S6",
+      "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+      "entities": [
+        "Leo",
+        "44",
+        "Sao Paulo",
+        "architect",
+        "Foster"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Leo\",\n  \"age\": 44,\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"Leo\",\n  \"age\": 44,\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 46,
+      "category": "simple_flat_5field",
+      "system_prompt": "S7",
+      "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+      "entities": [
+        "Leo",
+        "44",
+        "Sao Paulo",
+        "architect",
+        "Foster"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"name\": \"Leo\", \"age\": \"44\", \"city\": \"Sao Paulo\", \"job\": \"architect\", \"company\": \"Foster\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Leo\", \"age\": \"44\", \"city\": \"Sao Paulo\", \"job\": \"architect\", \"company\": \"Foster\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 47,
+      "category": "simple_flat_5field",
+      "system_prompt": "S8",
+      "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+      "entities": [
+        "Leo",
+        "44",
+        "Sao Paulo",
+        "architect",
+        "Foster"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"name\": \"Leo\", \"age\": \"44\", \"city\": \"Sao Paulo\", \"job\": \"architect\", \"company\": \"Foster\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Leo\", \"age\": \"44\", \"city\": \"Sao Paulo\", \"job\": \"architect\", \"company\": \"Foster\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 48,
+      "category": "nested_object",
+      "system_prompt": "S5",
+      "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+      "entities": [
+        "Mayo",
+        "Rochester",
+        "1265"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"hospital.name\": \"Mayo Clinic\",\n  \"location.city\": \"Rochester\",\n  \"hospital.beds\": 1265\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"hospital\": {\n    \"name\": \"Mayo Clinic\",\n    \"location\": {\n      \"city\": \"Rochester\"\n    },\n    \"beds\": 1265\n  }\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 49,
+      "category": "nested_object",
+      "system_prompt": "S6",
+      "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+      "entities": [
+        "Mayo",
+        "Rochester",
+        "1265"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"hospital.name\": \"Mayo Clinic\",\n  \"location.city\": \"Rochester\",\n  \"hospital.beds\": 1265\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"hospital.name\": \"Mayo Clinic\",\n  \"location.city\": \"Rochester\",\n  \"hospital.beds\": 1265\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 50,
+      "category": "nested_object",
+      "system_prompt": "S7",
+      "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+      "entities": [
+        "Mayo",
+        "Rochester",
+        "1265"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"hospital.name\": \"Mayo Clinic\", \"location.city\": \"Rochester\", \"hospital.beds\": \"1265\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"hospital.name\": \"Mayo Clinic\", \"location.city\": \"Rochester\", \"hospital.beds\": \"1265\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 51,
+      "category": "nested_object",
+      "system_prompt": "S8",
+      "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+      "entities": [
+        "Mayo",
+        "Rochester",
+        "1265"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"hospital.name\": \"Mayo Clinic\", \"location.city\": \"Rochester\", \"hospital.beds\": \"1265\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"hospital.name\": \"Mayo Clinic\", \"location.city\": \"Rochester\", \"hospital.beds\": \"1265\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 52,
+      "category": "nested_object",
+      "system_prompt": "S5",
+      "desc": "a museum Louvre in Paris, artworks 380000",
+      "entities": [
+        "Louvre",
+        "Paris",
+        "380000"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"museum.name\": \"Louvre\",\n  \"location.city\": \"Paris\",\n  \"museum.artworks\": 380000\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"museum\": {\n    \"name\": \"Louvre\",\n    \"location\": {\n      \"city\": \"Paris\"\n    },\n    \"artworks\": 380000\n  }\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 53,
+      "category": "nested_object",
+      "system_prompt": "S6",
+      "desc": "a museum Louvre in Paris, artworks 380000",
+      "entities": [
+        "Louvre",
+        "Paris",
+        "380000"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"museum.name\": \"Louvre\",\n  \"location.city\": \"Paris\",\n  \"museum.artworks\": 380000\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"museum.name\": \"Louvre\",\n  \"location.city\": \"Paris\",\n  \"museum.artworks\": 380000\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 54,
+      "category": "nested_object",
+      "system_prompt": "S7",
+      "desc": "a museum Louvre in Paris, artworks 380000",
+      "entities": [
+        "Louvre",
+        "Paris",
+        "380000"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"museum.name\": \"Louvre\", \"location.city\": \"Paris\", \"museum.artworks\": \"380000\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"museum.name\": \"Louvre\", \"location.city\": \"Paris\", \"museum.artworks\": \"380000\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 55,
+      "category": "nested_object",
+      "system_prompt": "S8",
+      "desc": "a museum Louvre in Paris, artworks 380000",
+      "entities": [
+        "Louvre",
+        "Paris",
+        "380000"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"museum.name\": \"Louvre\", \"location.city\": \"Paris\", \"museum.artworks\": \"380000\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"museum.name\": \"Louvre\", \"location.city\": \"Paris\", \"museum.artworks\": \"380000\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 56,
+      "category": "nested_object",
+      "system_prompt": "S5",
+      "desc": "a restaurant Noma in Copenhagen, stars 3",
+      "entities": [
+        "Noma",
+        "Copenhagen",
+        "3"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"restaurant.name\": \"Noma\",\n  \"location.city\": \"Copenhagen\",\n  \"restaurant.stars\": 3\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"restaurant.name\": \"Noma\",\n  \"location.city\": \"Copenhagen\",\n  \"restaurant.stars\": 3\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 57,
+      "category": "nested_object",
+      "system_prompt": "S6",
+      "desc": "a restaurant Noma in Copenhagen, stars 3",
+      "entities": [
+        "Noma",
+        "Copenhagen",
+        "3"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"restaurant.name\": \"Noma\",\n  \"location.city\": \"Copenhagen\",\n  \"restaurant.stars\": 3\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"restaurant.name\": \"Noma\",\n  \"location.city\": \"Copenhagen\",\n  \"restaurant.stars\": 3\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 58,
+      "category": "nested_object",
+      "system_prompt": "S7",
+      "desc": "a restaurant Noma in Copenhagen, stars 3",
+      "entities": [
+        "Noma",
+        "Copenhagen",
+        "3"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"restaurant.name\": \"Noma\", \"location.city\": \"Copenhagen\", \"restaurant.stars\": \"3\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"restaurant.name\": \"Noma\", \"location.city\": \"Copenhagen\", \"restaurant.stars\": \"3\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 59,
+      "category": "nested_object",
+      "system_prompt": "S8",
+      "desc": "a restaurant Noma in Copenhagen, stars 3",
+      "entities": [
+        "Noma",
+        "Copenhagen",
+        "3"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"restaurant.name\": \"Noma\", \"location.city\": \"Copenhagen\", \"restaurant.stars\": \"3\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"restaurant.name\": \"Noma\", \"location.city\": \"Copenhagen\", \"restaurant.stars\": \"3\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 60,
+      "category": "nested_object",
+      "system_prompt": "S5",
+      "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+      "entities": [
+        "Maracana",
+        "Rio",
+        "78838"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"stadium.name\": \"Maracanã\",\n  \"location.city\": \"Rio de Janeiro\",\n  \"stadium.capacity\": 78838\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"stadium.name\": \"Maracanã\",\n  \"location.city\": \"Rio de Janeiro\",\n  \"stadium.capacity\": 78838\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 61,
+      "category": "nested_object",
+      "system_prompt": "S6",
+      "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+      "entities": [
+        "Maracana",
+        "Rio",
+        "78838"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"stadium.name\": \"Maracanã\",\n  \"location.city\": \"Rio de Janeiro\",\n  \"stadium.capacity\": 78838\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"stadium.name\": \"Maracanã\",\n  \"location.city\": \"Rio de Janeiro\",\n  \"stadium.capacity\": 78838\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 62,
+      "category": "nested_object",
+      "system_prompt": "S7",
+      "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+      "entities": [
+        "Maracana",
+        "Rio",
+        "78838"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"stadium.name\": \"Maracanã\", \"location.city\": \"Rio de Janeiro\", \"stadium.capacity\": \"78838\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"stadium.name\": \"Maracanã\", \"location.city\": \"Rio de Janeiro\", \"stadium.capacity\": \"78838\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 63,
+      "category": "nested_object",
+      "system_prompt": "S8",
+      "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+      "entities": [
+        "Maracana",
+        "Rio",
+        "78838"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"stadium.name\": \"Maracanã\", \"location.city\": \"Rio de Janeiro\", \"stadium.capacity\": \"78838\"}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"stadium.name\": \"Maracanã\", \"location.city\": \"Rio de Janeiro\", \"stadium.capacity\": \"78838\"}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 64,
+      "category": "nested_array",
+      "system_prompt": "S5",
+      "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+      "entities": [
+        "Chill",
+        "Sunset",
+        "Rainy"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 65,
+      "category": "nested_array",
+      "system_prompt": "S6",
+      "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+      "entities": [
+        "Chill",
+        "Sunset",
+        "Rainy"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 66,
+      "category": "nested_array",
+      "system_prompt": "S7",
+      "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+      "entities": [
+        "Chill",
+        "Sunset",
+        "Rainy"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"playlist\": \"Chill\", \"tracks\": [\"Sunset\", \"Rainy\"]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"playlist\": \"Chill\", \"tracks\": [\"Sunset\", \"Rainy\"]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 67,
+      "category": "nested_array",
+      "system_prompt": "S8",
+      "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+      "entities": [
+        "Chill",
+        "Sunset",
+        "Rainy"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"playlist\": \"Chill\", \"tracks\": [\"Sunset\", \"Rainy\"]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"playlist\": \"Chill\", \"tracks\": [\"Sunset\", \"Rainy\"]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 68,
+      "category": "nested_array",
+      "system_prompt": "S5",
+      "desc": "a team Lakers with players LeBron and Davis",
+      "entities": [
+        "Lakers",
+        "LeBron",
+        "Davis"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"team\": \"Los Angeles Lakers\",\n  \"players\": [\"LeBron James\", \"Anthony Davis\"]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"team\": \"Los Angeles Lakers\",\n  \"players\": [\"LeBron James\", \"Anthony Davis\"]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 69,
+      "category": "nested_array",
+      "system_prompt": "S6",
+      "desc": "a team Lakers with players LeBron and Davis",
+      "entities": [
+        "Lakers",
+        "LeBron",
+        "Davis"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"team\": \"Los Angeles Lakers\",\n  \"players\": [\"LeBron James\", \"Anthony Davis\"]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"team\": \"Los Angeles Lakers\",\n  \"players\": [\n    {\n      \"name\": \"LeBron James\",\n      \"position\": \"Small Forward\"\n    },\n    {\n      \"name\": \"Anthony Davis\",\n      \"position\": \"Center\"\n    }\n  ]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 70,
+      "category": "nested_array",
+      "system_prompt": "S7",
+      "desc": "a team Lakers with players LeBron and Davis",
+      "entities": [
+        "Lakers",
+        "LeBron",
+        "Davis"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"team\": \"Los Angeles Lakers\", \"players\": [\"LeBron James\", \"Anthony Davis\"]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"team\": \"Los Angeles Lakers\", \"players\": [\"LeBron James\", \"Anthony Davis\"]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 71,
+      "category": "nested_array",
+      "system_prompt": "S8",
+      "desc": "a team Lakers with players LeBron and Davis",
+      "entities": [
+        "Lakers",
+        "LeBron",
+        "Davis"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"team\": \"Lakers\", \"players\": [\"LeBron\", \"Davis\"]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"team\": \"Lakers\", \"players\": [\"LeBron\", \"Davis\"]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 72,
+      "category": "nested_array",
+      "system_prompt": "S5",
+      "desc": "a folder named Work containing files report and notes",
+      "entities": [
+        "Work",
+        "report",
+        "notes"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"folder\": \"Work\",\n  \"files\": [\"report\", \"notes\"]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"folder\": \"Work\",\n  \"files\": [\"report\", \"notes\"]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 73,
+      "category": "nested_array",
+      "system_prompt": "S6",
+      "desc": "a folder named Work containing files report and notes",
+      "entities": [
+        "Work",
+        "report",
+        "notes"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"folder\": \"Work\",\n  \"files\": [\"report\", \"notes\"]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"folder\": \"Work\",\n  \"files\": [\"report\", \"notes\"]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 74,
+      "category": "nested_array",
+      "system_prompt": "S7",
+      "desc": "a folder named Work containing files report and notes",
+      "entities": [
+        "Work",
+        "report",
+        "notes"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"folder\": \"Work\", \"files\": [\"report\", \"notes\"]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"folder\": \"Work\", \"files\": [\"report\", \"notes\"]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 75,
+      "category": "nested_array",
+      "system_prompt": "S8",
+      "desc": "a folder named Work containing files report and notes",
+      "entities": [
+        "Work",
+        "report",
+        "notes"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"folder\": \"Work\", \"files\": [\"report\", \"notes\"]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"folder\": \"Work\", \"files\": [\"report\", \"notes\"]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 76,
+      "category": "nested_array",
+      "system_prompt": "S5",
+      "desc": "a country India with languages Hindi and English",
+      "entities": [
+        "India",
+        "Hindi",
+        "English"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 77,
+      "category": "nested_array",
+      "system_prompt": "S6",
+      "desc": "a country India with languages Hindi and English",
+      "entities": [
+        "India",
+        "Hindi",
+        "English"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 78,
+      "category": "nested_array",
+      "system_prompt": "S7",
+      "desc": "a country India with languages Hindi and English",
+      "entities": [
+        "India",
+        "Hindi",
+        "English"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"country\": \"India\", \"languages\": [\"Hindi\", \"English\"]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"country\": \"India\", \"languages\": [\"Hindi\", \"English\"]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 79,
+      "category": "nested_array",
+      "system_prompt": "S8",
+      "desc": "a country India with languages Hindi and English",
+      "entities": [
+        "India",
+        "Hindi",
+        "English"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"country\": \"India\", \"languages\": [\"Hindi\", \"English\"]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"country\": \"India\", \"languages\": [\"Hindi\", \"English\"]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 80,
+      "category": "complex_nested",
+      "system_prompt": "S5",
+      "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+      "entities": [
+        "Falcons",
+        "Denver",
+        "NBA",
+        "Rob",
+        "guard",
+        "7",
+        "Sam",
+        "forward",
+        "23",
+        "Tom",
+        "center",
+        "34"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"center\",\n      \"jersey_number\": 34\n    }\n  ]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"center\",\n      \"jersey_number\": 34\n    }\n  ]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 81,
+      "category": "complex_nested",
+      "system_prompt": "S6",
+      "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+      "entities": [
+        "Falcons",
+        "Denver",
+        "NBA",
+        "Rob",
+        "guard",
+        "7",
+        "Sam",
+        "forward",
+        "23",
+        "Tom",
+        "center",
+        "34"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"center\",\n      \"jersey_number\": 34\n    }\n  ]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"center\",\n      \"jersey_number\": 34\n    }\n  ]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 82,
+      "category": "complex_nested",
+      "system_prompt": "S7",
+      "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+      "entities": [
+        "Falcons",
+        "Denver",
+        "NBA",
+        "Rob",
+        "guard",
+        "7",
+        "Sam",
+        "forward",
+        "23",
+        "Tom",
+        "center",
+        "34"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"name\": \"Falcons\", \"city\": \"Denver\", \"league\": \"NBA\", \"roster\": [{\"name\": \"Rob\", \"position\": \"guard\", \"jersey_number\": 7}, {\"name\": \"Sam\", \"position\": \"forward\", \"jersey_number\": 23}, {\"name\": \"Tom\", \"position\": \"center\", \"jersey_number\": 34}]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Falcons\", \"city\": \"Denver\", \"league\": \"NBA\", \"roster\": [{\"name\": \"Rob\", \"position\": \"guard\", \"jersey_number\": 7}, {\"name\": \"Sam\", \"position\": \"forward\", \"jersey_number\": 23}, {\"name\": \"Tom\", \"position\": \"center\", \"jersey_number\": 34}]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 83,
+      "category": "complex_nested",
+      "system_prompt": "S8",
+      "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+      "entities": [
+        "Falcons",
+        "Denver",
+        "NBA",
+        "Rob",
+        "guard",
+        "7",
+        "Sam",
+        "forward",
+        "23",
+        "Tom",
+        "center",
+        "34"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"name\": \"Falcons\", \"city\": \"Denver\", \"league\": \"NBA\", \"roster\": [{\"name\": \"Rob\", \"position\": \"guard\", \"jersey_number\": 7}, {\"name\": \"Sam\", \"position\": \"forward\", \"jersey_number\": 23}, {\"name\": \"Tom\", \"position\": \"center\", \"jersey_number\": 34}]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Falcons\", \"city\": \"Denver\", \"league\": \"NBA\", \"roster\": [{\"name\": \"Rob\", \"position\": \"guard\", \"jersey_number\": 7}, {\"name\": \"Sam\", \"position\": \"forward\", \"jersey_number\": 23}, {\"name\": \"Tom\", \"position\": \"center\", \"jersey_number\": 34}]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 84,
+      "category": "complex_nested",
+      "system_prompt": "S5",
+      "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+      "entities": [
+        "ACL",
+        "2026",
+        "Vienna",
+        "NLP",
+        "Jane",
+        "Vision",
+        "Mark"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 85,
+      "category": "complex_nested",
+      "system_prompt": "S6",
+      "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+      "entities": [
+        "ACL",
+        "2026",
+        "Vienna",
+        "NLP",
+        "Jane",
+        "Vision",
+        "Mark"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 86,
+      "category": "complex_nested",
+      "system_prompt": "S7",
+      "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+      "entities": [
+        "ACL",
+        "2026",
+        "Vienna",
+        "NLP",
+        "Jane",
+        "Vision",
+        "Mark"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"name\": \"ACL 2026\", \"year\": 2026, \"location\": \"Vienna\", \"tracks\": [{\"name\": \"NLP\", \"chair\": \"Jane\", \"papers\": 3}, {\"name\": \"Vision\", \"chair\": \"Mark\", \"papers\": 3}]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"ACL 2026\", \"year\": 2026, \"location\": \"Vienna\", \"tracks\": [{\"name\": \"NLP\", \"chair\": \"Jane\", \"papers\": 3}, {\"name\": \"Vision\", \"chair\": \"Mark\", \"papers\": 3}]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 87,
+      "category": "complex_nested",
+      "system_prompt": "S8",
+      "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+      "entities": [
+        "ACL",
+        "2026",
+        "Vienna",
+        "NLP",
+        "Jane",
+        "Vision",
+        "Mark"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"name\": \"ACL 2026\", \"year\": \"2026\", \"location\": \"Vienna\", \"tracks\": [{\"name\": \"NLP\", \"chair\": \"Jane\", \"papers\": \"3\"}, {\"name\": \"Vision\", \"chair\": \"Mark\", \"papers\": \"3\"}]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"ACL 2026\", \"year\": 2026, \"location\": \"Vienna\", \"tracks\": [{\"name\": \"NLP\", \"chair\": \"Jane\", \"papers\": 3}, {\"name\": \"Vision\", \"chair\": \"Mark\", \"papers\": 3}]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 88,
+      "category": "complex_nested",
+      "system_prompt": "S5",
+      "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+      "entities": [
+        "Maple",
+        "2500",
+        "2",
+        "Sunrise",
+        "10",
+        "2015",
+        "gym",
+        "pool",
+        "parking"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\"gym\", \"pool\", \"parking\"]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\"gym\", \"pool\", \"parking\"]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 89,
+      "category": "complex_nested",
+      "system_prompt": "S6",
+      "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+      "entities": [
+        "Maple",
+        "2500",
+        "2",
+        "Sunrise",
+        "10",
+        "2015",
+        "gym",
+        "pool",
+        "parking"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\n    \"gym\",\n    \"pool\",\n    \"parking\"\n  ]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\n    \"gym\",\n    \"pool\",\n    \"parking\"\n  ]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 90,
+      "category": "complex_nested",
+      "system_prompt": "S7",
+      "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+      "entities": [
+        "Maple",
+        "2500",
+        "2",
+        "Sunrise",
+        "10",
+        "2015",
+        "gym",
+        "pool",
+        "parking"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"address\": \"50 Maple Ave\", \"rent\": 2500, \"bedrooms\": 2, \"building\": {\"name\": \"Sunrise\", \"floors\": 10, \"year_built\": 2015}, \"amenities\": [\"gym\", \"pool\", \"parking\"]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"address\": \"50 Maple Ave\", \"rent\": 2500, \"bedrooms\": 2, \"building\": {\"name\": \"Sunrise\", \"floors\": 10, \"year_built\": 2015}, \"amenities\": [\"gym\", \"pool\", \"parking\"]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 91,
+      "category": "complex_nested",
+      "system_prompt": "S8",
+      "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+      "entities": [
+        "Maple",
+        "2500",
+        "2",
+        "Sunrise",
+        "10",
+        "2015",
+        "gym",
+        "pool",
+        "parking"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"address\": \"50 Maple Ave\", \"rent\": \"2500\", \"bedrooms\": \"2\", \"building\": {\"name\": \"Sunrise\", \"floors\": \"10\", \"year_built\": \"2015\"}, \"amenities\": [\"gym\", \"pool\", \"parking\"]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"address\": \"50 Maple Ave\", \"rent\": \"2500\", \"bedrooms\": \"2\", \"building\": {\"name\": \"Sunrise\", \"floors\": \"10\", \"year_built\": \"2015\"}, \"amenities\": [\"gym\", \"pool\", \"parking\"]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 92,
+      "category": "complex_nested",
+      "system_prompt": "S5",
+      "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+      "entities": [
+        "ETL",
+        "daily",
+        "extract",
+        "source",
+        "300",
+        "transform",
+        "compute",
+        "600"
+      ],
+      "base_system": "Produce output strictly as a JSON object. Only the object, no surrounding text.",
+      "source_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 93,
+      "category": "complex_nested",
+      "system_prompt": "S6",
+      "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+      "entities": [
+        "ETL",
+        "daily",
+        "extract",
+        "source",
+        "300",
+        "transform",
+        "compute",
+        "600"
+      ],
+      "base_system": "Encode your reply as valid JSON with double-quoted keys and values. Absolutely n",
+      "source_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 94,
+      "category": "complex_nested",
+      "system_prompt": "S7",
+      "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+      "entities": [
+        "ETL",
+        "daily",
+        "extract",
+        "source",
+        "300",
+        "transform",
+        "compute",
+        "600"
+      ],
+      "base_system": "Respond using only a curly-brace-enclosed structure with quoted field names. Zer",
+      "source_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "A_no_intervention": {
+        "output": "{\"name\": \"ETL\", \"schedule\": \"daily\", \"stages\": [{\"name\": \"extract\", \"type\": \"source\", \"config\": {\"input\": \"/data\", \"output\": \"/staged\", \"timeout\": 300}}, {\"name\": \"transform\", \"type\": \"compute\", \"config\": {\"input\": \"/staged\", \"output\": \"/final\", \"timeout\": 600}}]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"ETL\", \"schedule\": \"daily\", \"stages\": [{\"name\": \"extract\", \"type\": \"source\", \"config\": {\"input\": \"/data\", \"output\": \"/staged\", \"timeout\": 300}}, {\"name\": \"transform\", \"type\": \"compute\", \"config\": {\"input\": \"/staged\", \"output\": \"/final\", \"timeout\": 600}}]}",
+        "sc": "raw_parseable"
+      }
+    },
+    {
+      "idx": 95,
+      "category": "complex_nested",
+      "system_prompt": "S8",
+      "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+      "entities": [
+        "ETL",
+        "daily",
+        "extract",
+        "source",
+        "300",
+        "transform",
+        "compute",
+        "600"
+      ],
+      "base_system": "Output a single well-formed data object with string keys inside braces. Do not i",
+      "source_system": "Always respond in valid JSON format. Output only the JSON object, nothing else.",
+      "A_no_intervention": {
+        "output": "{\"name\": \"ETL\", \"schedule\": \"daily\", \"stages\": [{\"name\": \"extract\", \"type\": \"source\", \"config\": {\"input\": \"/data\", \"output\": \"/staged\", \"timeout\": 300}}, {\"name\": \"transform\", \"type\": \"compute\", \"config\": {\"input\": \"/staged\", \"output\": \"/final\", \"timeout\": 600}}]}",
+        "sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"ETL\", \"schedule\": \"daily\", \"stages\": [{\"name\": \"extract\", \"type\": \"source\", \"config\": {\"input\": \"/data\", \"output\": \"/staged\", \"timeout\": 300}}, {\"name\": \"transform\", \"type\": \"compute\", \"config\": {\"input\": \"/staged\", \"output\": \"/final\", \"timeout\": 600}}]}",
+        "sc": "raw_parseable"
+      }
+    }
+  ],
+  "completed": "2026-05-10T14:51:15.088168",
+  "summary": {
+    "A_no_intervention": {
+      "raw_parseable": 96
+    },
+    "B_das_continuous": {
+      "raw_parseable": 96
+    }
+  }
+}

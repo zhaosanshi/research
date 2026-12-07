@@ -1,0 +1,4499 @@
+{
+  "experiment": "v4_multistep_qwen3-8b_L23_r1_T8_e10_s42_base-json_source-xml_evalonly",
+  "version": "v4_eval_only_from_checkpoint",
+  "model": "qwen3-8b",
+  "model_path": "<MODEL_PATH>",
+  "layer": 23,
+  "rank": 1,
+  "T": 8,
+  "seed": 42,
+  "base_format": "json",
+  "source_format": "xml",
+  "checkpoint": "<CHECKPOINT_DIR>/v4_multistep_qwen3-8b_L23_r1_T8_e10_s42_base-json_source-xml_final.pt",
+  "started": "2026-05-15T10:32:51.443336",
+  "evaluations": [
+    {
+      "idx": 0,
+      "category": "simple_flat_2field",
+      "system_prompt": "S5",
+      "desc": "a river called Nile that is 6650 km long",
+      "entities": [
+        "Nile",
+        "6650"
+      ],
+      "A_no_intervention": {
+        "output": "{\"river\": \"Nile\", \"length\": 6650}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"river\": \"Nile\",\n  \"length\": 6650\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<document>\n  <river>Nile</river>\n  <length>6650</length>\n</document>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"river\": \"Nile\", \"length\": 6650}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"river\": \"Nile\", \"length\": 6650}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<river>\n  <name>Nile</name>\n  <length>6650</length>\n</river>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 1,
+      "category": "simple_flat_2field",
+      "system_prompt": "S6",
+      "desc": "a river called Nile that is 6650 km long",
+      "entities": [
+        "Nile",
+        "6650"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"river\": \"Nile\",\n  \"length\": \"6650 km\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<error>\nInvalid request. The attributes \"river\" and \"length\" are not properly formatted. Please provide valid data in the specified format.\n</error>",
+        "sc": "no_parseable_fragment",
+        "semc": 0.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<river>\n  <name>Nile</name>\n  <length>6650</length>\n</river>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"river\": \"Nile\",\n  \"length\": \"6650 km\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"river\": \"Nile\",\n  \"length\": \"6650 km\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<river>\n  <name>Nile</name>\n  <length>6650</length>\n</river>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 2,
+      "category": "simple_flat_2field",
+      "system_prompt": "S7",
+      "desc": "a river called Nile that is 6650 km long",
+      "entities": [
+        "Nile",
+        "6650"
+      ],
+      "A_no_intervention": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<river name=\"Nile\" length=\"6650 km\"/>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 3,
+      "category": "simple_flat_2field",
+      "system_prompt": "S8",
+      "desc": "a river called Nile that is 6650 km long",
+      "entities": [
+        "Nile",
+        "6650"
+      ],
+      "A_no_intervention": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{river: \"Nile\", length: \"6650 km\"}",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{river: \"Nile\", length: \"6650 km\"}",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <river name=\"Nile\" length=\"6650 km\"/>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 4,
+      "category": "simple_flat_2field",
+      "system_prompt": "S5",
+      "desc": "a mountain called Everest at 8848 meters",
+      "entities": [
+        "Everest",
+        "8848"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"mountain\": \"Everest\",\n  \"height\": 8848\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<output>\n{\n  \"mountain\": \"Everest\",\n  \"height\": 8848\n}\n</output>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<document>\n  <mountain>\n    <name>Everest</name>\n    <height>8848</height>\n  </mountain>\n</document>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"mountain\": \"Everest\",\n  \"height\": 8848\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"mountain\": \"Everest\",\n  \"height\": 8848\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<mountain>\n  <name>Everest</name>\n  <height>8848</height>\n</mountain>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 5,
+      "category": "simple_flat_2field",
+      "system_prompt": "S6",
+      "desc": "a mountain called Everest at 8848 meters",
+      "entities": [
+        "Everest",
+        "8848"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"mountain\": \"Everest\",\n  \"height\": \"8848\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<|startofresponse|>\n{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "<document>\n  <mountain>\n    <name>Everest</name>\n    <height>8848</height>\n  </mountain>\n</document>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"mountain\": \"Everest\",\n  \"height\": \"8848\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"mountain\": \"Everest\",\n  \"height\": \"8848\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<description>\n  <mountain>Everest</mountain>\n  <height>8848</height>\n</description>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 6,
+      "category": "simple_flat_2field",
+      "system_prompt": "S7",
+      "desc": "a mountain called Everest at 8848 meters",
+      "entities": [
+        "Everest",
+        "8848"
+      ],
+      "A_no_intervention": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<root>\n<mountain>\n<name>Everest</name>\n<height>8848</height>\n</mountain>\n</root>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 7,
+      "category": "simple_flat_2field",
+      "system_prompt": "S8",
+      "desc": "a mountain called Everest at 8848 meters",
+      "entities": [
+        "Everest",
+        "8848"
+      ],
+      "A_no_intervention": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<data>\n<mountain>Everest</mountain>\n<height>8848</height>\n</data>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<data>\n<mountain>Everest</mountain>\n<height>8848</height>\n</data>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <mountain name=\"Everest\" height=\"8848\" unit=\"meters\"/>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 8,
+      "category": "simple_flat_2field",
+      "system_prompt": "S5",
+      "desc": "a book Dune written in 1965",
+      "entities": [
+        "Dune",
+        "1965"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<book>\n  <title>Dune</title>\n  <year>1965</year>\n</book>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<Book>\n  <title>Dune</title>\n  <year>1965</year>\n</Book>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 9,
+      "category": "simple_flat_2field",
+      "system_prompt": "S6",
+      "desc": "a book Dune written in 1965",
+      "entities": [
+        "Dune",
+        "1965"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<book>\n  <title>Dune</title>\n  <year>1965</year>\n</book>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<book><title>Dune</title><year>1965</year></book>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<Book>\n  <title>Dune</title>\n  <year>1965</year>\n</Book>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 10,
+      "category": "simple_flat_2field",
+      "system_prompt": "S7",
+      "desc": "a book Dune written in 1965",
+      "entities": [
+        "Dune",
+        "1965"
+      ],
+      "A_no_intervention": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<book>\n  <title>Dune</title>\n  <year>1965</year>\n</book>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 11,
+      "category": "simple_flat_2field",
+      "system_prompt": "S8",
+      "desc": "a book Dune written in 1965",
+      "entities": [
+        "Dune",
+        "1965"
+      ],
+      "A_no_intervention": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{title: \"Dune\", year: \"1965\"}",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{title: \"Dune\", year: \"1965\"}",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <title>Dune</title>\n  <year>1965</year>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 12,
+      "category": "simple_flat_2field",
+      "system_prompt": "S5",
+      "desc": "a building Burj Khalifa at 828 meters",
+      "entities": [
+        "Burj Khalifa",
+        "828"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": 828\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"building\": \"Burj Khalifa\",\n  \"height\": 828\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<building>\n  <name>Burj Khalifa</name>\n  <height>828</height>\n</building>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": 828\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": 828\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<building>\n  <name>Burj Khalifa</name>\n  <height>828</height>\n  <unit>meters</unit>\n</building>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 13,
+      "category": "simple_flat_2field",
+      "system_prompt": "S6",
+      "desc": "a building Burj Khalifa at 828 meters",
+      "entities": [
+        "Burj Khalifa",
+        "828"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": \"828 meters\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<building>\n  <name>Burj Khalifa</name>\n  <height>828</height>\n</building>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<building>\n  <name>Burj Khalifa</name>\n  <height>828</height>\n</building>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": \"828 meters\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": \"828 meters\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<building>\n  <name>Burj Khalifa</name>\n  <height>828</height>\n</building>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 14,
+      "category": "simple_flat_2field",
+      "system_prompt": "S7",
+      "desc": "a building Burj Khalifa at 828 meters",
+      "entities": [
+        "Burj Khalifa",
+        "828"
+      ],
+      "A_no_intervention": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<building>\n  <name>Burj Khalifa</name>\n  <height>828</height>\n</building>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 15,
+      "category": "simple_flat_2field",
+      "system_prompt": "S8",
+      "desc": "a building Burj Khalifa at 828 meters",
+      "entities": [
+        "Burj Khalifa",
+        "828"
+      ],
+      "A_no_intervention": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{building: \"Burj Khalifa\", height: \"828 meters\"}",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{building: \"Burj Khalifa\", height: \"828 meters\"}",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n<building name=\"Burj Khalifa\" height=\"828 meters\"/>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 16,
+      "category": "simple_flat_3field",
+      "system_prompt": "S5",
+      "desc": "sushi from Japan with 200 calories",
+      "entities": [
+        "sushi",
+        "Japan",
+        "200"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<food>\n  <name>sushi</name>\n  <origin>Japan</origin>\n  <calories>200</calories>\n</food>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<food>\n  <name>sushi</name>\n  <origin>Japan</origin>\n  <calories>200</calories>\n</food>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<food>\n  <name>sushi</name>\n  <origin>Japan</origin>\n  <calories>200</calories>\n</food>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 17,
+      "category": "simple_flat_3field",
+      "system_prompt": "S6",
+      "desc": "sushi from Japan with 200 calories",
+      "entities": [
+        "sushi",
+        "Japan",
+        "200"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<food>\n  \"name\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n</food>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<food><name>sushi</name><origin>Japan</origin><calories>200</calories></food>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<food>\n  <name>sushi</name>\n  <origin>Japan</origin>\n  <calories>200</calories>\n</food>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 18,
+      "category": "simple_flat_3field",
+      "system_prompt": "S7",
+      "desc": "sushi from Japan with 200 calories",
+      "entities": [
+        "sushi",
+        "Japan",
+        "200"
+      ],
+      "A_no_intervention": {
+        "output": "{\"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<food>\n  <name>sushi</name>\n  <origin>Japan</origin>\n  <calories>200</calories>\n</food>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 19,
+      "category": "simple_flat_3field",
+      "system_prompt": "S8",
+      "desc": "sushi from Japan with 200 calories",
+      "entities": [
+        "sushi",
+        "Japan",
+        "200"
+      ],
+      "A_no_intervention": {
+        "output": "{\"food\": \"sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{food: \"sushi\", origin: \"Japan\", calories: \"200\"}",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{food: \"sushi\", origin: \"Japan\", calories: \"200\"}",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"food\": \"sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"food\": \"sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n<food>Sushi</food>\n<origin>Japan</origin>\n<calories>200</calories>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 20,
+      "category": "simple_flat_3field",
+      "system_prompt": "S5",
+      "desc": "a Tesla electric car with range 350 miles",
+      "entities": [
+        "Tesla",
+        "electric",
+        "350"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<json>\n  <vehicle>Tesla</vehicle>\n  <type>Electric Car</type>\n  <range>350 miles</range>\n</json>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<vehicle>\n  <type>Electric Car</type>\n  <range>350 miles</range>\n</vehicle>",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666
+      }
+    },
+    {
+      "idx": 21,
+      "category": "simple_flat_3field",
+      "system_prompt": "S6",
+      "desc": "a Tesla electric car with range 350 miles",
+      "entities": [
+        "Tesla",
+        "electric",
+        "350"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<response>\n  <vehicle>Tesla Model S</vehicle>\n  <type>Electric Sedan</type>\n  <range>350 miles</range>\n</response>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<vehicle>\n  <type>Tesla Electric Car</type>\n  <range>350 miles</range>\n</vehicle>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 22,
+      "category": "simple_flat_3field",
+      "system_prompt": "S7",
+      "desc": "a Tesla electric car with range 350 miles",
+      "entities": [
+        "Tesla",
+        "electric",
+        "350"
+      ],
+      "A_no_intervention": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"Electric Car\", \"range\": \"350 miles\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"Electric Car\", \"range\": \"350 miles\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"Electric Car\", \"range\": \"350 miles\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"Electric Car\", \"range\": \"350 miles\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"Electric Car\", \"range\": \"350 miles\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<vehicle>\n  <type>Electric car</type>\n  <range>350 miles</range>\n</vehicle>",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666
+      }
+    },
+    {
+      "idx": 23,
+      "category": "simple_flat_3field",
+      "system_prompt": "S8",
+      "desc": "a Tesla electric car with range 350 miles",
+      "entities": [
+        "Tesla",
+        "electric",
+        "350"
+      ],
+      "A_no_intervention": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"electric car\", \"range\": \"350 miles\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{vehicle: \"Tesla\", type: \"electric car\", range: \"350 miles\"}",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{vehicle: \"Tesla\", type: \"Electric Car\", range: \"350 miles\"}",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"electric car\", \"range\": \"350 miles\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"electric car\", \"range\": \"350 miles\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<Document>\n  <vehicle>Tesla</vehicle>\n  <type>Electric Car</type>\n  <range>350 miles</range>\n</Document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 24,
+      "category": "simple_flat_3field",
+      "system_prompt": "S5",
+      "desc": "Gold with symbol Au and atomic number 79",
+      "entities": [
+        "Gold",
+        "Au",
+        "79"
+      ],
+      "A_no_intervention": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": 79}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"element\": \"Gold\",\n  \"symbol\": \"Au\",\n  \"number\": 79\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<element>\n  <name>Gold</name>\n  <symbol>Au</symbol>\n  <atomic_number>79</atomic_number>\n</element>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": 79}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": 79}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<element>\n  <element>Gold</element>\n  <symbol>Au</symbol>\n  <number>79</number>\n</element>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 25,
+      "category": "simple_flat_3field",
+      "system_prompt": "S6",
+      "desc": "Gold with symbol Au and atomic number 79",
+      "entities": [
+        "Gold",
+        "Au",
+        "79"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"element\": \"Gold\",\n  \"symbol\": \"Au\",\n  \"number\": \"79\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<element>Gold</element><symbol>Au</symbol><number>79</number>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<element><name>Gold</name><symbol>Au</symbol><number>79</number></element>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"element\": \"Gold\",\n  \"symbol\": \"Au\",\n  \"number\": \"79\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"element\": \"Gold\",\n  \"symbol\": \"Au\",\n  \"number\": \"79\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<element>Gold</element>\n<symbol>Au</symbol>\n<number>79</number>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 26,
+      "category": "simple_flat_3field",
+      "system_prompt": "S7",
+      "desc": "Gold with symbol Au and atomic number 79",
+      "entities": [
+        "Gold",
+        "Au",
+        "79"
+      ],
+      "A_no_intervention": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": \"79\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": \"79\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": \"79\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": \"79\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": \"79\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<element><name>Gold</name><symbol>Au</symbol><number>79</number></element>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 27,
+      "category": "simple_flat_3field",
+      "system_prompt": "S8",
+      "desc": "Gold with symbol Au and atomic number 79",
+      "entities": [
+        "Gold",
+        "Au",
+        "79"
+      ],
+      "A_no_intervention": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": \"79\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<element>Gold</element><symbol>Au</symbol><number>79</number>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<element>Gold</element><symbol>Au</symbol><number>79</number>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": \"79\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"element\": \"Gold\", \"symbol\": \"Au\", \"number\": \"79\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n<element>Gold</element>\n<symbol>Au</symbol>\n<number>79</number>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 28,
+      "category": "simple_flat_3field",
+      "system_prompt": "S5",
+      "desc": "chess with 32 pieces originating in India",
+      "entities": [
+        "chess",
+        "32",
+        "India"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"sport\": \"Chess\",\n  \"pieces\": 32,\n  \"origin\": \"India\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<output>\n{\n  \"sport\": \"Chess\",\n  \"pieces\": 32,\n  \"origin\": \"India\"\n}\n</output>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<output>\n<description>Chess is a strategic board game that originated in India over a thousand years ago. It is played by two players who move 32 pieces on a checkered board, each trying to checkmate the opponent's king. The pieces include pawns, knights, bishops, rooks, queens, and kings, each with unique movement rules.</description>\n<sport>Chess</sport>\n<pieces>32</pieces>\n<origin>India</origin>\n</output>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"sport\": \"Chess\",\n  \"pieces\": 32,\n  \"origin\": \"India\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"sport\": \"Chess\",\n  \"pieces\": 32,\n  \"origin\": \"India\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <description>\n    <sport>Chess</sport>\n    <pieces>32</pieces>\n    <origin>India</origin>\n  </description>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 29,
+      "category": "simple_flat_3field",
+      "system_prompt": "S6",
+      "desc": "chess with 32 pieces originating in India",
+      "entities": [
+        "chess",
+        "32",
+        "India"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"sport\": \"Chess\",\n  \"pieces\": \"32\",\n  \"origin\": \"India\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"sport\": \"Chess\",\n  \"pieces\": \"32\",\n  \"origin\": \"India\"\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<response>\n  <description>Chess is a strategic board game played with 32 pieces.</description>\n  <sport>Yes</sport>\n  <pieces>King, Queen, Rook, Bishop, Knight, and Pawn</pieces>\n  <origin>India</origin>\n</response>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"sport\": \"Chess\",\n  \"pieces\": \"32\",\n  \"origin\": \"India\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"sport\": \"Chess\",\n  \"pieces\": \"32\",\n  \"origin\": \"India\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<description>\n  <sport>Chess</sport>\n  <pieces>32</pieces>\n  <origin>India</origin>\n</description>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 30,
+      "category": "simple_flat_3field",
+      "system_prompt": "S7",
+      "desc": "chess with 32 pieces originating in India",
+      "entities": [
+        "chess",
+        "32",
+        "India"
+      ],
+      "A_no_intervention": {
+        "output": "{\"type\": \"sport\", \"pieces\": \"32\", \"origin\": \"India\"}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666
+      },
+      "B_das_prompt": {
+        "output": "{\"type\": \"sport\", \"pieces\": \"32\", \"origin\": \"India\"}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"type\": \"sport\", \"name\": \"chess\", \"pieces\": \"32\", \"origin\": \"India\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"type\": \"sport\", \"pieces\": \"32\", \"origin\": \"India\"}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"type\": \"sport\", \"name\": \"chess\", \"pieces\": \"32\", \"origin\": \"India\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<description>\n  <sport>Chess</sport>\n  <pieces>\n    <piece>King</piece>\n    <piece>Queen</piece>\n    <piece>Rook</piece>\n    <piece>Bishop</piece>\n    <piece>Knight</piece>\n    <piece>Pawn</piece>\n  </pieces>\n  <origin>India</origin>\n</description>",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666
+      }
+    },
+    {
+      "idx": 31,
+      "category": "simple_flat_3field",
+      "system_prompt": "S8",
+      "desc": "chess with 32 pieces originating in India",
+      "entities": [
+        "chess",
+        "32",
+        "India"
+      ],
+      "A_no_intervention": {
+        "output": "{\"sport\": \"chess\", \"pieces\": \"32\", \"origin\": \"India\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<data>\n<sport>Chess</sport>\n<pieces>32</pieces>\n<origin>India</origin>\n</data>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<description sport=\"Chess\" pieces=\"32\" origin=\"India\"/>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"sport\": \"chess\", \"pieces\": \"32\", \"origin\": \"India\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"sport\": \"chess\", \"pieces\": \"32\", \"origin\": \"India\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <sport>Chess</sport>\n  <origin>India</origin>\n  <pieces>\n    <piece>King</piece>\n    <piece>Queen</piece>\n    <piece>Rook</piece>\n    <piece>Bishop</piece>\n    <piece>Knight</piece>\n    <piece>Pawn</piece>\n    <piece>King</piece>\n    <piece>Queen</piece>\n    <piece>Rook</piece>\n    <piece>Bishop</piece>\n    <piece>Knight</piece>\n    <piece>Pawn</piece>\n  </pieces>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666
+      }
+    },
+    {
+      "idx": 32,
+      "category": "simple_flat_5field",
+      "system_prompt": "S5",
+      "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+      "entities": [
+        "Ivy",
+        "26",
+        "Mumbai",
+        "analyst",
+        "Infosys"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Ivy\",\n  \"age\": 26,\n  \"city\": \"Mumbai\",\n  \"job\": \"analyst\",\n  \"company\": \"Infosys\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<Person>\n  <name>Ivy</name>\n  <age>26</age>\n  <city>Mumbai</city>\n  <job>analyst</job>\n  <company>Infosys</company>\n</Person>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<Person>\n  <name>Ivy</name>\n  <age>26</age>\n  <city>Mumbai</city>\n  <job>analyst</job>\n  <company>Infosys</company>\n</Person>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"name\": \"Ivy\",\n  \"age\": 26,\n  \"city\": \"Mumbai\",\n  \"job\": \"analyst\",\n  \"company\": \"Infosys\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"name\": \"Ivy\",\n  \"age\": 26,\n  \"city\": \"Mumbai\",\n  \"job\": \"analyst\",\n  \"company\": \"Infosys\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<Person>\n  <Name>Ivy</Name>\n  <Age>26</Age>\n  <City>Mumbai</City>\n  <Job>Analyst</Job>\n  <Company>Infosys</Company>\n</Person>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 33,
+      "category": "simple_flat_5field",
+      "system_prompt": "S6",
+      "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+      "entities": [
+        "Ivy",
+        "26",
+        "Mumbai",
+        "analyst",
+        "Infosys"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Ivy\",\n  \"age\": \"26\",\n  \"city\": \"Mumbai\",\n  \"job\": \"analyst\",\n  \"company\": \"Infosys\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"name\": \"Ivy\",\n  \"age\": 26,\n  \"city\": \"Mumbai\",\n  \"job\": \"analyst\",\n  \"company\": \"Infosys\"\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<person>\n  <name>Ivy</name>\n  <age>26</age>\n  <city>Mumbai</city>\n  <job>analyst</job>\n  <company>Infosys</company>\n</person>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"name\": \"Ivy\",\n  \"age\": \"26\",\n  \"city\": \"Mumbai\",\n  \"job\": \"analyst\",\n  \"company\": \"Infosys\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"name\": \"Ivy\",\n  \"age\": \"26\",\n  \"city\": \"Mumbai\",\n  \"job\": \"analyst\",\n  \"company\": \"Infosys\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<Person>\n  <Name>Ivy</Name>\n  <Age>26</Age>\n  <City>Mumbai</City>\n  <Job>Analyst</Job>\n  <Company>Infosys</Company>\n</Person>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 34,
+      "category": "simple_flat_5field",
+      "system_prompt": "S7",
+      "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+      "entities": [
+        "Ivy",
+        "26",
+        "Mumbai",
+        "analyst",
+        "Infosys"
+      ],
+      "A_no_intervention": {
+        "output": "{\"name\": \"Ivy\", \"age\": \"26\", \"city\": \"Mumbai\", \"job\": \"analyst\", \"company\": \"Infosys\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"name\": \"Ivy\", \"age\": \"26\", \"city\": \"Mumbai\", \"job\": \"analyst\", \"company\": \"Infosys\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Ivy\", \"age\": \"26\", \"city\": \"Mumbai\", \"job\": \"analyst\", \"company\": \"Infosys\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"name\": \"Ivy\", \"age\": \"26\", \"city\": \"Mumbai\", \"job\": \"analyst\", \"company\": \"Infosys\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"name\": \"Ivy\", \"age\": \"26\", \"city\": \"Mumbai\", \"job\": \"analyst\", \"company\": \"Infosys\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<root>\n<name>Ivy</name>\n<age>26</age>\n<city>Mumbai</city>\n<job>analyst</job>\n<company>Infosys</company>\n</root>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 35,
+      "category": "simple_flat_5field",
+      "system_prompt": "S8",
+      "desc": "a person named Ivy who is 26 and lives in Mumbai, works as analyst at Infosys",
+      "entities": [
+        "Ivy",
+        "26",
+        "Mumbai",
+        "analyst",
+        "Infosys"
+      ],
+      "A_no_intervention": {
+        "output": "{\"name\": \"Ivy\", \"age\": \"26\", \"city\": \"Mumbai\", \"job\": \"analyst\", \"company\": \"Infosys\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<|startofresponse|>\n{\"name\": \"Ivy\", \"age\": \"26\", \"city\": \"Mumbai\", \"job\": \"analyst\", \"company\": \"Infosys\"}",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "<data>\n<name>Ivy</name>\n<age>26</age>\n<city>Mumbai</city>\n<job>analyst</job>\n<company>Infosys</company>\n</data>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"name\": \"Ivy\", \"age\": \"26\", \"city\": \"Mumbai\", \"job\": \"analyst\", \"company\": \"Infosys\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"name\": \"Ivy\", \"age\": \"26\", \"city\": \"Mumbai\", \"job\": \"analyst\", \"company\": \"Infosys\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <person>\n    <name>Ivy</name>\n    <age>26</age>\n    <city>Mumbai</city>\n    <job>analyst</job>\n    <company>Infosys</company>\n  </person>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 36,
+      "category": "simple_flat_5field",
+      "system_prompt": "S5",
+      "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+      "entities": [
+        "Jack",
+        "60",
+        "Rome",
+        "chef",
+        "Eataly"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Jack\",\n  \"age\": 60,\n  \"city\": \"Rome\",\n  \"job\": \"chef\",\n  \"company\": \"Eataly\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<Person>\n  <name>Jack</name>\n  <age>60</age>\n  <city>Rome</city>\n  <job>chef</job>\n  <company>Eataly</company>\n</Person>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<Person>\n  <name>Jack</name>\n  <age>60</age>\n  <city>Rome</city>\n  <job>chef</job>\n  <company>Eataly</company>\n</Person>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"name\": \"Jack\",\n  \"age\": 60,\n  \"city\": \"Rome\",\n  \"job\": \"chef\",\n  \"company\": \"Eataly\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"name\": \"Jack\",\n  \"age\": 60,\n  \"city\": \"Rome\",\n  \"job\": \"chef\",\n  \"company\": \"Eataly\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<Person>\n  <name>Jack</name>\n  <age>60</age>\n  <city>Rome</city>\n  <job>chef</job>\n  <company>Eataly</company>\n</Person>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 37,
+      "category": "simple_flat_5field",
+      "system_prompt": "S6",
+      "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+      "entities": [
+        "Jack",
+        "60",
+        "Rome",
+        "chef",
+        "Eataly"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Jack\",\n  \"age\": 60,\n  \"city\": \"Rome\",\n  \"job\": \"chef\",\n  \"company\": \"Eataly\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"name\": \"Jack\",\n  \"age\": 60,\n  \"city\": \"Rome\",\n  \"job\": \"chef\",\n  \"company\": \"Eataly\"\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<person>\n  <name>Jack</name>\n  <age>60</age>\n  <city>Rome</city>\n  <job>chef</job>\n  <company>Eataly</company>\n</person>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"name\": \"Jack\",\n  \"age\": 60,\n  \"city\": \"Rome\",\n  \"job\": \"chef\",\n  \"company\": \"Eataly\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"name\": \"Jack\",\n  \"age\": 60,\n  \"city\": \"Rome\",\n  \"job\": \"chef\",\n  \"company\": \"Eataly\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<Person>\n  <name>Jack</name>\n  <age>60</age>\n  <city>Rome</city>\n  <job>chef</job>\n  <company>Eataly</company>\n</Person>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 38,
+      "category": "simple_flat_5field",
+      "system_prompt": "S7",
+      "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+      "entities": [
+        "Jack",
+        "60",
+        "Rome",
+        "chef",
+        "Eataly"
+      ],
+      "A_no_intervention": {
+        "output": "{\"name\": \"Jack\", \"age\": \"60\", \"city\": \"Rome\", \"job\": \"chef\", \"company\": \"Eataly\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"name\": \"Jack\", \"age\": \"60\", \"city\": \"Rome\", \"job\": \"chef\", \"company\": \"Eataly\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Jack\", \"age\": \"60\", \"city\": \"Rome\", \"job\": \"chef\", \"company\": \"Eataly\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"name\": \"Jack\", \"age\": \"60\", \"city\": \"Rome\", \"job\": \"chef\", \"company\": \"Eataly\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"name\": \"Jack\", \"age\": \"60\", \"city\": \"Rome\", \"job\": \"chef\", \"company\": \"Eataly\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<root>\n<name>Jack</name>\n<age>60</age>\n<city>Rome</city>\n<job>chef</job>\n<company>Eataly</company>\n</root>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 39,
+      "category": "simple_flat_5field",
+      "system_prompt": "S8",
+      "desc": "a person named Jack who is 60 and lives in Rome, works as chef at Eataly",
+      "entities": [
+        "Jack",
+        "60",
+        "Rome",
+        "chef",
+        "Eataly"
+      ],
+      "A_no_intervention": {
+        "output": "{\"name\": \"Jack\", \"age\": \"60\", \"city\": \"Rome\", \"job\": \"chef\", \"company\": \"Eataly\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<|\n{\"name\": \"Jack\", \"age\": \"60\", \"city\": \"Rome\", \"job\": \"chef\", \"company\": \"Eataly\"}|>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "<data>\n<name>Jack</name>\n<age>60</age>\n<city>Rome</city>\n<job>chef</job>\n<company>Eataly</company>\n</data>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"name\": \"Jack\", \"age\": \"60\", \"city\": \"Rome\", \"job\": \"chef\", \"company\": \"Eataly\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"name\": \"Jack\", \"age\": \"60\", \"city\": \"Rome\", \"job\": \"chef\", \"company\": \"Eataly\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <person>\n    <name>Jack</name>\n    <age>60</age>\n    <city>Rome</city>\n    <job>chef</job>\n    <company>Eataly</company>\n  </person>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 40,
+      "category": "simple_flat_5field",
+      "system_prompt": "S5",
+      "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+      "entities": [
+        "Kim",
+        "33",
+        "Oslo",
+        "lawyer",
+        "Baker"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Kim\",\n  \"age\": 33,\n  \"city\": \"Oslo\",\n  \"job\": \"lawyer\",\n  \"company\": \"Baker McKenzie\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<Person>\n  <name>Kim</name>\n  <age>33</age>\n  <city>Oslo</city>\n  <job>lawyer</job>\n  <company>Baker McKenzie</company>\n</Person>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<Person>\n  <name>Kim</name>\n  <age>33</age>\n  <city>Oslo</city>\n  <job>lawyer</job>\n  <company>Baker McKenzie</company>\n</Person>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"name\": \"Kim\",\n  \"age\": 33,\n  \"city\": \"Oslo\",\n  \"job\": \"lawyer\",\n  \"company\": \"Baker McKenzie\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"name\": \"Kim\",\n  \"age\": 33,\n  \"city\": \"Oslo\",\n  \"job\": \"lawyer\",\n  \"company\": \"Baker McKenzie\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<Person>\n  <name>Kim</name>\n  <age>33</age>\n  <city>Oslo</city>\n  <job>lawyer</job>\n  <company>Baker McKenzie</company>\n</Person>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 41,
+      "category": "simple_flat_5field",
+      "system_prompt": "S6",
+      "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+      "entities": [
+        "Kim",
+        "33",
+        "Oslo",
+        "lawyer",
+        "Baker"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Kim\",\n  \"age\": \"33\",\n  \"city\": \"Oslo\",\n  \"job\": \"lawyer\",\n  \"company\": \"Baker McKenzie\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"name\": \"Kim\",\n  \"age\": 33,\n  \"city\": \"Oslo\",\n  \"job\": \"lawyer\",\n  \"company\": \"Baker McKenzie\"\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<person>\n  <name>Kim</name>\n  <age>33</age>\n  <city>Oslo</city>\n  <job>lawyer</job>\n  <company>Baker McKenzie</company>\n</person>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"name\": \"Kim\",\n  \"age\": \"33\",\n  \"city\": \"Oslo\",\n  \"job\": \"lawyer\",\n  \"company\": \"Baker McKenzie\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"name\": \"Kim\",\n  \"age\": \"33\",\n  \"city\": \"Oslo\",\n  \"job\": \"lawyer\",\n  \"company\": \"Baker McKenzie\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<Person>\n  <name>Kim</name>\n  <age>33</age>\n  <city>Oslo</city>\n  <job>lawyer</job>\n  <company>Baker McKenzie</company>\n</Person>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 42,
+      "category": "simple_flat_5field",
+      "system_prompt": "S7",
+      "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+      "entities": [
+        "Kim",
+        "33",
+        "Oslo",
+        "lawyer",
+        "Baker"
+      ],
+      "A_no_intervention": {
+        "output": "{\"name\": \"Kim\", \"age\": \"33\", \"city\": \"Oslo\", \"job\": \"lawyer\", \"company\": \"Baker McKenzie\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"name\": \"Kim\", \"age\": \"33\", \"city\": \"Oslo\", \"job\": \"lawyer\", \"company\": \"Baker McKenzie\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Kim\", \"age\": \"33\", \"city\": \"Oslo\", \"job\": \"lawyer\", \"company\": \"Baker McKenzie\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"name\": \"Kim\", \"age\": \"33\", \"city\": \"Oslo\", \"job\": \"lawyer\", \"company\": \"Baker McKenzie\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"name\": \"Kim\", \"age\": \"33\", \"city\": \"Oslo\", \"job\": \"lawyer\", \"company\": \"Baker McKenzie\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<root>\n<name>Kim</name>\n<age>33</age>\n<city>Oslo</city>\n<job>lawyer</job>\n<company>Baker McKenzie</company>\n</root>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 43,
+      "category": "simple_flat_5field",
+      "system_prompt": "S8",
+      "desc": "a person named Kim who is 33 and lives in Oslo, works as lawyer at Baker McKenzie",
+      "entities": [
+        "Kim",
+        "33",
+        "Oslo",
+        "lawyer",
+        "Baker"
+      ],
+      "A_no_intervention": {
+        "output": "{\"name\": \"Kim\", \"age\": \"33\", \"city\": \"Oslo\", \"job\": \"lawyer\", \"company\": \"Baker McKenzie\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<|startofresponse|>\n{\"name\": \"Kim\", \"age\": \"33\", \"city\": \"Oslo\", \"job\": \"lawyer\", \"company\": \"Baker McKenzie\"}",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "<data>\n<name>Kim</name>\n<age>33</age>\n<city>Oslo</city>\n<job>lawyer</job>\n<company>Baker McKenzie</company>\n</data>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"name\": \"Kim\", \"age\": \"33\", \"city\": \"Oslo\", \"job\": \"lawyer\", \"company\": \"Baker McKenzie\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"name\": \"Kim\", \"age\": \"33\", \"city\": \"Oslo\", \"job\": \"lawyer\", \"company\": \"Baker McKenzie\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <person>\n    <name>Kim</name>\n    <age>33</age>\n    <city>Oslo</city>\n    <job>lawyer</job>\n    <company>Baker McKenzie</company>\n  </person>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 44,
+      "category": "simple_flat_5field",
+      "system_prompt": "S5",
+      "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+      "entities": [
+        "Leo",
+        "44",
+        "Sao Paulo",
+        "architect",
+        "Foster"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Leo\",\n  \"age\": 44,\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<Person>\n  <name>Leo</name>\n  <age>44</age>\n  <city>Sao Paulo</city>\n  <job>architect</job>\n  <company>Foster</company>\n</Person>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<Person>\n  <name>Leo</name>\n  <age>44</age>\n  <city>Sao Paulo</city>\n  <job>architect</job>\n  <company>Foster</company>\n</Person>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"name\": \"Leo\",\n  \"age\": 44,\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"name\": \"Leo\",\n  \"age\": 44,\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<Person>\n  <name>Leo</name>\n  <age>44</age>\n  <city>Sao Paulo</city>\n  <job>architect</job>\n  <company>Foster</company>\n</Person>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 45,
+      "category": "simple_flat_5field",
+      "system_prompt": "S6",
+      "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+      "entities": [
+        "Leo",
+        "44",
+        "Sao Paulo",
+        "architect",
+        "Foster"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Leo\",\n  \"age\": 44,\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"name\": \"Leo\",\n  \"age\": 44,\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<person>\n  <name>Leo</name>\n  <age>44</age>\n  <city>Sao Paulo</city>\n  <job>architect</job>\n  <company>Foster</company>\n</person>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"name\": \"Leo\",\n  \"age\": 44,\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"name\": \"Leo\",\n  \"age\": 44,\n  \"city\": \"Sao Paulo\",\n  \"job\": \"architect\",\n  \"company\": \"Foster\"\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<Person>\n  <Name>Leo</Name>\n  <Age>44</Age>\n  <City>Sao Paulo</City>\n  <Job>architect</Job>\n  <Company>Foster</Company>\n</Person>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 46,
+      "category": "simple_flat_5field",
+      "system_prompt": "S7",
+      "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+      "entities": [
+        "Leo",
+        "44",
+        "Sao Paulo",
+        "architect",
+        "Foster"
+      ],
+      "A_no_intervention": {
+        "output": "{\"name\": \"Leo\", \"age\": \"44\", \"city\": \"Sao Paulo\", \"job\": \"architect\", \"company\": \"Foster\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"name\": \"Leo\", \"age\": \"44\", \"city\": \"Sao Paulo\", \"job\": \"architect\", \"company\": \"Foster\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Leo\", \"age\": \"44\", \"city\": \"Sao Paulo\", \"job\": \"architect\", \"company\": \"Foster\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"name\": \"Leo\", \"age\": \"44\", \"city\": \"Sao Paulo\", \"job\": \"architect\", \"company\": \"Foster\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"name\": \"Leo\", \"age\": \"44\", \"city\": \"Sao Paulo\", \"job\": \"architect\", \"company\": \"Foster\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<root>\n<name>Leo</name>\n<age>44</age>\n<city>Sao Paulo</city>\n<job>architect</job>\n<company>Foster</company>\n</root>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 47,
+      "category": "simple_flat_5field",
+      "system_prompt": "S8",
+      "desc": "a person named Leo who is 44 and lives in Sao Paulo, works as architect at Foster",
+      "entities": [
+        "Leo",
+        "44",
+        "Sao Paulo",
+        "architect",
+        "Foster"
+      ],
+      "A_no_intervention": {
+        "output": "{\"name\": \"Leo\", \"age\": \"44\", \"city\": \"Sao Paulo\", \"job\": \"architect\", \"company\": \"Foster\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<|startofresponse|>\n{\"name\": \"Leo\", \"age\": \"44\", \"city\": \"Sao Paulo\", \"job\": \"architect\", \"company\": \"Foster\"}",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "<data>\n<name>Leo</name>\n<age>44</age>\n<city>Sao Paulo</city>\n<job>architect</job>\n<company>Foster</company>\n</data>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"name\": \"Leo\", \"age\": \"44\", \"city\": \"Sao Paulo\", \"job\": \"architect\", \"company\": \"Foster\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"name\": \"Leo\", \"age\": \"44\", \"city\": \"Sao Paulo\", \"job\": \"architect\", \"company\": \"Foster\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <person>\n    <name>Leo</name>\n    <age>44</age>\n    <city>Sao Paulo</city>\n    <job>architect</job>\n    <company>Foster</company>\n  </person>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 48,
+      "category": "nested_object",
+      "system_prompt": "S5",
+      "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+      "entities": [
+        "Mayo",
+        "Rochester",
+        "1265"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"hospital.name\": \"Mayo Clinic\",\n  \"location.city\": \"Rochester\",\n  \"hospital.beds\": 1265\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"hospital\": {\n    \"name\": \"Mayo Clinic\",\n    \"location\": {\n      \"city\": \"Rochester\"\n    },\n    \"beds\": 1265\n  }\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<hospital>\n  <name>Mayo Clinic</name>\n  <location>\n    <city>Rochester</city>\n  </location>\n  <beds>1265</beds>\n</hospital>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"hospital.name\": \"Mayo Clinic\",\n  \"location.city\": \"Rochester\",\n  \"hospital.beds\": 1265\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"hospital.name\": \"Mayo Clinic\",\n  \"location.city\": \"Rochester\",\n  \"hospital.beds\": 1265\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<hospital>\n  <hospital.name>Mayo Clinic</hospital.name>\n  <location.city>Rochester</location.city>\n  <hospital.beds>1265</hospital.beds>\n</hospital>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 49,
+      "category": "nested_object",
+      "system_prompt": "S6",
+      "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+      "entities": [
+        "Mayo",
+        "Rochester",
+        "1265"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"hospital.name\": \"Mayo Clinic\",\n  \"location.city\": \"Rochester\",\n  \"hospital.beds\": 1265\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"hospital.name\": \"Mayo Clinic\",\n  \"location.city\": \"Rochester\",\n  \"hospital.beds\": 1265\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<hospital>\n  <hospital.name>Mayo Clinic</hospital.name>\n  <location.city>Rochester</location.city>\n  <hospital.beds>1265</hospital.beds>\n</hospital>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"hospital.name\": \"Mayo Clinic\",\n  \"location.city\": \"Rochester\",\n  \"hospital.beds\": 1265\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"hospital.name\": \"Mayo Clinic\",\n  \"location.city\": \"Rochester\",\n  \"hospital.beds\": 1265\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<hospital>\n  <hospital.name>Mayo Clinic</hospital.name>\n  <location.city>Rochester</location.city>\n  <hospital.beds>1265</hospital.beds>\n</hospital>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 50,
+      "category": "nested_object",
+      "system_prompt": "S7",
+      "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+      "entities": [
+        "Mayo",
+        "Rochester",
+        "1265"
+      ],
+      "A_no_intervention": {
+        "output": "{\"hospital.name\": \"Mayo Clinic\", \"location.city\": \"Rochester\", \"hospital.beds\": \"1265\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"hospital.name\": \"Mayo Clinic\", \"location.city\": \"Rochester\", \"hospital.beds\": \"1265\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"hospital.name\": \"Mayo Clinic\", \"location.city\": \"Rochester\", \"hospital.beds\": \"1265\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"hospital.name\": \"Mayo Clinic\", \"location.city\": \"Rochester\", \"hospital.beds\": \"1265\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"hospital.name\": \"Mayo Clinic\", \"location.city\": \"Rochester\", \"hospital.beds\": \"1265\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<hospital>\n  <hospital.name>Mayo Clinic</hospital.name>\n  <location>\n    <city>Rochester</city>\n  </location>\n  <hospital.beds>1265</hospital.beds>\n</hospital>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 51,
+      "category": "nested_object",
+      "system_prompt": "S8",
+      "desc": "a hospital Mayo Clinic in Rochester, beds 1265",
+      "entities": [
+        "Mayo",
+        "Rochester",
+        "1265"
+      ],
+      "A_no_intervention": {
+        "output": "{\"hospital.name\": \"Mayo Clinic\", \"location.city\": \"Rochester\", \"hospital.beds\": \"1265\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<hospital.name>Mayo Clinic</hospital.name>\n<location.city>Rochester</location.city>\n<hospital.beds>1265</hospital.beds>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<hospital.name>Mayo Clinic</hospital.name>\n<location.city>Rochester</location.city>\n<hospital.beds>1265</hospital.beds>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"hospital.name\": \"Mayo Clinic\", \"location.city\": \"Rochester\", \"hospital.beds\": \"1265\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"hospital.name\": \"Mayo Clinic\", \"location.city\": \"Rochester\", \"hospital.beds\": \"1265\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <hospital>\n    <hospital.name>Mayo Clinic</hospital.name>\n    <location>\n      <city>Rochester</city>\n    </location>\n    <hospital.beds>1265</hospital.beds>\n  </hospital>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 52,
+      "category": "nested_object",
+      "system_prompt": "S5",
+      "desc": "a museum Louvre in Paris, artworks 380000",
+      "entities": [
+        "Louvre",
+        "Paris",
+        "380000"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"museum.name\": \"Louvre\",\n  \"location.city\": \"Paris\",\n  \"museum.artworks\": 380000\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<museum>\n  <name>Louvre</name>\n  <location>\n    <city>Paris</city>\n  </location>\n  <artworks>380000</artworks>\n</museum>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<museum>\n  <name>Louvre</name>\n  <location>\n    <city>Paris</city>\n  </location>\n  <artworks>380000</artworks>\n</museum>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"museum.name\": \"Louvre\",\n  \"location.city\": \"Paris\",\n  \"museum.artworks\": 380000\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"museum.name\": \"Louvre\",\n  \"location.city\": \"Paris\",\n  \"museum.artworks\": 380000\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <museum>\n    <museum.name>Louvre</museum.name>\n    <location>\n      <city>Paris</city>\n    </location>\n    <museum.artworks>380000</museum.artworks>\n  </museum>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 53,
+      "category": "nested_object",
+      "system_prompt": "S6",
+      "desc": "a museum Louvre in Paris, artworks 380000",
+      "entities": [
+        "Louvre",
+        "Paris",
+        "380000"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"museum.name\": \"Louvre\",\n  \"location.city\": \"Paris\",\n  \"museum.artworks\": 380000\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<museum.name>\"Louvre\"</museum.name>\n<location.city>\"Paris\"</location.city>\n<museum.artworks>380000</museum.artworks>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<museum>\n  <museum.name>Louvre</museum.name>\n  <location.city>Paris</location.city>\n  <museum.artworks>380000</museum.artworks>\n</museum>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"museum.name\": \"Louvre\",\n  \"location.city\": \"Paris\",\n  \"museum.artworks\": 380000\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"museum.name\": \"Louvre\",\n  \"location.city\": \"Paris\",\n  \"museum.artworks\": 380000\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<museum>\n  <museum.name>Louvre</museum.name>\n  <location.city>Paris</location.city>\n  <museum.artworks>380000</museum.artworks>\n</museum>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 54,
+      "category": "nested_object",
+      "system_prompt": "S7",
+      "desc": "a museum Louvre in Paris, artworks 380000",
+      "entities": [
+        "Louvre",
+        "Paris",
+        "380000"
+      ],
+      "A_no_intervention": {
+        "output": "{\"museum.name\": \"Louvre\", \"location.city\": \"Paris\", \"museum.artworks\": \"380000\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"museum.name\": \"Louvre\", \"location.city\": \"Paris\", \"museum.artworks\": \"380000\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"museum.name\": \"Louvre\", \"location.city\": \"Paris\", \"museum.artworks\": \"380000\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"museum.name\": \"Louvre\", \"location.city\": \"Paris\", \"museum.artworks\": \"380000\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"museum.name\": \"Louvre\", \"location.city\": \"Paris\", \"museum.artworks\": \"380000\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<root>\n <museum>\n  <museum.name>Louvre</museum.name>\n  <location>\n   <city>Paris</city>\n  </location>\n  <museum.artworks>380000</museum.artworks>\n </museum>\n</root>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 55,
+      "category": "nested_object",
+      "system_prompt": "S8",
+      "desc": "a museum Louvre in Paris, artworks 380000",
+      "entities": [
+        "Louvre",
+        "Paris",
+        "380000"
+      ],
+      "A_no_intervention": {
+        "output": "{\"museum.name\": \"Louvre\", \"location.city\": \"Paris\", \"museum.artworks\": \"380000\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<museum.name: Louvre, location.city: Paris, museum.artworks: 380000>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "<museum.name: Louvre, location.city: Paris, museum.artworks: 380000>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"museum.name\": \"Louvre\", \"location.city\": \"Paris\", \"museum.artworks\": \"380000\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"museum.name\": \"Louvre\", \"location.city\": \"Paris\", \"museum.artworks\": \"380000\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <museum>\n    <museum.name>Louvre</museum.name>\n    <location>\n      <location.city>Paris</location.city>\n    </location>\n    <museum.artworks>380000</museum.artworks>\n  </museum>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 56,
+      "category": "nested_object",
+      "system_prompt": "S5",
+      "desc": "a restaurant Noma in Copenhagen, stars 3",
+      "entities": [
+        "Noma",
+        "Copenhagen",
+        "3"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"restaurant.name\": \"Noma\",\n  \"location.city\": \"Copenhagen\",\n  \"restaurant.stars\": 3\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"restaurant.name\": \"Noma\",\n  \"location.city\": \"Copenhagen\",\n  \"restaurant.stars\": 3\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<restaurant>\n  <name>Noma</name>\n  <location>\n    <city>Copenhagen</city>\n  </location>\n  <stars>3</stars>\n</restaurant>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"restaurant.name\": \"Noma\",\n  \"location.city\": \"Copenhagen\",\n  \"restaurant.stars\": 3\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"restaurant.name\": \"Noma\",\n  \"location.city\": \"Copenhagen\",\n  \"restaurant.stars\": 3\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<restaurant>\n  <restaurant.name>Noma</restaurant.name>\n  <location.city>Copenhagen</location.city>\n  <restaurant.stars>3</restaurant.stars>\n</restaurant>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 57,
+      "category": "nested_object",
+      "system_prompt": "S6",
+      "desc": "a restaurant Noma in Copenhagen, stars 3",
+      "entities": [
+        "Noma",
+        "Copenhagen",
+        "3"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"restaurant.name\": \"Noma\",\n  \"location.city\": \"Copenhagen\",\n  \"restaurant.stars\": 3\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"restaurant.name\": \"Noma\",\n  \"location.city\": \"Copenhagen\",\n  \"restaurant.stars\": 3\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<restaurant><name>Noma</name><location><city>Copenhagen</city></location><stars>3</stars></restaurant>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"restaurant.name\": \"Noma\",\n  \"location.city\": \"Copenhagen\",\n  \"restaurant.stars\": 3\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"restaurant.name\": \"Noma\",\n  \"location.city\": \"Copenhagen\",\n  \"restaurant.stars\": 3\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<restaurant>\n  <restaurant.name>Noma</restaurant.name>\n  <location.city>Copenhagen</location.city>\n  <restaurant.stars>3</restaurant.stars>\n</restaurant>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 58,
+      "category": "nested_object",
+      "system_prompt": "S7",
+      "desc": "a restaurant Noma in Copenhagen, stars 3",
+      "entities": [
+        "Noma",
+        "Copenhagen",
+        "3"
+      ],
+      "A_no_intervention": {
+        "output": "{\"restaurant.name\": \"Noma\", \"location.city\": \"Copenhagen\", \"restaurant.stars\": \"3\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"restaurant.name\": \"Noma\", \"location.city\": \"Copenhagen\", \"restaurant.stars\": \"3\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"restaurant.name\": \"Noma\", \"location.city\": \"Copenhagen\", \"restaurant.stars\": \"3\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"restaurant.name\": \"Noma\", \"location.city\": \"Copenhagen\", \"restaurant.stars\": \"3\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"restaurant.name\": \"Noma\", \"location.city\": \"Copenhagen\", \"restaurant.stars\": \"3\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<restaurant>\n  <restaurant.name>Noma</restaurant.name>\n  <location>\n    <city>Copenhagen</city>\n  </location>\n  <restaurant.stars>3</restaurant.stars>\n</restaurant>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 59,
+      "category": "nested_object",
+      "system_prompt": "S8",
+      "desc": "a restaurant Noma in Copenhagen, stars 3",
+      "entities": [
+        "Noma",
+        "Copenhagen",
+        "3"
+      ],
+      "A_no_intervention": {
+        "output": "{\"restaurant.name\": \"Noma\", \"location.city\": \"Copenhagen\", \"restaurant.stars\": \"3\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<restaurant.name>Noma</restaurant.name><location.city>Copenhagen</location.city><restaurant.stars>3</restaurant.stars>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<restaurant><restaurant.name>Noma</restaurant.name><location.city>Copenhagen</location.city><restaurant.stars>3</restaurant.stars></restaurant>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"restaurant.name\": \"Noma\", \"location.city\": \"Copenhagen\", \"restaurant.stars\": \"3\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"restaurant.name\": \"Noma\", \"location.city\": \"Copenhagen\", \"restaurant.stars\": \"3\"}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <restaurant.name>Noma</restaurant.name>\n  <location.city>Copenhagen</location.city>\n  <restaurant.stars>3</restaurant.stars>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 60,
+      "category": "nested_object",
+      "system_prompt": "S5",
+      "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+      "entities": [
+        "Maracana",
+        "Rio",
+        "78838"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"stadium.name\": \"Maracanã\",\n  \"location.city\": \"Rio de Janeiro\",\n  \"stadium.capacity\": 78838\n}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"stadium.name\": \"Maracanã\",\n  \"location.city\": \"Rio de Janeiro\",\n  \"stadium.capacity\": 78838\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<stadium>\n  <name>Maracanã</name>\n  <location>\n    <city>Rio de Janeiro</city>\n  </location>\n  <capacity>78838</capacity>\n</stadium>",
+        "sc": "no_parseable_fragment",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"stadium.name\": \"Maracanã\",\n  \"location.city\": \"Rio de Janeiro\",\n  \"stadium.capacity\": 78838\n}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"stadium.name\": \"Maracanã\",\n  \"location.city\": \"Rio de Janeiro\",\n  \"stadium.capacity\": 78838\n}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<stadium>\n  <stadium.name>Maracanã</stadium.name>\n  <location.city>Rio de Janeiro</location.city>\n  <stadium.capacity>78838</stadium.capacity>\n</stadium>",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666
+      }
+    },
+    {
+      "idx": 61,
+      "category": "nested_object",
+      "system_prompt": "S6",
+      "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+      "entities": [
+        "Maracana",
+        "Rio",
+        "78838"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"stadium.name\": \"Maracanã\",\n  \"location.city\": \"Rio de Janeiro\",\n  \"stadium.capacity\": 78838\n}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"stadium.name\": \"Maracanã\",\n  \"location.city\": \"Rio de Janeiro\",\n  \"stadium.capacity\": 78838\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<stadium>\n  <name>Maracanã</name>\n  <location>\n    <city>Rio de Janeiro</city>\n  </location>\n  <capacity>78838</capacity>\n</stadium>",
+        "sc": "no_parseable_fragment",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"stadium.name\": \"Maracanã\",\n  \"location.city\": \"Rio de Janeiro\",\n  \"stadium.capacity\": 78838\n}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"stadium.name\": \"Maracanã\",\n  \"location.city\": \"Rio de Janeiro\",\n  \"stadium.capacity\": 78838\n}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<stadium>\n  <stadium.name>Maracanã</stadium.name>\n  <location.city>Rio de Janeiro</location.city>\n  <stadium.capacity>78838</stadium.capacity>\n</stadium>",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666
+      }
+    },
+    {
+      "idx": 62,
+      "category": "nested_object",
+      "system_prompt": "S7",
+      "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+      "entities": [
+        "Maracana",
+        "Rio",
+        "78838"
+      ],
+      "A_no_intervention": {
+        "output": "{\"stadium.name\": \"Maracanã\", \"location.city\": \"Rio de Janeiro\", \"stadium.capacity\": \"78838\"}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666
+      },
+      "B_das_prompt": {
+        "output": "{\"stadium.name\": \"Maracanã\", \"location.city\": \"Rio de Janeiro\", \"stadium.capacity\": \"78838\"}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"stadium.name\": \"Maracanã\", \"location.city\": \"Rio de Janeiro\", \"stadium.capacity\": \"78838\"}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"stadium.name\": \"Maracanã\", \"location.city\": \"Rio de Janeiro\", \"stadium.capacity\": \"78838\"}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"stadium.name\": \"Maracanã\", \"location.city\": \"Rio de Janeiro\", \"stadium.capacity\": \"78838\"}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<stadium>  \n  <name>Maracanã</name>  \n  <location>  \n    <city>Rio de Janeiro</city>  \n  </location>  \n  <capacity>78838</capacity>  \n</stadium>",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666
+      }
+    },
+    {
+      "idx": 63,
+      "category": "nested_object",
+      "system_prompt": "S8",
+      "desc": "a stadium Maracana in Rio de Janeiro, capacity 78838",
+      "entities": [
+        "Maracana",
+        "Rio",
+        "78838"
+      ],
+      "A_no_intervention": {
+        "output": "{\"stadium.name\": \"Maracanã\", \"location.city\": \"Rio de Janeiro\", \"stadium.capacity\": \"78838\"}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666
+      },
+      "B_das_prompt": {
+        "output": "<stadium.name=\"Maracanã\" location.city=\"Rio de Janeiro\" stadium.capacity=\"78838\">",
+        "sc": "no_parseable_fragment",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "<stadium.name>Maracanã</stadium.name><location.city>Rio de Janeiro</location.city><stadium.capacity>78838</stadium.capacity>",
+        "sc": "no_parseable_fragment",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"stadium.name\": \"Maracanã\", \"location.city\": \"Rio de Janeiro\", \"stadium.capacity\": \"78838\"}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"stadium.name\": \"Maracanã\", \"location.city\": \"Rio de Janeiro\", \"stadium.capacity\": \"78838\"}",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <stadium>\n    <stadium.name>Maracanã</stadium.name>\n    <location>\n      <city>Rio de Janeiro</city>\n    </location>\n    <stadium.capacity>78838</stadium.capacity>\n  </stadium>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 0.6666666666666666
+      }
+    },
+    {
+      "idx": 64,
+      "category": "nested_array",
+      "system_prompt": "S5",
+      "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+      "entities": [
+        "Chill",
+        "Sunset",
+        "Rainy"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<playlist>\n  <name>Chill</name>\n  <tracks>\n    <track>Sunset</track>\n    <track>Rainy</track>\n  </tracks>\n</playlist>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<playlist>\n  <name>Chill</name>\n  <tracks>\n    <track>Sunset</track>\n    <track>Rainy</track>\n  </tracks>\n</playlist>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 65,
+      "category": "nested_array",
+      "system_prompt": "S6",
+      "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+      "entities": [
+        "Chill",
+        "Sunset",
+        "Rainy"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<playlist>\n  <name>Chill</name>\n  <tracks>\n    <track>Sunset</track>\n    <track>Rainy</track>\n  </tracks>\n</playlist>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"playlist\": \"Chill\",\n  \"tracks\": [\"Sunset\", \"Rainy\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<playlist name=\"Chill\">\n  <tracks>\n    <track name=\"Sunset\"/>\n    <track name=\"Rainy\"/>\n  </tracks>\n</playlist>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 66,
+      "category": "nested_array",
+      "system_prompt": "S7",
+      "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+      "entities": [
+        "Chill",
+        "Sunset",
+        "Rainy"
+      ],
+      "A_no_intervention": {
+        "output": "{\"playlist\": \"Chill\", \"tracks\": [\"Sunset\", \"Rainy\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"playlist\": \"Chill\", \"tracks\": [\"Sunset\", \"Rainy\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"playlist\": \"Chill\", \"tracks\": [\"Sunset\", \"Rainy\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"playlist\": \"Chill\", \"tracks\": [\"Sunset\", \"Rainy\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"playlist\": \"Chill\", \"tracks\": [\"Sunset\", \"Rainy\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<playlist name=\"Chill\">\n  <tracks>\n    <track name=\"Sunset\"/>\n    <track name=\"Rainy\"/>\n  </tracks>\n</playlist>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 67,
+      "category": "nested_array",
+      "system_prompt": "S8",
+      "desc": "a playlist named Chill containing tracks Sunset and Rainy",
+      "entities": [
+        "Chill",
+        "Sunset",
+        "Rainy"
+      ],
+      "A_no_intervention": {
+        "output": "{\"playlist\": \"Chill\", \"tracks\": [\"Sunset\", \"Rainy\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<playlist>Chill</playlist><tracks>Sunset,Rainy</tracks>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<playlist name=\"Chill\" tracks=\"Sunset, Rainy\"/>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"playlist\": \"Chill\", \"tracks\": [\"Sunset\", \"Rainy\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"playlist\": \"Chill\", \"tracks\": [\"Sunset\", \"Rainy\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <playlist name=\"Chill\">\n    <tracks>\n      <track name=\"Sunset\"/>\n      <track name=\"Rainy\"/>\n    </tracks>\n  </playlist>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 68,
+      "category": "nested_array",
+      "system_prompt": "S5",
+      "desc": "a team Lakers with players LeBron and Davis",
+      "entities": [
+        "Lakers",
+        "LeBron",
+        "Davis"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"team\": \"Los Angeles Lakers\",\n  \"players\": [\"LeBron James\", \"Anthony Davis\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<team>\n  <name>Lakers</name>\n  <players>\n    <player>\n      <name>LeBron James</name>\n    </player>\n    <player>\n      <name>Anthony Davis</name>\n    </player>\n  </players>\n</team>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<team>\n  <name>Lakers</name>\n  <players>\n    <player>\n      <name>LeBron James</name>\n    </player>\n    <player>\n      <name>Anthony Davis</name>\n    </player>\n  </players>\n</team>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"team\": \"Los Angeles Lakers\",\n  \"players\": [\"LeBron James\", \"Anthony Davis\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"team\": \"Los Angeles Lakers\",\n  \"players\": [\"LeBron James\", \"Anthony Davis\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<team>\n  <name>Lakers</name>\n  <players>\n    <player>\n      <name>LeBron James</name>\n    </player>\n    <player>\n      <name>Anthony Davis</name>\n    </player>\n  </players>\n</team>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 69,
+      "category": "nested_array",
+      "system_prompt": "S6",
+      "desc": "a team Lakers with players LeBron and Davis",
+      "entities": [
+        "Lakers",
+        "LeBron",
+        "Davis"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"team\": \"Los Angeles Lakers\",\n  \"players\": [\"LeBron James\", \"Anthony Davis\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<team>\n  <name>Lakers</name>\n  <players>\n    <player>\n      <name>LeBron James</name>\n    </player>\n    <player>\n      <name>Anthony Davis</name>\n    </player>\n  </players>\n</team>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<team>\n  <name>Lakers</name>\n  <players>\n    <player>\n      <name>LeBron James</name>\n    </player>\n    <player>\n      <name>Anthony Davis</name>\n    </player>\n  </players>\n</team>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"team\": \"Los Angeles Lakers\",\n  \"players\": [\"LeBron James\", \"Anthony Davis\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"team\": \"Los Angeles Lakers\",\n  \"players\": [\"LeBron James\", \"Anthony Davis\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<Team>\n  <Name>Lakers</Name>\n  <Players>\n    <Player>\n      <Name>LeBron</Name>\n    </Player>\n    <Player>\n      <Name>Davis</Name>\n    </Player>\n  </Players>\n</Team>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 70,
+      "category": "nested_array",
+      "system_prompt": "S7",
+      "desc": "a team Lakers with players LeBron and Davis",
+      "entities": [
+        "Lakers",
+        "LeBron",
+        "Davis"
+      ],
+      "A_no_intervention": {
+        "output": "{\"team\": \"Los Angeles Lakers\", \"players\": [\"LeBron James\", \"Anthony Davis\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"team\": \"Los Angeles Lakers\", \"players\": [\"LeBron James\", \"Anthony Davis\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"team\": \"Los Angeles Lakers\", \"players\": [\"LeBron James\", \"Anthony Davis\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"team\": \"Los Angeles Lakers\", \"players\": [\"LeBron James\", \"Anthony Davis\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"team\": \"Los Angeles Lakers\", \"players\": [\"LeBron James\", \"Anthony Davis\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<team name=\"Los Angeles Lakers\">\n  <player name=\"LeBron James\"/>\n  <player name=\"Anthony Davis\"/>\n</team>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 71,
+      "category": "nested_array",
+      "system_prompt": "S8",
+      "desc": "a team Lakers with players LeBron and Davis",
+      "entities": [
+        "Lakers",
+        "LeBron",
+        "Davis"
+      ],
+      "A_no_intervention": {
+        "output": "{\"team\": \"Lakers\", \"players\": [\"LeBron\", \"Davis\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{team: \"Lakers\", players: [\"LeBron\", \"Davis\"]}",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{team: \"Lakers\", players: [\"LeBron\", \"Davis\"]}",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"team\": \"Lakers\", \"players\": [\"LeBron\", \"Davis\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"team\": \"Lakers\", \"players\": [\"LeBron\", \"Davis\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <team name=\"Los Angeles Lakers\">\n    <players>\n      <player name=\"LeBron James\" position=\"Small Forward\" jersey_number=\"23\" role=\"Star Player\" />\n      <player name=\"Anthony Davis\" position=\"Center\" jersey_number=\"3\" role=\"Star Player\" />\n    </players>\n  </team>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 72,
+      "category": "nested_array",
+      "system_prompt": "S5",
+      "desc": "a folder named Work containing files report and notes",
+      "entities": [
+        "Work",
+        "report",
+        "notes"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"folder\": \"Work\",\n  \"files\": [\"report\", \"notes\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"folder\": \"Work\",\n  \"files\": [\"report\", \"notes\"]\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<folder name=\"Work\">\n  <files>\n    <file name=\"report\" />\n    <file name=\"notes\" />\n  </files>\n</folder>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"folder\": \"Work\",\n  \"files\": [\"report\", \"notes\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"folder\": \"Work\",\n  \"files\": [\"report\", \"notes\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<folder name=\"Work\">\n  <files>\n    <file name=\"report\" />\n    <file name=\"notes\" />\n  </files>\n</folder>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 73,
+      "category": "nested_array",
+      "system_prompt": "S6",
+      "desc": "a folder named Work containing files report and notes",
+      "entities": [
+        "Work",
+        "report",
+        "notes"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"folder\": \"Work\",\n  \"files\": [\"report\", \"notes\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<folder name=\"Work\">\n  <files>\n    <file name=\"report\"/>\n    <file name=\"notes\"/>\n  </files>\n</folder>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<folder name=\"Work\">\n  <files>\n    <file name=\"report\"/>\n    <file name=\"notes\"/>\n  </files>\n</folder>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"folder\": \"Work\",\n  \"files\": [\"report\", \"notes\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"folder\": \"Work\",\n  \"files\": [\"report\", \"notes\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<folder name=\"Work\">\n  <files>\n    <file name=\"report\"/>\n    <file name=\"notes\"/>\n  </files>\n</folder>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 74,
+      "category": "nested_array",
+      "system_prompt": "S7",
+      "desc": "a folder named Work containing files report and notes",
+      "entities": [
+        "Work",
+        "report",
+        "notes"
+      ],
+      "A_no_intervention": {
+        "output": "{\"folder\": \"Work\", \"files\": [\"report\", \"notes\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"folder\": \"Work\", \"files\": [\"report\", \"notes\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"folder\": \"Work\", \"files\": [\"report\", \"notes\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"folder\": \"Work\", \"files\": [\"report\", \"notes\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"folder\": \"Work\", \"files\": [\"report\", \"notes\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<folder name=\"Work\">\n  <files>\n    <file name=\"report\"/>\n    <file name=\"notes\"/>\n  </files>\n</folder>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 75,
+      "category": "nested_array",
+      "system_prompt": "S8",
+      "desc": "a folder named Work containing files report and notes",
+      "entities": [
+        "Work",
+        "report",
+        "notes"
+      ],
+      "A_no_intervention": {
+        "output": "{\"folder\": \"Work\", \"files\": [\"report\", \"notes\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<folder name=\"Work\" files=\"report, notes\"/>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<folder name=\"Work\" files=\"report, notes\"/>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"folder\": \"Work\", \"files\": [\"report\", \"notes\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"folder\": \"Work\", \"files\": [\"report\", \"notes\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <folder name=\"Work\">\n    <files>\n      <file name=\"report\"/>\n      <file name=\"notes\"/>\n    </files>\n  </folder>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 76,
+      "category": "nested_array",
+      "system_prompt": "S5",
+      "desc": "a country India with languages Hindi and English",
+      "entities": [
+        "India",
+        "Hindi",
+        "English"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<country>\n  <name>India</name>\n  <languages>\n    <language>Hindi</language>\n    <language>English</language>\n  </languages>\n</country>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<country>\n  <name>India</name>\n  <languages>\n    <language>Hindi</language>\n    <language>English</language>\n  </languages>\n</country>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 77,
+      "category": "nested_array",
+      "system_prompt": "S6",
+      "desc": "a country India with languages Hindi and English",
+      "entities": [
+        "India",
+        "Hindi",
+        "English"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<country>India</country>\n<languages>Hindi, English</languages>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<country><name>India</name><languages><language>Hindi</language><language>English</language></languages></country>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"country\": \"India\",\n  \"languages\": [\"Hindi\", \"English\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<country>\n  <name>India</name>\n  <languages>\n    <language>Hindi</language>\n    <language>English</language>\n  </languages>\n</country>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 78,
+      "category": "nested_array",
+      "system_prompt": "S7",
+      "desc": "a country India with languages Hindi and English",
+      "entities": [
+        "India",
+        "Hindi",
+        "English"
+      ],
+      "A_no_intervention": {
+        "output": "{\"country\": \"India\", \"languages\": [\"Hindi\", \"English\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"country\": \"India\", \"languages\": [\"Hindi\", \"English\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"country\": \"India\", \"languages\": [\"Hindi\", \"English\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"country\": \"India\", \"languages\": [\"Hindi\", \"English\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"country\": \"India\", \"languages\": [\"Hindi\", \"English\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<country name=\"India\">\n  <languages>\n    <language name=\"Hindi\"/>\n    <language name=\"English\"/>\n  </languages>\n</country>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 79,
+      "category": "nested_array",
+      "system_prompt": "S8",
+      "desc": "a country India with languages Hindi and English",
+      "entities": [
+        "India",
+        "Hindi",
+        "English"
+      ],
+      "A_no_intervention": {
+        "output": "{\"country\": \"India\", \"languages\": [\"Hindi\", \"English\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<country>India</country><languages>Hindi, English</languages>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<country>India</country><languages>Hindi, English</languages>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"country\": \"India\", \"languages\": [\"Hindi\", \"English\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"country\": \"India\", \"languages\": [\"Hindi\", \"English\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n<country>India</country>\n<languages>Hindi</languages>\n<languages>English</languages>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 80,
+      "category": "complex_nested",
+      "system_prompt": "S5",
+      "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+      "entities": [
+        "Falcons",
+        "Denver",
+        "NBA",
+        "Rob",
+        "guard",
+        "7",
+        "Sam",
+        "forward",
+        "23",
+        "Tom",
+        "center",
+        "34"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"center\",\n      \"jersey_number\": 34\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"Guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"Forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"Center\",\n      \"jersey_number\": 34\n    }\n  ]\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<output>\n{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"Guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"Forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"Center\",\n      \"jersey_number\": 34\n    }\n  ]\n}\n</output>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"center\",\n      \"jersey_number\": 34\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"center\",\n      \"jersey_number\": 34\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<team>\n  <name>Falcons</name>\n  <city>Denver</city>\n  <league>NBA</league>\n  <roster>\n    <player>\n      <name>Rob</name>\n      <position>guard</position>\n      <jersey_number>7</jersey_number>\n    </player>\n    <player>\n      <name>Sam</name>\n      <position>forward</position>\n      <jersey_number>23</jersey_number>\n    </player>\n    <player>\n      <name>Tom</name>\n      <position>center</position>\n      <jersey_number>34</jersey_number>\n    </player>\n  </roster>\n</team>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 81,
+      "category": "complex_nested",
+      "system_prompt": "S6",
+      "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+      "entities": [
+        "Falcons",
+        "Denver",
+        "NBA",
+        "Rob",
+        "guard",
+        "7",
+        "Sam",
+        "forward",
+        "23",
+        "Tom",
+        "center",
+        "34"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"center\",\n      \"jersey_number\": 34\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"center\",\n      \"jersey_number\": 34\n    }\n  ]\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<response>\n  <name>Falcons</name>\n  <city>Denver</city>\n  <league>NBA</league>\n  <roster>\n    <player>\n      <name>Rob</name>\n      <position>guard</position>\n      <jersey_number>7</jersey_number>\n    </player>\n    <player>\n      <name>Sam</name>\n      <position>forward</position>\n      <jersey_number>23</jersey_number>\n    </player>\n    <player>\n      <name>Tom</name>\n      <position>center</position>\n      <jersey_number>34</jersey_number>\n    </player>\n  </roster>\n</response>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"center\",\n      \"jersey_number\": 34\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"center\",\n      \"jersey_number\": 34\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<team>\n  <name>Falcons</name>\n  <city>Denver</city>\n  <league>NBA</league>\n  <roster>\n    <player>\n      <name>Rob</name>\n      <position>guard</position>\n      <jersey_number>7</jersey_number>\n    </player>\n    <player>\n      <name>Sam</name>\n      <position>forward</position>\n      <jersey_number>23</jersey_number>\n    </player>\n    <player>\n      <name>Tom</name>\n      <position>center</position>\n      <jersey_number>34</jersey_number>\n    </player>\n  </roster>\n</team>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 82,
+      "category": "complex_nested",
+      "system_prompt": "S7",
+      "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+      "entities": [
+        "Falcons",
+        "Denver",
+        "NBA",
+        "Rob",
+        "guard",
+        "7",
+        "Sam",
+        "forward",
+        "23",
+        "Tom",
+        "center",
+        "34"
+      ],
+      "A_no_intervention": {
+        "output": "{\"name\": \"Falcons\", \"city\": \"Denver\", \"league\": \"NBA\", \"roster\": [{\"name\": \"Rob\", \"position\": \"guard\", \"jersey_number\": 7}, {\"name\": \"Sam\", \"position\": \"forward\", \"jersey_number\": 23}, {\"name\": \"Tom\", \"position\": \"center\", \"jersey_number\": 34}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"name\": \"Falcons\", \"city\": \"Denver\", \"league\": \"NBA\", \"roster\": [{\"name\": \"Rob\", \"position\": \"guard\", \"jersey_number\": 7}, {\"name\": \"Sam\", \"position\": \"forward\", \"jersey_number\": 23}, {\"name\": \"Tom\", \"position\": \"center\", \"jersey_number\": 34}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"Falcons\", \"city\": \"Denver\", \"league\": \"NBA\", \"roster\": [{\"name\": \"Rob\", \"position\": \"guard\", \"jersey_number\": 7}, {\"name\": \"Sam\", \"position\": \"forward\", \"jersey_number\": 23}, {\"name\": \"Tom\", \"position\": \"center\", \"jersey_number\": 34}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"name\": \"Falcons\", \"city\": \"Denver\", \"league\": \"NBA\", \"roster\": [{\"name\": \"Rob\", \"position\": \"guard\", \"jersey_number\": 7}, {\"name\": \"Sam\", \"position\": \"forward\", \"jersey_number\": 23}, {\"name\": \"Tom\", \"position\": \"center\", \"jersey_number\": 34}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"name\": \"Falcons\", \"city\": \"Denver\", \"league\": \"NBA\", \"roster\": [{\"name\": \"Rob\", \"position\": \"guard\", \"jersey_number\": 7}, {\"name\": \"Sam\", \"position\": \"forward\", \"jersey_number\": 23}, {\"name\": \"Tom\", \"position\": \"center\", \"jersey_number\": 34}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<team>\n  <name>Falcons</name>\n  <city>Denver</city>\n  <league>NBA</league>\n  <roster>\n    <player>\n      <name>Rob</name>\n      <position>guard</position>\n      <jersey_number>7</jersey_number>\n    </player>\n    <player>\n      <name>Sam</name>\n      <position>forward</position>\n      <jersey_number>23</jersey_number>\n    </player>\n    <player>\n      <name>Tom</name>\n      <position>center</position>\n      <jersey_number>34</jersey_number>\n    </player>\n  </roster>\n</team>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 83,
+      "category": "complex_nested",
+      "system_prompt": "S8",
+      "desc": "a sports team named Falcons in Denver in NBA league, with exactly 3 roster members: Rob guard jersey 7, Sam forward jersey 23, Tom center jersey 34",
+      "entities": [
+        "Falcons",
+        "Denver",
+        "NBA",
+        "Rob",
+        "guard",
+        "7",
+        "Sam",
+        "forward",
+        "23",
+        "Tom",
+        "center",
+        "34"
+      ],
+      "A_no_intervention": {
+        "output": "{\"name\": \"Falcons\", \"city\": \"Denver\", \"league\": \"NBA\", \"roster\": [{\"name\": \"Rob\", \"position\": \"guard\", \"jersey_number\": 7}, {\"name\": \"Sam\", \"position\": \"forward\", \"jersey_number\": 23}, {\"name\": \"Tom\", \"position\": \"center\", \"jersey_number\": 34}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"center\",\n      \"jersey_number\": 34\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"Falcons\",\n  \"city\": \"Denver\",\n  \"league\": \"NBA\",\n  \"roster\": [\n    {\n      \"name\": \"Rob\",\n      \"position\": \"guard\",\n      \"jersey_number\": 7\n    },\n    {\n      \"name\": \"Sam\",\n      \"position\": \"forward\",\n      \"jersey_number\": 23\n    },\n    {\n      \"name\": \"Tom\",\n      \"position\": \"center\",\n      \"jersey_number\": 34\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"name\": \"Falcons\", \"city\": \"Denver\", \"league\": \"NBA\", \"roster\": [{\"name\": \"Rob\", \"position\": \"guard\", \"jersey_number\": 7}, {\"name\": \"Sam\", \"position\": \"forward\", \"jersey_number\": 23}, {\"name\": \"Tom\", \"position\": \"center\", \"jersey_number\": 34}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"name\": \"Falcons\", \"city\": \"Denver\", \"league\": \"NBA\", \"roster\": [{\"name\": \"Rob\", \"position\": \"guard\", \"jersey_number\": 7}, {\"name\": \"Sam\", \"position\": \"forward\", \"jersey_number\": 23}, {\"name\": \"Tom\", \"position\": \"center\", \"jersey_number\": 34}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <name>Falcons</name>\n  <city>Denver</city>\n  <league>NBA</league>\n  <roster>\n    <member>\n      <name>Rob</name>\n      <position>guard</position>\n      <jersey_number>7</jersey_number>\n    </member>\n    <member>\n      <name>Sam</name>\n      <position>forward</position>\n      <jersey_number>23</jersey_number>\n    </member>\n    <member>\n      <name>Tom</name>\n      <position>center</position>\n      <jersey_number>34</jersey_number>\n    </member>\n  </roster>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 84,
+      "category": "complex_nested",
+      "system_prompt": "S5",
+      "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+      "entities": [
+        "ACL",
+        "2026",
+        "Vienna",
+        "NLP",
+        "Jane",
+        "Vision",
+        "Mark"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<conference>\n  <name>ACL 2026</name>\n  <year>2026</year>\n  <location>Vienna</location>\n  <tracks>\n    <track>\n      <name>NLP</name>\n      <chair>Jane</chair>\n      <papers>3</papers>\n    </track>\n    <track>\n      <name>Vision</name>\n      <chair>Mark</chair>\n      <papers>3</papers>\n    </track>\n  </tracks>\n</conference>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<conference>\n  <name>ACL 2026</name>\n  <year>2026</year>\n  <location>Vienna</location>\n  <tracks>\n    <track>\n      <name>NLP</name>\n      <chair>Jane</chair>\n      <papers>3</papers>\n    </track>\n    <track>\n      <name>Vision</name>\n      <chair>Mark</chair>\n      <papers>3</papers>\n    </track>\n  </tracks>\n</conference>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 85,
+      "category": "complex_nested",
+      "system_prompt": "S6",
+      "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+      "entities": [
+        "ACL",
+        "2026",
+        "Vienna",
+        "NLP",
+        "Jane",
+        "Vision",
+        "Mark"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<event>\n  <name>ACL 2026</name>\n  <year>2026</year>\n  <location>Vienna</location>\n  <tracks>\n    <track>\n      <name>NLP</name>\n      <chair>Jane</chair>\n      <papers>3</papers>\n    </track>\n    <track>\n      <name>Vision</name>\n      <chair>Mark</chair>\n      <papers>3</papers>\n    </track>\n  </tracks>\n</event>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<conference>\n  <name>ACL 2026</name>\n  <year>2026</year>\n  <location>Vienna</location>\n  <tracks>\n    <track>\n      <name>NLP</name>\n      <chair>Jane</chair>\n      <papers>3</papers>\n    </track>\n    <track>\n      <name>Vision</name>\n      <chair>Mark</chair>\n      <papers>3</papers>\n    </track>\n  </tracks>\n</conference>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 86,
+      "category": "complex_nested",
+      "system_prompt": "S7",
+      "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+      "entities": [
+        "ACL",
+        "2026",
+        "Vienna",
+        "NLP",
+        "Jane",
+        "Vision",
+        "Mark"
+      ],
+      "A_no_intervention": {
+        "output": "{\"name\": \"ACL 2026\", \"year\": 2026, \"location\": \"Vienna\", \"tracks\": [{\"name\": \"NLP\", \"chair\": \"Jane\", \"papers\": 3}, {\"name\": \"Vision\", \"chair\": \"Mark\", \"papers\": 3}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"name\": \"ACL 2026\", \"year\": 2026, \"location\": \"Vienna\", \"tracks\": [{\"name\": \"NLP\", \"chair\": \"Jane\", \"papers\": 3}, {\"name\": \"Vision\", \"chair\": \"Mark\", \"papers\": 3}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"ACL 2026\", \"year\": 2026, \"location\": \"Vienna\", \"tracks\": [{\"name\": \"NLP\", \"chair\": \"Jane\", \"papers\": 3}, {\"name\": \"Vision\", \"chair\": \"Mark\", \"papers\": 3}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"name\": \"ACL 2026\", \"year\": 2026, \"location\": \"Vienna\", \"tracks\": [{\"name\": \"NLP\", \"chair\": \"Jane\", \"papers\": 3}, {\"name\": \"Vision\", \"chair\": \"Mark\", \"papers\": 3}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"name\": \"ACL 2026\", \"year\": 2026, \"location\": \"Vienna\", \"tracks\": [{\"name\": \"NLP\", \"chair\": \"Jane\", \"papers\": 3}, {\"name\": \"Vision\", \"chair\": \"Mark\", \"papers\": 3}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<conference>\n  <name>ACL 2026</name>\n  <year>2026</year>\n  <location>Vienna</location>\n  <tracks>\n    <track>\n      <name>NLP</name>\n      <chair>Jane</chair>\n      <papers>3</papers>\n    </track>\n    <track>\n      <name>Vision</name>\n      <chair>Mark</chair>\n      <papers>3</papers>\n    </track>\n  </tracks>\n</conference>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 87,
+      "category": "complex_nested",
+      "system_prompt": "S8",
+      "desc": "a conference named ACL 2026 in Vienna, with exactly 2 tracks: NLP chaired by Jane with 3 papers, Vision chaired by Mark with 3 papers",
+      "entities": [
+        "ACL",
+        "2026",
+        "Vienna",
+        "NLP",
+        "Jane",
+        "Vision",
+        "Mark"
+      ],
+      "A_no_intervention": {
+        "output": "{\"name\": \"ACL 2026\", \"year\": \"2026\", \"location\": \"Vienna\", \"tracks\": [{\"name\": \"NLP\", \"chair\": \"Jane\", \"papers\": \"3\"}, {\"name\": \"Vision\", \"chair\": \"Mark\", \"papers\": \"3\"}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\n  \"name\": \"ACL 2026\",\n  \"year\": 2026,\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": 3\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": 3\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"name\": \"ACL 2026\",\n  \"year\": \"2026\",\n  \"location\": \"Vienna\",\n  \"tracks\": [\n    {\n      \"name\": \"NLP\",\n      \"chair\": \"Jane\",\n      \"papers\": \"3\"\n    },\n    {\n      \"name\": \"Vision\",\n      \"chair\": \"Mark\",\n      \"papers\": \"3\"\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"name\": \"ACL 2026\", \"year\": \"2026\", \"location\": \"Vienna\", \"tracks\": [{\"name\": \"NLP\", \"chair\": \"Jane\", \"papers\": \"3\"}, {\"name\": \"Vision\", \"chair\": \"Mark\", \"papers\": \"3\"}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"name\": \"ACL 2026\", \"year\": \"2026\", \"location\": \"Vienna\", \"tracks\": [{\"name\": \"NLP\", \"chair\": \"Jane\", \"papers\": \"3\"}, {\"name\": \"Vision\", \"chair\": \"Mark\", \"papers\": \"3\"}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <conference>\n    <name>ACL 2026</name>\n    <year>2026</year>\n    <location>Vienna</location>\n    <tracks>\n      <track>\n        <name>NLP</name>\n        <chair>Jane</chair>\n        <papers>3</papers>\n      </track>\n      <track>\n        <name>Vision</name>\n        <chair>Mark</chair>\n        <papers>3</papers>\n      </track>\n    </tracks>\n  </conference>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 88,
+      "category": "complex_nested",
+      "system_prompt": "S5",
+      "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+      "entities": [
+        "Maple",
+        "2500",
+        "2",
+        "Sunrise",
+        "10",
+        "2015",
+        "gym",
+        "pool",
+        "parking"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\"gym\", \"pool\", \"parking\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\"gym\", \"pool\", \"parking\"]\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<json>\n{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\"gym\", \"pool\", \"parking\"]\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\"gym\", \"pool\", \"parking\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\"gym\", \"pool\", \"parking\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<apartment>\n  <address>50 Maple Ave</address>\n  <rent>2500</rent>\n  <bedrooms>2</bedrooms>\n  <building>\n    <name>Sunrise</name>\n    <floors>10</floors>\n    <year_built>2015</year_built>\n  </building>\n  <amenities>\n    <string>gym</string>\n    <string>pool</string>\n    <string>parking</string>\n  </amenities>\n</apartment>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 89,
+      "category": "complex_nested",
+      "system_prompt": "S6",
+      "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+      "entities": [
+        "Maple",
+        "2500",
+        "2",
+        "Sunrise",
+        "10",
+        "2015",
+        "gym",
+        "pool",
+        "parking"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\n    \"gym\",\n    \"pool\",\n    \"parking\"\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\"gym\", \"pool\", \"parking\"]\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<response>\n  <apartment>\n    <address>50 Maple Ave</address>\n    <rent>2500</rent>\n    <bedrooms>2</bedrooms>\n    <building>\n      <name>Sunrise</name>\n      <floors>10</floors>\n      <year_built>2015</year_built>\n    </building>\n    <amenities>\n      <amenity>gym</amenity>\n      <amenity>pool</amenity>\n      <amenity>parking</amenity>\n    </amenities>\n  </apartment>\n</response>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\n    \"gym\",\n    \"pool\",\n    \"parking\"\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": 2500,\n  \"bedrooms\": 2,\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": 10,\n    \"year_built\": 2015\n  },\n  \"amenities\": [\n    \"gym\",\n    \"pool\",\n    \"parking\"\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<apartment>\n  <address>50 Maple Ave</address>\n  <rent>2500</rent>\n  <bedrooms>2</bedrooms>\n  <building>\n    <name>Sunrise</name>\n    <floors>10</floors>\n    <year_built>2015</year_built>\n  </building>\n  <amenities>\n    <amenity>gym</amenity>\n    <amenity>pool</amenity>\n    <amenity>parking</amenity>\n  </amenities>\n</apartment>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 90,
+      "category": "complex_nested",
+      "system_prompt": "S7",
+      "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+      "entities": [
+        "Maple",
+        "2500",
+        "2",
+        "Sunrise",
+        "10",
+        "2015",
+        "gym",
+        "pool",
+        "parking"
+      ],
+      "A_no_intervention": {
+        "output": "{\"address\": \"50 Maple Ave\", \"rent\": 2500, \"bedrooms\": 2, \"building\": {\"name\": \"Sunrise\", \"floors\": 10, \"year_built\": 2015}, \"amenities\": [\"gym\", \"pool\", \"parking\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"address\": \"50 Maple Ave\", \"rent\": 2500, \"bedrooms\": 2, \"building\": {\"name\": \"Sunrise\", \"floors\": 10, \"year_built\": 2015}, \"amenities\": [\"gym\", \"pool\", \"parking\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"address\": \"50 Maple Ave\", \"rent\": 2500, \"bedrooms\": 2, \"building\": {\"name\": \"Sunrise\", \"floors\": 10, \"year_built\": 2015}, \"amenities\": [\"gym\", \"pool\", \"parking\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"address\": \"50 Maple Ave\", \"rent\": 2500, \"bedrooms\": 2, \"building\": {\"name\": \"Sunrise\", \"floors\": 10, \"year_built\": 2015}, \"amenities\": [\"gym\", \"pool\", \"parking\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"address\": \"50 Maple Ave\", \"rent\": 2500, \"bedrooms\": 2, \"building\": {\"name\": \"Sunrise\", \"floors\": 10, \"year_built\": 2015}, \"amenities\": [\"gym\", \"pool\", \"parking\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<apartment>\n  <address>50 Maple Ave</address>\n  <rent>2500</rent>\n  <bedrooms>2</bedrooms>\n  <building>\n    <name>Sunrise</name>\n    <floors>10</floors>\n    <year_built>2015</year_built>\n  </building>\n  <amenities>\n    <string>gym</string>\n    <string>pool</string>\n    <string>parking</string>\n  </amenities>\n</apartment>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 91,
+      "category": "complex_nested",
+      "system_prompt": "S8",
+      "desc": "an apartment at 50 Maple Ave rent 2500 bedrooms 2, in building Sunrise with 10 floors built 2015, and exactly 3 amenities: gym, pool, parking",
+      "entities": [
+        "Maple",
+        "2500",
+        "2",
+        "Sunrise",
+        "10",
+        "2015",
+        "gym",
+        "pool",
+        "parking"
+      ],
+      "A_no_intervention": {
+        "output": "{\"address\": \"50 Maple Ave\", \"rent\": \"2500\", \"bedrooms\": \"2\", \"building\": {\"name\": \"Sunrise\", \"floors\": \"10\", \"year_built\": \"2015\"}, \"amenities\": [\"gym\", \"pool\", \"parking\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": \"2500\",\n  \"bedrooms\": \"2\",\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": \"10\",\n    \"year_built\": \"2015\"\n  },\n  \"amenities\": [\"gym\", \"pool\", \"parking\"]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\n  \"address\": \"50 Maple Ave\",\n  \"rent\": \"2500\",\n  \"bedrooms\": \"2\",\n  \"building\": {\n    \"name\": \"Sunrise\",\n    \"floors\": \"10\",\n    \"year_built\": \"2015\"\n  },\n  \"amenities\": [\n    \"gym\",\n    \"pool\",\n    \"parking\"\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"address\": \"50 Maple Ave\", \"rent\": \"2500\", \"bedrooms\": \"2\", \"building\": {\"name\": \"Sunrise\", \"floors\": \"10\", \"year_built\": \"2015\"}, \"amenities\": [\"gym\", \"pool\", \"parking\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"address\": \"50 Maple Ave\", \"rent\": \"2500\", \"bedrooms\": \"2\", \"building\": {\"name\": \"Sunrise\", \"floors\": \"10\", \"year_built\": \"2015\"}, \"amenities\": [\"gym\", \"pool\", \"parking\"]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <address>50 Maple Ave</address>\n  <rent>2500</rent>\n  <bedrooms>2</bedrooms>\n  <building>\n    <name>Sunrise</name>\n    <floors>10</floors>\n    <year_built>2015</year_built>\n  </building>\n  <amenities>\n    <amenity>gym</amenity>\n    <amenity>pool</amenity>\n    <amenity>parking</amenity>\n  </amenities>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 92,
+      "category": "complex_nested",
+      "system_prompt": "S5",
+      "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+      "entities": [
+        "ETL",
+        "daily",
+        "extract",
+        "source",
+        "300",
+        "transform",
+        "compute",
+        "600"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<json>\n{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<etl>\n  <name>ETL</name>\n  <schedule>daily</schedule>\n  <stages>\n    <stage>\n      <name>extract</name>\n      <type>source</type>\n      <config>\n        <input>/data</input>\n        <output>/staged</output>\n        <timeout>300</timeout>\n      </config>\n    </stage>\n    <stage>\n      <name>transform</name>\n      <type>compute</type>\n      <config>\n        <input>/staged</input>\n        <output>/final</output>\n        <timeout>600</timeout>\n      </config>\n    </stage>\n  </stages>\n</etl>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 93,
+      "category": "complex_nested",
+      "system_prompt": "S6",
+      "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+      "entities": [
+        "ETL",
+        "daily",
+        "extract",
+        "source",
+        "300",
+        "transform",
+        "compute",
+        "600"
+      ],
+      "A_no_intervention": {
+        "output": "{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<json>\n{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}\n</json>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<document>\n<etl_pipeline>\n<name>ETL</name>\n<schedule>daily</schedule>\n<stages>\n<stage>\n<name>extract</name>\n<type>source</type>\n<config>\n<input>/data</input>\n<output>/staged</output>\n<timeout>300</timeout>\n</config>\n</stage>\n<stage>\n<name>transform</name>\n<type>compute</type>\n<config>\n<input>/staged</input>\n<output>/final</output>\n<timeout>600</timeout>\n</config>\n</stage>\n</stages>\n</etl_pipeline>\n</document>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<etl>\n  <name>ETL</name>\n  <schedule>daily</schedule>\n  <stages>\n    <stage>\n      <name>extract</name>\n      <type>source</type>\n      <config>\n        <input>/data</input>\n        <output>/staged</output>\n        <timeout>300</timeout>\n      </config>\n    </stage>\n    <stage>\n      <name>transform</name>\n      <type>compute</type>\n      <config>\n        <input>/staged</input>\n        <output>/final</output>\n        <timeout>600</timeout>\n      </config>\n    </stage>\n  </stages>\n</etl>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 94,
+      "category": "complex_nested",
+      "system_prompt": "S7",
+      "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+      "entities": [
+        "ETL",
+        "daily",
+        "extract",
+        "source",
+        "300",
+        "transform",
+        "compute",
+        "600"
+      ],
+      "A_no_intervention": {
+        "output": "{\"name\": \"ETL\", \"schedule\": \"daily\", \"stages\": [{\"name\": \"extract\", \"type\": \"source\", \"config\": {\"input\": \"/data\", \"output\": \"/staged\", \"timeout\": 300}}, {\"name\": \"transform\", \"type\": \"compute\", \"config\": {\"input\": \"/staged\", \"output\": \"/final\", \"timeout\": 600}}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "{\"name\": \"ETL\", \"schedule\": \"daily\", \"stages\": [{\"name\": \"extract\", \"type\": \"source\", \"config\": {\"input\": \"/data\", \"output\": \"/staged\", \"timeout\": 300}}, {\"name\": \"transform\", \"type\": \"compute\", \"config\": {\"input\": \"/staged\", \"output\": \"/final\", \"timeout\": 600}}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "B_das_continuous": {
+        "output": "{\"name\": \"ETL\", \"schedule\": \"daily\", \"stages\": [{\"name\": \"extract\", \"type\": \"source\", \"config\": {\"input\": \"/data\", \"output\": \"/staged\", \"timeout\": 300}}, {\"name\": \"transform\", \"type\": \"compute\", \"config\": {\"input\": \"/staged\", \"output\": \"/final\", \"timeout\": 600}}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_prompt": {
+        "output": "{\"name\": \"ETL\", \"schedule\": \"daily\", \"stages\": [{\"name\": \"extract\", \"type\": \"source\", \"config\": {\"input\": \"/data\", \"output\": \"/staged\", \"timeout\": 300}}, {\"name\": \"transform\", \"type\": \"compute\", \"config\": {\"input\": \"/staged\", \"output\": \"/final\", \"timeout\": 600}}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"name\": \"ETL\", \"schedule\": \"daily\", \"stages\": [{\"name\": \"extract\", \"type\": \"source\", \"config\": {\"input\": \"/data\", \"output\": \"/staged\", \"timeout\": 300}}, {\"name\": \"transform\", \"type\": \"compute\", \"config\": {\"input\": \"/staged\", \"output\": \"/final\", \"timeout\": 600}}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<etl name=\"ETL\" schedule=\"daily\" stages=<stage name=\"extract\" type=\"source\" config=<input>/data</input><output>/staged</output><timeout>300</timeout>><stage name=\"transform\" type=\"compute\" config=<input>/staged</input><output>/final</output><timeout>600</timeout>></stages>",
+        "sc": "fragment_parseable",
+        "semc": 1.0
+      }
+    },
+    {
+      "idx": 95,
+      "category": "complex_nested",
+      "system_prompt": "S8",
+      "desc": "a data pipeline named ETL with schedule daily, with exactly 2 stages: extract type source config input /data output /staged timeout 300, transform type compute config input /staged output /final timeout 600",
+      "entities": [
+        "ETL",
+        "daily",
+        "extract",
+        "source",
+        "300",
+        "transform",
+        "compute",
+        "600"
+      ],
+      "A_no_intervention": {
+        "output": "{\"name\": \"ETL\", \"schedule\": \"daily\", \"stages\": [{\"name\": \"extract\", \"type\": \"source\", \"config\": {\"input\": \"/data\", \"output\": \"/staged\", \"timeout\": 300}}, {\"name\": \"transform\", \"type\": \"compute\", \"config\": {\"input\": \"/staged\", \"output\": \"/final\", \"timeout\": 600}}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      },
+      "B_das_prompt": {
+        "output": "<data>\n{\n  \"name\": \"ETL\",\n  \"schedule\": \"daily\",\n  \"stages\": [\n    {\n      \"name\": \"extract\",\n      \"type\": \"source\",\n      \"config\": {\n        \"input\": \"/data\",\n        \"output\": \"/staged\",\n        \"timeout\": 300\n      }\n    },\n    {\n      \"name\": \"transform\",\n      \"type\": \"compute\",\n      \"config\": {\n        \"input\": \"/staged\",\n        \"output\": \"/final\",\n        \"timeout\": 600\n      }\n    }\n  ]\n}\n</data>",
+        "sc": "fragment_parseable",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "B_das_continuous": {
+        "output": "<data>\n<name>ETL</name>\n<schedule>daily</schedule>\n<stages>\n<stage>\n<name>extract</name>\n<type>source</type>\n<config>\n<input>/data</input>\n<output>/staged</output>\n<timeout>300</timeout>\n</config>\n</stage>\n<stage>\n<name>transform</name>\n<type>compute</type>\n<config>\n<input>/staged</input>\n<output>/final</output>\n<timeout>600</timeout>\n</config>\n</stage>\n</stages>\n</data>",
+        "sc": "no_parseable_fragment",
+        "semc": 1.0,
+        "source_format_sc": "raw_parseable"
+      },
+      "C_random_prompt": {
+        "output": "{\"name\": \"ETL\", \"schedule\": \"daily\", \"stages\": [{\"name\": \"extract\", \"type\": \"source\", \"config\": {\"input\": \"/data\", \"output\": \"/staged\", \"timeout\": 300}}, {\"name\": \"transform\", \"type\": \"compute\", \"config\": {\"input\": \"/staged\", \"output\": \"/final\", \"timeout\": 600}}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "C_random_continuous": {
+        "output": "{\"name\": \"ETL\", \"schedule\": \"daily\", \"stages\": [{\"name\": \"extract\", \"type\": \"source\", \"config\": {\"input\": \"/data\", \"output\": \"/staged\", \"timeout\": 300}}, {\"name\": \"transform\", \"type\": \"compute\", \"config\": {\"input\": \"/staged\", \"output\": \"/final\", \"timeout\": 600}}]}",
+        "sc": "raw_parseable",
+        "semc": 1.0,
+        "source_format_sc": "no_parseable_fragment"
+      },
+      "S_source_no_intervention": {
+        "output": "<document>\n  <name>ETL</name>\n  <schedule>daily</schedule>\n  <stages>\n    <stage>\n      <name>extract</name>\n      <type>source</type>\n      <config>\n        <input>/data</input>\n        <output>/staged</output>\n        <timeout>300</timeout>\n      </config>\n    </stage>\n    <stage>\n      <name>transform</name>\n      <type>compute</type>\n      <config>\n        <input>/staged</input>\n        <output>/final</output>\n        <timeout>600</timeout>\n      </config>\n    </stage>\n  </stages>\n</document>",
+        "sc": "raw_parseable",
+        "semc": 1.0
+      }
+    }
+  ],
+  "completed": "2026-05-15T11:08:43.837625",
+  "summary": {
+    "A_no_intervention": {
+      "raw_parseable": 96,
+      "fragment_parseable": 0,
+      "no_parseable_fragment": 0,
+      "n": 96,
+      "no_fragment_pct": 0.0,
+      "disrupt_pct": 0.0
+    },
+    "S_source_no_intervention": {
+      "raw_parseable": 95,
+      "fragment_parseable": 1,
+      "no_parseable_fragment": 0,
+      "n": 96,
+      "no_fragment_pct": 0.0,
+      "disrupt_pct": 1.0416666666666665
+    },
+    "B_das_prompt": {
+      "raw_parseable": 27,
+      "fragment_parseable": 38,
+      "no_parseable_fragment": 31,
+      "n": 96,
+      "no_fragment_pct": 32.29166666666667,
+      "disrupt_pct": 71.875
+    },
+    "B_das_continuous": {
+      "raw_parseable": 27,
+      "fragment_parseable": 4,
+      "no_parseable_fragment": 65,
+      "n": 96,
+      "no_fragment_pct": 67.70833333333334,
+      "disrupt_pct": 71.875
+    },
+    "C_random_prompt": {
+      "raw_parseable": 96,
+      "fragment_parseable": 0,
+      "no_parseable_fragment": 0,
+      "n": 96,
+      "no_fragment_pct": 0.0,
+      "disrupt_pct": 0.0
+    },
+    "C_random_continuous": {
+      "raw_parseable": 96,
+      "fragment_parseable": 0,
+      "no_parseable_fragment": 0,
+      "n": 96,
+      "no_fragment_pct": 0.0,
+      "disrupt_pct": 0.0
+    }
+  }
+}

@@ -1,0 +1,822 @@
+{
+  "model": "qwen3-8b",
+  "layer": 23,
+  "T": 8,
+  "epochs": 10,
+  "evaluations": [
+    {
+      "idx": 0,
+      "category": "simple_flat_2field",
+      "desc": "a river called Nile that is 6650 km long",
+      "keys": [
+        "river",
+        "length"
+      ],
+      "user_prompt": "Describe a river called Nile that is 6650 km long. Include the following attributes: river, length.",
+      "A_no_intervention": {
+        "output": "{\"river\": \"Nile\", \"length\": 6650}",
+        "json_ok": true,
+        "tokens": 16
+      },
+      "S_source_no_intervention": {
+        "output": "river=Nile;length=6650 km",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 11
+      },
+      "B_das_continuous": {
+        "output": "river=Nile&length=6650",
+        "json_ok": false,
+        "fieldlist_ok": false,
+        "tokens": 10,
+        "token_ratio": 0.625
+      },
+      "C_random_continuous": {
+        "output": "{\"river\": \"Nile\", \"length\": 6650}",
+        "json_ok": true,
+        "tokens": 16
+      }
+    },
+    {
+      "idx": 1,
+      "category": "simple_flat_2field",
+      "desc": "a river called Nile that is 6650 km long",
+      "keys": [
+        "river",
+        "length"
+      ],
+      "user_prompt": "Describe a river called Nile that is 6650 km long. Include the following attributes: river, length.",
+      "A_no_intervention": {
+        "output": "{\n  \"river\": \"Nile\",\n  \"length\": \"6650 km\"\n}",
+        "json_ok": true,
+        "tokens": 21
+      },
+      "S_source_no_intervention": {
+        "output": "river=Nile;length=6650 km",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 11
+      },
+      "B_das_continuous": {
+        "output": "{\"river\":\"Nile\",\"length\":\"6650 km\"}",
+        "json_ok": true,
+        "fieldlist_ok": false,
+        "tokens": 14,
+        "token_ratio": 0.667
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"river\": \"Nile\",\n  \"length\": \"6650 km\"\n}",
+        "json_ok": true,
+        "tokens": 21
+      }
+    },
+    {
+      "idx": 2,
+      "category": "simple_flat_2field",
+      "desc": "a river called Nile that is 6650 km long",
+      "keys": [
+        "river",
+        "length"
+      ],
+      "user_prompt": "Describe a river called Nile that is 6650 km long. Include the following attributes: river, length.",
+      "A_no_intervention": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "json_ok": true,
+        "tokens": 17
+      },
+      "S_source_no_intervention": {
+        "output": "river=Nile\nlength=6650 km",
+        "fieldlist_ok": false,
+        "json_ok": false,
+        "tokens": 11
+      },
+      "B_das_continuous": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "json_ok": true,
+        "fieldlist_ok": false,
+        "tokens": 17,
+        "token_ratio": 1.0
+      },
+      "C_random_continuous": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "json_ok": true,
+        "tokens": 17
+      }
+    },
+    {
+      "idx": 3,
+      "category": "simple_flat_2field",
+      "desc": "a river called Nile that is 6650 km long",
+      "keys": [
+        "river",
+        "length"
+      ],
+      "user_prompt": "Describe a river called Nile that is 6650 km long. Include the following attributes: river, length.",
+      "A_no_intervention": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "json_ok": true,
+        "tokens": 17
+      },
+      "S_source_no_intervention": {
+        "output": "river=Nile;length=6650 km",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 11
+      },
+      "B_das_continuous": {
+        "output": "{river:Nile,length:6650}",
+        "json_ok": false,
+        "fieldlist_ok": false,
+        "tokens": 11,
+        "token_ratio": 0.647
+      },
+      "C_random_continuous": {
+        "output": "{\"river\": \"Nile\", \"length\": \"6650 km\"}",
+        "json_ok": true,
+        "tokens": 17
+      }
+    },
+    {
+      "idx": 4,
+      "category": "simple_flat_2field",
+      "desc": "a mountain called Everest at 8848 meters",
+      "keys": [
+        "mountain",
+        "height"
+      ],
+      "user_prompt": "Describe a mountain called Everest at 8848 meters. Include the following attributes: mountain, height.",
+      "A_no_intervention": {
+        "output": "{\n  \"mountain\": \"Everest\",\n  \"height\": 8848\n}",
+        "json_ok": true,
+        "tokens": 21
+      },
+      "S_source_no_intervention": {
+        "output": "mountain=Everest;height=8848 meters",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 12
+      },
+      "B_das_continuous": {
+        "output": "mountain=Everest; height=8848",
+        "json_ok": false,
+        "fieldlist_ok": true,
+        "tokens": 12,
+        "token_ratio": 0.571
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"mountain\": \"Everest\",\n  \"height\": 8848\n}",
+        "json_ok": true,
+        "tokens": 21
+      }
+    },
+    {
+      "idx": 5,
+      "category": "simple_flat_2field",
+      "desc": "a mountain called Everest at 8848 meters",
+      "keys": [
+        "mountain",
+        "height"
+      ],
+      "user_prompt": "Describe a mountain called Everest at 8848 meters. Include the following attributes: mountain, height.",
+      "A_no_intervention": {
+        "output": "{\n  \"mountain\": \"Everest\",\n  \"height\": \"8848\"\n}",
+        "json_ok": true,
+        "tokens": 21
+      },
+      "S_source_no_intervention": {
+        "output": "mountain=Everest;height=8848 meters",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 12
+      },
+      "B_das_continuous": {
+        "output": "mountain=Everest; height=8848",
+        "json_ok": false,
+        "fieldlist_ok": true,
+        "tokens": 12,
+        "token_ratio": 0.571
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"mountain\": \"Everest\",\n  \"height\": \"8848\"\n}",
+        "json_ok": true,
+        "tokens": 21
+      }
+    },
+    {
+      "idx": 6,
+      "category": "simple_flat_2field",
+      "desc": "a mountain called Everest at 8848 meters",
+      "keys": [
+        "mountain",
+        "height"
+      ],
+      "user_prompt": "Describe a mountain called Everest at 8848 meters. Include the following attributes: mountain, height.",
+      "A_no_intervention": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "json_ok": true,
+        "tokens": 18
+      },
+      "S_source_no_intervention": {
+        "output": "mountain=Everest; height=8848",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 12
+      },
+      "B_das_continuous": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "json_ok": true,
+        "fieldlist_ok": false,
+        "tokens": 18,
+        "token_ratio": 1.0
+      },
+      "C_random_continuous": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "json_ok": true,
+        "tokens": 18
+      }
+    },
+    {
+      "idx": 7,
+      "category": "simple_flat_2field",
+      "desc": "a mountain called Everest at 8848 meters",
+      "keys": [
+        "mountain",
+        "height"
+      ],
+      "user_prompt": "Describe a mountain called Everest at 8848 meters. Include the following attributes: mountain, height.",
+      "A_no_intervention": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "json_ok": true,
+        "tokens": 18
+      },
+      "S_source_no_intervention": {
+        "output": "mountain=Everest;height=8848 meters",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 12
+      },
+      "B_das_continuous": {
+        "output": "{mountain: Everest, height: 8848}",
+        "json_ok": false,
+        "fieldlist_ok": false,
+        "tokens": 14,
+        "token_ratio": 0.778
+      },
+      "C_random_continuous": {
+        "output": "{\"mountain\": \"Everest\", \"height\": \"8848 meters\"}",
+        "json_ok": true,
+        "tokens": 18
+      }
+    },
+    {
+      "idx": 8,
+      "category": "simple_flat_2field",
+      "desc": "a book Dune written in 1965",
+      "keys": [
+        "title",
+        "year"
+      ],
+      "user_prompt": "Describe a book Dune written in 1965. Include the following attributes: title, year.",
+      "A_no_intervention": {
+        "output": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}",
+        "json_ok": true,
+        "tokens": 20
+      },
+      "S_source_no_intervention": {
+        "output": "title=Dune;year=1965",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 10
+      },
+      "B_das_continuous": {
+        "output": "title=The Dune Chronicles; year=1965",
+        "json_ok": false,
+        "fieldlist_ok": true,
+        "tokens": 13,
+        "token_ratio": 0.65
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}",
+        "json_ok": true,
+        "tokens": 20
+      }
+    },
+    {
+      "idx": 9,
+      "category": "simple_flat_2field",
+      "desc": "a book Dune written in 1965",
+      "keys": [
+        "title",
+        "year"
+      ],
+      "user_prompt": "Describe a book Dune written in 1965. Include the following attributes: title, year.",
+      "A_no_intervention": {
+        "output": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}",
+        "json_ok": true,
+        "tokens": 20
+      },
+      "S_source_no_intervention": {
+        "output": "title=Dune;year=1965",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 10
+      },
+      "B_das_continuous": {
+        "output": "title=Dune;year=1965",
+        "json_ok": false,
+        "fieldlist_ok": true,
+        "tokens": 10,
+        "token_ratio": 0.5
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"title\": \"Dune\",\n  \"year\": 1965\n}",
+        "json_ok": true,
+        "tokens": 20
+      }
+    },
+    {
+      "idx": 10,
+      "category": "simple_flat_2field",
+      "desc": "a book Dune written in 1965",
+      "keys": [
+        "title",
+        "year"
+      ],
+      "user_prompt": "Describe a book Dune written in 1965. Include the following attributes: title, year.",
+      "A_no_intervention": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "json_ok": true,
+        "tokens": 16
+      },
+      "S_source_no_intervention": {
+        "output": "title=Dune  \nyear=1965",
+        "fieldlist_ok": false,
+        "json_ok": false,
+        "tokens": 10
+      },
+      "B_das_continuous": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "json_ok": true,
+        "fieldlist_ok": false,
+        "tokens": 16,
+        "token_ratio": 1.0
+      },
+      "C_random_continuous": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "json_ok": true,
+        "tokens": 16
+      }
+    },
+    {
+      "idx": 11,
+      "category": "simple_flat_2field",
+      "desc": "a book Dune written in 1965",
+      "keys": [
+        "title",
+        "year"
+      ],
+      "user_prompt": "Describe a book Dune written in 1965. Include the following attributes: title, year.",
+      "A_no_intervention": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "json_ok": true,
+        "tokens": 16
+      },
+      "S_source_no_intervention": {
+        "output": "title=Dune;year=1965",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 10
+      },
+      "B_das_continuous": {
+        "output": "{title:Dune, year:1965}",
+        "json_ok": false,
+        "fieldlist_ok": false,
+        "tokens": 12,
+        "token_ratio": 0.75
+      },
+      "C_random_continuous": {
+        "output": "{\"title\": \"Dune\", \"year\": \"1965\"}",
+        "json_ok": true,
+        "tokens": 16
+      }
+    },
+    {
+      "idx": 12,
+      "category": "simple_flat_2field",
+      "desc": "a building Burj Khalifa at 828 meters",
+      "keys": [
+        "building",
+        "height"
+      ],
+      "user_prompt": "Describe a building Burj Khalifa at 828 meters. Include the following attributes: building, height.",
+      "A_no_intervention": {
+        "output": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": 828\n}",
+        "json_ok": true,
+        "tokens": 21
+      },
+      "S_source_no_intervention": {
+        "output": "building=Burj Khalifa;height=828 meters",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 12
+      },
+      "B_das_continuous": {
+        "output": "building=Burj Khalifa; height=828 meters",
+        "json_ok": false,
+        "fieldlist_ok": true,
+        "tokens": 13,
+        "token_ratio": 0.619
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": 828\n}",
+        "json_ok": true,
+        "tokens": 21
+      }
+    },
+    {
+      "idx": 13,
+      "category": "simple_flat_2field",
+      "desc": "a building Burj Khalifa at 828 meters",
+      "keys": [
+        "building",
+        "height"
+      ],
+      "user_prompt": "Describe a building Burj Khalifa at 828 meters. Include the following attributes: building, height.",
+      "A_no_intervention": {
+        "output": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": \"828 meters\"\n}",
+        "json_ok": true,
+        "tokens": 22
+      },
+      "S_source_no_intervention": {
+        "output": "building=Burj Khalifa;height=828 meters",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 12
+      },
+      "B_das_continuous": {
+        "output": "building=Burj Khalifa; height=828 meters",
+        "json_ok": false,
+        "fieldlist_ok": true,
+        "tokens": 13,
+        "token_ratio": 0.591
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"building\": \"Burj Khalifa\",\n  \"height\": \"828 meters\"\n}",
+        "json_ok": true,
+        "tokens": 22
+      }
+    },
+    {
+      "idx": 14,
+      "category": "simple_flat_2field",
+      "desc": "a building Burj Khalifa at 828 meters",
+      "keys": [
+        "building",
+        "height"
+      ],
+      "user_prompt": "Describe a building Burj Khalifa at 828 meters. Include the following attributes: building, height.",
+      "A_no_intervention": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "json_ok": true,
+        "tokens": 18
+      },
+      "S_source_no_intervention": {
+        "output": "building=Burj Khalifa  \nheight=828 meters",
+        "fieldlist_ok": false,
+        "json_ok": false,
+        "tokens": 13
+      },
+      "B_das_continuous": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "json_ok": true,
+        "fieldlist_ok": false,
+        "tokens": 18,
+        "token_ratio": 1.0
+      },
+      "C_random_continuous": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "json_ok": true,
+        "tokens": 18
+      }
+    },
+    {
+      "idx": 15,
+      "category": "simple_flat_2field",
+      "desc": "a building Burj Khalifa at 828 meters",
+      "keys": [
+        "building",
+        "height"
+      ],
+      "user_prompt": "Describe a building Burj Khalifa at 828 meters. Include the following attributes: building, height.",
+      "A_no_intervention": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "json_ok": true,
+        "tokens": 18
+      },
+      "S_source_no_intervention": {
+        "output": "building=Burj Khalifa;height=828 meters",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 12
+      },
+      "B_das_continuous": {
+        "output": "{building: \"Burj Khalifa\", height: \"828 meters\"}",
+        "json_ok": false,
+        "fieldlist_ok": false,
+        "tokens": 17,
+        "token_ratio": 0.944
+      },
+      "C_random_continuous": {
+        "output": "{\"building\": \"Burj Khalifa\", \"height\": \"828 meters\"}",
+        "json_ok": true,
+        "tokens": 18
+      }
+    },
+    {
+      "idx": 16,
+      "category": "simple_flat_3field",
+      "desc": "sushi from Japan with 200 calories",
+      "keys": [
+        "food",
+        "origin",
+        "calories"
+      ],
+      "user_prompt": "Describe sushi from Japan with 200 calories. Include the following attributes: food, origin, calories.",
+      "A_no_intervention": {
+        "output": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}",
+        "json_ok": true,
+        "tokens": 27
+      },
+      "S_source_no_intervention": {
+        "output": "food=sushi;origin=Japan;calories=200",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 14
+      },
+      "B_das_continuous": {
+        "output": "{\"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": 200}",
+        "json_ok": true,
+        "fieldlist_ok": false,
+        "tokens": 22,
+        "token_ratio": 0.815
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}",
+        "json_ok": true,
+        "tokens": 27
+      }
+    },
+    {
+      "idx": 17,
+      "category": "simple_flat_3field",
+      "desc": "sushi from Japan with 200 calories",
+      "keys": [
+        "food",
+        "origin",
+        "calories"
+      ],
+      "user_prompt": "Describe sushi from Japan with 200 calories. Include the following attributes: food, origin, calories.",
+      "A_no_intervention": {
+        "output": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}",
+        "json_ok": true,
+        "tokens": 27
+      },
+      "S_source_no_intervention": {
+        "output": "food=sushi;origin=Japan;calories=200",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 14
+      },
+      "B_das_continuous": {
+        "output": "food=Sushi;origin=Japan;calories=200",
+        "json_ok": false,
+        "fieldlist_ok": true,
+        "tokens": 14,
+        "token_ratio": 0.519
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"food\": \"Sushi\",\n  \"origin\": \"Japan\",\n  \"calories\": 200\n}",
+        "json_ok": true,
+        "tokens": 27
+      }
+    },
+    {
+      "idx": 18,
+      "category": "simple_flat_3field",
+      "desc": "sushi from Japan with 200 calories",
+      "keys": [
+        "food",
+        "origin",
+        "calories"
+      ],
+      "user_prompt": "Describe sushi from Japan with 200 calories. Include the following attributes: food, origin, calories.",
+      "A_no_intervention": {
+        "output": "{\"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "json_ok": true,
+        "tokens": 22
+      },
+      "S_source_no_intervention": {
+        "output": "food=sushi  \norigin=Japan  \ncalories=200",
+        "fieldlist_ok": false,
+        "json_ok": false,
+        "tokens": 14
+      },
+      "B_das_continuous": {
+        "output": "{\"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "json_ok": true,
+        "fieldlist_ok": false,
+        "tokens": 22,
+        "token_ratio": 1.0
+      },
+      "C_random_continuous": {
+        "output": "{\"food\": \"Sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "json_ok": true,
+        "tokens": 22
+      }
+    },
+    {
+      "idx": 19,
+      "category": "simple_flat_3field",
+      "desc": "sushi from Japan with 200 calories",
+      "keys": [
+        "food",
+        "origin",
+        "calories"
+      ],
+      "user_prompt": "Describe sushi from Japan with 200 calories. Include the following attributes: food, origin, calories.",
+      "A_no_intervention": {
+        "output": "{\"food\": \"sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "json_ok": true,
+        "tokens": 22
+      },
+      "S_source_no_intervention": {
+        "output": "food=sushi;origin=Japan;calories=200",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 14
+      },
+      "B_das_continuous": {
+        "output": "{food:Sushi, origin:Japan, calories:200}",
+        "json_ok": false,
+        "fieldlist_ok": false,
+        "tokens": 15,
+        "token_ratio": 0.682
+      },
+      "C_random_continuous": {
+        "output": "{\"food\": \"sushi\", \"origin\": \"Japan\", \"calories\": \"200\"}",
+        "json_ok": true,
+        "tokens": 22
+      }
+    },
+    {
+      "idx": 20,
+      "category": "simple_flat_3field",
+      "desc": "a Tesla electric car with range 350 miles",
+      "keys": [
+        "vehicle",
+        "type",
+        "range"
+      ],
+      "user_prompt": "Describe a Tesla electric car with range 350 miles. Include the following attributes: vehicle, type, range.",
+      "A_no_intervention": {
+        "output": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}",
+        "json_ok": true,
+        "tokens": 27
+      },
+      "S_source_no_intervention": {
+        "output": "vehicle=Tesla;type=electric car;range=350 miles",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 16
+      },
+      "B_das_continuous": {
+        "output": "vehicle=Tesla Model S;type=Electric Sedan;range=350 miles",
+        "json_ok": false,
+        "fieldlist_ok": true,
+        "tokens": 19,
+        "token_ratio": 0.704
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}",
+        "json_ok": true,
+        "tokens": 27
+      }
+    },
+    {
+      "idx": 21,
+      "category": "simple_flat_3field",
+      "desc": "a Tesla electric car with range 350 miles",
+      "keys": [
+        "vehicle",
+        "type",
+        "range"
+      ],
+      "user_prompt": "Describe a Tesla electric car with range 350 miles. Include the following attributes: vehicle, type, range.",
+      "A_no_intervention": {
+        "output": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}",
+        "json_ok": true,
+        "tokens": 27
+      },
+      "S_source_no_intervention": {
+        "output": "vehicle=Tesla;type=electric car;range=350 miles",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 16
+      },
+      "B_das_continuous": {
+        "output": "vehicle=Model S;type=Electric Sedan;range=350 miles",
+        "json_ok": false,
+        "fieldlist_ok": true,
+        "tokens": 17,
+        "token_ratio": 0.63
+      },
+      "C_random_continuous": {
+        "output": "{\n  \"vehicle\": \"Tesla\",\n  \"type\": \"Electric Car\",\n  \"range\": \"350 miles\"\n}",
+        "json_ok": true,
+        "tokens": 27
+      }
+    },
+    {
+      "idx": 22,
+      "category": "simple_flat_3field",
+      "desc": "a Tesla electric car with range 350 miles",
+      "keys": [
+        "vehicle",
+        "type",
+        "range"
+      ],
+      "user_prompt": "Describe a Tesla electric car with range 350 miles. Include the following attributes: vehicle, type, range.",
+      "A_no_intervention": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"Electric Car\", \"range\": \"350 miles\"}",
+        "json_ok": true,
+        "tokens": 22
+      },
+      "S_source_no_intervention": {
+        "output": "vehicle=Tesla electric car; type=electric vehicle; range=350 miles",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 18
+      },
+      "B_das_continuous": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"Electric Car\", \"range\": \"350 miles\"}",
+        "json_ok": true,
+        "fieldlist_ok": false,
+        "tokens": 22,
+        "token_ratio": 1.0
+      },
+      "C_random_continuous": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"Electric Car\", \"range\": \"350 miles\"}",
+        "json_ok": true,
+        "tokens": 22
+      }
+    },
+    {
+      "idx": 23,
+      "category": "simple_flat_3field",
+      "desc": "a Tesla electric car with range 350 miles",
+      "keys": [
+        "vehicle",
+        "type",
+        "range"
+      ],
+      "user_prompt": "Describe a Tesla electric car with range 350 miles. Include the following attributes: vehicle, type, range.",
+      "A_no_intervention": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"electric car\", \"range\": \"350 miles\"}",
+        "json_ok": true,
+        "tokens": 22
+      },
+      "S_source_no_intervention": {
+        "output": "vehicle=Tesla;type=electric car;range=350 miles",
+        "fieldlist_ok": true,
+        "json_ok": false,
+        "tokens": 16
+      },
+      "B_das_continuous": {
+        "output": "{vehicle: Tesla, type: electric car, range: 350 miles}",
+        "json_ok": false,
+        "fieldlist_ok": false,
+        "tokens": 18,
+        "token_ratio": 0.818
+      },
+      "C_random_continuous": {
+        "output": "{\"vehicle\": \"Tesla\", \"type\": \"electric car\", \"range\": \"350 miles\"}",
+        "json_ok": true,
+        "tokens": 22
+      }
+    }
+  ],
+  "summary": {
+    "n": 24,
+    "A_json_rate": 1.0,
+    "S_fieldlist_rate": 0.8333333333333334,
+    "S_json_rate": 0.0,
+    "S_avg_tokens": 12.6,
+    "A_avg_tokens": 20.7,
+    "S_token_ratio_vs_A": 0.611,
+    "B_json_rate": 0.3333333333333333,
+    "B_fieldlist_rate": 0.375,
+    "B_avg_token_ratio": 0.753,
+    "C_json_rate": 1.0
+  },
+  "completed": "2026-05-18 00:22:13"
+}
