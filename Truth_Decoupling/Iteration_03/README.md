@@ -40,6 +40,8 @@
   - [Phase-0代码入口与复现命令](code/README.md)。
   - [Qwen9B L15正式v3执行报告](discussion/work_queue/2026-12-08_phase0_qwen9b_L15_gpt_report.md)与[纯数字结果](results/phase0_qwen9b_L15/)；早期网络阻断状态已在报告历史中留档。
 
+[R02执行报告](discussion/work_queue/2026-12-08_r02_zero_judge_dual_track_gpt_report.md)、[代码说明](code/R02_README.md)与[两模型数字](results/r02_dual_track/)已归档：无新E同时过三关，Qwen正交C仅复用缓存，新增裁判费为0。
+
 方法设计中的理论与系统方案是待验证目标，不代表本轮全部完成。Phase-0只验证指定模型/层的训练、分布扰动与开发集自由回答；未执行全候选层扩展、测试集评测或并行双轨短路解码。以执行报告列明的完成范围为准。
 
 ---
@@ -51,3 +53,4 @@
 | 2026-12-08 | 建立 `Iteration_03` 目录、跨模型 Git Commit 协作规程，归档 `BiNull-DAS` 方法设计文档与 Phase-0 首轮派单 | 赵磊（Gemini 代笔） |
 | 2026-12-08 | 补充正式v3代码、数值结果和执行报告入口，区分本轮实证范围与尚未验证的理论/系统目标 | 赵磊（GPT-6.1 Sol 代笔） |
 | 2026-12-08 | 归档 Phase-0 四处病灶复盘、R02 双切口算法设计（`MAC-DAS` + `SCSI`）及 R02 零裁判双模型排雷任务单 | 赵磊（Gemini 代笔） |
+| 2026-12-09 | 归档R02实际完成状态、两模型诊断与条件缓存结果入口 | 赵磊（GPT 代笔） |

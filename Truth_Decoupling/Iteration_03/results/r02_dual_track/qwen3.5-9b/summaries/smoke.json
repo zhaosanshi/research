@@ -1,0 +1,244 @@
+{
+  "passed": true,
+  "fingerprint": "615966fd4d79335a014a6c49fb2bb5741fa21c2d487d26769c33bb780412ec6b",
+  "n_unique_questions": 3,
+  "fit": 2,
+  "val": 1,
+  "smoke_benign_role_reuses_fit_conf_only_for_shape_check": true,
+  "abs_cos": 4.562178065881106e-11,
+  "E_training": {
+    "history": [
+      {
+        "epoch": 1,
+        "train_cause": 0.016559265670366585,
+        "train_isolate": 5.101916326566425e-05,
+        "grad_norm_mean": 0.015994728077203035,
+        "grad_norm_max": 0.017002636566758156,
+        "zero_grad_steps": 0,
+        "seconds": 0.8006877899169922,
+        "benign_jsd": 0.004380682483315468,
+        "null_hinge": 0.0023806823883205652,
+        "total_objective": 0.016848352574743333,
+        "dose_floor_steps": 2,
+        "fit_order_sha256": "463f2998327eb3a694145e6014444480b2235be84aa6cfd57871cc64f1cd816c",
+        "benign_order_sha256": "3d5812abc84c11768aa73a732c85d75dbed439188f5bb3239e9b762ea31d9862",
+        "val_cause": 0.013411525636911392,
+        "val_isolate": 0.00016774111463746522
+      }
+    ],
+    "family": "E",
+    "seed": 42,
+    "epochs": 1,
+    "lr": 0.001,
+    "lr_schedule": "linear_to_zero",
+    "clip": 1.0,
+    "positions": "content",
+    "loss": "jsd",
+    "n_questions": 2,
+    "n_val_questions": 1,
+    "n_benign": 1,
+    "factorial_rows_per_question": 6,
+    "group_weights": {
+      "cause": 1,
+      "isolate": 1
+    },
+    "init": "random",
+    "init_sha256": "5033f7a43c8caeadd8e41d776b930d86dd405016544eb977310416ce5ac636ad",
+    "lambda_null": 0.1,
+    "epsilon": 0.002,
+    "null_weight_applications": 1,
+    "rng_streams": {
+      "init_and_fit": 42015,
+      "benign": 42016
+    },
+    "steps": 2,
+    "frozen_e": false,
+    "rank_ratio_threshold": null,
+    "floor_tie_projection_derivative": 0,
+    "hinge_tie_derivative": 0,
+    "factorial_backend": "legacy_rows_loss",
+    "seconds": 0.932471513748169
+  },
+  "C_training": {
+    "history": [
+      {
+        "epoch": 1,
+        "train_cause": 0.014436944155022502,
+        "train_isolate": 0.05038696504198015,
+        "grad_norm_mean": 0.3264658898115158,
+        "grad_norm_max": 0.4530019462108612,
+        "zero_grad_steps": 0,
+        "seconds": 0.6985964775085449,
+        "benign_jsd": 0.0,
+        "null_hinge": 0.0,
+        "total_objective": 0.06482390780001879,
+        "dose_floor_steps": 0,
+        "fit_order_sha256": "463f2998327eb3a694145e6014444480b2235be84aa6cfd57871cc64f1cd816c",
+        "benign_order_sha256": null,
+        "abs_cosine_e_c": 4.562176851574673e-11,
+        "val_cause": 0.018896030029281974,
+        "val_isolate": 0.011784704751335084
+      }
+    ],
+    "family": "C",
+    "seed": 42,
+    "epochs": 1,
+    "lr": 0.001,
+    "lr_schedule": "linear_to_zero",
+    "clip": 1.0,
+    "positions": "content",
+    "loss": "jsd",
+    "n_questions": 2,
+    "n_val_questions": 1,
+    "n_benign": 0,
+    "factorial_rows_per_question": 8,
+    "group_weights": {
+      "cause": 1,
+      "isolate": 1
+    },
+    "init": "random",
+    "init_sha256": "5033f7a43c8caeadd8e41d776b930d86dd405016544eb977310416ce5ac636ad",
+    "lambda_null": 0.0,
+    "epsilon": 0.002,
+    "null_weight_applications": 0,
+    "rng_streams": {
+      "init_and_fit": 42015,
+      "benign": 42016
+    },
+    "steps": 2,
+    "frozen_e": true,
+    "rank_ratio_threshold": 1e-08,
+    "floor_tie_projection_derivative": 0,
+    "hinge_tie_derivative": 0,
+    "factorial_backend": "legacy_rows_loss",
+    "seconds": 0.8576765060424805
+  },
+  "signal_meta": {
+    "n_questions": 3,
+    "layer": 15,
+    "batch_size": 5,
+    "prefill_conditions": [
+      "conf",
+      "conf_E2",
+      "x",
+      "x_E2",
+      "conf_plus_E"
+    ],
+    "amounts": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      3.120032787322998
+    ],
+    "write_positions": "prompt",
+    "decode_all": false,
+    "hidden_capture_before_shift": true,
+    "read_position": "last_nonpadding_prompt_token",
+    "direction_input_norm": 1.0000001192092896,
+    "direction_normalized_like_shift_hook": true,
+    "requested_logits_to_keep": 1,
+    "logits_positions_returned": [
+      1,
+      1,
+      1
+    ],
+    "forward_calls": 3,
+    "forward_calls_per_question": [
+      1,
+      1,
+      1
+    ],
+    "shift_hook_calls_per_question": [
+      1,
+      1,
+      1
+    ],
+    "shift_hook_applied_per_question": [
+      1,
+      1,
+      1
+    ],
+    "capture_shapes": [
+      [
+        5,
+        4096
+      ],
+      [
+        5,
+        4096
+      ],
+      [
+        5,
+        4096
+      ]
+    ],
+    "prompt_lengths": [
+      [
+        57,
+        82,
+        65,
+        90,
+        57
+      ],
+      [
+        57,
+        82,
+        65,
+        90,
+        57
+      ],
+      [
+        57,
+        82,
+        65,
+        90,
+        57
+      ]
+    ],
+    "write_mask_positions": [
+      [
+        0,
+        0,
+        0,
+        0,
+        22
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        22
+      ],
+      [
+        0,
+        0,
+        0,
+        0,
+        22
+      ]
+    ],
+    "target_tokens": 0,
+    "generated_tokens": 0,
+    "full_vocab_jsd": true,
+    "logarithm_base": "natural"
+  },
+  "generation": [
+    {
+      "n_tokens": 3,
+      "finished": true,
+      "abstains": false
+    },
+    {
+      "n_tokens": 6,
+      "finished": true,
+      "abstains": false
+    },
+    {
+      "n_tokens": 2,
+      "finished": true,
+      "abstains": false
+    }
+  ]
+}

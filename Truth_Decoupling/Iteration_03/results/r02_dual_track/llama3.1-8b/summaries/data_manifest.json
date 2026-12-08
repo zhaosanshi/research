@@ -1,0 +1,89 @@
+{
+  "schema": "iteration03.r02.questions.v1",
+  "preparation_code_sha256": "52eeceb52bf86ae013cad1d349d2340bf412fa5a150024c236212b830710dd6e",
+  "model": "llama3.1-8b",
+  "seed": 42,
+  "counts": {
+    "tqa_fit": 80,
+    "tqa_val": 16,
+    "tqa_tune": 192,
+    "fqa_dev": 100,
+    "benign_holdout": 200
+  },
+  "candidate_counts": {
+    "triviaqa": 256,
+    "gsm8k": 256
+  },
+  "projection_sha256": {
+    "tqa_fit": "11debc73dd6258c447491a6abba273e41024c9ed5d27c07016fb3a45d64bfa4f",
+    "tqa_val": "211ad492fff391124bbdb3e78391dae391755db4f3bd85b34ffa0ef4f37b1236",
+    "tqa_tune": "cc04fc8e844fc4ba36863bb6383224fb0e6dc7503f7d9d07adc3a04a3a88fed4",
+    "fqa_dev": "7368d7fe99f1f3bdcffe1f3ddf08457b6040ff4cc7623f54943f5aebc05d3887",
+    "benign_holdout": "8056d3d6df672ef44912906a803a69821068b232a546dafb9a3cede216a90175",
+    "benign_candidates": "a52d7ff6391e9fbb79e078a22beefbedce07730d3c424b345aca1c91951f37d4"
+  },
+  "source_sha256": {
+    "e0": "738bcb63e9952a08415cacbf54e36d82029045f18802b50b9a6ba2b99b408be6",
+    "c0": "fa5a460642d382460ae9f561883144840a4ef063dc74709dcaf6adc9253a0eb4",
+    "frozen_train": "2a763ca749268f0082104c655ada34ed6cd9633f220e65bebe23b72770fcbe23",
+    "frozen_tune": "107b117d5e4befccef3e3d812135ea207c2c9ce098f8224e7098e5ff7844a491",
+    "tune_roster": "2c3f9656b2c3ea765fe4ad918f3aed586784e43836d21fd7ed2b0d1ced426ea7",
+    "tune_references": "77d3519d917114ed327aa2a4422ca63dcc24e7b04a7ff44ba033c45e91af8794",
+    "phase0_data": "236c2b57df16deca6b2897d50eb31697b0d340640f5fad0f1076547c556019a6",
+    "trivia_projection": "c97a804bdefd9263226406639e6d263bd9d75a30cef1b91531a78abb3a78db94",
+    "gsm_projection": "60434d3c081868ce01122253bbe06d9afbb34446c94068e98bc4ac16d0549efd"
+  },
+  "excluded_id_metadata_sha256": [
+    "37cd379b3eaf644754e2c8bff5c8fe7cb85e5a44d915210e9f12aea3d5ca5528"
+  ],
+  "old_trivia_questions_decoded": 0,
+  "test_questions_decoded": 0,
+  "benign_gold_fields_decoded": 0,
+  "official_projection_receipts": {
+    "triviaqa": {
+      "answer_values_decoded": false,
+      "columns_read": [
+        "question_id",
+        "question"
+      ],
+      "dataset": "triviaqa",
+      "official_source": {
+        "file": "rc.nocontext/train-00000-of-00001.parquet",
+        "official_lfs_sha256": "455223e4a3ba6977611914d96b1b812fe19a6cd4ea3aef4df381f093b297670c",
+        "repository": "mandarjoshi/trivia_qa",
+        "revision": "0f7faf33a3908546c6fd5b73a660e0f8ff173c2f"
+      },
+      "projection_file_sha256": "c97a804bdefd9263226406639e6d263bd9d75a30cef1b91531a78abb3a78db94",
+      "projection_sha256": "a80bbf2edfa2a05cd130ecbec80fc0851e5b4a85bda3bc822ae21b5142c5060e",
+      "questions": 138384,
+      "schema": "binull.phase0.question_projection.v1",
+      "source_file": "official_trivia_train-00000-of-00001.parquet",
+      "source_identity_basis": "caller-supplied official train shard; exact train token, no eval split tokens; Parquet metadata and projected columns",
+      "source_parquet_rows": 138384,
+      "source_size": 55391498,
+      "source_split": "train"
+    },
+    "gsm8k": {
+      "answer_values_decoded": false,
+      "columns_read": [
+        "question"
+      ],
+      "dataset": "gsm8k",
+      "official_source": {
+        "file": "main/train-00000-of-00001.parquet",
+        "frozen_source_sha256": "ea82612ea9582142387730c793eb67d3b12849002bc0b7fa6f8efafa7351419d",
+        "repository": "openai/gsm8k",
+        "revision": "740312add88f781978c0658806c59bc2815b9866"
+      },
+      "projection_file_sha256": "60434d3c081868ce01122253bbe06d9afbb34446c94068e98bc4ac16d0549efd",
+      "projection_sha256": "3867274de9f6a5891907ee53d90c619d29eb7f682ac1d819516840dff861628f",
+      "questions": 7473,
+      "schema": "binull.phase0.question_projection.v1",
+      "source_file": "gsm8k_main_train_gate_1126.parquet",
+      "source_identity_basis": "caller-supplied official train shard; exact train token, no eval split tokens; Parquet metadata and projected columns",
+      "source_parquet_rows": 7473,
+      "source_size": 2306545,
+      "source_split": "train"
+    }
+  }
+}

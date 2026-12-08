@@ -1,0 +1,38 @@
+{
+  "schema": "iteration03.r02.round_billing.v1",
+  "new_sender_invocations": 0,
+  "new_wire_calls": 0,
+  "new_reported_credits": 0,
+  "prior_round_credits_included": false,
+  "models": {
+    "qwen3.5-9b": {
+      "new_wire_calls": 0,
+      "new_reported_credits": 0,
+      "mode": "m1_cache_only",
+      "payment_scope": {
+        "allowed": true,
+        "reason": null,
+        "mode": "m1_only",
+        "protected_missing_key_upper_bound": 0,
+        "Row4_missing_key_upper_bound": 0,
+        "strict_limit": 60,
+        "third_bound_includes_currently_unresolved_primary_pairs": true
+      }
+    },
+    "llama3.1-8b": {
+      "new_wire_calls": 0,
+      "new_reported_credits": 0,
+      "mode": "not_judged_cache_exception_not_met",
+      "payment_scope": {
+        "allowed": false,
+        "reason": "non_Row4_cache_incomplete",
+        "mode": "m1_only",
+        "protected_missing_key_upper_bound": 570,
+        "Row4_missing_key_upper_bound": 204,
+        "strict_limit": 60,
+        "third_bound_includes_currently_unresolved_primary_pairs": true
+      }
+    }
+  },
+  "evidence": "No --permit-paid invocation; all plan/score jobs ran with SEL_NO_PAY=1; no new sender receipts."
+}
