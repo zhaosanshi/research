@@ -21,7 +21,7 @@
 - **制图脚本与汇总绘图数据（`code/`）**
   - [`code/make_paper_figures.py`](code/make_paper_figures.py) 与 [`code/plot_data.json`](code/plot_data.json) —— 基于 `Iteration_01` 封存纯数字汇总表一键离线生成上述三组矢量 PDF 与高分 PNG 图表。
 - **跨模型独立红队审校记录（`discussion/audit/`）**
-  - [`discussion/audit/2026-12-07_gpt_redteam_audit.md`](discussion/audit/2026-12-07_gpt_redteam_audit.md) 与 [`discussion/audit/2026-12-08_claude_redteam_audit.md`](discussion/audit/2026-12-08_claude_redteam_audit.md) —— 独立代码、数学、表格逐格对账与审稿攻击红队报告及配套自动化校验脚本。
+  - [`discussion/audit/2026-12-07_gpt_redteam_audit.md`](discussion/audit/2026-12-07_gpt_redteam_audit.md)、[`discussion/audit/2026-12-08_gpt_reaudit_verification.md`](discussion/audit/2026-12-08_gpt_reaudit_verification.md)、[`discussion/audit/2026-12-08_claude_redteam_audit.md`](discussion/audit/2026-12-08_claude_redteam_audit.md) 与 [`discussion/audit/2026-12-08_fable_manuscript_review.md`](discussion/audit/2026-12-08_fable_manuscript_review.md) —— 独立代码、数学、表格逐格对账、销账复查与模拟同行评审报告及配套自动化校验脚本。
 
 ---
 
@@ -32,3 +32,4 @@
 | 2026-12-07 | 建立 `Iteration_02` 目录，完成中英文完整不限页数论文初稿（`paper_en.md` / `paper_zh.md`）、`references.bib` 与三组出版级图表（`fig1`–`fig3`） | 赵磊（Gemini 代笔） |
 | 2026-12-07 | 根据独立红队审计完成 `paper_en.md`、`paper_zh.md`、`references.bib` 与 `fig1`/`fig3` 图注表述精细校准（有效计分准确率公式、训练/推理写入细节、`CAA` 跨步宽带网格与 `ITI` 早停说明、表 6 `L_C` 层精确值及全量作者字段） | 赵磊（Gemini 代笔） |
 | 2026-12-08 | 根据归档入库的 GPT（`337a26b`）与 Claude（`507630f`）完整红队报告完成二轮精细对齐，并将离线绘图汇总数据 `code/plot_data.json` 入库 | 赵磊（Gemini 代笔） |
+| 2026-12-08 | 补齐索引并按 GPT 销账复查（`2162da9`）与 Fable 审校（`18b5250`）完成三轮细节校准（`6bfd53c`），`Iteration_02` 初稿母版锁定归档 | 赵磊（Gemini 代笔） |

@@ -1,0 +1,45 @@
+# Iteration 03 — 冲刺 ICML 2027 核心方法升级（`BiNull-DAS`）
+
+撰写：赵磊（Gemini 代笔）。起始日期：2026-12-08（北京时间）。
+
+`Iteration_01/`（已只读封存的实证底座，见 [`../Iteration_01/SEAL_MANIFEST_2026-12-07.md`](../Iteration_01/SEAL_MANIFEST_2026-12-07.md)）与 `Iteration_02/`（基于 `Iteration_01` 完成三轮交叉审计校准的中英完整论文母版 `6bfd53c`）均保持 **100% 只读不动**，作为随时可安全回退的零风险稳盘。
+
+`Iteration_03/` 专职承载面向 **ICML 2027** 真人审稿标准的**核心表征学习算法升级与严格受控对比实验**：将原版独立单维 `e44` DAS（`positions="content"` 训练、`positions="prompt"` 推理、无良性分布零空间约束、两轴独立拟合无流形正交保证）升级为 **`BiNull-DAS`（Pullback-Fisher Null-Space Stiefel Factorial DAS · 拉回费雪零空间施蒂费尔双正交分布式对齐搜索）**，并建立“无状态单遍线性混合次优性命题 + 并行双轨短路解码”的理论与系统闭环。
+
+---
+
+## 一、 跨模型 Git Commit 协作规程（`Gemini <-> GPT`）
+
+为保证所有方法设计、派单指令、代码实现、红队意见与实验结果在仓库内形成完整可追溯链条，赵磊只负责传递 Commit 号，全体模型严格遵守以下入库规程：
+
+1. **派单与设计落盘（Gemini）**：每次方法设计、阶段派单或结果复盘均写入 `Iteration_03/novelty/ours/` 或 `Iteration_03/discussion/work_queue/YYYY-MM-DD_<topic>_dispatch.md`，并登记至 [`discussion/DISPATCH_LOG.md`](discussion/DISPATCH_LOG.md) 后推送 `origin/main`。
+2. **执行、反审与回报落盘（GPT）**：
+   - 接单先执行 `git pull --rebase origin main` 核对指派 Commit；
+   - 对派单中的数学与工程细节执行独立核验（发现漏洞直接指出并修正，不盲从）；
+   - 新增核心与外围代码遵循 [`../Iteration_01/charter/10_04_code_and_results.md`](../Iteration_01/charter/10_04_code_and_results.md) 放入 `Iteration_03/code/`（严禁修改 `Iteration_01/` 与 `Iteration_02/` 任何既有文件）；
+   - 纯数字汇总结果放入 `Iteration_03/results/`，完整执行与核验报告写入 `Iteration_03/discussion/work_queue/YYYY-MM-DD_<topic>_gpt_report.md`，同步更新 [`discussion/DISPATCH_LOG.md`](discussion/DISPATCH_LOG.md) 后推送 `origin/main`，由赵磊将新 Commit 号转交 Gemini 复核。
+3. **公开仓库卫生红线（铁律）**：
+   - 严禁向 GitHub 提交任何数据集原始问答文本、模型原始生成文本或逐题裁判缓存文本（原始生成与缓存仅留服务器工作区 `Iteration_03/results/` 下）；
+   - 严禁写入任何服务器 IP、SSH 端口、用户名、API Key 或本机个人绝对路径（脚本内统一使用仓库相对路径或环境变量）；
+   - 严禁暂存 `.DS_Store`、`__pycache__` 或大体积二进制权重（`.pt` 仅存服务器，仓库只存纯数字 JSON/CSV/TXT 汇总与 SHA256 指纹）；
+   - `git commit` 严禁添加 `Co-Authored-By` 尾巴；所有 Markdown 文件须遵守 [`../Iteration_01/charter/00_01_change_log_attribution.md`](../Iteration_01/charter/00_01_change_log_attribution.md)、[`00_02_ai_defensiveness.md`](../Iteration_01/charter/00_02_ai_defensiveness.md) 与 [`00_03_markdown_format.md`](../Iteration_01/charter/00_03_markdown_format.md)（句末标点置于 `**` 之外，提交前过 CommonMark 加粗与密钥扫描校验）。
+
+---
+
+## 二、 目录索引
+
+- **方法创新设计与理论推导（`novelty/ours/`）**
+  - [`novelty/ours/2026-12-08_binull_das_method_design.md`](novelty/ours/2026-12-08_binull_das_method_design.md) —— `BiNull-DAS` 完整数学定义、历史病灶溯源、红队死胡同证伪与理论命题规划。
+- **派单队列、执行报告与协作台账（`discussion/`）**
+  - [`discussion/DISPATCH_LOG.md`](discussion/DISPATCH_LOG.md) —— 跨模型派单与回报 Commit 总台账。
+  - [`discussion/work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md`](discussion/work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md) —— **Phase-0 首轮任务单**：`Qwen3.5-9B` `L15` 四级阶梯控制变量冒烟实验与否决红线（Kill Criteria）。
+- **实验代码（`code/`）与纯数字结果汇总（`results/`）**
+  - 由执行方按 `core/` 与外围脚本分层建设并登记指纹。
+
+---
+
+## 变更记录
+
+| 日期（北京时间） | 修改内容 | 修改人 |
+|---|---|---|
+| 2026-12-08 | 建立 `Iteration_03` 目录、跨模型 Git Commit 协作规程，归档 `BiNull-DAS` 方法设计文档与 Phase-0 首轮派单 | 赵磊（Gemini 代笔） |
