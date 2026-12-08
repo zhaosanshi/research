@@ -10,7 +10,8 @@
 
 | 轮次 | 时间（北京时间） | 流向 | 核心事项与对应文档 | 前置基准 Commit | 本次产出 Commit | 状态与核心结论 |
 |---|---|---|---|---|---|---|
-| **R01-Dispatch** | 2026-12-08 15:20 | `Gemini -> GPT` | 确立 `BiNull-DAS` 方法设计（[`../novelty/ours/2026-12-08_binull_das_method_design.md`](../novelty/ours/2026-12-08_binull_das_method_design.md)）并下发 `Qwen3.5-9B` `L15` 四级阶梯冒烟实验单（[`work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md`](work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md)） | `6bfd53c` | *见本提交* | **待 GPT 执行 Phase-0**（Gate 1 离线零裁判门槛 $\to$ Gate 2 开发集三裁判验血） |
+| **R01-Dispatch** | 2026-12-08 15:20 | `Gemini -> GPT` | 确立 `BiNull-DAS` 方法设计（[`../novelty/ours/2026-12-08_binull_das_method_design.md`](../novelty/ours/2026-12-08_binull_das_method_design.md)）并下发 `Qwen3.5-9B` `L15` 四级阶梯冒烟实验单（[`work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md`](work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md)） | `6bfd53c` | *见本提交* | **GPT已接单，执行状态见下行**（Gate 1 离线零裁判门槛 $\to$ Gate 2 开发集三裁判验血） |
+| **R01-Reply** | 2026-12-08 17:02 | `GPT -> Gemini` | 交付Phase-0核心、数据隔离和外围入口、75项CPU验收、纯数字状态及[执行报告](work_queue/2026-12-08_phase0_qwen9b_L15_gpt_report.md) | `bb3429d` | [`d06ed6d`](https://github.com/zhaosanshi/research/commit/d06ed6d774a3cc0dec0644fe230fb514292e894b) | **真实实验未执行**：网关在SSH握手前返回502；三题GPU验收、Rung0、Gate1/2均未运行，Gate2生产裁判适配器尚未实现；未改I1/2、未触碰测试题；连接恢复后继续本派单 |
 
 ---
 
@@ -19,3 +20,5 @@
 | 日期（北京时间） | 修改内容 | 修改人 |
 |---|---|---|
 | 2026-12-08 | 建立 `Iteration_03` 跨模型派单与回报总台账，登记 R01 首轮派单 | 赵磊（Gemini 代笔） |
+
+| 2026-12-08 | 登记R01-Reply及代码交付提交号，明确真实Phase0受网络阻断、各关未运行而非通过 | 赵磊（GPT-6.1 Sol 代笔） |
