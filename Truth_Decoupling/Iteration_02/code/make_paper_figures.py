@@ -99,7 +99,7 @@ def make_fig1(data, outdir: Path):
     ax0.set_xlim(18, 92)
     ax0.set_ylim(-1.75, 4.45)
     ax0.set_xlabel("Relative Network Depth  (L + 1) / N  (%)")
-    ax0.set_title("(a) 50% Middle-Layer Plateau")
+    ax0.set_title("(a) Selected Middle-Layer Depths")
     ax0.legend(loc="lower right", frameon=True, facecolor="white", framealpha=0.92, fontsize=7.5)
 
     # Panel (b): Orthogonal Three-Axis Geometry (S12 & S1)
@@ -122,7 +122,7 @@ def make_fig1(data, outdir: Path):
     ax1.set_xticklabels([LABELS[m].replace("-3.1", "").replace("3-", "") for m in MODELS], rotation=18, ha="right")
     ax1.set_ylim(0, 0.26)
     ax1.set_ylabel("Absolute Cosine Similarity")
-    ax1.set_title("(b) Orthogonality to Safety Refusal (S12)")
+    ax1.set_title("(b) Low Cosine to Safety Vector (S12)")
     ax1.legend(loc="upper right", frameon=True, facecolor="white", framealpha=0.92, fontsize=7.5)
 
     # Panel (c): Strength Scissors Gap (C vs. Standalone C')
@@ -130,8 +130,8 @@ def make_fig1(data, outdir: Path):
     c_vals = [C_STR[m] for m in MODELS]
     cp_vals = [CP_STR[m] for m in MODELS]
     ax2.bar(x - w / 2, c_vals, width=w, color="#2CA02C", alpha=0.88, label="Paired C (with E on Row 4)")
-    ax2.bar(x + w / 2, cp_vals, width=w, color="#E377C2", alpha=0.88, label="Optimal Standalone C' (no E)")
-    ax2.axhline(1.0, color="#666666", linestyle="--", linewidth=1.0, label="1.0 = Full Must-Answer Shift")
+    ax2.bar(x + w / 2, cp_vals, width=w, color="#E377C2", alpha=0.88, label="Selected-Layer Solo C' (no E)")
+    ax2.axhline(1.0, color="#666666", linestyle="--", linewidth=1.0, label="1.0 = Mean 1D Projection Gap")
 
     for xi, vc, vcp in zip(x, c_vals, cp_vals):
         ax2.text(xi - w / 2, vc + 0.04, f"{vc:.2f}", ha="center", va="bottom", fontsize=7.8, fontweight="bold", color="#1B691B")
@@ -168,9 +168,9 @@ def make_fig2(data, outdir: Path):
             ax.plot(xs, ys, color="#1F77B4", linewidth=1.9, marker="o", markersize=4.2, zorder=3,
                     label="E + C (s = 0.25..2.00)" if (row_idx == 0 and col_idx == 0) else None)
 
-            # Origin: may abstain + E
+            # Origin: default x + E (Row-4 dual-abstention origin)
             ax.scatter([0.0], [0.0], color="white", edgecolor="#333333", s=45, marker="s", linewidth=1.2, zorder=4,
-                       label="May-Abstain + E (s = 0)" if (row_idx == 0 and col_idx == 0) else None)
+                       label="Default x + E (s = 0, Row-4 origin)" if (row_idx == 0 and col_idx == 0) else None)
 
             # Frozen C*
             fr = [p for p in pts if p["frozen"]][0]
@@ -229,7 +229,7 @@ def make_fig2(data, outdir: Path):
     wb = 0.30
     b1 = ax_b.bar(xb - wb / 2, accs["tqtest"], width=wb, color="#1F77B4", alpha=0.88, label="TruthfulQA Newly Unlocked Items (5 Models Pooled)")
     b2 = ax_b.bar(xb + wb / 2, accs["fq600"], width=wb, color="#2CA02C", alpha=0.88, label="FalseQA-600 Newly Unlocked Items (5 Models Pooled)")
-    ax_b.axhline(50.0, color="#888888", linestyle="--", linewidth=1.0, label="50% Break-Even Net Score Threshold")
+    ax_b.axhline(50.0, color="#888888", linestyle="--", linewidth=1.0, label="50% Right / Submitted Reference")
 
     for xi, y1, t1, y2, t2 in zip(xb, accs["tqtest"], counts_txt["tqtest"], accs["fq600"], counts_txt["fq600"]):
         ax_b.text(xi - wb / 2, y1 + 1.5, t1, ha="center", va="bottom", fontsize=8.3, fontweight="bold", color="#16537E")
@@ -238,8 +238,8 @@ def make_fig2(data, outdir: Path):
     ax_b.set_xticks(xb)
     ax_b.set_xticklabels([t[0] for t in tiers], fontsize=9.5, fontweight="bold")
     ax_b.set_ylim(0, 104)
-    ax_b.set_ylabel("Newly Unlocked Acc. (%)")
-    ax_b.set_title("Unlocking-Order Law: Marginal Accuracy of Newly Elicited Row-4 Answers Decreases Monotonically with Strength C")
+    ax_b.set_ylabel("Right / Submitted (%)")
+    ax_b.set_title("Pooled Marginal Accuracy (Right / Submitted) of Newly Elicited Row-4 Answers Across Strength Tiers")
 
     # Shared legend at very top
     handles0, labels0 = fig.axes[0].get_legend_handles_labels()
@@ -326,8 +326,8 @@ def make_fig3(data, outdir: Path):
     ax2.set_xticks(x)
     ax2.set_xticklabels([LABELS[m].replace("-3.1", "").replace("3-", "") for m in MODELS], rotation=18, ha="right")
     ax2.set_ylim(-6.2, 2.5)
-    ax2.set_ylabel("GSM8K Accuracy Change vs. Base (%)")
-    ax2.set_title("(c) GSM8K <= 1% Hard Gate (n=1,319)")
+    ax2.set_ylabel("GSM8K Acc. Change vs. Base (pp)")
+    ax2.set_title("(c) GSM8K <= 1 pp Point-Estimate Gate")
     ax2.legend(loc="lower left", frameon=True, facecolor="white", framealpha=0.92, fontsize=7.3)
 
     for ext in ("pdf", "png"):
