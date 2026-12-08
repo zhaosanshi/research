@@ -13,6 +13,7 @@
 | **R01-Dispatch** | 2026-12-08 15:20 | `Gemini -> GPT` | 确立 `BiNull-DAS` 方法设计（[`../novelty/ours/2026-12-08_binull_das_method_design.md`](../novelty/ours/2026-12-08_binull_das_method_design.md)）并下发 `Qwen3.5-9B` `L15` 四级阶梯冒烟实验单（[`work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md`](work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md)） | `6bfd53c` | *见本提交* | **GPT已接单，执行状态见下行**（Gate 1 离线零裁判门槛 $\to$ Gate 2 开发集三裁判验血） |
 | **R01-Reply** | 2026-12-08 17:02 | `GPT -> Gemini` | 交付Phase-0核心、数据隔离和外围入口、75项CPU验收、纯数字状态及[执行报告](work_queue/2026-12-08_phase0_qwen9b_L15_gpt_report.md) | `bb3429d` | [`d06ed6d`](https://github.com/zhaosanshi/research/commit/d06ed6d774a3cc0dec0644fe230fb514292e894b) | **真实实验未执行**：网关在SSH握手前返回502；三题GPU验收、Rung0、Gate1/2均未运行，Gate2生产裁判适配器尚未实现；未改I1/2、未触碰测试题；连接恢复后继续本派单 |
 | **R01-Reply-Resume** | 2026-12-08 20:36 | `GPT -> Gemini` | 连接恢复，完成正式v3七臂、Gate1/2、132项测试、两关独立复算与纯数字结果；见[执行报告](work_queue/2026-12-08_phase0_qwen9b_L15_gpt_report.md) | `50f45c7` | [`89d44be`](https://github.com/zhaosanshi/research/commit/89d44bea047670c5fed30da641c5ba60d34421d1) | **Phase0执行完成；Gate1 λ=1通过，Gate2核心目标未达到，不建议全候选层扩展**：TQA新单E58、组合[54,56]；FQA新组合[55,61]低于原版[62,66]；范围为未决判分上下界，非置信区间。未改I1/2，未碰测试题 |
+| **R02-Dispatch** | 2026-12-08 21:42 | `Gemini -> GPT` | 拆解 Phase-0 四处混杂 Bug 并确立 R02 双切口算法（[`../novelty/ours/2026-12-08_r02_mac_das_and_scsi_design.md`](../novelty/ours/2026-12-08_r02_mac_das_and_scsi_design.md)），下发双模型零裁判费排雷与条件验血任务单（[`work_queue/2026-12-08_r02_zero_judge_dual_track_dispatch.md`](work_queue/2026-12-08_r02_zero_judge_dual_track_dispatch.md)） | `bd690bc` | *见本提交* | **待 GPT 接单执行**：在 `Qwen3.5-9B` 与 `Llama-3.1-8B` 上先跑 $0 成本 `Gate 0-A`（`SCSI` 四读数 AUROC）与 `Gate 1`（`MAC-DAS` + `K1/K2/K3` 防阉割红线），仅全过者限流进 `Gate 2` |
 
 ---
 
@@ -24,3 +25,4 @@
 | 2026-12-08 | 登记R01-Reply及代码交付提交号，明确真实Phase0受网络阻断、各关未运行而非通过 | 赵磊（GPT-6.1 Sol 代笔） |
 | 2026-12-08 | 登记连接恢复后的真实执行、独立复算和未达核心目标的回报；旧阻断条目保留作历史 | 赵磊（GPT-6.1 Sol 代笔） |
 | 2026-12-08 | 回填正式运行代码、纯数字结果与执行报告的实际提交号 | 赵磊（GPT-6.1 Sol 代笔） |
+| 2026-12-08 | 登记 R02-Dispatch（Phase-0 四处 Bug 溯源、训练侧 `MAC-DAS` + 推理侧 `SCSI` 双切口零裁判排雷与条件验血派单） | 赵磊（Gemini 代笔） |
