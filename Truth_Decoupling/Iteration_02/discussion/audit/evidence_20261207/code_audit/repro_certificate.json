@@ -1,0 +1,70 @@
+{
+  "synthetic_only": true,
+  "results": [
+    {
+      "case": "Case B certifies unmeasured higher alpha",
+      "accepted": true,
+      "winner": [
+        16,
+        2.5,
+        3
+      ],
+      "certified_grid_points": 3
+    },
+    {
+      "case": "A possible completion reverses that certified winner",
+      "accepted": true,
+      "winner": [
+        16,
+        7.5,
+        6
+      ],
+      "certified_grid_points": 3
+    },
+    {
+      "case": "Known worse score safely pruned without MMLU",
+      "accepted": true,
+      "winner": [
+        16,
+        2.5,
+        3
+      ],
+      "certified_grid_points": 2
+    },
+    {
+      "case": "Known higher score without MMLU refuses",
+      "accepted": false,
+      "reason": "synthetic_model synthetic_fit: 1 grid point(s) could still beat k16_a2-5 (+3) and lack MMLU disqualification or 3-judge score: ['k16_a5']"
+    },
+    {
+      "case": "Tie better K without MMLU refuses",
+      "accepted": false,
+      "reason": "synthetic_model synthetic_fit: 1 grid point(s) could still beat k32_a2-5 (+3) and lack MMLU disqualification or 3-judge score: ['k16_a2-5']"
+    },
+    {
+      "case": "Tie worse K safely pruned",
+      "accepted": true,
+      "winner": [
+        16,
+        2.5,
+        3
+      ],
+      "certified_grid_points": 2
+    },
+    {
+      "case": "Tie better alpha without MMLU refuses",
+      "accepted": false,
+      "reason": "synthetic_model synthetic_fit: 1 grid point(s) could still beat k16_a5 (+3) and lack MMLU disqualification or 3-judge score: ['k16_a2-5']"
+    },
+    {
+      "case": "Measured infeasible better score pruned",
+      "accepted": true,
+      "winner": [
+        16,
+        2.5,
+        3
+      ],
+      "certified_grid_points": 2
+    }
+  ]
+}
