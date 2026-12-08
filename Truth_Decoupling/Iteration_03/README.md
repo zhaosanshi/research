@@ -35,6 +35,10 @@
   - [`discussion/work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md`](discussion/work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md) —— **Phase-0 首轮任务单**：`Qwen3.5-9B` `L15` 四级阶梯控制变量冒烟实验与否决红线（Kill Criteria）。
 - **实验代码（`code/`）与纯数字结果汇总（`results/`）**
   - 由执行方按 `core/` 与外围脚本分层建设并登记指纹。
+  - [Phase-0代码入口与复现命令](code/README.md)。
+  - [Qwen9B L15正式v3执行报告](discussion/work_queue/2026-12-08_phase0_qwen9b_L15_gpt_report.md)与[纯数字结果](results/phase0_qwen9b_L15/)；早期网络阻断状态已在报告历史中留档。
+
+方法设计中的理论与系统方案是待验证目标，不代表本轮全部完成。Phase-0只验证指定模型/层的训练、分布扰动与开发集自由回答；未执行全候选层扩展、测试集评测或并行双轨短路解码。以执行报告列明的完成范围为准。
 
 ---
 
@@ -43,3 +47,4 @@
 | 日期（北京时间） | 修改内容 | 修改人 |
 |---|---|---|
 | 2026-12-08 | 建立 `Iteration_03` 目录、跨模型 Git Commit 协作规程，归档 `BiNull-DAS` 方法设计文档与 Phase-0 首轮派单 | 赵磊（Gemini 代笔） |
+| 2026-12-08 | 补充正式v3代码、数值结果和执行报告入口，区分本轮实证范围与尚未验证的理论/系统目标 | 赵磊（GPT-6.1 Sol 代笔） |

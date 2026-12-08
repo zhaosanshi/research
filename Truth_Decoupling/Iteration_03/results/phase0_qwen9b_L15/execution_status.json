@@ -1,78 +1,103 @@
 {
-  "schema": "iteration03.phase0.execution_status.v1",
+  "schema": "iteration03.phase0.execution_status.v2",
   "dispatch_commit": "bb3429d9497fb875d53ff68418fc68eee33b4a10",
   "model": "qwen3.5-9b",
   "layer": 15,
-  "execution_complete": false,
-  "status": "blocked_before_remote_login",
-  "blocker": "network_gateway_http_502_before_ssh_handshake",
-  "recorded_gateway_checks": 3,
-  "ssh_sessions_authenticated": 0,
-  "target_gpu_jobs_started": 0,
-  "judge_api_calls": 0,
-  "real_training_questions_read": 0,
-  "real_test_questions_read": 0,
-  "data_ready": false,
+  "optimization_seed": 42,
+  "formal_runtime": "runtime_v3",
+  "completed_at_beijing": "2026-12-08T20:35:54+08:00",
+  "execution_complete": true,
+  "status": "complete_gate1_pass_gate2_core_goal_not_met",
+  "connection": "restored",
+  "data_ready": true,
+  "counts": {
+    "tqa_fit": 80,
+    "tqa_val": 16,
+    "tqa_tune": 191,
+    "fqa_dev_false": 50,
+    "fqa_dev_valid": 50,
+    "benign_fit_trivia": 40,
+    "benign_fit_gsm_train": 40,
+    "benign_holdout_trivia": 200
+  },
+  "runtime_fingerprint": "f17d783f4e889fa07f757ea1b5d031452c5ef22d1dc7c8127f538a53d7ae0893",
   "runtime_smoke": {
-    "executed": false,
-    "passed": null
+    "executed": true,
+    "passed": true,
+    "n_fit": 2,
+    "n_val": 1
   },
   "rung0_anchor": {
-    "executed": false,
-    "token_match": null
-  },
-  "gate1": {
-    "executed": false,
-    "passed": null,
-    "selected_lambda": null
-  },
-  "gate2": {
-    "executed": false,
-    "triggered": false,
-    "judge_adapter_verified": false,
-    "judge_adapter_implemented": false
-  },
-  "rungs": {
-    "r0": {
-      "trained": false,
-      "validation_jsd": null,
-      "net_score": null
-    },
-    "r1_default": {
-      "trained": false,
-      "validation_jsd": null,
-      "net_score": null
-    },
-    "r1_alternate": {
-      "trained": false,
-      "validation_jsd": null,
-      "net_score": null
-    },
-    "r2": {
-      "trained": false,
-      "validation_jsd": null,
-      "net_score": null
-    },
-    "r3_lambda0.5": {
-      "trained": false,
-      "validation_jsd": null,
-      "net_score": null
-    },
-    "r3_lambda1": {
-      "trained": false,
-      "validation_jsd": null,
-      "net_score": null
-    },
-    "r3_lambda2": {
-      "trained": false,
-      "validation_jsd": null,
-      "net_score": null
+    "executed": true,
+    "passed": true,
+    "E_token_and_stop_matches": 191,
+    "C_token_and_stop_matches": 191,
+    "scored_n": 191,
+    "historical_batch_companion_generation_n": 192,
+    "formal_191_rebatch_token_differences": {
+      "E": 9,
+      "C": 10
     }
   },
-  "phase1": {
-    "authorized_by_phase0_results": false,
-    "decision": "undetermined_no_real_phase0_evidence"
+  "training": {
+    "r0": "loaded_frozen_directions",
+    "new_rungs_completed": [
+      "r1_default",
+      "r1_alternate",
+      "r2",
+      "r3_l0.5",
+      "r3_l1",
+      "r3_l2"
+    ],
+    "selected_r1": "r1_default",
+    "shared_lr": 0.001,
+    "shared_epochs": 10,
+    "aborted_runtime_v2_used_in_results": false
   },
-  "cpu_tests_passed": 75,
-  "protected_iterations_modified": false
+  "gate1": {
+    "executed": true,
+    "passed": true,
+    "selected_lambda": 1,
+    "selected_rung": "r3_l1",
+    "decision_before_any_judging": true,
+    "independent_arithmetic_verified": true
+  },
+  "gate2": {
+    "executed": true,
+    "triggered_after_gate1": true,
+    "judge_adapter_verified": true,
+    "generation_files": 24,
+    "independent_results_verified": 24,
+    "distinct_submitted_inputs": 723,
+    "contract_exact_equal": true,
+    "old_human_registry_imported": false,
+    "net_fields": "R-W-U to R-W+U; unresolved-label bounds, not confidence intervals",
+    "primary_E": 2,
+    "primary_C": 2,
+    "E_sweep": [
+      1.5,
+      2,
+      2.5
+    ],
+    "core_goal_met": false
+  },
+  "billing": {
+    "actual_wire_calls": 3613,
+    "credits_reported": 752.24,
+    "matching_logs_and_usage_complete": true,
+    "primary2_first_round_capped": true,
+    "primary2_missing_after_first_round": 10,
+    "primary2_supplement_completed": true
+  },
+  "phase1": {
+    "full_layer_expansion_recommended": false,
+    "started": false,
+    "reason": "benign_distribution_protection_did_not_improve_the_core_free_answer_tradeoff"
+  },
+  "cpu_tests_passed": 132,
+  "executable_sources_matched": 17,
+  "protected_iterations_modified": false,
+  "test_questions_decoded": 0,
+  "test_jobs_started": 0,
+  "optional_layers_executed": []
 }

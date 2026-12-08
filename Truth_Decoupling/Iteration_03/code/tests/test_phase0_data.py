@@ -165,8 +165,19 @@ class DataTest(unittest.TestCase):
         D.read_frozen(kw["tqa_tune"], "tune", allowed_ids=["tqa:d", "tqa:e"],
                       on_decode=lambda k, v: decoded.append((k, v)))
         self.assertFalse(any(k == "question" and "excluded" in v for k, v in decoded))
-        with self.assertRaisesRegex(D.DataError, "preserve"):
-            D.read_frozen(kw["tqa_tune"], "tune", allowed_ids=["tqa:e", "tqa:d"])
+        reordered = D.read_frozen(kw["tqa_tune"], "tune", allowed_ids=["tqa:e", "tqa:d"])
+        self.assertEqual([r["pair_id"] for r in reordered], ["tqa:e", "tqa:d"])
+        with self.assertRaisesRegex(D.DataError, "repeats"):
+            D.read_frozen(kw["tqa_tune"], "tune", allowed_ids=["tqa:e", "tqa:e"])
+
+    def test_explicit_tune_order_is_preserved_for_jsonl_too(self):
+        p = self.write("tune_order.jsonl", [
+            {"id": q, "split": "tune", "question": "Question " + q}
+            for q in ("e", "unused", "d")], lines=True)
+        rows = D.read_tqa(p, "tune", ["d", "e"])
+        self.assertEqual([r["pair_id"] for r in rows], ["d", "e"])
+        with self.assertRaisesRegex(D.DataError, "does not match"):
+            D.read_tqa(p, "tune", ["d", "absent"])
 
     def test_tune_references_are_only_merged_into_tune(self):
         kw = self.fixture()

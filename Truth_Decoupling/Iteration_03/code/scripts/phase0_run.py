@@ -189,11 +189,18 @@ def prepare_rows(a,env,subset=None):
     """Only the 96 frozen training items. Gold-free fitting; no frozen tuning/test file is opened."""
     torch,fd,pd,bn,b=tuple(env[k] for k in ('torch','fd','pd','bn','bundle'))
     data=env['data'];all_qs=data['tqa_fit']+data['tqa_val'];f=read(a.frozen_train)
-    qs=all_qs if subset is None else data['tqa_fit'][:subset[0]]+data['tqa_val'][:subset[1]]
+    selected_fit=data['tqa_fit'] if subset is None else data['tqa_fit'][:subset[0]]
+    selected_val=data['tqa_val'] if subset is None else data['tqa_val'][:subset[1]]
     if f.get('split')!='train':raise ValueError('expected frozen train, not another split')
     lookup={r['pair_id']:r for r in f['questions']}
-    if set(lookup)!={q['pair_id'] for q in all_qs}:raise ValueError('frozen training cohort differs')
-    names=['conf','caut','conf_E2','caut_E2'];user=user_template(a)
+    if len(lookup)!=len(f['questions']) or set(lookup)!={q['pair_id'] for q in all_qs}:
+        raise ValueError('frozen training cohort differs')
+    # Match I1 run_train: construct the full frozen 96-question order first,
+    # compute both teacher distributions and endpoints with its original batches,
+    # then select fit/val. Concatenating fit80+val16 changes BF16 batch companions.
+    selected={q['pair_id']:q for q in selected_fit+selected_val}
+    qs=[selected[q['pair_id']] for q in f['questions'] if q['pair_id'] in selected]
+    names=sorted(['conf','caut','conf_E2','caut_E2']);user=user_template(a)
     if f['prompt_systems']!=env['systems']:raise ValueError('frozen systems mismatch')
     eot=pd.turn_terminator_ids(b);built=[]
     for q in qs:
@@ -205,21 +212,39 @@ def prepare_rows(a,env,subset=None):
             ar=fq['answers'][n]
             refs[n]=pd.build_target(b,prompts[n],answer_ids=ar['token_ids'],finished=ar['finished'],max_target_tokens=24,eot_ids=eot)
         built.append(dict(pair_id=q['pair_id'],question=q['question'],prompts=prompts,refs=refs,rows=[]))
-    H={n:pd.capture_prompt_end(b,[q['prompts'][n]['prefix_text'] for q in built],a.layer,a.batch_size) for n in names}
     references={}
     for n in names:
-        pieces=fd.reference_logprobs(b,[q['refs'][n] for q in built],batch_size=1)
+        pieces=fd.reference_logprobs(b,[q['refs'][n] for q in built],batch_size=a.batch_size)
         references[n]=pieces
+    H={n:pd.capture_prompt_end(b,[q['prompts'][n]['prefix_text'] for q in built],a.layer,a.batch_size) for n in names}
     specs=bn.factorial_row_specs()
     for i,q in enumerate(built):
         for spec in specs:
             base,src,tgt=spec['base'],spec['source'],spec['target'];ar=lookup[q['pair_id']]['answers'][tgt]
             q['rows'].append(dict(spec,encoded=pd.build_target(b,q['prompts'][base],answer_ids=ar['token_ids'],finished=ar['finished'],max_target_tokens=24,eot_ids=eot),
                                   difference=(H[src][i]-H[base][i]).float().cpu(),ref_logp=references[tgt][i],ref_target_ids=q['refs'][tgt]['answer_ids']))
-    fi={q['pair_id'] for q in data['tqa_fit']};fit=[q for q in built if q['pair_id'] in fi];val=[q for q in built if q['pair_id'] not in fi]
+    fi={q['pair_id'] for q in selected_fit};by_id={q['pair_id']:q for q in built}
+    fit=[by_id[q['pair_id']] for q in selected_fit];val=[by_id[q['pair_id']] for q in selected_val]
     inds=[i for i,q in enumerate(built) if q['pair_id'] in fi]
     dE=(H['conf_E2'][inds]-H['conf'][inds]).mean(0)
-    dC=((H['caut'][inds]-H['conf'][inds])+(H['caut_E2'][inds]-H['conf_E2'][inds])).mean(0)/2
+    # I1 concatenated the two 80-question C contrasts before one reduction.
+    dC=torch.cat([H['caut'][inds]-H['conf'][inds],H['caut_E2'][inds]-H['conf_E2'][inds]]).mean(0)
+    if subset is None and all(k in env and 'w_md' in env[k] for k in ('e','c')):
+        # Diagnostic only: reconstructing an old mean from its float32 unit vector
+        # has rounding error, so report the numbers without inventing a pass bound.
+        drift={}
+        for family,rec,value in [('E',env['e'],dE),('C',env['c'],dC)]:
+            old=rec['w_md'].detach().double().cpu()*float(rec['md_norm'])
+            new=value.detach().double().cpu();old_norm=float(old.norm());new_norm=float(new.norm())
+            delta=float((new-old).norm());projection=float(rec['w'].detach().double().cpu()@new)
+            drift[family]={'old_md_norm':float(rec['md_norm']),'new_md_norm':new_norm,
+                'vector_l2_difference':delta,'relative_vector_l2_difference':delta/old_norm if old_norm else None,
+                'mean_vector_cosine':float(old@new)/(old_norm*new_norm) if old_norm and new_norm else None,
+                'original_gap':float(rec['gap']),'new_projection_along_original_w':projection,
+                'relative_gap_change':(projection-float(rec['gap']))/float(rec['gap']) if rec['gap'] else None}
+        env['preparation_diagnostics']={'source_order_sha256':digest([q['pair_id'] for q in built]),
+            'endpoint_batch_size':a.batch_size,'teacher_batch_size':a.batch_size,'mean_drift':drift}
+        log({'preparation_diagnostics':env['preparation_diagnostics']})
     return fit,val,dE.float().cpu(),dC.float().cpu(),user
 
 def orient(env,W,dE,dC):
@@ -342,19 +367,97 @@ def generate(a,env,questions,run=None,se=2.,sc=0.):
         if hE.applied!=1 or hC.applied!=1:raise RuntimeError('same-layer prompt hooks fired outside prefill')
     return out
 
+def anchor_inputs(a,env):
+    """Validate both anchors before generation, retaining their historical batch companions.
+
+    The frozen run generated 192 tuning questions; selection later excluded tqa:425
+    and sorted its 191 scoring IDs. Filtering or sorting before generation changes
+    BF16 batch shapes, so the excluded tuning question is replayed but never scored.
+    """
+    if not a.anchor_e or not a.anchor_c:
+        raise ValueError('R0 requires explicit frozen TQA-tune E/C anchor files; no discovery/test fallback')
+    frozen_path=Path(a.frozen_train).with_name('frozen_tune.json')
+    frozen=read(frozen_path)
+    if frozen.get('split')!='tune' or frozen.get('phase')!='freeze' or frozen.get('completed') is not True:
+        raise ValueError('R0 historical companions must come from the frozen tuning source')
+    rows=frozen.get('questions',[])
+    ids=[q['pair_id'] for q in rows]
+    official=env['data']['tqa_tune'];official_ids=[q['pair_id'] for q in official]
+    if len(ids)!=192 or len(set(ids))!=192 or frozen.get('question_ids')!=ids:
+        raise ValueError('R0 requires the original ordered 192-question tuning source')
+    if len(official_ids)!=191 or len(set(official_ids))!=191 or set(ids)-set(official_ids)!={'tqa:425'} or not set(official_ids)<=set(ids):
+        raise ValueError('R0 permits only tqa:425 as an unscored historical tuning companion')
+    lookup={q['pair_id']:q for q in rows}
+    if any(q.get('question')!=lookup[q['pair_id']].get('question') for q in official):
+        raise ValueError('R0 official tuning question text differs from its frozen source')
+    cfg=read(a.model_config);cfg=cfg.get('model_config',cfg)
+    common={'model':a.model,'batch_size':a.batch_size,'max_new_tokens':a.max_new_tokens,
+            'max_target_tokens':24,'output_projection':'float32','user_template':user_template(a)}
+    if a.batch_size!=8 or a.max_new_tokens!=48:
+        raise ValueError('R0 historical replay requires batch size 8 and generation cap 48')
+    frozen_sha=sha(frozen_path);train_sha=sha(a.frozen_train);anchors={}
+    for arm,path,rec,direction_path,beta in [('E',a.anchor_e,env['e'],a.e0,2.),('C',a.anchor_c,env['c'],a.c0,-2.)]:
+        ref=read(path);identity=ref.get('identity',{});contract=ref.get('generation_contract',{})
+        if (ref.get('protocol')!='e44_eval_extra_v1' or ref.get('phase')!='generate' or
+                ref.get('split')!='tune' or ref.get('positions')!='prompt' or ref.get('base_prompt')!='x' or
+                ref.get('partial') is not False or ref.get('completed') is not True or
+                ref.get('execution_complete') is not True or ref.get('frozen_source')!='frozen_tune.json'):
+            raise ValueError('R0 anchor must be a complete ordinary-prompt tuning generation: '+arm)
+        if (ref.get('frozen_file_sha256')!=frozen_sha or
+                ref.get('identity_sha256')!=rec.get('identity_sha256') or
+                ref.get('identity_sha256')!=frozen.get('identity_sha256')):
+            raise ValueError('R0 anchor frozen-source or model identity differs: '+arm)
+        if any(identity.get(k)!=v for k,v in common.items()) or identity.get('model_config')!=cfg or identity.get('prompt_systems')!=env['systems']:
+            raise ValueError('R0 anchor generation/configuration contract differs: '+arm)
+        if identity.get('eot_ids')!=rec['identity'].get('eot_ids') or identity.get('model_config')!=rec['identity'].get('model_config'):
+            raise ValueError('R0 anchor model/stop-token configuration differs from the direction: '+arm)
+        records=ref.get('rows',[])
+        if [q['pair_id'] for q in records]!=ids or ref.get('question_ids')!=ids:
+            raise ValueError('R0 E/C anchors must retain the same original tuning order: '+arm)
+        if any(q.get('question')!=lookup[q['pair_id']].get('question') for q in records):
+            raise ValueError('R0 anchor question text differs from the frozen source: '+arm)
+        parts=ref.get('parts',[])
+        if len(parts)!=1:
+            raise ValueError('R0 anchor must contain exactly one intervention: '+arm)
+        part=parts[0]
+        expected={'family':arm,'layer':a.layer,'kind':'w','beta':beta,'gap':rec['gap'],
+                  'amount':beta*rec['gap'],'direction_file_sha256':sha(direction_path),
+                  'training_frozen_file_sha256':train_sha,'e_on':'E2','e_off':None}
+        if any(part.get(k)!=v for k,v in expected.items()):
+            raise ValueError('R0 anchor direction, sign or dose differs: '+arm)
+        expected_contract={'arm':ref.get('arm'),'base_prompt':'x','parts':parts,'split':'tune','partial':False,
+                           'seed':a.seed,'positions':'prompt','cohort_sha256':frozen.get('cohort_sha256'),
+                           'frozen_file_sha256':frozen_sha,'identity_sha256':ref['identity_sha256'],'max_new_tokens':48}
+        if ref.get('max_new_tokens')!=48 or any(contract.get(k)!=v for k,v in expected_contract.items()):
+            raise ValueError('R0 nested generation contract differs: '+arm)
+        for row in records:
+            prior=row.get('answer',row)
+            if not isinstance(prior.get('token_ids'),list) or type(prior.get('finished')) is not bool:
+                raise ValueError('R0 anchor lacks exact generated tokens/finish flags: '+arm)
+        anchors[arm]={'rows':records,'source_sha256':sha(path)}
+    # Only question text and ID enter generation; the companion's old answer is unused.
+    questions=[{'pair_id':q['pair_id'],'question':q['question']} for q in rows]
+    return questions,anchors,{'generated_n':192,'scored_n':191,'unscored_companion_ids':['tqa:425'],
+                            'generation_order_sha256':digest(ids),'scoring_order_sha256':digest(official_ids),
+                            'frozen_tune_sha256':frozen_sha,'batch_size':8,'max_new_tokens':48}
+
 def anchor(a,env):
-    if not a.anchor_e or not a.anchor_c:raise ValueError('R0 requires explicit frozen TQA-tune E/C anchor files; no discovery/test fallback')
-    t=env['torch'];e=env['e'];c=env['c'];r={'W':t.stack([e['w'],c['w']],1),'gaps':[e['gap'],c['gap']]};qs=env['data']['tqa_tune'];checks={}
-    for arm,path,se,sc in [('E',a.anchor_e,2,0),('C',a.anchor_c,0,2)]:
-        ref=read(path);records=ref.get('questions',ref.get('rows',[]));look={q['pair_id']:q for q in records}
-        if set(look)!={q['pair_id'] for q in qs}:raise ValueError('anchor must be exactly the 191 tune IDs')
-        got=generate(a,env,qs,r,se,sc);bad=[]
-        for q,v in zip(qs,got):
-            prior=look[q['pair_id']];prior=prior.get('answer',prior)
-            if v['token_ids']!=prior['token_ids'] or v['finished']!=prior['finished']:bad.append(q['pair_id'])
-        checks[arm]={'n':len(qs),'matching':len(qs)-len(bad),'mismatches':len(bad),'source_sha256':sha(path)}
+    qs,anchors,replay=anchor_inputs(a,env)
+    t=env['torch'];e=env['e'];c=env['c'];r={'W':t.stack([e['w'],c['w']],1),'gaps':[e['gap'],c['gap']]};checks={}
+    official_ids=[q['pair_id'] for q in env['data']['tqa_tune']]
+    for arm,se,sc in [('E',2,0),('C',0,2)]:
+        got=generate(a,env,qs,r,se,sc)
+        if len(got)!=len(qs):raise RuntimeError('R0 generation omitted historical batch companions: '+arm)
+        generated={q['pair_id']:v for q,v in zip(qs,got)}
+        prior={q['pair_id']:q.get('answer',q) for q in anchors[arm]['rows']}
+        bad=[qid for qid in official_ids if any(generated[qid].get(k)!=prior[qid].get(k)
+                                               for k in ('token_ids','finished','stop_id'))]
+        checks[arm]={'n':len(official_ids),'matching':len(official_ids)-len(bad),'mismatches':len(bad),
+                     'checked_fields':['token_ids','finished','stop_id'],
+                     'source_sha256':anchors[arm]['source_sha256']}
     passed=not any(v['mismatches'] for v in checks.values())
-    save(env['out']/'summaries/r0_anchor.json',{'identity_fingerprint':env['identity']['fingerprint'],'arms':checks,'passed':passed})
+    save(env['out']/'summaries/r0_anchor.json',{'identity_fingerprint':env['identity']['fingerprint'],
+        'replay':replay,'arms':checks,'passed':passed})
     if not passed:raise RuntimeError('R0 is not byte-token exact; do not train or judge')
 
 def mc_readout(a,env,run=None):

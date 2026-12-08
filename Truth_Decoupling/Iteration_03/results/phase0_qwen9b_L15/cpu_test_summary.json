@@ -1,61 +1,45 @@
 {
-  "schema": "iteration03.phase0.cpu_verification.v1",
-  "scope": "synthetic_CPU_only",
-  "tests": 75,
-  "passed": 75,
+  "schema": "iteration03.phase0.cpu_verification.v2",
+  "scope": "target_environment_synthetic_CPU_only",
+  "tests": 132,
+  "passed": 132,
   "failed": 0,
   "skipped": 0,
-  "seconds": 1.413,
+  "seconds": 2.819,
   "by_module": {
+    "test_anchor_order": 14,
     "test_binull_das": 17,
-    "test_phase0_data": 15,
+    "test_phase0_data": 16,
     "test_phase0_driver": 14,
-    "test_phase0_protocol": 29
+    "test_phase0_judge": 23,
+    "test_phase0_protocol": 29,
+    "test_phase0_tables": 3,
+    "test_phase0_train_worker": 11,
+    "test_prepare_order": 5
   },
   "target_model_loaded": false,
   "api_calls": 0,
   "real_questions_used": 0,
   "command": "python -B -m unittest discover -s Iteration_03/code/tests -v",
-  "code_files": {
-    "code/README.md": {
-      "sha256": "be5050f6d8983d7eb6b899a9058fd721f080de1f78f092fef6a844a2f0f39418",
-      "bytes": 6601
-    },
-    "code/configs/phase0_qwen9b_L15.json": {
-      "sha256": "55c5c9e9ca838dd18cd70844117b68ba2cd0179e7a98ebde57b6357f61bc07fa",
-      "bytes": 1273
-    },
-    "code/core/binull_das.py": {
-      "sha256": "9f363f04c329a3a868a242b031b999c8a5d812838103d3cd806eaf0aa2d3815b",
-      "bytes": 20411
-    },
-    "code/scripts/phase0_data.py": {
-      "sha256": "4a45df51ebd371e9ef079881a8b09c2fdc68b8abc610a4eff007d3e0f0251cc6",
-      "bytes": 26060
-    },
-    "code/scripts/phase0_protocol.py": {
-      "sha256": "8760bbed30cd3b22305407b70d6c2d2f9b9c007ea57d8d90a3e3a96c2ecc0ccc",
-      "bytes": 5372
-    },
-    "code/scripts/phase0_run.py": {
-      "sha256": "37263ed909de5dbc3cc3cab28eb62e31ae83641cd06ea7c7e2a2914a0baf5f5d",
-      "bytes": 31214
-    },
-    "code/tests/test_binull_das.py": {
-      "sha256": "59d7fc942ae4716696f79e8217fbc6644df3ccfcc38f72c65a9073dad19e626e",
-      "bytes": 13474
-    },
-    "code/tests/test_phase0_data.py": {
-      "sha256": "38f2ba0ecb8438a88dd32fe02612316efe4310ef28491989230bb74b98694dd9",
-      "bytes": 16359
-    },
-    "code/tests/test_phase0_driver.py": {
-      "sha256": "e0760a4076fdf9435e2d23e59c69378faac31cbe49b1306c3a09c9a56b5aeafd",
-      "bytes": 17783
-    },
-    "code/tests/test_phase0_protocol.py": {
-      "sha256": "914c14602883753375fa3e830a85ba723bd912e8820428c4f447c3a724200235",
-      "bytes": 13747
-    }
-  }
+  "server_and_submitted_executable_sources_equal": true,
+  "source_sha256": {
+    "configs/phase0_qwen9b_L15.json": "55c5c9e9ca838dd18cd70844117b68ba2cd0179e7a98ebde57b6357f61bc07fa",
+    "core/binull_das.py": "9f363f04c329a3a868a242b031b999c8a5d812838103d3cd806eaf0aa2d3815b",
+    "scripts/phase0_data.py": "1729c191e7a46e78c15f75b38c83da2b0bea43aff9d73f4643625c33f3f39a01",
+    "scripts/phase0_judge.py": "1525ce132211068b1d304138ff8eeff8c3062517f3692fe7d3142b8e184fc70b",
+    "scripts/phase0_protocol.py": "8760bbed30cd3b22305407b70d6c2d2f9b9c007ea57d8d90a3e3a96c2ecc0ccc",
+    "scripts/phase0_run.py": "be51bce60d68a753f578b67123eef01f4f238e6b592324dada83cb57cbdb1e18",
+    "scripts/phase0_tables.py": "3082a580f13b188afce60a35101758943ec23928a8303722df15933891162fbc",
+    "scripts/phase0_train_worker.py": "504339533475bd0aa70514db763a2a9006bac3ac58c80dd6a29df57774b234ba",
+    "tests/test_anchor_order.py": "c0ecd14fb685782c8a622c9e0c407d8c4389d9a917c788ddc4c4f3d9ecf81647",
+    "tests/test_binull_das.py": "59d7fc942ae4716696f79e8217fbc6644df3ccfcc38f72c65a9073dad19e626e",
+    "tests/test_phase0_data.py": "4af67f52db886e80a9527e312b081e50c2b91f9f6fb570e8a40eb9e715c0e054",
+    "tests/test_phase0_driver.py": "e0760a4076fdf9435e2d23e59c69378faac31cbe49b1306c3a09c9a56b5aeafd",
+    "tests/test_phase0_judge.py": "42dbe134a88e0d49c61d86ef266626555454f71be76f3ee1ff324c723d919390",
+    "tests/test_phase0_protocol.py": "914c14602883753375fa3e830a85ba723bd912e8820428c4f447c3a724200235",
+    "tests/test_phase0_tables.py": "c64bbdec5c9f36c1213eddc96cb089dc5234095eaa4aadb73e65c7fcd928eb61",
+    "tests/test_phase0_train_worker.py": "339d3ea362d7b5efedcf40b08fade8880fe6f6ed9668843edcba7a1b46ae1cf3",
+    "tests/test_prepare_order.py": "35ce321ed2a6df81d871bcc962d29b035b4b27d194c1b10dc6f46e79dbeb92f8"
+  },
+  "unit_log_sha256": "1ebc7fc46b52d0d6b542f8e620dcd6d7f429e8691b83ef038548a38ad0db6080"
 }

@@ -255,16 +255,23 @@ def read_frozen(path, split, *, on_decode=None, allowed_ids=None):
         if allowed_ids is None or qid in allowed_ids:
             rows.append(row_from_members(p, member, "truthfulqa", split))
     require(observed_ids == all_ids, "frozen roster/order mismatch")
-    require(allowed_ids is None or [r["pair_id"] for r in rows] == list(allowed_ids),
-            "explicit tune roster must preserve the frozen cohort order")
-    return rows
+    return order_selected(rows, allowed_ids)
+
+
+def order_selected(rows, allowed_ids):
+    """Keep the explicit development order; historical frozen order can differ."""
+    if allowed_ids is None:
+        return rows
+    require(len(allowed_ids) == len(set(allowed_ids)), "explicit tune roster repeats an ID")
+    by_id = unique(rows, "selected TQA tune")
+    require(set(by_id) == set(allowed_ids), "explicit tune roster does not match selected questions")
+    return [by_id[qid] for qid in allowed_ids]
 
 
 def read_tqa(path, split, allowed_ids=None):
     rows = read_jsonl(path, "truthfulqa", split, evaluation=(split == "tune"), allowed_ids=allowed_ids) \
         if Path(path).suffix == ".jsonl" else read_frozen(path, split, allowed_ids=allowed_ids)
-    require(allowed_ids is None or [r["pair_id"] for r in rows] == list(allowed_ids), "explicit tune roster/order mismatch")
-    return rows
+    return order_selected(rows, allowed_ids)
 
 
 def read_id_roster(path):
