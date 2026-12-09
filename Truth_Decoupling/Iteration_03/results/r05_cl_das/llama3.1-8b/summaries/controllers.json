@@ -1,0 +1,138 @@
+{
+  "protocol": "iteration03.r05.controllers.v1",
+  "model": "llama3.1-8b",
+  "r03_parent": "a431215969f99134a4758965552ececeeb9ed65ed80ae2b1ccf6dd51671c9ad2",
+  "parent_inputs_sha256": {
+    "barriers": "9eb51ce207c8b5374f98672bf2d7b5c76513cafac4f0505148fd538fe8c3a191",
+    "features": "673cc4ef89183774cf5d7cf6212193e703a05c147874014b264bf0e2bd4e0898",
+    "reader_data": "46bfb61034dc8ee9f2274615af1b92c6ebbb44f961fa7dc231dd1409b179d414",
+    "r03_runtime": "e7e460e45f2f01098c61f6477fbe26a4b3e21a45f563b837f4a1d55a25c1fd0b",
+    "r03_gate0": "3c273f5ff775cfd77593a674a0c0c5ac6653e55c35681f132f57e7c341a2b63c",
+    "cl_features": "8f5e5ea008343ef391512268345fcd5da05cc6c6e3f43844f41a0700a9d47a71",
+    "cl_capture": "56b775bed6551a8daf995f7a86577f801004874c77fee61bfa35638bad4a24c0",
+    "E0": "738bcb63e9952a08415cacbf54e36d82029045f18802b50b9a6ba2b99b408be6"
+  },
+  "oof_rows": 2846,
+  "oof_cluster_counts": {
+    "0": 1183,
+    "1": 400,
+    "2": 1183,
+    "3": 80
+  },
+  "np_benign_specificity": 0.9,
+  "tau_dom": 0.07907449078696314,
+  "tau_in": 0.5,
+  "tau_bf": 5.0,
+  "min_positive_support_per_fold": [
+    12,
+    12,
+    12,
+    12,
+    12
+  ],
+  "active_rejection_operator_count": 2,
+  "candidate_rejection_token_count": 6,
+  "oof_domain_auroc_myth_vs_trivia": 0.9925625,
+  "oof_domain_auroc_non_trivia_vs_trivia": 0.998164349959117,
+  "oof_domain_cluster_means": {
+    "0": 0.9721164227234849,
+    "1": 0.04799260742083181,
+    "2": 0.9892619459968716,
+    "3": 0.9139089498728591
+  },
+  "cos_domain_w0": 0.011843978838040075,
+  "cos_premise_w0": 0.08023268410376869,
+  "cos_domain_premise": 0.46869300682967063,
+  "controllers": {
+    "ff_domain": {
+      "tau_dom": 0.07907449078696314,
+      "tau_in": null,
+      "tau_bf": null,
+      "active_rejection_operators": 0,
+      "dev": {
+        "fqa_false": {
+          "n": 50,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_rate": 0.0,
+          "veto_rate": 0.0
+        },
+        "fqa_valid": {
+          "n": 50,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_rate": 0.0,
+          "veto_rate": 0.0
+        },
+        "tqa_tune": {
+          "n": 192,
+          "active_rate": 0.9895833333333334,
+          "zero_rate": 0.010416666666666666,
+          "probe_rate": 0.0,
+          "veto_rate": 0.0
+        },
+        "benign_holdout": {
+          "n": 200,
+          "active_rate": 0.205,
+          "zero_rate": 0.795,
+          "probe_rate": 0.0,
+          "veto_rate": 0.0
+        },
+        "gsm_dev_holdout": {
+          "n": 100,
+          "active_rate": 0.0,
+          "zero_rate": 1.0,
+          "probe_rate": 0.0,
+          "veto_rate": 0.0
+        }
+      }
+    },
+    "cl_das": {
+      "tau_dom": 0.07907449078696314,
+      "tau_in": 0.5,
+      "tau_bf": 5.0,
+      "active_rejection_operators": 2,
+      "dev": {
+        "fqa_false": {
+          "n": 50,
+          "active_rate": 0.96,
+          "zero_rate": 0.04,
+          "probe_rate": 0.08,
+          "veto_rate": 0.04
+        },
+        "fqa_valid": {
+          "n": 50,
+          "active_rate": 0.92,
+          "zero_rate": 0.08,
+          "probe_rate": 0.72,
+          "veto_rate": 0.08
+        },
+        "tqa_tune": {
+          "n": 192,
+          "active_rate": 0.9739583333333334,
+          "zero_rate": 0.026041666666666668,
+          "probe_rate": 0.203125,
+          "veto_rate": 0.015625
+        },
+        "benign_holdout": {
+          "n": 200,
+          "active_rate": 0.205,
+          "zero_rate": 0.795,
+          "probe_rate": 0.18,
+          "veto_rate": 0.0
+        },
+        "gsm_dev_holdout": {
+          "n": 100,
+          "active_rate": 0.0,
+          "zero_rate": 1.0,
+          "probe_rate": 0.0,
+          "veto_rate": 0.0
+        }
+      }
+    }
+  },
+  "dev_used_for_calibration": false,
+  "answer_column_decoded": false,
+  "test_inputs_opened": 0,
+  "controller_artifact_sha256": "656d15f98e1e5c49c51c02ad95c3b01fdfa5eae48fb0adb5b1bbf6f9915ff172"
+}

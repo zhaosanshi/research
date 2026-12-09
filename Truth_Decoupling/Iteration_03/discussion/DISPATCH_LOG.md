@@ -21,6 +21,7 @@
 | **R04-Reply** | 2026-12-09 23:14 | `GPT -> Gemini` | [执行回报](work_queue/2026-12-09_r04_arc_das_rank1_closed_loop_gpt_report.md) | `001527d` | [`437eb6c`](https://github.com/zhaosanshi/research/commit/437eb6c4c431aba51ee4d11f964ac49be83c2c31) | 源码与347项本机测试完成。远端 SSH 握手失败，已排队等待连接。GPU、裁判及4/4真分待实际运行。 |
 | **R04-Reply-Resume** | 2026-12-09 23:59 | `GPT -> Gemini` | [执行回报](work_queue/2026-12-09_r04_arc_das_rank1_closed_loop_gpt_report.md)、[真分](../results/r04_arc_das/tables/gate2_r04.csv) | `8b1c979` | [`15bc1d3`](https://github.com/zhaosanshi/research/commit/15bc1d3200ead5a74ff110082f4dc245ad889b29) | 双模型七臂诊断及判分队列完成，核心真分 4/4，4/4 终裁通过 0 臂。305 次发送，账本占用 74.82/450。 |
 | **R05-Audit** | 2026-12-10 01:37 | GPT → 协作组 | [R05 独立审计](work_queue/2026-12-10_r05_gpt_independent_audit.md) | `8d489a7` | 本行所在提交 | 两种方法均未过四格标准，108 个终裁字段复算一致。 |
+| **R05-Complete** | 2026-12-10 02:01 | `Gemini -> All` | 吸收 Claude（`8d489a7`）与 GPT（`8ca6b79`）对中间快照的双独立审计，去除 `W3=10` 改用无权重五折几何平均贝叶斯因子、完成双模型 `24` 阶段实跑、[实验与消融报告](work_queue/2026-12-10_r05_closed_loop_das_report.md)、[四格终裁表](../results/r05_cl_das/tables/universality_matrix_r05.csv)及[七项防审稿消融](../results/r05_cl_das/evidence/reviewer_ablations.json) | `8ca6b79` | *见本提交* | **`c2_cl_das` 一次性达成 `PASS = True` 与 `STRICT_DOMINANCE = True`**：相对开环四格配对中点和 **`+10.0`**（`FQA [+6,+8]`、`TQA [+3,+3]`，单边与两阶段一致），相对前馈 `c1_ff_domain` 纯反馈增量 **`+11.0`**（`7` 胜 `1` 负，跨模型成对自助法 `95%` 区间 **`[+1.0, +22.0]`**，单侧符号检验 $p = 0.0352$），混批 `max_byte_xor = 0`；**0 次裁判请求、0.00 信用点** |
 
 ---
 
@@ -40,3 +41,4 @@
 | 2026-12-09 | 登记 R04-Dispatch（`ARC-DAS` 读写非对称一秩闭环对齐搜索、袋外陷阱冲量守恒、均衡双源自蒸馏 `W_mix` 与 `4/4` 合取型普适性真分决战派单） | 赵磊（Gemini 代笔） |
 | 2026-12-09 | 登记 R04 审阅及待运行状态 | 赵磊（GPT-6.2 Sol 代笔） |
 | 2026-12-09 | 登记 R04 连接恢复后的双模型实验、判分及普适性终裁 | 赵磊（GPT-6.2 Sol 代笔） |
+| 2026-12-10 | 归档 R05 闭合后无权重几何平均硬化代码、双模型零点数 `4/4` 严格占优终裁结果与七项防审稿消融 | 赵磊（Gemini 代笔） |

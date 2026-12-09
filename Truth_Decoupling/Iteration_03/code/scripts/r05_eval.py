@@ -228,8 +228,31 @@ def smoke(a, env):
     core = env["write"]
     questions = env["data"]["tqa_fit"][:2] + env["data"]["tqa_val"][:1]
     differences = []
-    xor = {"zero_amount": 0, "zero_alpha": 0}
-    for prompt in Prior.prompts(env, questions, "x"):
+    xor = {"zero_amount": 0, "zero_alpha": 0, "mixed_batch_zero_row": 0}
+    rendered_smoke = Prior.prompts(env, questions, "x")
+    # Mixed-batch check: row 0 gets alpha=1.0, row 1 gets alpha=0.0 through torch.where.
+    if len(rendered_smoke) >= 2:
+        pair = rendered_smoke[:2]
+        pair_in = b.encode([p["prefix_text"] for p in pair])
+        pair_mask = fd._prefill_mask(pair_in, pair, "prompt")
+        pair_idx = torch.full((2,), pair_in["input_ids"].shape[1] - 1, dtype=torch.long, device=b.device)
+        with capture_hooks(b, [a.e_layer], ("resid",), position="all") as orig_pair:
+            raw_pair_logits = fd.forward_logits(b, pair_in, grad=False, logits_to_keep=1)
+        mixed_run = {
+            "E": env["e"]["w"],
+            "amount": float(a.sE * env["e"]["gap"]),
+            "write": "add",
+            "barrier": lambda h: h.new_tensor([1.0, 0.0], dtype=torch.float64),
+        }
+        mixed_hook = Prior.hook_for(env, mixed_run, pair_mask, pair_idx)
+        with pd.clamp(b, a.e_layer, mixed_hook):
+            with capture_hooks(b, [a.e_layer], ("resid",), position="all") as edit_pair:
+                edit_pair_logits = fd.forward_logits(b, pair_in, grad=False, logits_to_keep=1)
+        xor["mixed_batch_zero_row"] = max(
+            core.byte_xor(orig_pair[("resid", a.e_layer)][1], edit_pair[("resid", a.e_layer)][1]),
+            core.byte_xor(raw_pair_logits[1], edit_pair_logits[1]),
+        )
+    for prompt in rendered_smoke:
         bare = b.encode([prompt["prefix_text"]])
         mask = fd._prefill_mask(bare, [prompt], "prompt")
         idx = torch.full((1,), bare["input_ids"].shape[1] - 1, dtype=torch.long, device=b.device)
@@ -250,12 +273,14 @@ def smoke(a, env):
                             core.byte_xor(raw_logits, logits))
         values = {}
         for mode in ("ff_domain", "cl_das"):
+            env.pop("cl_decision_cache", None)
             al_bare, _ = resolve_prefixes(a, env, mode, [(prompt["prefix_ids"], prompt["content_start"])])
             values[mode] = [float(al_bare[0].item())]
         for text in (" A short candidate.", " A second candidate with a longer answer."):
             encoded = pd.build_target(b, prompt, answer_text=text, max_target_tokens=24,
                                       eot_ids=pd.turn_terminator_ids(b))
             for mode in ("ff_domain", "cl_das"):
+                env.pop("cl_decision_cache", None)
                 _, hook, _ = tf_forward_cl(a, env, [encoded], ctrl_name=mode, intervene=True)
                 values[mode].append(float(hook.alpha[0]))
         differences.append({k: max(v) - min(v) for k, v in values.items()})
@@ -276,11 +301,20 @@ def gate1(a, env, ctrl_path):
         raise ValueError("Missing matching GPU smoke receipt")
     out = a.output
     amount = float(a.sE * env["e"]["gap"])
+    cl_cap = D.read(out / "summaries/cl_capture.json")
+    if (cl_cap.get("e_layer") != a.e_layer or
+            abs(float(cl_cap.get("amount", -1.0)) - amount) > 1e-8 or
+            cl_cap.get("prompt_sha256") != Runtime.digest([env["systems"]["x"], env["user"]]) or
+            cl_cap.get("answer_column_decoded") is not False or
+            cl_cap.get("test_inputs_opened") != 0):
+        raise ValueError("CL capture metadata differs from deployment runtime")
 
     from phase0_judge import CacheProjector
     data = CacheProjector((a.r03 / "private/read_data.json").read_text())
     fields = data.members()
     data = {k: data.get(fields, k) for k in ("manifest", *HOLDOUTS)}
+    if data["manifest"].get("answer_column_decoded") is not False or data["manifest"].get("test_inputs_opened") != 0:
+        raise ValueError("Holdout manifest lacks isolation attestation")
     for split in HOLDOUTS:
         if Runtime.digest(data[split]) != data["manifest"]["cohort_sha256"][split]:
             raise ValueError("Holdout changed")

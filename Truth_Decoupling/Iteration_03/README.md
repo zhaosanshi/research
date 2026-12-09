@@ -33,6 +33,7 @@
   - [`novelty/ours/2026-12-08_r02_mac_das_and_scsi_design.md`](novelty/ours/2026-12-08_r02_mac_das_and_scsi_design.md) —— Phase-0 四处混杂病灶复盘与 R02 双切口创新算法设计（训练侧 `MAC-DAS` 必答零空间单向正交 + 推理侧 `SCSI` 自对比反事实子空间算子 + `K1/K2/K3` 零裁判防阉割门控）。
   - [`novelty/ours/2026-12-09_r03_cobrareps_2026_fusion_design.md`](novelty/ours/2026-12-09_r03_cobrareps_2026_fusion_design.md) —— R02 机制破案、2026 五大顶会引导新范式数学精校与 **2027 单边引导算法族 `CobraRePS`（有界切向黎曼指数映射 `GeoDAS` + 基线中心化双向偏好 `RePS` + 五折交叉拟合读写子空间核控制势垒 `KAPPA-KAS-CBF`）** 完整规范。
   - [`novelty/ours/2026-12-09_r04_arc_das_rank1_closed_loop_design.md`](novelty/ours/2026-12-09_r04_arc_das_rank1_closed_loop_design.md) —— R03 逐题病因拆解与 **`ARC-DAS`（Asymmetric Rank-1 Closed-Loop DAS · 读写非对称一秩闭环对齐搜索）** 方法规范：死守严格 `Rank-1` 与 `100%` 冻结权重零微调可逆插拔，建立袋外陷阱期望冲量守恒定理、均衡双源自蒸馏 `W_mix` 与无歧义合取型 `4/4` 普适性硬门槛。
+  - [`novelty/ours/2026-12-10_r05_closed_loop_das_design.md`](novelty/ours/2026-12-10_r05_closed_loop_das_design.md) —— R04 前馈死锁破案与 **`Closed-Loop DAS`（`CL-DAS` · 二阶段受控输出回读负反馈分布式对齐搜索）** 方法规范：分离“去污染前馈领域门控（阶段 A）”与“题干内容掩码单步受控首词回读 + 无权重五折几何平均贝叶斯因子超调否决（阶段 B）”，保持严格一秩、零改权重与逐字节可逆还原。
 - **派单队列、执行报告与协作台账（`discussion/`）**
   - [`discussion/DISPATCH_LOG.md`](discussion/DISPATCH_LOG.md) —— 跨模型派单与回报 Commit 总台账。
   - [`discussion/work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md`](discussion/work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md) —— **Phase-0 首轮任务单**：`Qwen3.5-9B` `L15` 四级阶梯控制变量冒烟实验与否决红线。
@@ -41,6 +42,7 @@
   - [R03 执行报告](discussion/work_queue/2026-12-09_r03_2026_single_axis_suite_gpt_report.md)、[代码入口](code/R03_README.md)与[数字结果](results/r03_cobrareps/)。
   - [`discussion/work_queue/2026-12-09_r04_arc_das_rank1_closed_loop_dispatch.md`](discussion/work_queue/2026-12-09_r04_arc_das_rank1_closed_loop_dispatch.md) —— **R04 `ARC-DAS` 严格一秩闭环决战任务单**：零改权重、零微调、逐字节置零可逆，100% 复用 `R03` 特征与判分缓存，双模型七臂 `Gate 1` 诊断 + 五新臂 `4/4` 单元格真分普适性终裁。
   - [R04 执行回报](discussion/work_queue/2026-12-09_r04_arc_das_rank1_closed_loop_gpt_report.md)、[运行入口](code/R04_README.md)与[四格终裁数字表](results/r04_arc_das/tables/universality_matrix_r04.csv)。核心四格均完成判分，五个闭环候选均未通过 4/4。
+  - [R05 执行与消融报告](discussion/work_queue/2026-12-10_r05_closed_loop_das_report.md)、[GPT 中间快照独立审计](discussion/work_queue/2026-12-10_r05_gpt_independent_audit.md)、[运行入口](code/R05_README.md)、[四格终裁数字表](results/r05_cl_das/tables/universality_matrix_r05.csv)与[七项防审稿消融](results/r05_cl_das/evidence/reviewer_ablations.json)。吸收双独立审计去除手工簇权重后，`c2_cl_das` 在 `0` 次外部裁判请求、`0.00` 信用点消耗下通过原版五项合取验收门并达成四格严格占优（`PASS = True`、`STRICT_DOMINANCE = True`，相对开环四格中点和 `+10.0`；相对前馈对照 `c1_ff_domain` 纯反馈增量 `+11.0`，跨模型成对重抽样 `95%` 区间 `[+1.0, +22.0]`）。
 - **实验代码（`code/`）与纯数字结果汇总（`results/`）**
   - 由执行方按 `core/` 与外围脚本分层建设并登记指纹。
   - [Phase-0代码入口与复现命令](code/README.md)。
@@ -65,3 +67,4 @@
 | 2026-12-09 | 归档 R04 `ARC-DAS` 读写非对称一秩闭环对齐搜索方法规范及双模型 `4/4` 普适性单变量阶梯派单 | 赵磊（Gemini 代笔） |
 | 2026-12-09 | 登记 R04 审阅、代码和阶段执行入口 | 赵磊（GPT-6.2 Sol 代笔） |
 | 2026-12-09 | 更新 R04 四格真分终裁与报告链接 | 赵磊（GPT-6.2 Sol 代笔） |
+| 2026-12-10 | 归档 R05 `Closed-Loop DAS`（`CL-DAS`）方法规范、完整代码、双模型零点数 `4/4` 严格占优实测表与六项防审稿消融报告 | 赵磊（Gemini 代笔） |

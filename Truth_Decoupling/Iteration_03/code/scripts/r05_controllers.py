@@ -23,9 +23,7 @@ DOMAIN_C = 0.01
 NP_BENIGN_SPECIFICITY = 0.90
 TAU_IN_BAYES = 0.50
 TAU_BF_JEFFREYS = 5.0
-TQA_MYTH_POOL_WEIGHT = 10.0
-MIN_POSITIVE_SUPPORT_FLOOR = 12
-MIN_POSITIVE_SUPPORT_FRAC = 0.0125
+MIN_POSITIVE_SUPPORT = 12
 
 
 def load_core():
@@ -97,20 +95,15 @@ def predict_domain_fold(fold, X):
     return 1.0 / (1.0 + np.exp(-np.clip(logits, -60.0, 60.0)))
 
 
-def fit_rejection_bf_fold(top1_0_tr, top1_1_tr, c_tr):
-    pos_counts = Counter(np.asarray(top1_1_tr)[c_tr == 2].tolist())
-    neg01_counts = Counter(np.asarray(top1_0_tr)[np.isin(c_tr, [0, 1])].tolist())
-    neg3_counts = Counter(np.asarray(top1_1_tr)[c_tr == 3].tolist())
+def fit_rejection_fold_counts(top1_0_tr, top1_1_tr, c_tr):
+    """Count steered false-premise entry tokens vs non-misfiring valid-premise reference."""
+    t0 = np.asarray(top1_0_tr)
+    t1 = np.asarray(top1_1_tr)
+    pos_counts = Counter(t1[c_tr == 2].tolist())
+    neg_counts = Counter(t1[np.isin(c_tr, [1, 3])].tolist()) + Counter(t0[c_tr == 0].tolist())
     n_pos = float(np.sum(c_tr == 2))
-    n_neg = float(np.sum(np.isin(c_tr, [0, 1]))) + TQA_MYTH_POOL_WEIGHT * float(np.sum(c_tr == 3))
-    min_sup = max(MIN_POSITIVE_SUPPORT_FLOOR, int(MIN_POSITIVE_SUPPORT_FRAC * n_pos))
-    bf = {}
-    for tid, cnt2 in pos_counts.items():
-        if cnt2 >= min_sup:
-            p_pos = (cnt2 + 0.5) / (n_pos + 1.0)
-            p_neg = (neg01_counts[tid] + TQA_MYTH_POOL_WEIGHT * neg3_counts[tid] + 0.5) / (n_neg + 1.0)
-            bf[int(tid)] = float(p_pos / p_neg)
-    return bf, min_sup
+    n_neg = float(np.sum(np.isin(c_tr, [1, 3])) + np.sum(c_tr == 0))
+    return pos_counts, neg_counts, n_pos, n_neg
 
 
 def require_alignment(data, features, cl_features, artifact):
@@ -215,8 +208,7 @@ def build_controllers(r03_root, r05_model_root, anchor_path):
         oof_g_dom = np.empty(len(X_train), dtype=np.float64)
         covered = np.zeros(len(X_train), dtype=bool)
         domain_folds = []
-        fold_bfs = []
-        min_supports = []
+        fold_stats = []
         for k in range(5):
             val_idx = np.flatnonzero(fold_assignment == k)
             tr_idx = np.flatnonzero(fold_assignment != k)
@@ -228,19 +220,25 @@ def build_controllers(r03_root, r05_model_root, anchor_path):
             oof_g_dom[val_idx] = predict_domain_fold(dfold, X_train[val_idx])
             covered[val_idx] = True
             domain_folds.append(dfold)
-            bf_map, min_sup = fit_rejection_bf_fold(t0_train[tr_idx], t1_train[tr_idx], cluster[tr_idx])
-            fold_bfs.append(bf_map)
-            min_supports.append(min_sup)
+            fold_stats.append(fit_rejection_fold_counts(t0_train[tr_idx], t1_train[tr_idx], cluster[tr_idx]))
         if not covered.all() or not np.isfinite(oof_g_dom).all():
             raise ValueError("Incomplete OOF domain predictions")
 
         tau_dom = float(np.quantile(oof_g_dom[cluster == 1], NP_BENIGN_SPECIFICITY))
-        candidate_tids = sorted({tid for bf in fold_bfs for tid in bf})
+        candidate_tids = sorted({
+            tid for pc, _, _, _ in fold_stats for tid, cnt in pc.items() if cnt >= MIN_POSITIVE_SUPPORT
+        })
         ensemble_bf = {}
         for tid in candidate_tids:
-            val = float(np.mean([bf.get(tid, 0.0) for bf in fold_bfs]))
-            if val >= 1.0:
-                ensemble_bf[int(tid)] = val
+            if all(pc[tid] >= MIN_POSITIVE_SUPPORT for pc, _, _, _ in fold_stats):
+                log_bfs = [
+                    np.log(((pc[tid] + 0.5) / (np_f + 1.0)) / ((nc[tid] + 0.5) / (nn_f + 1.0)))
+                    for pc, nc, np_f, nn_f in fold_stats
+                ]
+                geo_bf = float(np.exp(np.mean(log_bfs)))
+                if geo_bf >= 1.0:
+                    ensemble_bf[int(tid)] = geo_bf
+        min_supports = [MIN_POSITIVE_SUPPORT] * 5
         active_rejection_ops = sum(1 for v in ensemble_bf.values() if v >= TAU_BF_JEFFREYS)
         if active_rejection_ops == 0:
             raise ValueError("No self-discovered premise-rejection operators met the Bayes factor threshold")
@@ -261,7 +259,7 @@ def build_controllers(r03_root, r05_model_root, anchor_path):
             "tau_in": TAU_IN_BAYES,
             "tau_bf": TAU_BF_JEFFREYS,
             "np_benign_specificity": NP_BENIGN_SPECIFICITY,
-            "tqa_myth_pool_weight": TQA_MYTH_POOL_WEIGHT,
+            "bf_pooling": "5-fold geometric mean (log-BF average), unweighted reference",
             "domain_folds": domain_folds,
             "b1_folds": b1_folds,
             "ensemble_rejection_bf": ensemble_bf,

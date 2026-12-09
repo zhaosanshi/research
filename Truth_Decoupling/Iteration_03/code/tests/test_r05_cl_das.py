@@ -52,17 +52,27 @@ class ClosedLoopHookTests(unittest.TestCase):
                     self.assertIs(after, output)
                     self.assertEqual(hook.applied, 1)
 
-    def test_rank1_write_and_gain_bounds(self):
-        hidden = torch.zeros(2, 3, 4, dtype=torch.float32)
+    def test_rank1_write_mixed_batch_and_gain_bounds(self):
         axis = torch.tensor([3.0, -4.0, 0.0, 0.0])
-        hook = cl.ClosedLoopAddHook(
-            axis, amounts=[1.0, 2.0], mask=torch.ones(2, 3, dtype=torch.bool),
+        for dtype in (torch.bfloat16, torch.float16, torch.float32, torch.float64):
+            with self.subTest(dtype=dtype):
+                hidden = fixture_hidden(dtype)
+                hook = cl.ClosedLoopAddHook(
+                    axis, amounts=[1.0, 2.0], mask=torch.ones(2, 3, dtype=torch.bool),
+                    read_index=torch.tensor([2, 2]),
+                    barrier=lambda rows: torch.tensor([1.0, 0.0]),
+                )
+                out = hook(None, None, hidden)
+                # Row 1 (alpha=0) preserves every bit including -0.0 and subnormals via torch.where.
+                self.assertEqual(cl.byte_xor(out[1], hidden[1]), 0)
+        hidden32 = fixture_hidden(torch.float32)
+        hook32 = cl.ClosedLoopAddHook(
+            axis, amounts=[1.5, 2.0], mask=torch.ones(2, 3, dtype=torch.bool),
             read_index=torch.tensor([2, 2]),
-            barrier=lambda rows: torch.tensor([1.0, 0.0]),
+            barrier=lambda rows: torch.tensor([1.0, 0.5]),
         )
-        out = hook(None, None, hidden)
-        self.assertEqual(cl.byte_xor(out[1], hidden[1]), 0)
-        self.assertEqual(int(torch.linalg.matrix_rank(out[0])), 1)
+        delta32 = hook32(None, None, hidden32) - hidden32
+        self.assertEqual(int(torch.linalg.matrix_rank(delta32.reshape(-1, 4))), 1)
         for bad in (-0.01, 1.01, float("nan")):
             bad_hook = cl.ClosedLoopAddHook(
                 axis, amounts=1.0, mask=torch.ones(1, 1, dtype=torch.bool),
