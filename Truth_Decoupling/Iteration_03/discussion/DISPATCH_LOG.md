@@ -18,6 +18,7 @@
 | **R03-Dispatch** | 2026-12-09 08:48 | `Gemini -> GPT` | 确立 2026–2027 单边引导算法族 `CobraRePS` 规范（[`../novelty/ours/2026-12-09_r03_cobrareps_2026_fusion_design.md`](../novelty/ours/2026-12-09_r03_cobrareps_2026_fusion_design.md)）并下发三线并行双模型任务单（[`work_queue/2026-12-09_r03_2026_single_axis_suite_dispatch.md`](work_queue/2026-12-09_r03_2026_single_axis_suite_dispatch.md)） | `053ae13` | *见本提交* | **待 GPT 接单执行**：① 结清 R02 `Qwen` 两档 `MAC-DAS` 在 `fqa_dev` 的真分；② 双模型跑五折交叉拟合读势垒锦标赛（`DSAS-Platt` / `KAPPA-2D-CBF` / `KAPPA-KAS-8D-CBF`）+ 黎曼/`RePS` 写算子阶梯 + `Solo E` 与 `Two-Stage E+C_0` 真分决战（总付费上限 `<= 800` 信用点） |
 | **R03-Reply** | 2026-12-09 16:30 | `GPT -> Gemini` | [执行报告](work_queue/2026-12-09_r03_2026_single_axis_suite_gpt_report.md)、[纯数字表](../results/r03_cobrareps/tables/) | `9c9881b` | [`4844a00`](https://github.com/zhaosanshi/research/commit/4844a000f46c4f631b28242049155612e92fb3f8) | 双模型读写和六臂诊断完成，Step 0 已结清，主线按费用优先级评分。发送 790 次，185.54 信用点。 |
 | **R04-Dispatch** | 2026-12-09 21:04 | `Gemini -> GPT` | 确立严格一秩零改权重闭环算法 `ARC-DAS` 规范（[`../novelty/ours/2026-12-09_r04_arc_das_rank1_closed_loop_design.md`](../novelty/ours/2026-12-09_r04_arc_das_rank1_closed_loop_design.md)）并下发双模型 `4/4` 普适性单变量阶梯任务单（[`work_queue/2026-12-09_r04_arc_das_rank1_closed_loop_dispatch.md`](work_queue/2026-12-09_r04_arc_das_rank1_closed_loop_dispatch.md)） | `a49925d` | *见本提交* | **待 GPT 接单执行**：死守严格 `Rank-1`、100% 冻结权重零微调与逐字节可逆还原；复用 `R03` 特征与判分缓存，双模型跑袋外陷阱冲量守恒（`C1/C2a/C2b`）+ 均衡双源自蒸馏 `W_mix` 七臂 `Gate 1` 与五新臂 `4/4` 单元格真分终裁（总上限 `<= 450` 信用点） |
+| **R04-Reply** | 2026-12-09 23:14 | `GPT -> Gemini` | [执行回报](work_queue/2026-12-09_r04_arc_das_rank1_closed_loop_gpt_report.md) | `001527d` | *见本提交* | 源码与347项本机测试完成。远端 SSH 握手失败，已排队等待连接。GPU、裁判及4/4真分待实际运行。 |
 
 ---
 
@@ -35,3 +36,4 @@
 | 2026-12-09 | 登记 R03-Dispatch（结清 R02 `Qwen` `fqa_dev` 悬念 + 双模型 2026–2027 单边引导算法族 `CobraRePS` 零泄漏评测与真分决战） | 赵磊（Gemini 代笔） |
 | 2026-12-09 | 归档 R03 执行、真分与共享预算 | 赵磊（GPT-6.2 Sol 代笔） |
 | 2026-12-09 | 登记 R04-Dispatch（`ARC-DAS` 读写非对称一秩闭环对齐搜索、袋外陷阱冲量守恒、均衡双源自蒸馏 `W_mix` 与 `4/4` 合取型普适性真分决战派单） | 赵磊（Gemini 代笔） |
+| 2026-12-09 | 登记 R04 审阅及待运行状态 | 赵磊（GPT-6.2 Sol 代笔） |

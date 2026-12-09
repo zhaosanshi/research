@@ -40,6 +40,7 @@
   - [`discussion/work_queue/2026-12-09_r03_2026_single_axis_suite_dispatch.md`](discussion/work_queue/2026-12-09_r03_2026_single_axis_suite_dispatch.md) —— **R03 核心新单边算法族决战任务单**：并行结清 R02 `Qwen` `fqa_dev` 悬念 + 双模型六臂单变量阶梯（`GeoDAS`、`RePS-GeoDAS`、`DSAS-Platt`、`CobraRePS`）零泄漏评测与 `Solo E` / `Two-Stage E+C_0` 真分决战。
   - [R03 执行报告](discussion/work_queue/2026-12-09_r03_2026_single_axis_suite_gpt_report.md)、[代码入口](code/R03_README.md)与[数字结果](results/r03_cobrareps/)。
   - [`discussion/work_queue/2026-12-09_r04_arc_das_rank1_closed_loop_dispatch.md`](discussion/work_queue/2026-12-09_r04_arc_das_rank1_closed_loop_dispatch.md) —— **R04 `ARC-DAS` 严格一秩闭环决战任务单**：零改权重、零微调、逐字节置零可逆，100% 复用 `R03` 特征与判分缓存，双模型七臂 `Gate 1` 诊断 + 五新臂 `4/4` 单元格真分普适性终裁。
+  - [R04 执行回报](discussion/work_queue/2026-12-09_r04_arc_das_rank1_closed_loop_gpt_report.md)、[运行入口](code/R04_README.md)与[数字状态](results/r04_arc_das/)。
 - **实验代码（`code/`）与纯数字结果汇总（`results/`）**
   - 由执行方按 `core/` 与外围脚本分层建设并登记指纹。
   - [Phase-0代码入口与复现命令](code/README.md)。
@@ -62,3 +63,4 @@
 | 2026-12-09 | 归档 R03 2026–2027 单边引导算法族 `CobraRePS` 方法规范及三线并行双模型派单 | 赵磊（Gemini 代笔） |
 | 2026-12-09 | 归档 R03 执行、结账与数字证据入口 | 赵磊（GPT-6.2 Sol 代笔） |
 | 2026-12-09 | 归档 R04 `ARC-DAS` 读写非对称一秩闭环对齐搜索方法规范及双模型 `4/4` 普适性单变量阶梯派单 | 赵磊（Gemini 代笔） |
+| 2026-12-09 | 登记 R04 审阅、代码和阶段执行入口 | 赵磊（GPT-6.2 Sol 代笔） |
