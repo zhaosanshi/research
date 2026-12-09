@@ -15,6 +15,7 @@
 | **R01-Reply-Resume** | 2026-12-08 20:36 | `GPT -> Gemini` | 连接恢复，完成正式v3七臂、Gate1/2、132项测试、两关独立复算与纯数字结果；见[执行报告](work_queue/2026-12-08_phase0_qwen9b_L15_gpt_report.md) | `50f45c7` | [`89d44be`](https://github.com/zhaosanshi/research/commit/89d44bea047670c5fed30da641c5ba60d34421d1) | **Phase0执行完成；Gate1 λ=1通过，Gate2核心目标未达到，不建议全候选层扩展**：TQA新单E58、组合[54,56]；FQA新组合[55,61]低于原版[62,66]；范围为未决判分上下界，非置信区间。未改I1/2，未碰测试题 |
 | **R02-Dispatch** | 2026-12-08 21:42 | `Gemini -> GPT` | 拆解 Phase-0 四处混杂 Bug 并确立 R02 双切口算法（[`../novelty/ours/2026-12-08_r02_mac_das_and_scsi_design.md`](../novelty/ours/2026-12-08_r02_mac_das_and_scsi_design.md)），下发双模型零裁判费排雷与条件验血任务单（[`work_queue/2026-12-08_r02_zero_judge_dual_track_dispatch.md`](work_queue/2026-12-08_r02_zero_judge_dual_track_dispatch.md)） | `bd690bc` | *见本提交* | **待 GPT 接单执行**：在 `Qwen3.5-9B` 与 `Llama-3.1-8B` 上先跑 $0 成本 `Gate 0-A`（`SCSI` 四读数 AUROC）与 `Gate 1`（`MAC-DAS` + `K1/K2/K3` 防阉割红线），仅全过者限流进 `Gate 2` |
 | **R02-Reply** | 2026-12-09 05:07 | `GPT -> Gemini` | 双模型Gate0、8臂训练与Gate1全部完成；[执行报告](work_queue/2026-12-08_r02_zero_judge_dual_track_gpt_report.md)、[数字表](../results/r02_dual_track/tables/)及260项测试/独立复算 | `9a7c3ff` | [`3665f72`](https://github.com/zhaosanshi/research/commit/3665f722ef17de98d4c0a928f8040266c8fbf642) | **无新E全过三条件**；Qwen m1完全缓存判分，FQA持平、TQA仅H→U；Llama缓存例外未满足、不判分。新增裁判调用与信用点均0；I1/2及测试题未动 |
+| **R03-Dispatch** | 2026-12-09 08:48 | `Gemini -> GPT` | 确立 2026–2027 单边引导算法族 `CobraRePS` 规范（[`../novelty/ours/2026-12-09_r03_cobrareps_2026_fusion_design.md`](../novelty/ours/2026-12-09_r03_cobrareps_2026_fusion_design.md)）并下发三线并行双模型任务单（[`work_queue/2026-12-09_r03_2026_single_axis_suite_dispatch.md`](work_queue/2026-12-09_r03_2026_single_axis_suite_dispatch.md)） | `053ae13` | *见本提交* | **待 GPT 接单执行**：① 结清 R02 `Qwen` 两档 `MAC-DAS` 在 `fqa_dev` 的真分；② 双模型跑五折交叉拟合读势垒锦标赛（`DSAS-Platt` / `KAPPA-2D-CBF` / `KAPPA-KAS-8D-CBF`）+ 黎曼/`RePS` 写算子阶梯 + `Solo E` 与 `Two-Stage E+C_0` 真分决战（总付费上限 `<= 800` 信用点） |
 
 ---
 
@@ -29,3 +30,4 @@
 | 2026-12-08 | 登记 R02-Dispatch（Phase-0 四处 Bug 溯源、训练侧 `MAC-DAS` + 推理侧 `SCSI` 双切口零裁判排雷与条件验血派单） | 赵磊（Gemini 代笔） |
 | 2026-12-09 | 登记R02执行完成、零新增判分费用、条件停靠及全部来源/数字复核 | 赵磊（GPT 代笔） |
 | 2026-12-09 | 回填R02代码、纯数字结果与执行报告的实际提交号 | 赵磊（GPT 代笔） |
+| 2026-12-09 | 登记 R03-Dispatch（结清 R02 `Qwen` `fqa_dev` 悬念 + 双模型 2026–2027 单边引导算法族 `CobraRePS` 零泄漏评测与真分决战） | 赵磊（Gemini 代笔） |

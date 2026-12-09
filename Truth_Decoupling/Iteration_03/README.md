@@ -31,10 +31,12 @@
 - **方法创新设计与理论推导（`novelty/ours/`）**
   - [`novelty/ours/2026-12-08_binull_das_method_design.md`](novelty/ours/2026-12-08_binull_das_method_design.md) —— `BiNull-DAS v1` 初始设计、历史病灶溯源与红队死胡同证伪。
   - [`novelty/ours/2026-12-08_r02_mac_das_and_scsi_design.md`](novelty/ours/2026-12-08_r02_mac_das_and_scsi_design.md) —— Phase-0 四处混杂病灶复盘与 R02 双切口创新算法设计（训练侧 `MAC-DAS` 必答零空间单向正交 + 推理侧 `SCSI` 自对比反事实子空间算子 + `K1/K2/K3` 零裁判防阉割门控）。
+  - [`novelty/ours/2026-12-09_r03_cobrareps_2026_fusion_design.md`](novelty/ours/2026-12-09_r03_cobrareps_2026_fusion_design.md) —— R02 机制破案、2026 五大顶会引导新范式数学精校与 **2027 单边引导算法族 `CobraRePS`（有界切向黎曼指数映射 `GeoDAS` + 基线中心化双向偏好 `RePS` + 五折交叉拟合读写子空间核控制势垒 `KAPPA-KAS-CBF`）** 完整规范。
 - **派单队列、执行报告与协作台账（`discussion/`）**
   - [`discussion/DISPATCH_LOG.md`](discussion/DISPATCH_LOG.md) —— 跨模型派单与回报 Commit 总台账。
   - [`discussion/work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md`](discussion/work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md) —— **Phase-0 首轮任务单**：`Qwen3.5-9B` `L15` 四级阶梯控制变量冒烟实验与否决红线。
   - [`discussion/work_queue/2026-12-08_r02_zero_judge_dual_track_dispatch.md`](discussion/work_queue/2026-12-08_r02_zero_judge_dual_track_dispatch.md) —— **R02 双切口排雷与条件验血任务单**：双模型（`Qwen3.5-9B` + `Llama-3.1-8B`）零裁判 `SCSI` 信号普查 + `MAC-DAS` 单变量阶梯 + 条件触发 `Gate 2`。
+  - [`discussion/work_queue/2026-12-09_r03_2026_single_axis_suite_dispatch.md`](discussion/work_queue/2026-12-09_r03_2026_single_axis_suite_dispatch.md) —— **R03 核心新单边算法族决战任务单**：并行结清 R02 `Qwen` `fqa_dev` 悬念 + 双模型六臂单变量阶梯（`GeoDAS`、`RePS-GeoDAS`、`DSAS-Platt`、`CobraRePS`）零泄漏评测与 `Solo E` / `Two-Stage E+C_0` 真分决战。
 - **实验代码（`code/`）与纯数字结果汇总（`results/`）**
   - 由执行方按 `core/` 与外围脚本分层建设并登记指纹。
   - [Phase-0代码入口与复现命令](code/README.md)。
@@ -54,3 +56,4 @@
 | 2026-12-08 | 补充正式v3代码、数值结果和执行报告入口，区分本轮实证范围与尚未验证的理论/系统目标 | 赵磊（GPT-6.1 Sol 代笔） |
 | 2026-12-08 | 归档 Phase-0 四处病灶复盘、R02 双切口算法设计（`MAC-DAS` + `SCSI`）及 R02 零裁判双模型排雷任务单 | 赵磊（Gemini 代笔） |
 | 2026-12-09 | 归档R02实际完成状态、两模型诊断与条件缓存结果入口 | 赵磊（GPT 代笔） |
+| 2026-12-09 | 归档 R03 2026–2027 单边引导算法族 `CobraRePS` 方法规范及三线并行双模型派单 | 赵磊（Gemini 代笔） |
