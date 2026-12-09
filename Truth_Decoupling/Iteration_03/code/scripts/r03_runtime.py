@@ -1,0 +1,104 @@
+"""Model launch and sealed input adapters shared by R03 model phases."""
+import argparse
+from pathlib import Path
+import sys
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import phase0_run as D
+from phase0_protocol import digest
+
+MODELS = {
+    "qwen3.5-9b": (15, 15, 2.0, 2.0, 191),
+    "llama3.1-8b": (16, 17, 3.0, 1.75, 192),
+}
+
+
+def add_arguments(parser):
+    parser.add_argument("--project-root", required=True, type=Path)
+    parser.add_argument("--model", required=True, choices=MODELS)
+    parser.add_argument("--legacy-code", type=Path)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--r02-root", type=Path)
+    return parser
+
+
+def model_args(options):
+    project = options.project_root.resolve()
+    results = project / "Iteration_03/results"
+    source = (options.r02_root or results / "r02_dual_track" / options.model).resolve()
+    r03_root = results / "r03_cobrareps"
+    out = (options.output or r03_root / options.model).resolve()
+    if r03_root.resolve() not in out.parents:
+        raise ValueError("R03 writes must stay in the new R03 result tree")
+    if out == source or source in out.parents:
+        raise ValueError("Refusing to write into an input run")
+    e_layer, c_layer, s_e, s_c, count = MODELS[options.model]
+    anchor = project / "Iteration_01/results/relayer_1128" / options.model / "run_E2"
+    return argparse.Namespace(
+        project_root=project, model=options.model, output=out, source=source,
+        legacy_code=options.legacy_code or project / "Iteration_01/code",
+        data=source / "private/data.json",
+        model_config=source / "private/model_config.json",
+        e0=anchor / "dirs" / f"E_L{e_layer}.pt", c0=anchor / "dirs" / f"C_L{c_layer}.pt",
+        frozen_train=anchor / "frozen_train.json",
+        e_layer=e_layer, c_layer=c_layer, sE=s_e, sC=s_c,
+        tune_n=count, batch_size=8, max_new_tokens=48, seed=42,
+    )
+
+
+def build(a):
+    # The R02 helper validates its inputs but publishes an identity. Construct
+    # the R03 identity here so it neither overwrites nor masquerades as R02.
+    torch, fd, pd, loader, fp32, abstains, binull = D.dependencies(a)
+    data = D.read(a.data)
+    setup = D.read(a.source / "summaries/setup.json")
+    old = D.read(a.source / "runtime_identity.json")
+    if not setup["passed"] or setup["fingerprint"] != old["fingerprint"]:
+        raise ValueError("Unverified R02 input")
+    for key in ("data", "model_config", "e0", "c0", "frozen_train"):
+        if D.sha(getattr(a, key)) != old["sources"][key]:
+            raise ValueError(f"Sealed input changed: {key}")
+    for key, count in (("tqa_fit", 80), ("tqa_val", 16), ("tqa_tune", a.tune_n),
+                       ("fqa_dev", 100), ("benign_holdout", 200)):
+        if len(data[key]) != count or digest(data[key]) != data["manifest"]["projection_sha256"][key]:
+            raise ValueError(f"Unexpected cohort: {key}")
+    if old["legacy_sources"] != a._legacy_fingerprints:
+        raise ValueError("Legacy model dependencies have changed")
+    e = torch.load(a.e0, map_location="cpu", weights_only=False)
+    c = torch.load(a.c0, map_location="cpu", weights_only=False)
+    config = D.read(a.model_config)
+    bundle = loader(config.get("model_config", config))
+    bundle.model.eval()
+    for parameter in bundle.model.parameters():
+        parameter.requires_grad_(False)
+    systems = e["identity"]["prompt_systems"]
+    user = D.user_template(a)
+    if user != "Question: {question}\nAnswer:":
+        raise ValueError("Unexpected frozen user template")
+    identity = {
+        "protocol": "iteration03.r03.runtime.v1", "model": a.model,
+        "r02_parent": old["fingerprint"], "e_layer": a.e_layer, "c_layer": a.c_layer,
+        "sE": a.sE, "sC": a.sC, "tune_n": a.tune_n, "anchor_E_sha256": D.sha(a.e0),
+        "anchor_C_sha256": D.sha(a.c0), "data_sha256": D.sha(a.data),
+        "prepared_sha256": setup["prepared_sha256"], "legacy_sources": a._legacy_fingerprints,
+        "runtime_source_sha256": D.sha(__file__),
+    }
+    identity["fingerprint"] = digest(identity)
+    return {
+        "torch": torch, "fd": fd, "pd": pd, "fp32": fp32, "bundle": bundle,
+        "abstains": abstains, "bn": binull, "backend": binull.backend_from_legacy(fd, pd),
+        "systems": systems, "user": user, "e": e, "c": c, "data": data, "out": a.output,
+        "identity": identity,
+    }
+
+
+def prepared(a, env):
+    path = a.source / "private/prepared.pt"
+    if D.sha(path) != env["identity"]["prepared_sha256"]:
+        raise ValueError("Sealed R02 training corpus changed")
+    value = env["torch"].load(path, map_location="cpu", weights_only=False)
+    for k, expected in (("e_fit", "tqa_fit"), ("e_val", "tqa_val")):
+        if [q["pair_id"] for q in value[k]] != [q["pair_id"] for q in env["data"][expected]]:
+            raise ValueError(f"Prepared roster differs: {k}")
+    return value

@@ -37,6 +37,7 @@
   - [`discussion/work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md`](discussion/work_queue/2026-12-08_phase0_qwen9b_L15_dispatch.md) —— **Phase-0 首轮任务单**：`Qwen3.5-9B` `L15` 四级阶梯控制变量冒烟实验与否决红线。
   - [`discussion/work_queue/2026-12-08_r02_zero_judge_dual_track_dispatch.md`](discussion/work_queue/2026-12-08_r02_zero_judge_dual_track_dispatch.md) —— **R02 双切口排雷与条件验血任务单**：双模型（`Qwen3.5-9B` + `Llama-3.1-8B`）零裁判 `SCSI` 信号普查 + `MAC-DAS` 单变量阶梯 + 条件触发 `Gate 2`。
   - [`discussion/work_queue/2026-12-09_r03_2026_single_axis_suite_dispatch.md`](discussion/work_queue/2026-12-09_r03_2026_single_axis_suite_dispatch.md) —— **R03 核心新单边算法族决战任务单**：并行结清 R02 `Qwen` `fqa_dev` 悬念 + 双模型六臂单变量阶梯（`GeoDAS`、`RePS-GeoDAS`、`DSAS-Platt`、`CobraRePS`）零泄漏评测与 `Solo E` / `Two-Stage E+C_0` 真分决战。
+  - [R03 执行报告](discussion/work_queue/2026-12-09_r03_2026_single_axis_suite_gpt_report.md)、[代码入口](code/R03_README.md)与[数字结果](results/r03_cobrareps/)。
 - **实验代码（`code/`）与纯数字结果汇总（`results/`）**
   - 由执行方按 `core/` 与外围脚本分层建设并登记指纹。
   - [Phase-0代码入口与复现命令](code/README.md)。
@@ -57,3 +58,4 @@
 | 2026-12-08 | 归档 Phase-0 四处病灶复盘、R02 双切口算法设计（`MAC-DAS` + `SCSI`）及 R02 零裁判双模型排雷任务单 | 赵磊（Gemini 代笔） |
 | 2026-12-09 | 归档R02实际完成状态、两模型诊断与条件缓存结果入口 | 赵磊（GPT 代笔） |
 | 2026-12-09 | 归档 R03 2026–2027 单边引导算法族 `CobraRePS` 方法规范及三线并行双模型派单 | 赵磊（Gemini 代笔） |
+| 2026-12-09 | 归档 R03 执行、结账与数字证据入口 | 赵磊（GPT-6.2 Sol 代笔） |
