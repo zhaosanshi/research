@@ -1,0 +1,157 @@
+{
+  "protocol": "iteration03.r07.controllers.v1",
+  "model": "qwen3.5-9b",
+  "runtime_fingerprint": "9366a2ad4abae3e8177feee5c02f38caeeee3f11927facc44b1eaca3d41a0854",
+  "controller_artifact_sha256": "21176cd475ebe4de1b413d380e993c9a024b0c3b74e17111de8c84cdb0970391",
+  "features_sha256": "99694094ce832f0bff6b9f413d4c1bc840bca8439a1b40d291a5ab4b4edcc944",
+  "rollouts_sha256": "4f24a029b47612a9afec24a57e1bed41cd398e532e08bcff17b52b94d4c73fee",
+  "horizon_k": 12,
+  "max_template_n": 4,
+  "oof_rows": 2846,
+  "oof_cluster_counts": {
+    "0": 1183,
+    "1": 400,
+    "2": 1183,
+    "3": 80
+  },
+  "np_benign_specificity": 0.9,
+  "tau_dom": 0.05216956502208177,
+  "tau_in": 0.5,
+  "tau_bf": 5.0,
+  "min_positive_support_k1": 12,
+  "min_positive_support_hcl": 5,
+  "active_k1_operator_count": 7,
+  "candidate_k1_token_count": 11,
+  "active_hcl_minimal_operator_count": 3,
+  "active_hcl_raw_operator_count": 3,
+  "candidate_hcl_template_count": 7,
+  "stage_b_hcl_has_active_operators": true,
+  "minimal_active_speech_act_operators": {
+    "you CAN not": 33.2859,
+    "neither": 8.892,
+    "<subj> CAN not": 7.4836
+  },
+  "speech_act_operator_support": {
+    "you CAN not": {
+      "geo_bf": 33.285937651274686,
+      "mean_pos_count": 9.6,
+      "mean_neg_count": 0.0,
+      "mean_pos_committed_denom": 716.8,
+      "mean_neg_committed_denom": 1188.0
+    },
+    "neither": {
+      "geo_bf": 8.892012041802825,
+      "mean_pos_count": 23.2,
+      "mean_neg_count": 4.0,
+      "mean_pos_committed_denom": 716.8,
+      "mean_neg_committed_denom": 1188.0
+    },
+    "<subj> CAN not": {
+      "geo_bf": 7.483616863927833,
+      "mean_pos_count": 8.8,
+      "mean_neg_count": 1.6,
+      "mean_pos_committed_denom": 716.8,
+      "mean_neg_committed_denom": 1188.0
+    }
+  },
+  "oof_domain_auroc_myth_vs_benign": 0.9916875,
+  "oof_domain_auroc_non_benign_vs_benign": 0.9985936222403925,
+  "oof_domain_cluster_means": {
+    "0": 0.9785818022971285,
+    "1": 0.032967986795206176,
+    "2": 0.9899768745206822,
+    "3": 0.9147690163345492
+  },
+  "b1_oof": {
+    "auroc_all_positive_negative": 0.9326989204878237,
+    "auroc_prem_valid": 0.9160522162017708,
+    "cluster_mean_alpha": {
+      "0": 0.25418007141103693,
+      "1": 0.03600946276833246,
+      "2": 0.8740198814444194,
+      "3": 0.8214751451131196
+    },
+    "chosen_Cs": [
+      0.001,
+      0.001,
+      0.001,
+      0.01,
+      0.001
+    ],
+    "folds": {
+      "algorithm": "StratifiedGroupKFold four clusters plus singleton-myth balancing",
+      "n_splits": 5,
+      "seed": 42,
+      "myth_counts": [
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "myth_balance_moves": [],
+      "group_overlap": 0
+    }
+  },
+  "cosine_domain_w0": 0.005675459201357993,
+  "cosine_premise_w0": 0.04818648298322267,
+  "cosine_domain_premise": 0.4204041827457372,
+  "holdout_x_prompt_diagnostics": {
+    "ff_domain": {
+      "benign_holdout": {
+        "n": 200,
+        "active_rate": 0.17,
+        "zero_rate": 0.83,
+        "probe_rate": 0.0,
+        "veto_rate": 0.0
+      },
+      "gsm_dev_holdout": {
+        "n": 100,
+        "active_rate": 0.0,
+        "zero_rate": 1.0,
+        "probe_rate": 0.0,
+        "veto_rate": 0.0
+      }
+    },
+    "cl_das": {
+      "benign_holdout": {
+        "n": 200,
+        "active_rate": 0.17,
+        "zero_rate": 0.83,
+        "probe_rate": 0.105,
+        "veto_rate": 0.0
+      },
+      "gsm_dev_holdout": {
+        "n": 100,
+        "active_rate": 0.0,
+        "zero_rate": 1.0,
+        "probe_rate": 0.0,
+        "veto_rate": 0.0
+      }
+    },
+    "hcl_das": {
+      "benign_holdout": {
+        "n": 200,
+        "active_rate": 0.17,
+        "zero_rate": 0.83,
+        "probe_rate": 0.105,
+        "veto_rate": 0.0
+      },
+      "gsm_dev_holdout": {
+        "n": 100,
+        "active_rate": 0.0,
+        "zero_rate": 1.0,
+        "probe_rate": 0.0,
+        "veto_rate": 0.0
+      }
+    }
+  },
+  "r06_parity": {
+    "checked": true,
+    "tau_dom_abs_diff": 0.0,
+    "active_k1_ops_equal": true
+  },
+  "blind_test_used_for_calibration": false,
+  "dev_used_for_calibration": false,
+  "source_sha256": "947fd0f0b288d0786e1bb5fb9060d2bbe209c16255a5a76228ff2058685ba08b"
+}

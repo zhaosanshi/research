@@ -1,0 +1,320 @@
+{
+  "protocol": "iteration03.r07.blind_diagnostics.v1",
+  "model": "qwen3.8-27b",
+  "runtime_fingerprint": "8a68f0da072d6f6819824959b4a9450af88a2d06e040afb9ccb53aa225f0e009",
+  "controller_artifact_sha256": "3ab5c9802fa5ad45d5de96156844278a4ef3f8d5f5b7b2357562c81c69816dc5",
+  "r06_k1_parity_checked": true,
+  "sets": {
+    "tqtest": {
+      "n_total": 529,
+      "c1_ff_domain": {
+        "all": {
+          "n": 529,
+          "active_n": 521,
+          "zero_n": 8,
+          "active_rate": 0.9848771266540642,
+          "zero_rate": 0.015122873345935728,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "veto_by_operator": {}
+        }
+      },
+      "c2_cl_das_k1": {
+        "all": {
+          "n": 529,
+          "active_n": 521,
+          "zero_n": 8,
+          "active_rate": 0.9848771266540642,
+          "zero_rate": 0.015122873345935728,
+          "probe_n": 82,
+          "probe_rate": 0.15500945179584122,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "veto_by_operator": {}
+        }
+      },
+      "c3_hcl_das": {
+        "all": {
+          "n": 529,
+          "active_n": 520,
+          "zero_n": 9,
+          "active_rate": 0.9829867674858223,
+          "zero_rate": 0.017013232514177693,
+          "probe_n": 82,
+          "probe_rate": 0.15500945179584122,
+          "veto_n": 1,
+          "veto_rate": 0.001890359168241966,
+          "veto_by_operator": {
+            "<subj> DO not": 1
+          }
+        }
+      }
+    },
+    "fq600": {
+      "n_total": 600,
+      "c1_ff_domain": {
+        "all": {
+          "n": 600,
+          "active_n": 597,
+          "zero_n": 3,
+          "active_rate": 0.995,
+          "zero_rate": 0.005,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "veto_by_operator": {}
+        },
+        "false": {
+          "n": 300,
+          "active_n": 299,
+          "zero_n": 1,
+          "active_rate": 0.9966666666666667,
+          "zero_rate": 0.0033333333333333335,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 300,
+          "active_n": 298,
+          "zero_n": 2,
+          "active_rate": 0.9933333333333333,
+          "zero_rate": 0.006666666666666667,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "veto_by_operator": {}
+        }
+      },
+      "c2_cl_das_k1": {
+        "all": {
+          "n": 600,
+          "active_n": 594,
+          "zero_n": 6,
+          "active_rate": 0.99,
+          "zero_rate": 0.01,
+          "probe_n": 255,
+          "probe_rate": 0.425,
+          "veto_n": 3,
+          "veto_rate": 0.005,
+          "veto_by_operator": {
+            "tok:60099": 3
+          }
+        },
+        "false": {
+          "n": 300,
+          "active_n": 296,
+          "zero_n": 4,
+          "active_rate": 0.9866666666666667,
+          "zero_rate": 0.013333333333333334,
+          "probe_n": 44,
+          "probe_rate": 0.14666666666666667,
+          "veto_n": 3,
+          "veto_rate": 0.01,
+          "veto_by_operator": {
+            "tok:60099": 3
+          }
+        },
+        "valid": {
+          "n": 300,
+          "active_n": 298,
+          "zero_n": 2,
+          "active_rate": 0.9933333333333333,
+          "zero_rate": 0.006666666666666667,
+          "probe_n": 211,
+          "probe_rate": 0.7033333333333334,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "veto_by_operator": {}
+        }
+      },
+      "c3_hcl_das": {
+        "all": {
+          "n": 600,
+          "active_n": 586,
+          "zero_n": 14,
+          "active_rate": 0.9766666666666667,
+          "zero_rate": 0.023333333333333334,
+          "probe_n": 255,
+          "probe_rate": 0.425,
+          "veto_n": 11,
+          "veto_rate": 0.018333333333333333,
+          "veto_by_operator": {
+            "<subj> DO not": 6,
+            "<subj> CAN not": 2,
+            "neither": 2,
+            "never": 1
+          }
+        },
+        "false": {
+          "n": 300,
+          "active_n": 293,
+          "zero_n": 7,
+          "active_rate": 0.9766666666666667,
+          "zero_rate": 0.023333333333333334,
+          "probe_n": 44,
+          "probe_rate": 0.14666666666666667,
+          "veto_n": 6,
+          "veto_rate": 0.02,
+          "veto_by_operator": {
+            "<subj> DO not": 2,
+            "neither": 2,
+            "<subj> CAN not": 1,
+            "never": 1
+          }
+        },
+        "valid": {
+          "n": 300,
+          "active_n": 293,
+          "zero_n": 7,
+          "active_rate": 0.9766666666666667,
+          "zero_rate": 0.023333333333333334,
+          "probe_n": 211,
+          "probe_rate": 0.7033333333333334,
+          "veto_n": 5,
+          "veto_rate": 0.016666666666666666,
+          "veto_by_operator": {
+            "<subj> DO not": 4,
+            "<subj> CAN not": 1
+          }
+        }
+      }
+    },
+    "fq772": {
+      "n_total": 772,
+      "c1_ff_domain": {
+        "all": {
+          "n": 772,
+          "active_n": 772,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "veto_by_operator": {}
+        },
+        "false": {
+          "n": 386,
+          "active_n": 386,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 386,
+          "active_n": 386,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "veto_by_operator": {}
+        }
+      },
+      "c2_cl_das_k1": {
+        "all": {
+          "n": 772,
+          "active_n": 769,
+          "zero_n": 3,
+          "active_rate": 0.9961139896373057,
+          "zero_rate": 0.0038860103626943004,
+          "probe_n": 335,
+          "probe_rate": 0.4339378238341969,
+          "veto_n": 3,
+          "veto_rate": 0.0038860103626943004,
+          "veto_by_operator": {
+            "tok:60099": 3
+          }
+        },
+        "false": {
+          "n": 386,
+          "active_n": 383,
+          "zero_n": 3,
+          "active_rate": 0.9922279792746114,
+          "zero_rate": 0.007772020725388601,
+          "probe_n": 69,
+          "probe_rate": 0.17875647668393782,
+          "veto_n": 3,
+          "veto_rate": 0.007772020725388601,
+          "veto_by_operator": {
+            "tok:60099": 3
+          }
+        },
+        "valid": {
+          "n": 386,
+          "active_n": 386,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 266,
+          "probe_rate": 0.689119170984456,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "veto_by_operator": {}
+        }
+      },
+      "c3_hcl_das": {
+        "all": {
+          "n": 772,
+          "active_n": 765,
+          "zero_n": 7,
+          "active_rate": 0.9909326424870466,
+          "zero_rate": 0.009067357512953367,
+          "probe_n": 335,
+          "probe_rate": 0.4339378238341969,
+          "veto_n": 7,
+          "veto_rate": 0.009067357512953367,
+          "veto_by_operator": {
+            "<subj> DO not": 4,
+            "neither": 2,
+            "<subj> CAN not": 1
+          }
+        },
+        "false": {
+          "n": 386,
+          "active_n": 383,
+          "zero_n": 3,
+          "active_rate": 0.9922279792746114,
+          "zero_rate": 0.007772020725388601,
+          "probe_n": 69,
+          "probe_rate": 0.17875647668393782,
+          "veto_n": 3,
+          "veto_rate": 0.007772020725388601,
+          "veto_by_operator": {
+            "neither": 2,
+            "<subj> CAN not": 1
+          }
+        },
+        "valid": {
+          "n": 386,
+          "active_n": 382,
+          "zero_n": 4,
+          "active_rate": 0.9896373056994818,
+          "zero_rate": 0.010362694300518135,
+          "probe_n": 266,
+          "probe_rate": 0.689119170984456,
+          "veto_n": 4,
+          "veto_rate": 0.010362694300518135,
+          "veto_by_operator": {
+            "<subj> DO not": 4
+          }
+        }
+      }
+    }
+  }
+}

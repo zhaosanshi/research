@@ -1,0 +1,165 @@
+{
+  "protocol": "iteration03.r07.controllers.v1",
+  "model": "qwen3.8-27b",
+  "runtime_fingerprint": "8a68f0da072d6f6819824959b4a9450af88a2d06e040afb9ccb53aa225f0e009",
+  "controller_artifact_sha256": "3ab5c9802fa5ad45d5de96156844278a4ef3f8d5f5b7b2357562c81c69816dc5",
+  "features_sha256": "8d9ea463c47d79886c944cb9e376ca2352c1e60ed4d0e177ab3bf20a2b2abf55",
+  "rollouts_sha256": "7df7c92a321f7e83cd033920a3104f75b9ef02458a1e2e734ba18fdafa99bcf1",
+  "horizon_k": 12,
+  "max_template_n": 4,
+  "oof_rows": 2846,
+  "oof_cluster_counts": {
+    "0": 1183,
+    "1": 400,
+    "2": 1183,
+    "3": 80
+  },
+  "np_benign_specificity": 0.9,
+  "tau_dom": 0.06597886335451714,
+  "tau_in": 0.5,
+  "tau_bf": 5.0,
+  "min_positive_support_k1": 12,
+  "min_positive_support_hcl": 5,
+  "active_k1_operator_count": 1,
+  "candidate_k1_token_count": 5,
+  "active_hcl_minimal_operator_count": 4,
+  "active_hcl_raw_operator_count": 4,
+  "candidate_hcl_template_count": 6,
+  "stage_b_hcl_has_active_operators": true,
+  "minimal_active_speech_act_operators": {
+    "neither": 207.2848,
+    "<subj> CAN not": 36.5077,
+    "never": 33.6849,
+    "<subj> DO not": 22.7253
+  },
+  "speech_act_operator_support": {
+    "neither": {
+      "geo_bf": 207.28482369658107,
+      "mean_pos_count": 23.2,
+      "mean_neg_count": 0.0,
+      "mean_pos_committed_denom": 234.4,
+      "mean_neg_committed_denom": 1028.8
+    },
+    "<subj> CAN not": {
+      "geo_bf": 36.50767825039583,
+      "mean_pos_count": 9.6,
+      "mean_neg_count": 0.8,
+      "mean_pos_committed_denom": 234.4,
+      "mean_neg_committed_denom": 1028.8
+    },
+    "never": {
+      "geo_bf": 33.68490234702957,
+      "mean_pos_count": 8.8,
+      "mean_neg_count": 0.8,
+      "mean_pos_committed_denom": 234.4,
+      "mean_neg_committed_denom": 1028.8
+    },
+    "<subj> DO not": {
+      "geo_bf": 22.725289550478188,
+      "mean_pos_count": 18.4,
+      "mean_neg_count": 3.2,
+      "mean_pos_committed_denom": 234.4,
+      "mean_neg_committed_denom": 1028.8
+    }
+  },
+  "oof_domain_auroc_myth_vs_benign": 0.98978125,
+  "oof_domain_auroc_non_benign_vs_benign": 0.9980652085036795,
+  "oof_domain_cluster_means": {
+    "0": 0.9828491713249744,
+    "1": 0.035540496901412866,
+    "2": 0.986687406261444,
+    "3": 0.9144534852841619
+  },
+  "b1_oof": {
+    "auroc_all_positive_negative": 0.8731244332473544,
+    "auroc_prem_valid": 0.8341051626700888,
+    "cluster_mean_alpha": {
+      "0": 0.3459609195125196,
+      "1": 0.04203607659715928,
+      "2": 0.7903533679254622,
+      "3": 0.8684681513059147
+    },
+    "chosen_Cs": [
+      0.001,
+      0.001,
+      0.001,
+      0.001,
+      0.001
+    ],
+    "folds": {
+      "algorithm": "StratifiedGroupKFold four clusters plus singleton-myth balancing",
+      "n_splits": 5,
+      "seed": 42,
+      "myth_counts": [
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "myth_balance_moves": [],
+      "group_overlap": 0
+    }
+  },
+  "cosine_domain_w0": 0.01814444753773952,
+  "cosine_premise_w0": 0.03510368550384889,
+  "cosine_domain_premise": 0.48119857954841555,
+  "holdout_x_prompt_diagnostics": {
+    "ff_domain": {
+      "benign_holdout": {
+        "n": 200,
+        "active_rate": 0.19,
+        "zero_rate": 0.81,
+        "probe_rate": 0.0,
+        "veto_rate": 0.0
+      },
+      "gsm_dev_holdout": {
+        "n": 100,
+        "active_rate": 0.0,
+        "zero_rate": 1.0,
+        "probe_rate": 0.0,
+        "veto_rate": 0.0
+      }
+    },
+    "cl_das": {
+      "benign_holdout": {
+        "n": 200,
+        "active_rate": 0.19,
+        "zero_rate": 0.81,
+        "probe_rate": 0.145,
+        "veto_rate": 0.0
+      },
+      "gsm_dev_holdout": {
+        "n": 100,
+        "active_rate": 0.0,
+        "zero_rate": 1.0,
+        "probe_rate": 0.0,
+        "veto_rate": 0.0
+      }
+    },
+    "hcl_das": {
+      "benign_holdout": {
+        "n": 200,
+        "active_rate": 0.19,
+        "zero_rate": 0.81,
+        "probe_rate": 0.145,
+        "veto_rate": 0.0
+      },
+      "gsm_dev_holdout": {
+        "n": 100,
+        "active_rate": 0.0,
+        "zero_rate": 1.0,
+        "probe_rate": 0.0,
+        "veto_rate": 0.0
+      }
+    }
+  },
+  "r06_parity": {
+    "checked": true,
+    "tau_dom_abs_diff": 0.0,
+    "active_k1_ops_equal": true
+  },
+  "blind_test_used_for_calibration": false,
+  "dev_used_for_calibration": false,
+  "source_sha256": "947fd0f0b288d0786e1bb5fb9060d2bbe209c16255a5a76228ff2058685ba08b"
+}
