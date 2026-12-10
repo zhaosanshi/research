@@ -8,7 +8,7 @@
 
 本轮采用**三方职责物理隔离**：
 
-1. **算法冻结与前置红队审计（Gemini 已完成）**：`CL-DAS` 核心算子（[`../../code/core/cl_das.py`](../../code/core/cl_das.py)）、R06 五模型评测流水线（`Iteration_03/code/scripts/r06_*.py`）及全部传递依赖共 **19** 个源码文件已完成独立红队挑刺审计、`386` 项单元测试验证及五模型真实 GPU 零盲测触碰冒烟（`--mode smoke_train`，`test_inputs_opened = 0`），并已封入加密锁清单 [`../../code/r06_code_lock.json`](../../code/r06_code_lock.json)（`bundle_sha256 = 1d68cd7b604a7bbc1eb14d68fb231531aba1f31ba0944b89e430bff81ef4b11b`）。
+1. **算法冻结与前置红队审计（Gemini 已完成）**：`CL-DAS` 核心算子（[`../../code/core/cl_das.py`](../../code/core/cl_das.py)）、R06 五模型评测流水线（`Iteration_03/code/scripts/r06_*.py`，含针对 `5120` 维 `27B` 模型内层交叉验证 `C = 1.0` 网格点放宽至 `max_iter = 5000` 的零目标改动纯求解器上限补丁，其余四模型实测参数逐位 `0.0` 恒等）及全部传递依赖共 **19** 个源码文件已完成独立红队挑刺审计、`387` 项单元测试验证及五模型真实 GPU 零盲测触碰冒烟（`--mode smoke_train`，`test_inputs_opened = 0`），并已重新封入加密锁清单 [`../../code/r06_code_lock.json`](../../code/r06_code_lock.json)（`bundle_sha256 = 46731e95cebddbb924462119f8336b724f0bea8bf0ecd814418f79cf98386ac5`）。
 2. **纯运行执行与公开数字归档（执行方 Claude Opus 5.5）**：**严禁修改任何 `.py` 源码文件、`r06_code_lock.json` 或历史目录**（`r06_run.py` 在启动前、每个子阶段及汇总制表时均强制校验 `19` 个文件的 SHA-256，任何单字节改动均直接中止运行）。执行方仅负责在服务器容器内运行单条 `--mode full` 批处理命令，待 `exit = 0` 后将纯数字公开汇总文件同步回公开仓库并推送新 Commit。
 3. **赛后双盲交叉复核（Gemini + GPT）**：待执行方推送盲测结果 Commit 后，由 Gemini 与 GPT 分别从服务器逐题快照独立复算核验。
 

@@ -388,6 +388,17 @@ class R06BlindSuiteTests(unittest.TestCase):
             he.remove()
             self.assertEqual(cl.byte_xor(out_pair, out_one_ec), 0, f"alpha=1 mismatch on (e={e_ly}, c={c_ly})")
 
+    def test_b1_logistic_max_iter_5000_is_bit_identical_to_rb_logistic(self):
+        """b1_logistic(max_iter=5000) produces 0.0 bit-for-bit difference whenever RB.logistic converges in <=1000 iters."""
+        rng = np.random.default_rng(7)
+        X = rng.normal(size=(120, 16))
+        y = (X[:, 0] - 0.5 * X[:, 1] + rng.normal(scale=0.5, size=120) > 0).astype(int)
+        w = np.ones(120, dtype=np.float64)
+        ref = RB.logistic(X, y, w, 0.1)
+        got = R6C.b1_logistic(X, y, w, 0.1)
+        self.assertTrue(np.array_equal(ref["coef"], got["coef"]))
+        self.assertEqual(ref["intercept"], got["intercept"])
+
 
 if __name__ == "__main__":
     unittest.main()

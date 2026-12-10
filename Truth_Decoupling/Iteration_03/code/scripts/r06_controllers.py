@@ -9,7 +9,10 @@ All hyperparameters remain 100% frozen at their pre-registered R05 values:
 Zero development or blind-test labels ever enter fitting or threshold calibration.
 """
 import argparse
+import warnings
 import numpy as np
+from sklearn.exceptions import ConvergenceWarning
+from sklearn.linear_model import LogisticRegression
 import torch
 from threadpoolctl import threadpool_limits
 
@@ -26,6 +29,24 @@ NP_BENIGN_SPECIFICITY = RC.NP_BENIGN_SPECIFICITY
 TAU_IN_BAYES = RC.TAU_IN_BAYES
 TAU_BF_JEFFREYS = RC.TAU_BF_JEFFREYS
 MIN_POSITIVE_SUPPORT = RC.MIN_POSITIVE_SUPPORT
+B1_LOGISTIC_MAX_ITER = 5000
+
+
+def b1_logistic(X, y, weights, C, *, max_iter=B1_LOGISTIC_MAX_ITER):
+    """Exact L2 logistic solver of r03_barriers.logistic (lbfgs, tol=1e-8) with max_iter=5000 for 5120-d 27B inner-CV C=1.0."""
+    fit = LogisticRegression(C=C, solver="lbfgs", max_iter=max_iter, tol=1e-8)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ConvergenceWarning)
+        fit.fit(X, y, sample_weight=weights)
+    if any(issubclass(v.category, ConvergenceWarning) for v in caught):
+        raise RuntimeError("logistic optimization did not converge")
+    return {
+        "coef": fit.coef_[0].astype(np.float64),
+        "intercept": float(fit.intercept_[0]),
+        "C": float(C),
+        "n_fit": len(y),
+        "weight_sum": float(weights.sum()),
+    }
 
 
 def choose_b1_c(X, c, g, seed=42, cs=RB.CS):
@@ -46,7 +67,7 @@ def choose_b1_c(X, c, g, seed=42, cs=RB.CS):
         wt = RB.weighted_clusters(ct, {i: 0.25 for i in range(4)})
         wv = RB.weighted_clusters(cv, {i: 0.25 for i in range(4)})
         for C_val in cs:
-            lr = RB.logistic(zt, yt, wt, C_val)
+            lr = b1_logistic(zt, yt, wt, C_val)
             s = zv @ lr["coef"] + lr["intercept"]
             c_scores[C_val].append(float(np.sum(wv * (np.logaddexp(0, s) - yv * s)) / wv.sum()))
     chosen_c = min(cs, key=lambda v: (np.mean(c_scores[v]), v))
@@ -64,10 +85,10 @@ def fit_b1_one_fold(X, c, g, axis_indices, calibration_indices, *, seed=42, cs=R
     zt = (X[tr] - mean) / std
     zc = (X[cal] - mean) / std
     ct, cc = c[tr], c[cal]
-    lr = RB.logistic(zt, (ct >= 2).astype(int), RB.weighted_clusters(ct, {i: 0.25 for i in range(4)}), chosen_c)
+    lr = b1_logistic(zt, (ct >= 2).astype(int), RB.weighted_clusters(ct, {i: 0.25 for i in range(4)}), chosen_c)
     ub1 = RB.unit(lr["coef"])
     z1 = (zc @ ub1)[:, None]
-    cal1 = RB.logistic(z1, (cc >= 2).astype(int), RB.weighted_clusters(cc, {i: 0.25 for i in range(4)}), 10.0)
+    cal1 = b1_logistic(z1, (cc >= 2).astype(int), RB.weighted_clusters(cc, {i: 0.25 for i in range(4)}), 10.0)
     return {
         "mean": torch.as_tensor(mean, dtype=torch.float64),
         "std": torch.as_tensor(std, dtype=torch.float64),

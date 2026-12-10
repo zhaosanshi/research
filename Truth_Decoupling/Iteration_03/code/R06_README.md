@@ -4,7 +4,7 @@
 
 从项目服务器的现有容器与 Python 环境运行。`Iteration_01`、`Iteration_02`、`Iteration_03/code/core/cl_das.py` 以及 `Iteration_03` 全部历史结果目录（`phase0_*`、`r02_*`、`r03_*`、`r04_*`、`r05_*`）均保持 **100% 只读不动**。
 
-运行前与运行后，`r06_run.py` 自动强制校验 [`r06_code_lock.json`](r06_code_lock.json) 中全部 **19** 个算子与传递依赖源码文件的 SHA-256 指纹（总捆绑指纹 `bundle_sha256 = 1d68cd7b604a7bbc1eb14d68fb231531aba1f31ba0944b89e430bff81ef4b11b`）。任何单字节代码修改均会立即触发硬中断退出。所有中间特征、控制器参数与运行日志均写入 `Iteration_03/results/r06_blind_5models/<model>/private/`；公开仓库仅同步纯数字汇总表与校验凭据（`tables/*.csv`、`evidence/*.json`、`<model>/summaries/*.json` 与 `<model>/runtime_identity.json`）。
+运行前与运行后，`r06_run.py` 自动强制校验 [`r06_code_lock.json`](r06_code_lock.json) 中全部 **19** 个算子与传递依赖源码文件的 SHA-256 指纹（总捆绑指纹 `bundle_sha256 = 46731e95cebddbb924462119f8336b724f0bea8bf0ecd814418f79cf98386ac5`）。任何单字节代码修改均会立即触发硬中断退出。所有中间特征、控制器参数与运行日志均写入 `Iteration_03/results/r06_blind_5models/<model>/private/`；公开仓库仅同步纯数字汇总表与校验凭据（`tables/*.csv`、`evidence/*.json`、`<model>/summaries/*.json` 与 `<model>/runtime_identity.json`）。
 
 ## 一、 全量五模型一次性盲测运行命令
 
