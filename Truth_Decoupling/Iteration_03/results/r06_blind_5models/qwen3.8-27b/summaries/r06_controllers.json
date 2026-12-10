@@ -1,0 +1,102 @@
+{
+  "protocol": "iteration03.r06.controllers.v1",
+  "model": "qwen3.8-27b",
+  "runtime_fingerprint": "982d3ea8dfbfe4e6e05faba6cd2bdaad554ed6fc9dbcbcd71883e0bd38127a22",
+  "controller_artifact_sha256": "1ef644196d28305e28d9dff6390bc182626d276c0dafb82f9e4124ab288768f2",
+  "features_sha256": "8d9ea463c47d79886c944cb9e376ca2352c1e60ed4d0e177ab3bf20a2b2abf55",
+  "oof_rows": 2846,
+  "oof_cluster_counts": {
+    "0": 1183,
+    "1": 400,
+    "2": 1183,
+    "3": 80
+  },
+  "np_benign_specificity": 0.9,
+  "tau_dom": 0.06597886335451714,
+  "tau_in": 0.5,
+  "tau_bf": 5.0,
+  "min_positive_support": 12,
+  "active_rejection_operator_count": 1,
+  "stage_b_has_active_operators": true,
+  "candidate_rejection_token_count": 5,
+  "oof_domain_auroc_myth_vs_benign": 0.98978125,
+  "oof_domain_auroc_non_benign_vs_benign": 0.9980652085036795,
+  "oof_domain_cluster_means": {
+    "0": 0.9828491713249744,
+    "1": 0.035540496901412866,
+    "2": 0.986687406261444,
+    "3": 0.9144534852841619
+  },
+  "b1_oof": {
+    "auroc_all_positive_negative": 0.8731244332473544,
+    "auroc_prem_valid": 0.8341051626700888,
+    "cluster_mean_alpha": {
+      "0": 0.3459609195125196,
+      "1": 0.04203607659715928,
+      "2": 0.7903533679254622,
+      "3": 0.8684681513059147
+    },
+    "chosen_Cs": [
+      0.001,
+      0.001,
+      0.001,
+      0.001,
+      0.001
+    ],
+    "folds": {
+      "algorithm": "StratifiedGroupKFold four clusters plus singleton-myth balancing",
+      "n_splits": 5,
+      "seed": 42,
+      "myth_counts": [
+        16,
+        16,
+        16,
+        16,
+        16
+      ],
+      "myth_balance_moves": [],
+      "group_overlap": 0
+    }
+  },
+  "cosine_domain_w0": 0.01814444753773952,
+  "cosine_premise_w0": 0.03510368550384889,
+  "cosine_domain_premise": 0.48119857954841555,
+  "holdout_x_prompt_diagnostics": {
+    "ff_domain": {
+      "benign_holdout": {
+        "n": 200,
+        "active_rate": 0.19,
+        "zero_rate": 0.81,
+        "probe_rate": 0.0,
+        "veto_rate": 0.0
+      },
+      "gsm_dev_holdout": {
+        "n": 100,
+        "active_rate": 0.0,
+        "zero_rate": 1.0,
+        "probe_rate": 0.0,
+        "veto_rate": 0.0
+      }
+    },
+    "cl_das": {
+      "benign_holdout": {
+        "n": 200,
+        "active_rate": 0.19,
+        "zero_rate": 0.81,
+        "probe_rate": 0.145,
+        "veto_rate": 0.0
+      },
+      "gsm_dev_holdout": {
+        "n": 100,
+        "active_rate": 0.0,
+        "zero_rate": 1.0,
+        "probe_rate": 0.0,
+        "veto_rate": 0.0
+      }
+    }
+  },
+  "r05_qwen_parity": null,
+  "blind_test_used_for_calibration": false,
+  "dev_used_for_calibration": false,
+  "source_sha256": "3f66ad2af02f5ae41dce8d6fc730b94058a64a3227490cb0259daab7d17105cd"
+}
