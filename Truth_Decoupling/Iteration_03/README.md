@@ -44,6 +44,7 @@
   - [`discussion/work_queue/2026-12-09_r04_arc_das_rank1_closed_loop_dispatch.md`](discussion/work_queue/2026-12-09_r04_arc_das_rank1_closed_loop_dispatch.md) —— **R04 `ARC-DAS` 严格一秩闭环决战任务单**：零改权重、零微调、逐字节置零可逆，100% 复用 `R03` 特征与判分缓存，双模型七臂 `Gate 1` 诊断 + 五新臂 `4/4` 单元格真分普适性终裁。
   - [R04 执行回报](discussion/work_queue/2026-12-09_r04_arc_das_rank1_closed_loop_gpt_report.md)、[运行入口](code/R04_README.md)与[四格终裁数字表](results/r04_arc_das/tables/universality_matrix_r04.csv)。核心四格均完成判分，五个闭环候选均未通过 4/4。
   - [R05 执行与消融报告](discussion/work_queue/2026-12-10_r05_closed_loop_das_report.md)、[GPT 中间快照独立审计](discussion/work_queue/2026-12-10_r05_gpt_independent_audit.md)、[GPT 终版独立复核](discussion/work_queue/2026-12-10_r05_gpt_reaudit.md)、[运行入口](code/R05_README.md)、[26 项双路径与池化测试](code/tests/test_r05_equivalence_and_pooling.py)、[四格终裁数字表](results/r05_cl_das/tables/universality_matrix_r05.csv)与[八项防审稿消融](results/r05_cl_das/evidence/reviewer_ablations.json)。经三方独立交叉复核确认，`c2_cl_das` 在 `0` 次外部裁判请求、`0.00` 信用点消耗下通过原版五项合取验收门并达成四格严格占优（`PASS = True`、`STRICT_DOMINANCE = True`，相对开环四格中点和 `+10.0`；相对前馈对照 `c1_ff_domain` 纯反馈增量 `+11.0`，中点重抽 `95%` 区间 `[+1.0, +22.0]`、保守端点 `[0.0, +20.0]`，`378` 项单测全过）。
+  - [`discussion/work_queue/2026-12-10_r06_5model_blind_dispatch.md`](discussion/work_queue/2026-12-10_r06_5model_blind_dispatch.md) —— **R06 五模型三盲测集（`9,475` 计分题次）SHA-256 锁定一次性盲测任务单**：将冻结 `CL-DAS` 扩展至全部五个封存模型（`qwen3.5-9b`、`llama3.1-8b`、`gemma3-12b`、`qwen3.8-27b`、`gemma3-27b`）与三套盲测集（`tqtest`、`fq600`、`fq772`），由 [`code/r06_code_lock.json`](code/r06_code_lock.json) 锁死 `19` 个源码文件指纹（`bundle_sha256 = 1d68cd7b...`，`386` 项单测与五模型训练冒烟全过，`0` 外部调用、`0.00` 信用点），见[运行入口](code/R06_README.md)。
 - **实验代码（`code/`）与纯数字结果汇总（`results/`）**
   - 由执行方按 `core/` 与外围脚本分层建设并登记指纹。
   - [Phase-0代码入口与复现命令](code/README.md)。
@@ -69,3 +70,4 @@
 | 2026-12-09 | 登记 R04 审阅、代码和阶段执行入口 | 赵磊（GPT-6.2 Sol 代笔） |
 | 2026-12-09 | 更新 R04 四格真分终裁与报告链接 | 赵磊（GPT-6.2 Sol 代笔） |
 | 2026-12-10 | 归档 R05 `Closed-Loop DAS`（`CL-DAS`）方法规范、完整代码、双模型零点数 `4/4` 严格占优实测表与六项防审稿消融报告 | 赵磊（Gemini 代笔） |
+| 2026-12-10 | 归档 R06 五模型三盲测集 SHA-256 代码锁套件（`19` 文件加密锁、`386` 项单测）、运行入口与一次性盲测派单 | 赵磊（Gemini 代笔） |
