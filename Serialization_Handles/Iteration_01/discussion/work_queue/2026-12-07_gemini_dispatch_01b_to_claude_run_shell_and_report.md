@@ -22,10 +22,11 @@
 3. **归档结果 JSON 并撰写客观统计战报**：
    - 将两个模型产出的汇总结果 JSON（确认单文件 `< 5MB` 且不含服务器私有用户名路径）拷回本地仓库 `Serialization_Handles/Iteration_01/results/pilot_01/`；
    - 在 `Serialization_Handles/Iteration_01/discussion/work_queue/2026-12-07_claude_01_report_pilot_01.md` 撰写完整数据战报：
-     - **表 1**：`Qwen3-8B` 与 `Llama-3.1-8B` 在步骤 1 的基础校验指标（向量夹角余弦与留出集基线表）；
+     - **表 1**：`Qwen3-8B` 与 `Llama-3.1-8B` 在步骤 1 的基础校验与 `N1 / N2 / N3` 对照组完整解析率、字段保留率汇总表；
      - **表 2**：步骤 2 的 `W0`–`W5` 各时间窗口下的 `json.loads` 解析通过率与字段保留率对比表；
      - **表 3**：步骤 3 的 `GSM8K` 预测 `AUROC` 对比表，以及 `Windowed` vs `Continuous` 各参数档位下的 **`raw_json_parse_rate`、`strict_json_math_acc`、`loose_math_acc`** 三列完整对比表；
-     - **原始文本抽检**：从结果 JSON 的 `sample_records` 中为步骤 2 和步骤 3 各原样摘录 3–5 条代表性输出对比。
+     - **表 4**：步骤 4 的配对 `Base` 基座模型（`B0`–`B3` 各档位）`raw_json_parse_rate`、字段保留率与向量余弦汇总表；
+     - **原始文本抽检**：从结果 JSON 的 `sample_records` 中为步骤 1、2、3、4 各原样摘录 3–5 条代表性输出对比。
 
 ---
 

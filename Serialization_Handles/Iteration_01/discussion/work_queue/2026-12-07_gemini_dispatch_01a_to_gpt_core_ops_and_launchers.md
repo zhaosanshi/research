@@ -9,23 +9,28 @@
 
 ## 一、你的核心交付任务
 
-为保护 `Claude` 不接触底层算子与前向钩子代码（规则 `05`），请你全权负责编写 `Pilot_01` 的 **3 个纯 PyTorch 核心模块**（放入 [`../../code/core/pilot_01/`](../../code/core/)），在算力机上用 `--limit 3` 跑通 5 分钟真机烟雾验证，并封装为 **2 个参数干净的顶层黑盒 Shell 启动器**（放入 [`../../code/launchers/`](../../code/launchers/)），交付给 `Claude-01` 拉起双卡全量运行。
+为保护 `Claude` 不接触底层算子与前向钩子代码（规则 `05`），请你全权负责编写 `Pilot_01` 的 **4 个纯 PyTorch 核心模块**（放入 [`../../code/core/pilot_01/`](../../code/core/)），在算力机上用 `--limit 3` 跑通 5 分钟真机烟雾验证，并封装为 **2 个参数干净的顶层黑盒 Shell 启动器**（放入 [`../../code/launchers/`](../../code/launchers/)），交付给 `Claude-01` 拉起双卡全量运行。
 
 > ⚠️ **反过度工程化死命令（规则 `02`）**：严禁搞三方哈希规格绑定、预注册整数门禁或几十个单元测试框架！每个脚本保持 150–300 行纯 PyTorch 直接实现，清晰易读，无 `pyvene` 依赖。
 
 ---
 
-## 二、3 个核心算子与钩子模块规格（`Iteration_01/code/core/pilot_01/`）
+## 二、4 个核心算子与钩子模块规格（`Iteration_01/code/core/pilot_01/`）
 
-所有路径（`--model-path`、`--entities-path`、`--gsm8k-path`、`--work-dir`、`--out-dir`、`--limit`）一律通过 `argparse` 传入，绝不硬编码服务器私有路径：
+所有路径（`--model-path`、`--base-model-path`、`--entities-path`、`--gsm8k-path`、`--work-dir`、`--out-dir`、`--limit`）一律通过 `argparse` 传入，绝不硬编码服务器私有路径：
 
-### 模块 1：`extract_directions.py`（统一符号的双向格式向量提取）
+### 模块 1：`extract_directions.py`（统一符号的双向格式向量提取 + 原生架构部件三重反证）
 - **数据输入**：读取 [`../../../00_EMNLP2026_Archive/legacy_code_and_data/data/instances/entities_all_60.jsonl`](../../../00_EMNLP2026_Archive/legacy_code_and_data/data/instances/entities_all_60.jsonl)（36 `train` 实体 × S1–S4 共 `144` 对做提取；24 `eval` 实体 × S5–S8 共 `96` 对做验证；提示词文本与旧归档 `das_experiment_v3.py` 保持一致）。
 - **模型与层**：支持 `qwen3-8b`（默认 `L23`；⚠️ 调用 `tokenizer.apply_chat_template` 时必须兼容传入 `enable_thinking=False`，防止生成 `<think>` 块！）与 `llama3.1-8b`（默认 `L16`）。
 - **统一符号约定（正方向 `+` 永远指向 `Strict JSON`，负方向 `-` 永远指向 `Prose`）**：
-  1. **`v_caa`（均值差单位向量）**：用 `model.model.layers[L].register_forward_hook` 读取 `144` 对样本最后一个 prompt token 输出隐藏状态（转 `float32`），计算 $\Delta = \bar{h}_{\text{json}} - \bar{h}_{\text{prose}}$，$v_{\text{caa}} = \Delta / \|\Delta\|_2$，记录标量跨度 $\mu_{\text{caa}} = \|\Delta\|_2 > 0$。
-  2. **`w_das`（纯 PyTorch 秩一优化方向）**：定义可训练参数 $u \in \mathbb{R}^d$（每步 $w = u / \|u\|_2$），在 144 对（base=JSON, src=Prose，前 $T=8$ 个强制源词元前缀）上用 `Adam(lr=1e-3, epochs=10, seed=42)` 最小化前向 $\mathrm{KL}(p_{\text{src}} \parallel p_{\text{int}})$，钩子交换算子为 $h'_{\text{base}} = h_{\text{base}} + ((h_{\text{src}} - h_{\text{base}}) \cdot w) w$。训练完毕后**强制符号对齐**：若 $(\bar{h}_{\text{json}} - \bar{h}_{\text{prose}}) \cdot w < 0$ 则取反 $w \leftarrow -w$，并记录 $\mu_{\text{das}} = (\bar{h}_{\text{json}} - \bar{h}_{\text{prose}}) \cdot w > 0$。同时用固定种子生成正交单位随机方向 `w_rand`。
-  3. **统一免源算子**：施加强度系数 $\beta \in \mathbb{R}$ 时，$h' = h + \beta \cdot \mu \cdot w$（**$\beta < 0$ 破除 JSON，$\beta > 0$ 正向强化 JSON**）。将向量与 $\mu$ 保存至 `--work-dir` 下的 `.pt` 文件，并输出 `cos(w_das, v_caa)` 及留出集快速验证指标至 `--out-dir/step1_directions_<model>.json`。
+  1. **`v_caa`（纯被动观测均值差单位向量）**：用 `model.model.layers[L].register_forward_hook` 读取 `144` 对样本最后一个 prompt token 输出隐藏状态（转 `float32`），计算 $\Delta = \bar{h}_{\text{json}} - \bar{h}_{\text{prose}}$，$v_{\text{caa}} = \Delta / \|\Delta\|_2$，记录标量跨度 $\mu_{\text{caa}} = \|\Delta\|_2 > 0$，以及中点投影标量 $c_{\text{mid}} = \frac{1}{2}(\bar{h}_{\text{json}} + \bar{h}_{\text{prose}}) \cdot v_{\text{caa}}$ 与散文均值标量 $c_{\text{prose}} = \bar{h}_{\text{prose}} \cdot v_{\text{caa}}$。
+  2. **`w_das`（纯 PyTorch 秩一优化方向）**：定义可训练参数 $u \in \mathbb{R}^d$（每步 $w = u / \|u\|_2$），在 144 对（base=JSON, src=Prose，前 $T=8$ 个强制源词元前缀）上用 `Adam(lr=1e-3, epochs=10, seed=42)` 最小化前向 $\mathrm{KL}(p_{\text{src}} \parallel p_{\text{int}})$，钩子交换算子为 $h'_{\text{base}} = h_{\text{base}} + ((h_{\text{src}} - h_{\text{base}}) \cdot w) w$。训练完毕后**强制符号对齐**：若 $(\bar{h}_{\text{json}} - \bar{h}_{\text{prose}}) \cdot w < 0$ 则取反 $w \leftarrow -w$，并记录 $\mu_{\text{das}} = (\bar{h}_{\text{json}} - \bar{h}_{\text{prose}}) \cdot w > 0$、中点标量与散文/JSON 均值标量。同时用固定种子生成正交单位随机方向 `w_rand`。
+  3. **统一免源算子**：施加强度系数 $\beta \in \mathbb{R}$ 时，$h' = h + \beta \cdot \mu \cdot w$（**$\beta < 0$ 破除 JSON，$\beta > 0$ 正向强化 JSON**）。
+  4. **新增“证伪外来撬棍假说”的三项原生组件铁证测试（在 96 对留出集上直接跑出，对 `w_das` 与 `v_caa` 均测）**：
+     - **`N1_prose_to_json_constructive`（纯散文提示词 4095 维不变、仅换/推 1 维无中生有造合法 JSON！）**：输入**纯散文系统提示词（Prose Prompt）**，保持其余 $d-1$ 个正交维度的散文激活不动，分别测试：① 成对替换该 1 维为同实体 JSON 提示词标量 $h' = h_{\text{prose}} + ((h_{\text{json}} - h_{\text{prose}}) \cdot w)w$（注意：这在代数上同时等价于**将 JSON 提示词的其余 $d-1=4095$ 个正交维全部替换为散文激活、仅保护 `w` 这 1 维不变**！）；② 免源正向注入 $h' = h_{\text{prose}} + \beta \mu w$（测 $\beta \in \{+1.0, +1.5\}$，分别测【仅承诺窗口 `Prefill 末尾 + 前 4 步`】与【全程】）。统计从纯散文指令无中生有造出的 **`raw_json_parse_rate`** 与实体字段保留率！（配随机方向对照）。
+     - **`N2_native_self_ablation`（零外部样本注入的原生自消融必要性测试）**：输入正常 JSON 提示词，**不引入任何成对散文样本**，仅将原模型自身激活在 `w` 方向上的投影钳制到训练集均值中点 $c_{\text{mid}}$（及 $c_{\text{prose}}$）：$h' = h - ((h \cdot w) - c_{\text{target}}) w$，检验擦除原模型自身在该维度的天然读数后 JSON 合规率是否当场崩溃！
+     - **`N3_json_to_prose_disruption`（复现原基线破坏对照）**：免源 $\beta = -0.8, -1.0$ 下的 `SDR`。
+  - 将向量与统计量保存至 `--work-dir` 下的 `.pt` 文件，并输出 `cos(w_das, v_caa)` 及 `N1 / N2 / N3` 完整指标与样本记录至 `--out-dir/step1_directions_<model>.json`。
 
 ### 模块 2：`temporal_window_sweep.py`（6 档精确时间窗口扫描）
 - 在 `96` 对留出严格 JSON 测试集上（支持 `--limit` 烟雾测试），固定负向强度 $\beta = -0.8$ 与 $\beta = -1.0$（对 `w_das` 与 `v_caa` 分别测，贪婪解码 `max_new_tokens=256`），精确跟踪钩子触发步数（区分 Prefill 阶段 `seq_len > 1` 的最后一个位置 `[:, -1:, :]` 与自回归 Decode 第 $k = 1, 2, \dots$ 步 `seq_len == 1`）：
@@ -52,6 +57,16 @@
      - `loose_math_acc`（从 JSON `final_answer` 或未解析成功文本的末尾数字提取对比标准答案 —— 单独剥离看算术能力本身有没有受损！）；
      - 每档保留前 5 道发生状态变化（如“基线格式失败 → 窗口救援成功”）的完整样本对比记录。
 
+### 模块 4：`base_transplant_pilot.py`（`Instruct → Base` 零样本跨模型组件移植 —— 兑现 `NwnL` 终极原生部件判据！）
+- **算力机本地已就绪同源配对基座权重**（见 `gpt/OPS_LOCAL.md`：`Qwen3-8B-Base` 与 `Llama-3.1-8B-Base`，层数与隐藏维度同 `Instruct` 完全一致！）。
+- **实验设计**：**不在 `Base` 模型上做任何训练或重新统计方向！** 直接加载模块 1 从 `Instruct` 模型提取好的 `w_das`、`v_caa` 与标量跨度 $\mu_{\text{instruct}}$，零样本（Zero-Shot）直接挂载到同架构 `Base` 模型的同一层（`Qwen3-8B-Base L23`、`Llama-3.1-8B-Base L16`）！
+- **测试输入**：在 `96` 条留出实体评测集上，使用纯文本指令格式（不调 Instruct 专属特殊 Chat Token，直接用简洁清晰的自然指令模板如 `"Instruction: {system_prompt}\nInput: Describe {desc}. Include: {keys}.\nResponse:\n"`，分别测请求 JSON 指令与请求散文指令两种输入）：
+  - `B0_base_unmodified`：未挂载任何向量的原生 `Base` 模型输出（记录其自然续写散漫导致的低严格 `json.loads` 通过率）；
+  - `B1_transplant_windowed`：将 `Instruct` 模型的 1 维组件 $+\beta \cdot \mu_{\text{instruct}} \cdot w_{\text{instruct}}$（扫 $\beta \in \{+0.8, +1.2, +1.6\}$）**仅在 `Prefill 末尾 + Decode 前 4 步` 零样本移植入 `Base` 模型**；
+  - `B2_transplant_continuous`：全程每步零样本移植入 `Base` 模型；
+  - `B3_random_control`：等幅度随机正交向量移植入 `Base` 模型。
+- **输出至 `--out-dir/step4_base_transplant_<model>.json`**：各条件下的 `raw_json_parse_rate`、三层 JSON 片段率、实体字段启发式保留率及前 5 条完整输出对比样本！（同时计算 `Base` 模型自身在该 144 对提示词上的天然均值差向量 `v_caa_base` 与 `w_instruct` / `v_caa_instruct` 的几何夹角余弦，直接看清后训练是“从零造了这根轴”还是“把预训练已有的潜伏轴强化对齐了”！）
+
 ---
 
 ## 三、顶层中性黑盒 Shell 启动器封装（`Iteration_01/code/launchers/`）
@@ -60,7 +75,7 @@
 - `run_pilot_01_qwen8b.sh`
 - `run_pilot_01_llama8b.sh`
 
-脚本通过环境变量或参数接收 `GPU_ID`、`MODEL_ROOT`、`GSM8K_PATH`、`WORK_DIR`、`OUT_DIR`、`LIMIT`（默认全量 `LIMIT=0`，传 `LIMIT=3` 即跑 3 条烟雾测试），依次串行跑完上述步骤 1 → 2 → 3，任何一步非零退出立即报错终止（`set -euo pipefail`）。
+脚本通过环境变量或参数接收 `GPU_ID`、`MODEL_ROOT`、`GSM8K_PATH`、`WORK_DIR`、`OUT_DIR`、`LIMIT`（默认全量 `LIMIT=0`，传 `LIMIT=3` 即跑 3 条烟雾测试），依次串行跑完上述步骤 1 → 2 → 3 → 4，任何一步非零退出立即报错终止（`set -euo pipefail`）。
 
 ---
 
