@@ -1,4 +1,4 @@
-# 总指挥第 01a 号派单（算子与钩子开发单）：纯 PyTorch 双向格式算子、6 档窗口扫描与 GSM8K 救援模块开发及 Shell 封装（Gemini → GPT）
+# 总指挥第 01a 号派单（算子与钩子开发单）：通用低秩序列化子空间（Rank-$k$ 谱与跨层频带双消融）、6 档承诺窗口、跨模型基座移植与 GSM8K 救援开发及 Shell 封装（Gemini → GPT）
 
 - **派单时间**：北京时间 `2026-12-07 20:43`
 - **总指挥**：Gemini
@@ -19,22 +19,17 @@
 
 所有路径（`--model-path`、`--base-model-path`、`--entities-path`、`--gsm8k-path`、`--work-dir`、`--out-dir`、`--limit`）一律通过 `argparse` 传入，绝不硬编码服务器私有路径：
 
-### 模块 1：`extract_directions.py`（统一符号的双向格式向量提取 + 原生架构部件三重反证）
-- **数据输入**：读取 [`../../../00_EMNLP2026_Archive/legacy_code_and_data/data/instances/entities_all_60.jsonl`](../../../00_EMNLP2026_Archive/legacy_code_and_data/data/instances/entities_all_60.jsonl)（36 `train` 实体 × S1–S4 共 `144` 对做提取；24 `eval` 实体 × S5–S8 共 `96` 对做验证；提示词文本与旧归档 `das_experiment_v3.py` 保持一致）。
-- **模型与层**：支持 `qwen3-8b`（默认 `L23`；⚠️ 调用 `tokenizer.apply_chat_template` 时必须兼容传入 `enable_thinking=False`，防止生成 `<think>` 块！）与 `llama3.1-8b`（默认 `L16`）。
-- **统一符号约定（正方向 `+` 永远指向 `Strict JSON`，负方向 `-` 永远指向 `Prose`）**：
-  1. **`v_caa`（纯被动观测均值差单位向量）**：用 `model.model.layers[L].register_forward_hook` 读取 `144` 对样本最后一个 prompt token 输出隐藏状态（转 `float32`），计算 $\Delta = \bar{h}_{\text{json}} - \bar{h}_{\text{prose}}$，$v_{\text{caa}} = \Delta / \|\Delta\|_2$，记录标量跨度 $\mu_{\text{caa}} = \|\Delta\|_2 > 0$，以及中点投影标量 $c_{\text{mid}} = \frac{1}{2}(\bar{h}_{\text{json}} + \bar{h}_{\text{prose}}) \cdot v_{\text{caa}}$ 与散文均值标量 $c_{\text{prose}} = \bar{h}_{\text{prose}} \cdot v_{\text{caa}}$。
-  2. **`w_das`（纯 PyTorch 秩一优化方向）**：定义可训练参数 $u \in \mathbb{R}^d$（每步 $w = u / \|u\|_2$），在 144 对（base=JSON, src=Prose，前 $T=8$ 个强制源词元前缀）上用 `Adam(lr=1e-3, epochs=10, seed=42)` 最小化前向 $\mathrm{KL}(p_{\text{src}} \parallel p_{\text{int}})$，钩子交换算子为 $h'_{\text{base}} = h_{\text{base}} + ((h_{\text{src}} - h_{\text{base}}) \cdot w) w$。训练完毕后**强制符号对齐**：若 $(\bar{h}_{\text{json}} - \bar{h}_{\text{prose}}) \cdot w < 0$ 则取反 $w \leftarrow -w$，并记录 $\mu_{\text{das}} = (\bar{h}_{\text{json}} - \bar{h}_{\text{prose}}) \cdot w > 0$、中点标量与散文/JSON 均值标量。同时用固定种子生成正交单位随机方向 `w_rand`。
-  3. **核心算子升级——双稳态寄存器钳制算子（Register Clamping，由 `Qwen3-8B L23` 真机预检实锤！）**：
-     - 真机预检发现：目标层天然投影高度对称双稳态分布（例如 `Qwen3-8B L23` 上 $c_{\text{json}} = \bar{h}_{\text{json}} \cdot v_{\text{caa}} \approx +72.92$，$c_{\text{prose}} = \bar{h}_{\text{prose}} \cdot v_{\text{caa}} \approx -72.65$）。若在生成步盲目累加固定偏移 $h + \beta \mu w$，当首词元 `{` 已使激活自然跃迁至 $+73$ 后，继续叠加 $+\mu$ 会将坐标推至 $+220$ 以上引发过饱和括号乱码（`{ "[ { "[`）；反之采用**目标坐标插值钳制（Coordinate Clamping）**则完全不会过冲！
-     - **标准免源钳制公式**：记目标模式均值标量为 $c_{\text{target}} \in \{c_{\text{json}},\, c_{\text{prose}},\, c_{\text{mid}}\}$，钳制系数 $\alpha \in [0, 1.5]$（标准全钳制为 $\alpha = 1.0$）：
-       $$h' = h + \alpha \cdot \big(c_{\text{target}} - (h \cdot w)\big) \cdot w$$
-       （当 $\alpha = 1.0$ 时，无论当前 $h \cdot w$ 在哪里，都精确将其拨到目标寄存器电平 $c_{\text{target}}$，入轨后若 $h \cdot w \approx c_{\text{target}}$ 则修正量自动归零，绝不过饱和！同时保留固定累加 $h + \beta \mu w$ 仅作为过冲退化对照）。
-  4. **“证伪外来撬棍假说”与双向控制的三项原生组件铁证测试（在 96 对留出集上对 `w_das` 与 `v_caa` 均测）**：
-     - **`N1_prose_to_json_constructive`（纯散文指令 4095 维不变、仅钳制 1 维无中生有造合法 JSON！）**：输入**纯散文系统提示词（严禁结构化格式）**，保持其余 $d-1$ 个正交维度的散文激活不动，分别测试：① 成对精确替换 $c_{\text{target}} = h_{\text{json}} \cdot w$；② **免源单常数钳制** $c_{\text{target}} = c_{\text{json}}$（$\alpha \in \{1.0, 1.2\}$），并分别对比 **`prefill_only`（仅提示词最后 1 个 token 钳制 1 次！）**、**`win4`（提示词末尾 + 前 4 步）** 与 **`cont`（全程钳制）**（另附盲目累加 `shift` 过冲对照与随机方向对照）。统计从纯散文指令无中生有造出的 **`raw_json_parse_rate`** 与实体字段保留率！
-     - **`N2_native_self_ablation`（零外部样本注入的原生自消融必要性测试）**：输入正常 JSON 提示词，仅将原模型自身激活在 `w` 方向上的投影免源钳制到中点 $c_{\text{mid}}$ 及散文电平 $c_{\text{prose}}$（$\alpha = 1.0$，测 `prefill_only`、`win4`、`cont`），检验擦除原模型自身在该维度的天然读数后 JSON 合规率是否当场翻转回散文同时保留内容！
-     - **`N3_bidirectional_symmetry`（双向对称性汇总）**：在同一根 1 维方向上汇总 `JSON → Prose` 与 `Prose → JSON` 的双向翻转成功率与内容保留率。
-  - 将向量与统计量保存至 `--work-dir` 下的 `.pt` 文件，并输出 `cos(w_das, v_caa)` 及 `N1 / N2 / N3` 完整指标与样本记录至 `--out-dir/step1_directions_<model>.json`。
+### 模块 1：`subspace_rank_and_band_sweep.py`（核心皇冠实验：5 种格式闭式 SVD 本征秩 $k$ 扫描 × 单层/频带双因素正交补全换）
+- **数据与 5 种格式（$M=5$）**：读取 [`../../../00_EMNLP2026_Archive/legacy_code_and_data/data/instances/entities_all_60.jsonl`](../../../00_EMNLP2026_Archive/legacy_code_and_data/data/instances/entities_all_60.jsonl)（36 `train` 实体、24 `eval` 实体）。统一构造 **5 种序列化格式**的无重叠训练/测试系统提示词：**`prose`（严格纯散文，禁任何结构化符号）、`json`（严格纯 JSON）、`xml`（严格纯 XML `<record>...</record>` 或通用闭合根标签）、`yaml`（严格纯 YAML 键值缩进，禁花括号与代码围栏）、`md_table`（严格纯 Markdown 双列表格 `| Field | Value |`）**。
+- **提取闭式多格式低秩子空间 $\mathcal{S}_k$（零梯度训练！）**：
+  - 在目标模型（`Qwen3-8B` 共 36 层，峰值层 `L23`，中高层路由频带 `L18..L27`；`Llama-3.1-8B-Instruct` 共 32 层，峰值层 `L16`，中高层路由频带 `L14..L23`）上提取训练集最后 prompt token 的隐藏状态；
+  - 对每个训练实体样本计算跨 $M=5$ 种格式的中心化残差 $h_{i, m} - \frac{1}{M}\sum_{m'} h_{i, m'}$，堆叠后做奇异值分解（SVD），保存奇异值谱 $\sigma_1, \dots, \sigma_{64}$ 与累计方差贡献率曲线（验证 $k = M-1 = 4$ 处的单纯形谱拐点！），同时保留 `JSON-vs-Prose` 单向均值差 `v_caa` 与秩一优化 `w_das` 供单维基线对照。
+- **跨实体 $(d - k)$ 维正交补全换主矩阵（证死原生序列化多路复用器！）**：
+  - 在留出评测集（24 实体 × 留出反格式散文提示词，共 `96` 条或每个实体标准评测对）上，以**实体 A 的反格式散文提示词**作为基底（保留其余 $d - k$ 个正交维完全不动！），使用**子空间投影钳制算子** $h'_L = h_L + (z_{\text{target}, L} - h_L W_{L,k}) W_{L,k}^\top$（在 `Prefill 末尾 + 前 4 生成步` 承诺窗口施加，并对比全程 `cont`）：
+  - **测试两种 $z_{\text{target}}$ 来源**：① **跨实体置换**（取完全不同实体 B `shifted` 在目标格式下的 $k$ 维坐标）；② **免源质心钳制**（直接取训练集目标格式均值在 $W_{L,k}$ 上的固定 $k$ 维常数向量 $\bar{z}_{m, L} \in \mathbb{R}^k$，推理时零源样本前向开销！）。
+  - **扫描本征秩网格 $k \in \{1, 2, 3, 4, 6, 8, 12, 16, 32, 64\}$ × 层配置 `{单峰值层, 5 层窄频带, 10 层路由频带}`**（另配等秩随机正交子空间 $W_{\text{rand}, k}$ 与零外源原生自消融对照）：
+    - 对全部 4 种结构化目标格式（`JSON / XML / YAML / Markdown-Table`）统计：**严格格式解析成功率**、**基底实体 A 字段保留率**、**异源实体 B 词段泄露率（定位高秩 $k \ge 32/64$ 何时开始越界污染语义内容，画出子空间下界与上界！）**。
+  - 输出完整谱数据、双消融矩阵与各格式真实生成样本至 `--out-dir/step1_subspace_spectrum_and_swap_<model>.json`。
 
 ### 模块 2：`temporal_window_sweep.py`（6 档精确时间窗口扫描）
 - 在 `96` 对留出严格 JSON 测试集（测钳制至 $c_{\text{prose}}$ 的破坏窗口）**及** `96` 对留出严格散文测试集（测免源钳制至 $c_{\text{json}}$ 的正向生成窗口！）上（支持 `--limit`），使用免源寄存器钳制算子 $h' = h + \alpha (c_{\text{target}} - h \cdot w) w$（$\alpha = 1.0$，对 `w_das` 与 `v_caa` 分别测，贪婪解码 `max_new_tokens=256`），精确跟踪钩子触发步数（区分 Prefill 阶段 `seq_len > 1` 的最后一个位置 `[:, -1:, :]` 与自回归 Decode 第 $k = 1, 2, \dots$ 步 `seq_len == 1`）：
@@ -69,7 +64,7 @@
 
 ### 模块 4：`base_transplant_pilot.py`（`Instruct → Base` 零样本跨模型组件移植 —— 兑现 `NwnL` 终极原生部件判据！）
 - **算力机本地已就绪同源配对基座权重**（见 `gpt/OPS_LOCAL.md`：`Qwen3-8B-Base` 与 `Llama-3.1-8B-Base`，层数与隐藏维度同 `Instruct` 完全一致！）。
-- **实验设计**：**不在 `Base` 模型上做任何训练或重新统计方向！** 直接加载模块 1 从 `Instruct` 模型提取好的 `w_das`、`v_caa` 与标量跨度 $\mu_{\text{instruct}}$，零样本（Zero-Shot）直接挂载到同架构 `Base` 模型的同一层（`Qwen3-8B-Base L23`、`Llama-3.1-8B-Base L16`）！
+- **实验设计**：**不在 `Base` 模型上做任何训练！** 直接将模块 1 从 `Instruct` 模型提取的秩-$k$ 子空间（对比 `Rank-1` vs 本征秩 `Rank-4 / Rank-8`，单层 vs 路由层频带）零样本（Zero-Shot）移植到同架构 `Base` 模型对应层，测试能否在 `Base` 模型上按需分别唤醒严格闭合的 **`JSON`、`XML` 与 `YAML`** 输出！
 - **测试输入**：在 `96` 条留出实体评测集上，使用纯文本指令格式（不调 Instruct 专属特殊 Chat Token，直接用简洁清晰的自然指令模板如 `"Instruction: {system_prompt}\nInput: Describe {desc}. Include: {keys}.\nResponse:\n"`，分别测请求 JSON 指令与请求散文指令两种输入）：
   - `B0_base_unmodified`：未挂载任何向量的原生 `Base` 模型输出（记录其自然续写散漫导致的低严格 `json.loads` 通过率）；
   - `B1_transplant_windowed`：使用 `Instruct` 模型的 1 维方向与目标投影电平（免源钳制至 `Base` 自身尺度对齐后的 $c_{\text{json}}$ 或 $+\alpha \cdot \mu \cdot w_{\text{instruct}}$，扫 $\alpha \in \{0.8, 1.0, 1.2\}$）**仅在 `Prefill 末尾` 及 `Prefill + Decode 前 4 步` 零样本移植入 `Base` 模型**；
