@@ -27,3 +27,20 @@
    - 服务器 `python3` 与 `envs/tf519/bin/python` 下运行整个 `Iteration_03/code/tests` 全目录测试：各 **`405/405`（合计 `810/810`）全部 `OK`**；
    - 服务器实测五模型封存 `settings.json` 的 `cells["judge_contract"]` 与 `sel1203_models.json` `"judge_contract_required"` 5/5 逐字恒等；
    - 新版 38 文件代码锁 `b59f0421d0c53881aef6aa3ff3920c37afebe7f4de035f81831089f45c6ad663` 校验通过，核心控制器 `scl_das.py` 与 GPU 采集/评测逻辑零改动，已具备直接启动 `--mode full --judge-paid` 的全部条件。
+
+---
+
+## 三、补充销账：`c29bdd2` 付费账本单笔预留透传与真实历史 1,095 笔回放校准
+
+针对 GPT 在 `c29bdd2`（台账行 `R08-GPT-Final-Release-Decision`）中抓出的付费账本单笔预留问题（原 `r08_judge.py` 默认单次预留 `0.35` 信用点且 `r08_run.py` 未开放顶层透传，而同一三裁判合同的历史 `1,089` 笔已知扣费中有 `180` 笔超过 `0.35`），已完成如下基于真实账本分布的闭环修复并重封 38 文件代码锁 **`cd0aa8cb6ced16972a053344fa143a845ec490f1706023c942dc45011677177f`**：
+
+1. **真实三裁判历史扣费全量统计（`Iteration_03` 历史账本共 `1,095` 笔 = `1,089` 笔已知费用 + `6` 笔未知用量）**：
+   - 中位数 `0.20` 信用点、均值 `0.2391` 信用点、`99%` 分位 `0.92` 信用点、历史最高单笔 **`2.45` 信用点**（各裁判历史峰值：`gpt-6.2-sol` `0.54`、`claude-opus-5.5` `1.07`、`gemini-3.1-pro` `2.45`）。
+2. **代码修复与预算参数校准**：
+   - [`r08_judge.py`](../../code/scripts/r08_judge.py)：将 `SharedBudget.DEFAULT_RESERVE_CREDIT_PER_WIRE` 从 `0.35` 调升至 **`5.0` 信用点/次**（高于历史三裁判单笔最高峰值 `2.45` 的 `2.04` 倍），并将五模型总预算安全上限 `SharedBudget.LIMITS` 设为 `{"credits": 25000.0, "wires": 95000}`（按五模型预期 `2.0~2.5` 万次请求 × 均值 `0.239` ≈ `5,000~6,000` 实际信用点，留足 `4` 倍以上总额余量与未知用量预留空间，且覆盖 `45,780 × 2 = 91,560` 次重试请求上限）。
+   - [`r08_run.py`](../../code/scripts/r08_run.py)：顶层新增 `--judge-reserve-credit-per-wire` 参数（默认 `5.0`，强制校验有限正数），在 `run_judge_pass(..., permit_paid=True)` 时显式向 `r08_judge.py` 透传 `--reserve-credit-per-wire`，并写入 `evidence/stage_receipt.json`。
+   - [`test_r08_scl_das.py`](../../code/tests/test_r08_scl_das.py)：新增默认 `5.0` 参数解析、顶层 `--reserve-credit-per-wire` 透传、真实高扣费回执（`0.36`、`1.07`、`2.45`）结算后重新打开账本保持 `halted_reason is None`，以及超界扣费（`5.25 > 5.0`）确定性停机的正反回归单测。
+3. **服务器全套 `810/810` 单测与全部 `1,095` 笔真实历史记录逐笔回放验收**：
+   - 服务器 `python3` 与 `envs/tf519/bin/python` 全目录测试：各 **`405/405`（合计 `810/810`）全部 `OK`**；
+   - 将服务器历史账本全部 **`1,095` 笔**真实调用（`1,089` 笔已知费用含 `2.45` 峰值 + `6` 笔未知用量）逐笔送入新版 `R8J.SharedBudget` 回放并重新从磁盘打开账本：`halted_reason == None`（累计记账 `290.36` 信用点，零误停机）。
+

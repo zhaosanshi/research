@@ -199,7 +199,8 @@ class Legacy(R3.Legacy):
 class SharedBudget(R3.SharedBudget):
     """Atomic file-locked R08 judge budget across all 5 models x (nqopen523 + xling4)."""
 
-    LIMITS = {"all": {"credits": 2500.0, "wires": 75000}}
+    DEFAULT_RESERVE_CREDIT_PER_WIRE = 5.0
+    LIMITS = {"all": {"credits": 25000.0, "wires": 95000}}
 
     def __init__(self, suite):
         self.suite = Path(suite).resolve()
@@ -631,7 +632,11 @@ def build_parser():
     p.add_argument("--read-cache-roots", nargs="*", default=())
     p.add_argument("--permit-paid", action="store_true")
     p.add_argument("--key-file", default=None)
-    p.add_argument("--reserve-credit-per-wire", type=float, default=0.35)
+    p.add_argument(
+        "--reserve-credit-per-wire",
+        type=float,
+        default=SharedBudget.DEFAULT_RESERVE_CREDIT_PER_WIRE,
+    )
     p.add_argument("--workers", type=int, default=8)
     return p
 

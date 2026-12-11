@@ -1015,20 +1015,76 @@ class R08PureVectorSequentialCLDASTests(unittest.TestCase):
             suite = Path(tmp) / "Iteration_03/results/r08_scl_das_5models"
             suite.mkdir(parents=True)
             budget = R8J.SharedBudget(suite)
-            ticket, reason = budget.reserve(
+            self.assertEqual(R8J.SharedBudget.DEFAULT_RESERVE_CREDIT_PER_WIRE, 5.0)
+            self.assertEqual(R8J.SharedBudget.LIMITS["all"]["credits"], 25000.0)
+            self.assertEqual(R8J.SharedBudget.LIMITS["all"]["wires"], 95000)
+
+            parsed_default = R8J.build_parser().parse_args(["plan", "--project-root", ".", "--manifest", "m.json"])
+            self.assertEqual(parsed_default.reserve_credit_per_wire, 5.0)
+
+            # Settle historical high-charge 3-judge receipts (0.36, 1.07 claude-opus-5.5 max, 2.45 gemini-3.1-pro max)
+            expected_sum = 0.0
+            for idx, (m_id, chg) in enumerate((
+                ("gpt-6.2-sol@copilot.tencent.com", 0.36),
+                ("claude-opus-5.5@copilot.tencent.com", 1.07),
+                ("gemini-3.1-pro@copilot.tencent.com", 2.45),
+            )):
+                ticket, reason = budget.reserve(
+                    track="r08_blind_suite",
+                    model=m_id,
+                    key=f"k{idx}",
+                    batch="r08_test",
+                    credit_bound=parsed_default.reserve_credit_per_wire,
+                )
+                self.assertIsNotNone(ticket)
+                self.assertIsNone(reason)
+                halted = budget.settle(ticket, {"http": 200, "usage": {"credit": chg}, "error": None})
+                self.assertIsNone(halted)
+                expected_sum += chg
+
+            # Reopen ledger from disk and verify it remains un-halted and admits new wires
+            reopened = R8J.SharedBudget(suite)
+            s_out = reopened.summary()
+            self.assertIsNone(s_out["halted_reason"])
+            self.assertEqual(s_out["buckets"]["all"]["wire_admissions"], 3)
+            self.assertAlmostEqual(s_out["buckets"]["all"]["accounted_credits"], expected_sum, places=6)
+
+            # Verify top-level r08_run.run_judge_pass forwards custom --reserve-credit-per-wire
+            captured_cmds = []
+            def _fake_subproc_run(cmd, **kwargs):
+                captured_cmds.append(list(cmd))
+                return types.SimpleNamespace(returncode=0)
+            orig_run = R8Run.subprocess.run
+            try:
+                R8Run.subprocess.run = _fake_subproc_run
+                R8Run.run_judge_pass(
+                    PROJECT_ROOT,
+                    suite,
+                    ["qwen3.5-9b"],
+                    permit_paid=True,
+                    key_file="/tmp/fake_key",
+                    workers=8,
+                    reserve_credit_per_wire=6.25,
+                )
+            finally:
+                R8Run.subprocess.run = orig_run
+            self.assertEqual(len(captured_cmds), 1)
+            self.assertIn("--reserve-credit-per-wire", captured_cmds[0])
+            idx_flag = captured_cmds[0].index("--reserve-credit-per-wire")
+            self.assertEqual(captured_cmds[0][idx_flag + 1], "6.25")
+
+            # Verify charge exceeding explicit per-wire reservation still halts deterministically
+            t_over, r_over = reopened.reserve(
                 track="r08_blind_suite",
-                model="gpt-6.2-sol@copilot.tencent.com",
-                key="k1",
+                model="gemini-3.1-pro@copilot.tencent.com",
+                key="k_over",
                 batch="r08_test",
-                credit_bound=0.35,
+                credit_bound=5.0,
             )
-            self.assertIsNotNone(ticket)
-            self.assertIsNone(reason)
-            halted = budget.settle(ticket, {"http": 200, "usage": {"credit": 0.12}, "error": None})
-            self.assertIsNone(halted)
-            s_out = budget.summary()
-            self.assertEqual(s_out["buckets"]["all"]["wire_admissions"], 1)
-            self.assertAlmostEqual(s_out["buckets"]["all"]["accounted_credits"], 0.12, places=6)
+            self.assertIsNotNone(t_over)
+            self.assertIsNone(r_over)
+            halted_over = reopened.settle(t_over, {"http": 200, "usage": {"credit": 5.25}, "error": None})
+            self.assertEqual(halted_over, "reported_charge_exceeded_explicit_per_wire_reservation")
 
             # Verify phase0_judge.manifest_identity compatibility with real 477-char frozen contract
             real_models_cfg = json.loads(

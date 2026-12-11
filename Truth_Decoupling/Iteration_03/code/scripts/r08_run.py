@@ -14,6 +14,7 @@ Modes:
                        unified 3-judge scoring via --judge-paid, and exports all R08 tables).
 """
 import argparse
+import math
 import os
 from pathlib import Path
 import subprocess
@@ -106,7 +107,7 @@ def write_stage_exit(model_out, stage_name, code, current_code_sha):
     flag.write_text(f"{code}\n{current_code_sha}\n")
 
 
-def run_judge_pass(project, r08_root, models, *, permit_paid, key_file, workers):
+def run_judge_pass(project, r08_root, models, *, permit_paid, key_file, workers, reserve_credit_per_wire=5.0):
     judge_script = HERE / "r08_judge.py"
     action = "run" if permit_paid else "score"
     results = {}
@@ -126,7 +127,7 @@ def run_judge_pass(project, r08_root, models, *, permit_paid, key_file, workers)
             str(workers),
         ]
         if permit_paid:
-            cmd.append("--permit-paid")
+            cmd.extend(["--permit-paid", "--reserve-credit-per-wire", str(float(reserve_credit_per_wire))])
             if key_file:
                 cmd.extend(["--key-file", str(key_file)])
         env = dict(
@@ -168,7 +169,16 @@ def main():
     )
     p.add_argument("--key-file", default=None, help="API key file for --judge-paid.")
     p.add_argument("--judge-workers", type=int, default=8)
+    p.add_argument(
+        "--judge-reserve-credit-per-wire",
+        type=float,
+        default=5.0,
+        help="Per-wire credit reservation bound forwarded to r08_judge.py (covers historical 3-judge max 2.45 with >2x headroom).",
+    )
     a = p.parse_args()
+
+    if not (math.isfinite(a.judge_reserve_credit_per_wire) and a.judge_reserve_credit_per_wire > 0.0):
+        raise ValueError("--judge-reserve-credit-per-wire must be a finite positive float")
 
     if a.mode == "full" and a.allow_unlocked_code:
         raise RuntimeError("--allow-unlocked-code is strictly forbidden in --mode full")
@@ -307,6 +317,7 @@ def main():
         permit_paid=bool(a.judge_paid),
         key_file=a.key_file,
         workers=a.judge_workers,
+        reserve_credit_per_wire=a.judge_reserve_credit_per_wire,
     )
 
     lock_after = Runtime.verify_code_lock(project, require_lock=True)
@@ -332,6 +343,7 @@ def main():
             "data_verification": data_verification,
             "code_lock_bundle_sha256": lock_after["bundle_sha256"],
             "judge_paid_enabled": bool(a.judge_paid),
+            "judge_reserve_credit_per_wire": float(a.judge_reserve_credit_per_wire),
             "judge_results": judge_results,
             "paid_wire_calls": billing["buckets"]["all"]["wire_admissions"],
             "accounted_credits": billing["buckets"]["all"]["accounted_credits"],
