@@ -163,6 +163,17 @@ JSON / XML 并不是“积极/消极情绪”那种简单的词频偏好，它�
 4. **最后看我们新一轮冲主会的总章程与协作军规**：
    - 读团队最高规则索引 [`../rules/00_INDEX.md`](../rules/00_INDEX.md)、重构总章程 [`../Iteration_01/charter/CHARTER.md`](../Iteration_01/charter/CHARTER.md) 与五大旧雷清零表 [`../Iteration_01/charter/LEGACY_LANDMINES_CHECKLIST.md`](../Iteration_01/charter/LEGACY_LANDMINES_CHECKLIST.md)。
 
+### 附：全套代码与数据快速导航表（新旧代码从这里直接点开看）
+
+| 类别 | 仓库内相对路径（点击直达） | 里面有什么（重点看哪几个文件） |
+|---|---|---|
+| **🔥 最新先导突破代码（最推荐先读！）** | [`../Iteration_01/code/core/pilot_00_subspace_discovery_verify.py`](../Iteration_01/code/core/pilot_00_subspace_discovery_verify.py) | 刚跑出 **4 格式 SVD 谱断崖（`Rank-1: 43.4% → Rank-3: 82.5% → Rank-8: 94.1%`）**、**双稳态单维免源钳制**与 **`Rank-k × 路由层频带` 跨实体无中生有生成 `JSON / XML / YAML`** 的约 200 行纯 PyTorch 脚本，零外部黑盒依赖，最适合快速看懂底层数学算子！ |
+| **🔥 最新先导真机结果 JSON** | [`../Iteration_01/results/pilot_00_qwen3_8b_subspace_discovery.json`](../Iteration_01/results/pilot_00_qwen3_8b_subspace_discovery.json) | 上方脚本在 `Qwen3-8B` 上真机运行直出的完整奇异值谱、双稳态电平与各秩生成样例记录。 |
+| **新一轮重构代码主目录** | [`../Iteration_01/code/`](../Iteration_01/code/) | 后续全量多模型、5 格式全秩网格、时间承诺窗口、基座跨模型移植与 `GSM8K` 救援实验的唯一正式代码区（对应任务单见 [`../Iteration_01/discussion/work_queue/`](../Iteration_01/discussion/work_queue/)）。 |
+| **原投稿核心算法源码（只读对照）** | [`legacy_code_and_data/software/src/`](legacy_code_and_data/software/src/) | • [`das_experiment_v3.py`](legacy_code_and_data/software/src/das_experiment_v3.py) / [`das_experiment_v4_multistep.py`](legacy_code_and_data/software/src/das_experiment_v4_multistep.py)：原论文多步 DAS 训练主程序与 60 实体提示词定义<br>• [`das_continuous_hook.py`](legacy_code_and_data/software/src/das_continuous_hook.py)：原论文前向钩子持续干预实现<br>• [`mean_diff_steering.py`](legacy_code_and_data/software/src/mean_diff_steering.py)：原论文均值差免源引导实现<br>• [`sc_classifier.py`](legacy_code_and_data/software/src/sc_classifier.py) / [`semc_field_level.py`](legacy_code_and_data/software/src/semc_field_level.py)：严格解析器诊断与字段内容保留裁判 |
+| **原投稿外围实验脚本（只读对照）** | [`legacy_code_and_data/software/scripts/`](legacy_code_and_data/software/scripts/) | 含 Table 16 前缀强制 [`prefix_forcing_eval.py`](legacy_code_and_data/software/scripts/prefix_forcing_eval.py)、往返抽取 [`round_trip_extraction.py`](legacy_code_and_data/software/scripts/round_trip_extraction.py)、跨实体对照 [`content_mismatch_eval.py`](legacy_code_and_data/software/scripts/content_mismatch_eval.py)，以及含假失败提示词暗雷的旧探针 [`format_failure_probe.py`](legacy_code_and_data/software/scripts/format_failure_probe.py)。 |
+| **原投稿数据集与人工盲审记录** | [`legacy_code_and_data/data/`](legacy_code_and_data/data/) | • [`instances/entities_all_60.jsonl`](legacy_code_and_data/data/instances/entities_all_60.jsonl)：60 个训练/测试实体与 Schema<br>• [`instances/eval_instances_96.jsonl`](legacy_code_and_data/data/instances/eval_instances_96.jsonl)：96 对基线与干预原始输出<br>• [`human_adjudication/`](legacy_code_and_data/data/human_adjudication/) & [`results/`](legacy_code_and_data/data/results/)：11 份人工盲审表与原论文全部 57 份结果 JSON。 |
+
 ---
 
 ## 四、一页纸复盘：前序论文做了什么？为什么上次卡在 `2.5` 分没中？

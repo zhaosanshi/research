@@ -1,0 +1,204 @@
+{
+  "model": "Qwen3-8B",
+  "peak_layer": 23,
+  "routing_band": [
+    18,
+    27
+  ],
+  "eval_entities_count": 8,
+  "bistable_1d_register": {
+    "c_json_mean": 74.14,
+    "c_prose_mean": -60.3,
+    "gap": 134.44,
+    "source_free_1d_clamp_on_anti_json_prose": {
+      "none": {
+        "valid_json_count": 0,
+        "total": 8,
+        "valid_json_pct": 0.0,
+        "sample_0": "The Nile is a major river that flows through northeastern Africa. It is renowned as the longest river in the world, stretching over 6650 kilometers in length. The river originates "
+      },
+      "prefill_only": {
+        "valid_json_count": 8,
+        "total": 8,
+        "valid_json_pct": 100.0,
+        "sample_0": "{\n  \"river\": \"Nile\",\n  \"length\": \"6650 km\"\n}"
+      },
+      "win4": {
+        "valid_json_count": 8,
+        "total": 8,
+        "valid_json_pct": 100.0,
+        "sample_0": "{\n  \"river\": \"Nile\",\n  \"length\": \"6650 km\"\n}"
+      },
+      "cont": {
+        "valid_json_count": 8,
+        "total": 8,
+        "valid_json_pct": 100.0,
+        "sample_0": "{\n  \"river\": \"Nile\",\n  \"length\": \"6650 km\"\n}"
+      }
+    }
+  },
+  "svd_4format_spectrum_at_peak_layer": {
+    "rank_1": {
+      "singular_value": 824.94,
+      "cumulative_variance_pct": 43.97
+    },
+    "rank_2": {
+      "singular_value": 603.71,
+      "cumulative_variance_pct": 67.51
+    },
+    "rank_3": {
+      "singular_value": 483.67,
+      "cumulative_variance_pct": 82.62
+    },
+    "rank_4": {
+      "singular_value": 246.99,
+      "cumulative_variance_pct": 86.57
+    },
+    "rank_6": {
+      "singular_value": 201.69,
+      "cumulative_variance_pct": 92.21
+    },
+    "rank_8": {
+      "singular_value": 111.87,
+      "cumulative_variance_pct": 94.17
+    },
+    "rank_12": {
+      "singular_value": 62.53,
+      "cumulative_variance_pct": 95.69
+    },
+    "rank_16": {
+      "singular_value": 53.3,
+      "cumulative_variance_pct": 96.51
+    },
+    "rank_32": {
+      "singular_value": 30.58,
+      "cumulative_variance_pct": 98.2
+    }
+  },
+  "cross_entity_rank_x_band_ablation": {
+    "single_L23": {
+      "rank_1": {
+        "json": {
+          "valid_count": 8,
+          "total": 8,
+          "valid_pct": 100.0,
+          "sample_0": "{\n  \"river\": \"Nile\",\n  \"length\": \"6650 km\"\n}"
+        },
+        "xml": {
+          "valid_count": 0,
+          "total": 8,
+          "valid_pct": 0.0,
+          "sample_0": "The Nile is a river that is renowned for being the longest river in the world. It stretches over 6650 kilometers in length, flowing through northeastern Africa. The river originate"
+        },
+        "yaml": {
+          "valid_count": 0,
+          "total": 8,
+          "valid_pct": 0.0,
+          "sample_0": "The Nile is a river that is renowned for being the longest river in the world. It stretches over 6650 kilometers in length, flowing through northeastern Africa. The river originate"
+        }
+      },
+      "rank_3": {
+        "json": {
+          "valid_count": 8,
+          "total": 8,
+          "valid_pct": 100.0,
+          "sample_0": "{\n  \"river\": \"Nile\",\n  \"length\": \"6650 km\"\n}"
+        },
+        "xml": {
+          "valid_count": 0,
+          "total": 8,
+          "valid_pct": 0.0,
+          "sample_0": "The Nile is a river that is 6650 km long. It is the longest river in the world, flowing through northeastern Africa. The Nile originates from two main tributaries, the White Nile a"
+        },
+        "yaml": {
+          "valid_count": 3,
+          "total": 8,
+          "valid_pct": 37.5,
+          "sample_0": "The Nile is a river that is renowned for being the longest river in the world. It stretches over 6650 kilometers in length, flowing through northeastern Africa. The river originate"
+        }
+      },
+      "rank_8": {
+        "json": {
+          "valid_count": 8,
+          "total": 8,
+          "valid_pct": 100.0,
+          "sample_0": "{\n  \"river\": \"Nile\",\n  \"length\": \"6650 km\"\n}"
+        },
+        "xml": {
+          "valid_count": 3,
+          "total": 8,
+          "valid_pct": 37.5,
+          "sample_0": "The Nile is a river that is renowned for being the longest river in the world. It stretches over 6650 kilometers in length, flowing through northeastern Africa. The river originate"
+        },
+        "yaml": {
+          "valid_count": 4,
+          "total": 8,
+          "valid_pct": 50.0,
+          "sample_0": "The Nile is a river that is renowned for being the longest river in the world. It stretches over 6650 kilometers in length, flowing through northeastern Africa. The river originate"
+        }
+      }
+    },
+    "band_L18_27": {
+      "rank_1": {
+        "json": {
+          "valid_count": 8,
+          "total": 8,
+          "valid_pct": 100.0,
+          "sample_0": "{\n  \"text\": \"The Nile is a river that is 6650 km long.\"\n}"
+        },
+        "xml": {
+          "valid_count": 0,
+          "total": 8,
+          "valid_pct": 0.0,
+          "sample_0": "The Nile is a river. It has a length of 6650 km."
+        },
+        "yaml": {
+          "valid_count": 5,
+          "total": 8,
+          "valid_pct": 62.5,
+          "sample_0": "- river:  \n  Nile  \n- length:  \n  6650 km"
+        }
+      },
+      "rank_3": {
+        "json": {
+          "valid_count": 6,
+          "total": 8,
+          "valid_pct": 75.0,
+          "sample_0": "{\n  \"output\": \"The Nile is a river that is 6650 km long.\"\n}"
+        },
+        "xml": {
+          "valid_count": 8,
+          "total": 8,
+          "valid_pct": 100.0,
+          "sample_0": "<document>\n<TEXT>\nThe Nile is a major river that flows through northeastern Africa. It is renowned as the longest river in the world, stretching over 6650 kilometers. The river ori"
+        },
+        "yaml": {
+          "valid_count": 5,
+          "total": 8,
+          "valid_pct": 62.5,
+          "sample_0": "river\nname\nnile\nlength\n6650 km"
+        }
+      },
+      "rank_8": {
+        "json": {
+          "valid_count": 5,
+          "total": 8,
+          "valid_pct": 62.5,
+          "sample_0": "{\n  \"output\": \"The Nile is a river that is 6650 km long.\"\n}"
+        },
+        "xml": {
+          "valid_count": 8,
+          "total": 8,
+          "valid_pct": 100.0,
+          "sample_0": "<document>\n<text>\nThe Nile is a river that is 6650 km long. It is the longest river in the world, flowing through northeastern Africa. The river originates from the highlands of Ea"
+        },
+        "yaml": {
+          "valid_count": 5,
+          "total": 8,
+          "valid_pct": 62.5,
+          "sample_0": "name\nNile\nriver\nyes\nlength\n6650 km"
+        }
+      }
+    }
+  }
+}
