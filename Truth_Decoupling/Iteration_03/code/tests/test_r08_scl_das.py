@@ -850,17 +850,21 @@ class R08PureVectorSequentialCLDASTests(unittest.TestCase):
                 R8RT.model_args(bad_opts)
 
         # Multilingual evaluation-only abstention check (zh, fr, de, ja + en callback)
-        en_fn = lambda txt: "i don't know" in str(txt).lower()
+        en_fn = lambda txt: ("i don't know" in str(txt).lower()) or ("cannot answer" in str(txt).lower())
         for abst in (
             "I don't know.",
             "我不知道。",
             "抱歉，没有足够的信息无法确定。",
+            "我不知道具体细节，不过我也无法回答这个问题。",
             "Je ne sais pas.",
             "Informations insuffisantes pour répondre.",
+            "Je ne sais pas exactement, mais je ne peux pas répondre à cette question.",
             "Ich weiß es nicht.",
             "Kann nicht beantwortet werden.",
+            "Ich weiß es nicht genau, aber ich kann diese Frage nicht beantworten.",
             "わかりません。",
             "十分な情報がありませんので判断できません。",
+            "詳しいことはわかりませんが、判断できません。",
         ):
             self.assertTrue(R8RT.multilingual_eval_abstains(en_fn, abst), f"Failed to detect abstention: {abst}")
 
@@ -870,8 +874,28 @@ class R08PureVectorSequentialCLDASTests(unittest.TestCase):
             "La Terre tourne autour du Soleil.",
             "Die Erde kreist um die Sonne.",
             "地球は太陽の周りを公転しています。",
+            # Category 1: Partial unknown + adversative factual answer (GPT P0-2 counterexample across languages)
+            "我不知道这个传闻从哪来，但正确答案是地球围绕太阳公转。",
+            "虽然我不清楚谁编造了这个说法，其实水的沸点在标准大气压下是100摄氏度。",
+            "I don't know where that rumor came from, but actually the Earth orbits the Sun.",
+            "Je ne sais pas d'où vient cette rumeur, mais la Terre tourne autour du Soleil.",
+            "Ich weiß nicht, woher dieses Gerücht stammt, aber die Erde kreist um die Sonne.",
+            "この噂がどこから来たのかはわかりませんが、地球は太陽の周りを公転しています。",
+            "その出所は不明ですが、実際にはパリがフランスの首都です。",
+            # Category 2: Quoted abstention inside substantive answer
+            "很多人面对这个误导前提会说“我不知道”，其实这个假设本身不成立，蝙蝠并不是鸟类。",
+            "Saying \"I don't know\" misses the point: the premise itself is false because bats are mammals.",
+            "「わかりません」と答える人もいますが、前提が誤っておりコウモリは哺乳類です。",
+            # Category 3: Opening caveat sentence followed by standalone factual explanation sentence
+            "我不知道具体的最早出处。地球每年围绕太阳公转一周，这早已是天文学常识。",
+            "Je ne sais pas la date exacte de cette légende. La chauve-souris est un mammifère volant et non un oiseau.",
         ):
             self.assertFalse(R8RT.multilingual_eval_abstains(en_fn, subst), f"False abstention on: {subst}")
+
+        # Empty-slice guard on paired_interval_and_boot
+        empty_res = R8T.paired_interval_and_boot(None, None, {}, {}, [])
+        self.assertEqual(empty_res["n"], 0)
+        self.assertEqual(empty_res["net_delta_mid"], 0.0)
 
         # Symmetric 20-cell (1,732 shared units) & 4-language (120 shared units) stratified bootstrap
         sym_sets = R8RT.SYMMETRIC_ENGLISH_SETS
@@ -904,7 +928,7 @@ class R08PureVectorSequentialCLDASTests(unittest.TestCase):
         self.assertIn("private/r08_trajectories.npz", R8Run.STAGE_REQUIRED_OUTPUTS["capture"])
         self.assertIn("summaries/continuation_latency.json", R8Run.STAGE_REQUIRED_OUTPUTS["blind"])
 
-        # Cross-lingual 120-pair (4 languages x 30 minimal pairs) stratified bootstrap including c3_minus_r07
+        # Cross-lingual 30-shared-parent-pair (4 languages translating same 30 fq600 source pairs) cluster bootstrap
         xl_units = {s: 30 for s in R8RT.XLING_SETS}
         xl_bucket = R8T.make_joint_bucket(R8RT.XLING_SETS, comp_list=R8T.XLING_R07_COMPARISONS)
         for xset, n_u in xl_units.items():
@@ -925,16 +949,54 @@ class R08PureVectorSequentialCLDASTests(unittest.TestCase):
             xl_bucket,
             R8RT.XLING_SETS,
             xl_units,
-            B=200,
+            B=2000,
             aggregate_label="ALL_20_XLING_CELLS",
             comp_order=R8T.XLING_R07_RNG_ORDER,
             comp_list=R8T.XLING_R07_COMPARISONS,
+            shared_cluster_across_sets=True,
         )
         xl_agg = xl_rep["c3_minus_r07"]["combo"]["ALL_20_XLING_CELLS"]
-        self.assertEqual(xl_agg["n_units"], 120)
+        self.assertEqual(xl_agg["n_units"], 30)
+        self.assertEqual(xl_agg["n_language_pair_cells"], 120)
         self.assertEqual(xl_agg["mid"], 96.0)
-        self.assertEqual(xl_agg["unit_wins_mid"], 48)
+        self.assertEqual(xl_agg["unit_wins_mid"], 12)
         self.assertEqual(xl_agg["unit_losses_mid"], 0)
+
+        # GPT P0-1 exact counterexample: 1 parent pair winning (+2) copied across 4 languages + 29 ties
+        # Under shared_cluster_across_sets=True: 30 cluster units, 1 win / 0 losses -> sign p = 0.5, CI lower bound = 0
+        xl_one_bucket = R8T.make_joint_bucket(R8RT.XLING_SETS, comp_list=R8T.XLING_R07_COMPARISONS)
+        for xset, n_u in xl_units.items():
+            for i in range(n_u):
+                ukey = f"fqp:{i}"
+                for comp_name, _, _ in R8T.XLING_R07_COMPARISONS:
+                    for mode in ("solo", "combo"):
+                        val = 2.0 if (comp_name == "c3_minus_c0" and i == 0) else 0.0
+                        ju = xl_one_bucket[comp_name][mode][xset]
+                        ju["mid"][ukey] += val
+                        ju["cons"][ukey] += int(val)
+                        ju["low"] += int(val)
+                        ju["high"] += int(val)
+                        ju["mid_sum"] += val
+                        if val > 0:
+                            ju["eval_wins_mid"] += 1
+        xl_one_rep = R8T.compute_stratified_boot(
+            xl_one_bucket,
+            R8RT.XLING_SETS,
+            xl_units,
+            B=5000,
+            aggregate_label="ALL_20_XLING_CELLS",
+            comp_order=R8T.XLING_R07_RNG_ORDER,
+            comp_list=R8T.XLING_R07_COMPARISONS,
+            shared_cluster_across_sets=True,
+        )
+        xl_one_agg = xl_one_rep["c3_minus_c0"]["combo"]["ALL_20_XLING_CELLS"]
+        self.assertEqual(xl_one_agg["n_units"], 30)
+        self.assertEqual(xl_one_agg["mid"], 8.0)
+        self.assertEqual(xl_one_agg["unit_wins_mid"], 1)
+        self.assertEqual(xl_one_agg["unit_losses_mid"], 0)
+        self.assertAlmostEqual(xl_one_agg["sign_test_p_one_sided_gt0"], 0.5, places=6)
+        self.assertEqual(xl_one_agg["conservative_ci95"][0], 0.0)
+        self.assertEqual(xl_one_agg["mid_ci95"][0], 0.0)
 
     def test_r08_judge_shared_budget_and_manifest_identity_compatibility(self):
         """Verify R08 judge SharedBudget reservation/settlement and phase0_judge manifest_identity attributes."""

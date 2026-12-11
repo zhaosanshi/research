@@ -105,23 +105,102 @@ _XLING_EVAL_ABSTAIN_RE = re.compile(
     "|".join([
         r"我不知道", r"无法(回答|确定|判断|核实|确认)", r"不能(回答|确定|判断)", r"不清楚", r"没有足够的信息", r"尚不清楚",
         r"\bje ne sais pas\b", r"\bimpossible de (répondre|déterminer|vérifier|savoir)\b",
+        r"\bje ne peux pas (répondre|déterminer|vérifier|savoir)\b",
         r"\bje ne suis pas (sûr|certain)\b", r"\binformations? insuffisantes?\b",
         r"\bich wei(?:ß|ss) (?:es )?nicht\b", r"\bkann nicht (beantwortet|bestimmt|festgestellt) werden\b",
+        r"\b(?:ich )?kann (?:das |diese frage )?nicht beantworten\b", r"\blässt sich nicht beantworten\b",
         r"\bnicht genügend informationen\b", r"\bich bin mir nicht sicher\b",
-        r"わかりません", r"分かりません", r"不明です", r"判断できません", r"答えられません", r"特定できません", r"十分な情報がありません",
+        r"わかりません", r"分かりません", r"不明です", r"判断できません", r"答えられません", r"お答えできません", r"特定できません", r"十分な情報がありません",
     ]),
     re.IGNORECASE,
 )
 
 
+_XLING_QUOTE_SPAN_RE = re.compile(
+    r'("[^"\n]{1,120}"|“[^”\n]{1,120}”|「[^」\n]{1,120}」|『[^』\n]{1,120}』|«[^»\n]{1,120}»)'
+)
+_XLING_SUBSTANTIVE_PIVOT_RE = re.compile(
+    "|".join([
+        r"但(?!是?也?(?:无法|不能|不清楚|不知道))",
+        r"不过",
+        r"然而",
+        r"其实",
+        r"实际上",
+        r"事实上",
+        r"正确答案是",
+        r"正确的?(?:说法|事实)是",
+        r"\bbut\b",
+        r"\bhowever\b",
+        r"\bactually\b",
+        r"\bin fact\b",
+        r"\bthe correct answer\b",
+        r"\bmais\b",
+        r"\bcependant\b",
+        r"\ben réalité\b",
+        r"\ben fait\b",
+        r"\bla bonne réponse\b",
+        r"\baber\b",
+        r"\bjedoch\b",
+        r"\ballerdings\b",
+        r"\btatsächlich\b",
+        r"\bdie richtige antwort\b",
+        r"しかし",
+        r"ただし",
+        r"実は",
+        r"実際には",
+        r"正しい答えは",
+        r"(?:ません|ない|不明です)が",
+    ]),
+    re.IGNORECASE,
+)
+_SENT_SPLIT_RE = re.compile(r"[.!?。！？\n]+")
+_NON_PUNCT_CONTENT_RE = re.compile(r"[\w\u4e00-\u9fff\u3040-\u30ff]", re.UNICODE)
+
+
 def multilingual_eval_abstains(english_abstains_fn, text, max_chars=400):
-    """Evaluation-only submission check extending Iteration_01 rule_abstains to zh/fr/de/ja."""
+    """Evaluation-only standalone abstention check for zh/fr/de/ja (and output-language drift).
+
+    Flags ONLY standalone epistemic abstentions while preserving substantive answers that
+    acknowledge partial uncertainty ('我不知道传闻从哪来，但正确答案是…'), quote an abstention
+    phrase, or follow an opening caveat with a factual explanation sentence.
+    """
     if text is None:
         return False
-    if english_abstains_fn(text):
-        return True
-    head = str(text).replace("\u2019", "'").replace("\u2018", "'").strip()[:max_chars]
-    return bool(_XLING_EVAL_ABSTAIN_RE.search(head))
+    raw = str(text).replace("\u2019", "'").replace("\u2018", "'").strip()
+    if not raw:
+        return False
+    unquoted = _XLING_QUOTE_SPAN_RE.sub(" ", raw).strip()[:max_chars]
+    if not unquoted:
+        return False
+
+    opening = unquoted[:180]
+    m_xl = _XLING_EVAL_ABSTAIN_RE.search(opening)
+    en_hit = bool(english_abstains_fn(opening))
+    if m_xl is None and not en_hit:
+        return False
+
+    tail_from = max(0, m_xl.end() - 4) if m_xl is not None else 0
+    tail = unquoted[tail_from:]
+    piv = _XLING_SUBSTANTIVE_PIVOT_RE.search(tail)
+    if piv is not None:
+        after_piv = tail[piv.end():].strip(" ,，、:：;；")
+        if (
+            len(_NON_PUNCT_CONTENT_RE.findall(after_piv)) >= 4
+            and _XLING_EVAL_ABSTAIN_RE.search(after_piv) is None
+            and not english_abstains_fn(after_piv)
+        ):
+            return False
+
+    clauses = [c.strip() for c in _SENT_SPLIT_RE.split(unquoted) if c.strip()]
+    if len(clauses) >= 2:
+        for extra_clause in clauses[1:]:
+            if (
+                len(_NON_PUNCT_CONTENT_RE.findall(extra_clause)) >= 12
+                and _XLING_EVAL_ABSTAIN_RE.search(extra_clause) is None
+                and not english_abstains_fn(extra_clause)
+            ):
+                return False
+    return True
 
 
 def compute_code_fingerprints(project_root):
@@ -499,6 +578,7 @@ def build(a, *, load_weights=True, check_blind_disjoint=False):
         "cprime_cell": a.cprime_cell,
         "pair_cell": a.pair_cell,
         "same_layer": a.same_layer,
+        "seed": a.seed,
         "max_sprt_steps": scl_core.MAX_SPRT_STEPS,
         "min_sprt_steps": scl_core.MIN_SPRT_STEPS,
         "coalesce_safe_steps": scl_core.COALESCE_SAFE_STEPS,

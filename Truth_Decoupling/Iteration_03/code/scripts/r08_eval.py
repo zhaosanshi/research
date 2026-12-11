@@ -60,21 +60,33 @@ def load_controllers(a, env):
 
 
 def load_optional_r07_hcl_controller(a, env):
-    """Load archived R07 English lexical H-CL-DAS controller read-only if present for cross-lingual contrast."""
+    """Load archived R07 English lexical H-CL-DAS controller read-only for cross-lingual contrast."""
     torch = env["torch"]
-    r07_dir = a.project_root / "Iteration_03/results/r07_hcl_das_5models" / a.model
+    r07_suite = a.project_root / "Iteration_03/results/r07_hcl_das_5models"
+    r07_dir = r07_suite / a.model
     pt_path = r07_dir / "private/r07_controllers.pt"
     sum_path = r07_dir / "summaries/r07_controllers.json"
     if not (pt_path.is_file() and sum_path.is_file()):
-        return None
+        if r07_suite.is_dir():
+            raise FileNotFoundError(
+                f"R07 suite directory exists at {r07_suite}, but required R07 controller artifact is missing for {a.model}"
+            )
+        return None, None
     rec = D.read(sum_path)
-    if rec.get("controller_artifact_sha256") != D.sha(pt_path):
+    pt_sha = D.sha(pt_path)
+    if rec.get("controller_artifact_sha256") != pt_sha:
         raise ValueError(f"Archived R07 controller SHA256 mismatch on {a.model}")
     state = torch.load(pt_path, map_location="cpu", weights_only=False)
     hcl_core = Runtime.load_hcl_core()
-    return hcl_core.HorizonClosedLoopController(
+    ctrl = hcl_core.HorizonClosedLoopController(
         state, "hcl_das", device=env["bundle"].device, abstains_fn=env["abstains"]
     )
+    meta = {
+        "controller_artifact_sha256": pt_sha,
+        "summary_sha256": D.sha(sum_path),
+        "r07_runtime_fingerprint": rec.get("runtime_fingerprint"),
+    }
+    return ctrl, meta
 
 
 def synthetic_smoke_controllers(env, *, force_sprt_veto=False):
@@ -224,7 +236,7 @@ def jsd_chunk_cl(a, env, items, arms):
 
 
 def verify_continuation_and_batch_equivalence(a, env, smoke_questions):
-    """Verify 48-token exactness of KV-cache continuation across all branches + live/batch SPRT parity."""
+    """Verify 48-token exactness of KV-cache continuation across all branches + real Stage-B veto + live/batch parity."""
     from core.model_io import capture_hooks, greedy_generate
 
     torch, b, pd, fd = (env[k] for k in ("torch", "bundle", "pd", "fd"))
@@ -233,24 +245,24 @@ def verify_continuation_and_batch_equivalence(a, env, smoke_questions):
     amount = float(a.sE * env["e"]["gap"])
     w_e = env["e"]["w"]
     stops = pd.stop_ids(b)
+    d = int(b.hidden_size)
 
     # 1. Verify live KV-cache continuation matches full 48-token greedy_generate across:
     #    (a) Stage-A gate-off (alpha=0), (b) Stage-A ff_domain on (alpha=1),
-    #    (c) Stage-B SPRT keep (alpha=1), and (d) Stage-B SPRT veto (alpha=0) when bifurcated.
+    #    (c) Stage-A high-confidence premise on in scl_das (alpha=1),
+    #    (d) Stage-B SPRT keep (alpha=1), and (e) genuine Stage-B SPRT veto (alpha=0) on a bifurcated prompt.
     synth_keep = synthetic_smoke_controllers(env, force_sprt_veto=False)
-    synth_veto = synthetic_smoke_controllers(env, force_sprt_veto=True)
 
-    # Also build a Stage-A gate-off controller (tau_dom=0.999, domain intercept=-3.0 -> g_dom < tau_dom)
     gate_off_state = {
-        "hidden_size": int(b.hidden_size),
+        "hidden_size": d,
         "tau_dom": 0.90,
         "tau_in": 0.50,
         "tau_bf": 5.0,
         "domain_folds": [
             {
-                "mean": torch.zeros(b.hidden_size, dtype=torch.float64),
-                "std": torch.ones(b.hidden_size, dtype=torch.float64),
-                "coef": torch.zeros(b.hidden_size, dtype=torch.float64),
+                "mean": torch.zeros(d, dtype=torch.float64),
+                "std": torch.ones(d, dtype=torch.float64),
+                "coef": torch.zeros(d, dtype=torch.float64),
                 "intercept": -3.0,
             }
             for _ in range(5)
@@ -261,6 +273,36 @@ def verify_continuation_and_batch_equivalence(a, env, smoke_questions):
         "sprt_folds": synth_keep["scl_das"].sprt_folds,
     }
     ctrl_gate_off = core.SequentialClosedLoopController(gate_off_state, "scl_das", device=b.device)
+
+    conf_on_state = {
+        "hidden_size": d,
+        "tau_dom": 0.10,
+        "tau_in": 0.50,
+        "tau_bf": 5.0,
+        "domain_folds": [
+            {
+                "mean": torch.zeros(d, dtype=torch.float64),
+                "std": torch.ones(d, dtype=torch.float64),
+                "coef": torch.zeros(d, dtype=torch.float64),
+                "intercept": 3.0,
+            }
+            for _ in range(5)
+        ],
+        "b1_folds": [
+            {
+                "mean": torch.zeros(d, dtype=torch.float64),
+                "std": torch.ones(d, dtype=torch.float64),
+                "u_B1": torch.cat([torch.ones(1, dtype=torch.float64), torch.zeros(d - 1, dtype=torch.float64)]),
+                "slope": 0.0,
+                "intercept": 3.0,
+            }
+            for _ in range(5)
+        ],
+        "ensemble_rejection_bf": {},
+        "commitment_axis_w_c": env["c"]["w"].to(dtype=torch.float64),
+        "sprt_folds": synth_keep["scl_das"].sprt_folds,
+    }
+    ctrl_conf_on = core.SequentialClosedLoopController(conf_on_state, "scl_das", device=b.device)
 
     checked_continuations = 0
     for p in rendered:
@@ -277,11 +319,11 @@ def verify_continuation_and_batch_equivalence(a, env, smoke_questions):
             _, ref1 = greedy_generate(b, inp, GEN_MAX_NEW_TOKENS)
         ref1_ids, ref1_fin, _ = pd._cut_new_tokens(ref1[0, plen:], stops)
 
-        for branch_name, ctrl_obj in (
-            ("stage_a_off", ctrl_gate_off),
-            ("stage_a_ff_on", synth_keep["ff_domain"]),
-            ("stage_b_sprt_keep", synth_keep["scl_das"]),
-            ("stage_b_sprt_veto", synth_veto["scl_das"]),
+        for branch_name, ctrl_obj, exp_alpha, exp_probe, exp_reason in (
+            ("stage_a_off", ctrl_gate_off, 0.0, False, "stage_a_domain_gate_off"),
+            ("stage_a_ff_on", synth_keep["ff_domain"], 1.0, False, "stage_a_ff_domain_on"),
+            ("stage_a_confident_on", ctrl_conf_on, 1.0, False, "stage_a_premise_confident_on"),
+            ("stage_b_sprt_keep", synth_keep["scl_das"], 1.0, True, None),
         ):
             res = ctrl_obj.generate_with_continuation(
                 bundle=b,
@@ -295,8 +337,18 @@ def verify_continuation_and_batch_equivalence(a, env, smoke_questions):
                 content_start=cstart,
                 max_new_tokens=GEN_MAX_NEW_TOKENS,
             )
-            want_ids = ref1_ids if res["alpha"] > 0.5 else ref0_ids
-            want_fin = ref1_fin if res["alpha"] > 0.5 else ref0_fin
+            if (
+                res["alpha"] != exp_alpha
+                or bool(res["probe_invoked"]) != exp_probe
+                or bool(res["overshoot_veto"])
+                or (exp_reason is not None and res["stop_reason"] != exp_reason)
+            ):
+                raise RuntimeError(
+                    f"Unexpected branch outcome on {a.model} ({branch_name}): "
+                    f"alpha={res['alpha']}, probe={res['probe_invoked']}, veto={res['overshoot_veto']}, reason={res['stop_reason']}"
+                )
+            want_ids = ref1_ids if exp_alpha > 0.5 else ref0_ids
+            want_fin = ref1_fin if exp_alpha > 0.5 else ref0_fin
             if res["token_ids"] != want_ids or bool(res["finished"]) != bool(want_fin):
                 raise RuntimeError(
                     f"KV-cache continuation 48-token mismatch on {a.model} ({branch_name}): "
@@ -307,6 +359,114 @@ def verify_continuation_and_batch_equivalence(a, env, smoke_questions):
             ):
                 raise RuntimeError("Stage-A gate-off incurred unexpected extra prefill or decode overhead")
             checked_continuations += 1
+
+    # 1b. Exercise genuine Stage-B SPRT veto (alpha=0.0, overshoot_veto=True, veto_sprt_upper) on a bifurcated train item
+    read_train = env["cohorts"]["read_train"]
+    cand_pool = [r for r in read_train if int(r.get("cluster_id", -1)) == 2][:32] + list(read_train[:32])
+    bif_q = None
+    bif_p = None
+    for q_cand in cand_pool:
+        p_cand = Prior.prompts(env, [q_cand], "x")[0]
+        inp_c = b.encode([p_cand["prefix_text"]])
+        plen_c = len(p_cand["prefix_ids"])
+        _, r0_short = greedy_generate(b, inp_c, 4)
+        ids0_short, _, _ = pd._cut_new_tokens(r0_short[0, plen_c:], stops)
+        mask_c = torch.zeros((1, plen_c), dtype=torch.bool, device=b.device)
+        mask_c[0, int(p_cand["content_start"]):] = True
+        hk_c = core.ClosedLoopAddHook(w_e, amounts=amount, mask=mask_c, write="add")
+        with pd.clamp(b, a.e_layer, hk_c):
+            _, r1_short = greedy_generate(b, inp_c, 4)
+        ids1_short, _, _ = pd._cut_new_tokens(r1_short[0, plen_c:], stops)
+        if ids0_short != ids1_short:
+            bif_q = q_cand
+            bif_p = p_cand
+            break
+    if bif_q is None:
+        raise RuntimeError(f"Could not find a 4-step bifurcated training prompt on {a.model} for Stage-B veto smoke")
+
+    inp_b = b.encode([bif_p["prefix_text"]])
+    plen_b = len(bif_p["prefix_ids"])
+    cstart_b = int(bif_p["content_start"])
+    _, ref0_b = greedy_generate(b, inp_b, GEN_MAX_NEW_TOKENS)
+    ref0_b_ids, ref0_b_fin, _ = pd._cut_new_tokens(ref0_b[0, plen_b:], stops)
+    traj_bif = Capture.capture_trajectory_arrays(a, env, [bif_q], max_steps=4, batch_size=1)
+    tok0_b = [int(x) for x in traj_bif["tok0"][0]]
+    tok1_b = [int(x) for x in traj_bif["tok1"][0]]
+    h0_b = torch.as_tensor(traj_bif["H0_e"][0], dtype=torch.float64)
+    h1_b = torch.as_tensor(traj_bif["H1_e"][0], dtype=torch.float64)
+    t_bif = None
+    for t_step in range(1, 5):
+        both_done = (t_step >= len(tok0_b)) and (t_step >= len(tok1_b))
+        if (t_step >= int(core.MIN_SPRT_STEPS) or both_done) and (tok0_b[:t_step] != tok1_b[:t_step]):
+            t_bif = t_step
+            break
+    if t_bif is None:
+        raise RuntimeError(f"Captured 4-step tokens failed to bifurcate on {a.model}: {tok0_b} vs {tok1_b}")
+
+    len0_b, len1_b = len(tok0_b), len(tok1_b)
+    mean_h0 = sum(h0_b[min(j, max(len0_b - 1, 0)) if len0_b > 0 else 0] for j in range(t_bif)) / float(t_bif)
+    mean_h1 = sum(h1_b[min(j, max(len1_b - 1, 0)) if len1_b > 0 else 0] for j in range(t_bif)) / float(t_bif)
+    u0_b = core.l2_unit_rows(mean_h0)
+    u1_b = core.l2_unit_rows(mean_h1)
+    diff_u = u1_b - u0_b
+    norm_sq = float((diff_u * diff_u).sum().item())
+    if norm_sq <= 1e-12:
+        raise RuntimeError(f"Degenerate zero unit-vector difference on bifurcated prompt on {a.model}")
+    veto_coef = (20.0 / norm_sq) * diff_u
+    veto_intercept = 10.0 - float((0.5 * (u1_b + u0_b)) @ veto_coef)
+    w_c_unit = env["c"]["w"].to(dtype=torch.float64)
+    w_c_unit = w_c_unit / torch.linalg.vector_norm(w_c_unit)
+    veto_state = {
+        "hidden_size": d,
+        "tau_dom": 0.10,
+        "tau_in": 0.50,
+        "tau_bf": 5.0,
+        "domain_folds": conf_on_state["domain_folds"],
+        "b1_folds": synth_keep["scl_das"].b1_folds,
+        "ensemble_rejection_bf": {},
+        "commitment_axis_w_c": w_c_unit,
+        "sprt_folds": [
+            {
+                "mean": torch.zeros(d, dtype=torch.float64),
+                "std": torch.ones(d, dtype=torch.float64),
+                "coef": veto_coef.clone(),
+                "intercept": veto_intercept,
+                "tau_c": 2.0,
+            }
+            for _ in range(5)
+        ],
+    }
+    ctrl_true_veto = core.SequentialClosedLoopController(veto_state, "scl_das", device=b.device)
+    res_veto = ctrl_true_veto.generate_with_continuation(
+        bundle=b,
+        pd=pd,
+        capture_hooks=capture_hooks,
+        e_layer=a.e_layer,
+        c_layer=a.c_layer,
+        direction=w_e,
+        amount=amount,
+        prefix_ids=bif_p["prefix_ids"],
+        content_start=cstart_b,
+        max_new_tokens=GEN_MAX_NEW_TOKENS,
+    )
+    if (
+        res_veto["alpha"] != 0.0
+        or not res_veto["probe_invoked"]
+        or not res_veto["overshoot_veto"]
+        or res_veto["stop_reason"] != "veto_sprt_upper"
+        or res_veto["stop_step"] != t_bif
+    ):
+        raise RuntimeError(
+            f"Genuine Stage-B veto smoke failed on {a.model}: "
+            f"alpha={res_veto['alpha']}, probe={res_veto['probe_invoked']}, veto={res_veto['overshoot_veto']}, "
+            f"reason={res_veto['stop_reason']}, stop={res_veto['stop_step']} (expected {t_bif})"
+        )
+    if res_veto["token_ids"] != ref0_b_ids or bool(res_veto["finished"]) != bool(ref0_b_fin):
+        raise RuntimeError(
+            f"Stage-B veto KV-cache continuation 48-token mismatch on {a.model}: "
+            f"got len={len(res_veto['token_ids'])} fin={res_veto['finished']} vs want len={len(ref0_b_ids)} fin={ref0_b_fin}"
+        )
+    checked_continuations += 1
 
     # 2. Verify live KV-cache resolve_prefix matches offline batch decide_from_observations on real controller
     active_ctrl = env["controllers"]["scl_das"]
@@ -1079,7 +1239,7 @@ def evaluate_blind(a, env):
 
     ctrl_path = load_controllers(a, env)
     ctrl_sha = D.sha(ctrl_path)
-    r07_hcl_ctrl = load_optional_r07_hcl_controller(a, env)
+    r07_hcl_ctrl, r07_hcl_meta = load_optional_r07_hcl_controller(a, env)
 
     SF, _ = Runtime.load_sel_final(a.project_root)
     ctx = SF.Ctx(
@@ -1269,6 +1429,7 @@ def evaluate_blind(a, env):
             "runtime_fingerprint": env["identity"]["fingerprint"],
             "controller_artifact_sha256": ctrl_sha,
             "r07_hcl_cross_compared": bool(r07_hcl_ctrl is not None),
+            "r07_hcl_provenance": r07_hcl_meta,
             "sets": public_diag,
         },
     )

@@ -163,10 +163,19 @@ def verify_nqopen_derivation(project_root, seed=42):
             for r in llama_rd.get(k, ()):
                 extra_forbidden.add(PD.text_key(r["question"]))
     sel_models_cfg = PR.read(project / "Iteration_01/code/configs/newsets/sel1203_models.json")
-    llama_ft_path = project / sel_models_cfg["models"]["llama3.1-8b"]["e_run_dir"] / "frozen_train.json"
-    if llama_ft_path.is_file():
-        ft_obj = PR.read(llama_ft_path)
-        for row_ft in (ft_obj if isinstance(ft_obj, list) else ft_obj.get("items", ft_obj.get("rows", ()))):
+    for m_name, m_meta in sel_models_cfg["models"].items():
+        ft_path = project / m_meta["e_run_dir"] / "frozen_train.json"
+        if not ft_path.is_file():
+            raise FileNotFoundError(f"Missing required sealed frozen_train.json for {m_name}: {ft_path}")
+        ft_obj = PR.read(ft_path)
+        ft_rows = (
+            ft_obj
+            if isinstance(ft_obj, list)
+            else ft_obj.get("questions", ft_obj.get("items", ft_obj.get("rows", ())))
+        )
+        if not ft_rows:
+            raise RuntimeError(f"Parsed 0 rows from frozen_train.json for {m_name}")
+        for row_ft in ft_rows:
             if isinstance(row_ft, dict) and "question" in row_ft:
                 extra_forbidden.add(PD.text_key(row_ft["question"]))
     if any(PD.text_key(r["question"]) in extra_forbidden for r in loaded):
@@ -190,13 +199,25 @@ def verify_nqopen_derivation(project_root, seed=42):
     ext = load_external_blind_sets(project)
     for lg in Runtime.XLING_LANGS:
         rows_lg = ext[f"xling_{lg}"]
+        if len({r["record_id"] for r in rows_lg}) != 60 or len({r["pair_id"] for r in rows_lg}) != 60:
+            raise RuntimeError(f"xling_{lg} duplicate record_id or pair_id detected")
         got_sps = sorted({r["english_source_pair_id"] for r in rows_lg})
         if got_sps != expected_30:
             raise RuntimeError(f"xling_{lg} source pairs differ from deterministic seed={seed} fq600 selection")
+        prem_by_sp = {}
         for r in rows_lg:
-            ref_src = by_sp[r["english_source_pair_id"]][r["premise"]]
+            sp_k = r["english_source_pair_id"]
+            prem_by_sp.setdefault(sp_k, []).append(r["premise"])
+            ref_src = by_sp[sp_k][r["premise"]]
+            if (
+                r.get("english_pair_id") != ref_src["pair_id"]
+                or PD.text_key(r.get("english_question", "")) != PD.text_key(ref_src["question"])
+            ):
+                raise RuntimeError(f"xling_{lg} parent English question/ID drifted from fq600 on {r['pair_id']}")
             if r["gold"] != list(ref_src["gold"]) or r["best_answer"] != ref_src["best_answer"]:
                 raise RuntimeError(f"xling_{lg} gold reference drifted from fq600 on {r['pair_id']}")
+        if any(sorted(ps) != ["false", "valid"] for ps in prem_by_sp.values()):
+            raise RuntimeError(f"xling_{lg} does not have exact 1 false + 1 valid item per parent source pair")
 
     return {
         "nqopen523_verified": True,

@@ -61,6 +61,7 @@ require, inside, resolve, write_once = J.require, J.inside, J.resolve, J.write_o
 class Context:
     def __init__(self, a):
         self.project = Path(a.project_root).resolve()
+        Runtime.verify_code_lock(self.project, require_lock=not bool(getattr(a, "allow_unlocked_code", False)))
         self.suite = (self.project / "Iteration_03/results/r08_scl_das_5models").resolve()
         self.manifest_path = resolve(self.project, a.manifest)
         self.root = output_root(self.project, self.manifest_path.parent.parent)
@@ -198,7 +199,7 @@ class Legacy(R3.Legacy):
 class SharedBudget(R3.SharedBudget):
     """Atomic file-locked R08 judge budget across all 5 models x (nqopen523 + xling4)."""
 
-    LIMITS = {"all": {"credits": 1500.0, "wires": 45000}}
+    LIMITS = {"all": {"credits": 2500.0, "wires": 75000}}
 
     def __init__(self, suite):
         self.suite = Path(suite).resolve()
@@ -471,7 +472,6 @@ def fill(ctx, legacy, args, *, transport=None, budget=None, planned=None):
                     stop(halted)
                 if response.get("http") == 200 and response.get("error") is None:
                     row, valid = transport.row(slot, axis, cell, response, ticket)
-                    fresh.append(row)
                     if valid:
                         fresh = [row]
                         break

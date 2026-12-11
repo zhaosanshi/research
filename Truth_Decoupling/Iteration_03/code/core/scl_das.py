@@ -410,6 +410,7 @@ class SequentialClosedLoopController:
         h0_prefill_e = st0[("resid", e_layer)].to(bundle.device)
         pkv0 = out0.past_key_values
         next_tok0 = int(out0.logits[0, -1, :].argmax(dim=-1).item())
+        del out0
 
         def _finish_continuation(pkv_win, attn_win, gen_win, next_tok_win, fin_win):
             nonlocal decode_forwards
@@ -587,6 +588,7 @@ class SequentialClosedLoopController:
 
         pkv1 = out1.past_key_values
         next_tok1 = int(out1.logits[0, -1, :].argmax(dim=-1).item())
+        del out1
 
         if self.mode == "cl_das":
             bf = self.bf_table_k1.get(next_tok1, 0.0)
@@ -669,6 +671,7 @@ class SequentialClosedLoopController:
                 pkv0 = o0.past_key_values
                 last_h0_e = s0_step[("resid", e_layer)][0].to(dtype=torch.float64, device=self.w_c.device)
                 next_tok0 = int(o0.logits[0, -1, :].argmax(dim=-1).item())
+                del o0
                 if next_tok0 in stop_set:
                     fin0 = True
 
@@ -693,6 +696,7 @@ class SequentialClosedLoopController:
                 last_h1_e = s1_step[("resid", e_layer)][0].to(dtype=torch.float64, device=self.w_c.device)
                 last_h1_c = s1_step[("resid", c_layer)][0].to(dtype=torch.float64, device=self.w_c.device)
                 next_tok1 = int(o1.logits[0, -1, :].argmax(dim=-1).item())
+                del o1
                 if next_tok1 in stop_set:
                     fin1 = True
 

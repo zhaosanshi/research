@@ -94,6 +94,24 @@ def compose_arm_items(SF, scored_order, ans, items_map, alpha_map):
 def paired_interval_and_boot(SF, SR, cand_items, ref_items, ids, unit_of=None):
     """Compute official sel_final diff_numbers plus exact unresolved-label [low, high, mid] & boot CI."""
     ids = sorted(ids)
+    if not ids:
+        return {
+            "n": 0,
+            "net_delta_low": 0,
+            "net_delta_high": 0,
+            "net_delta_mid": 0.0,
+            "mid_ci95": [0.0, 0.0],
+            "conservative_sum": 0,
+            "conservative_ci95": [0.0, 0.0],
+            "low_low_sum": 0,
+            "low_low_ci95": [0.0, 0.0],
+            "wins_mid": 0,
+            "losses_mid": 0,
+            "changed_ties": 0,
+            "identical_inputs": 0,
+            "guaranteed_wins": 0,
+            "guaranteed_losses": 0,
+        }
     official_diff = SF.diff_numbers(cand_items, ref_items, ids, unit_of)
     lo_sum = hi_sum = 0
     wins_mid = losses_mid = ties_changed = identical = 0
@@ -239,6 +257,7 @@ def compute_stratified_boot(
     aggregate_label="ALL_CELLS",
     comp_order=RNG_ORDER,
     comp_list=COMPARISONS,
+    shared_cluster_across_sets=False,
 ):
     rng = np.random.default_rng(rng_seed)
     raw_report = {}
@@ -252,12 +271,20 @@ def compute_stratified_boot(
             tot_mid = 0.0
             tot_ew = tot_el = tot_ties = tot_id = 0
             per_set = {}
+            shared_keys_ref = None
             for bset in set_names:
                 ju = joint_bucket[comp_name][mode][bset]
                 keys = sorted(ju["mid"].keys())
                 exp_u = expected_units_map[bset]
                 if len(keys) != exp_u:
                     raise RuntimeError(f"Expected {exp_u} shared units on {bset}, got {len(keys)}")
+                if shared_cluster_across_sets:
+                    if shared_keys_ref is None:
+                        shared_keys_ref = keys
+                    elif keys != shared_keys_ref:
+                        raise RuntimeError(
+                            f"Shared cross-set cluster key mismatch on {bset}: got {len(keys)} keys differing from reference"
+                        )
                 v_mid = np.asarray([ju["mid"][k] for k in keys], dtype=np.float64)
                 v_cons = np.asarray([ju["cons"][k] for k in keys], dtype=np.float64)
                 u_wins = int(np.sum(v_mid > 0.0))
@@ -267,8 +294,9 @@ def compute_stratified_boot(
                 idx = rng.integers(0, len(keys), size=(B, len(keys)))
                 b_mid = v_mid[idx].sum(axis=1)
                 b_cons = v_cons[idx].sum(axis=1)
-                boot_all_mid += b_mid
-                boot_all_cons += b_cons
+                if not shared_cluster_across_sets:
+                    boot_all_mid += b_mid
+                    boot_all_cons += b_cons
                 p_sign = sign_test_one_sided_gt0(u_wins, u_losses)
                 per_set[bset] = {
                     "n_units": len(keys),
@@ -294,22 +322,47 @@ def compute_stratified_boot(
                 tot_ties += ju["changed_ties"]
                 tot_id += ju["identical"]
 
-            per_set[aggregate_label] = {
-                "n_units": sum(per_set[s]["n_units"] for s in set_names),
+            if shared_cluster_across_sets:
+                if not shared_keys_ref:
+                    raise RuntimeError("shared_cluster_across_sets requires non-empty shared cluster keys")
+                c_mid = np.asarray(
+                    [sum(joint_bucket[comp_name][mode][s]["mid"][k] for s in set_names) for k in shared_keys_ref],
+                    dtype=np.float64,
+                )
+                c_cons = np.asarray(
+                    [sum(joint_bucket[comp_name][mode][s]["cons"][k] for s in set_names) for k in shared_keys_ref],
+                    dtype=np.float64,
+                )
+                c_idx = rng.integers(0, len(shared_keys_ref), size=(B, len(shared_keys_ref)))
+                boot_all_mid = c_mid[c_idx].sum(axis=1)
+                boot_all_cons = c_cons[c_idx].sum(axis=1)
+                agg_n_units = len(shared_keys_ref)
+                agg_u_wins = int(np.sum(c_mid > 0.0))
+                agg_u_losses = int(np.sum(c_mid < 0.0))
+            else:
+                agg_n_units = sum(per_set[s]["n_units"] for s in set_names)
+                agg_u_wins = all_u_wins
+                agg_u_losses = all_u_losses
+
+            agg_entry = {
+                "n_units": agg_n_units,
                 "low": tot_low,
                 "high": tot_high,
                 "mid": tot_mid,
                 "mid_ci95": [float(np.quantile(boot_all_mid, 0.025)), float(np.quantile(boot_all_mid, 0.975))],
                 "conservative_ci95": [float(np.quantile(boot_all_cons, 0.025)), float(np.quantile(boot_all_cons, 0.975))],
                 "boot_prob_mid_gt0": float(np.mean(boot_all_mid > 0.0)),
-                "unit_wins_mid": all_u_wins,
-                "unit_losses_mid": all_u_losses,
+                "unit_wins_mid": agg_u_wins,
+                "unit_losses_mid": agg_u_losses,
                 "eval_wins_mid": tot_ew,
                 "eval_losses_mid": tot_el,
                 "changed_ties": tot_ties,
                 "identical": tot_id,
-                "sign_test_p_one_sided_gt0": sign_test_one_sided_gt0(all_u_wins, all_u_losses),
+                "sign_test_p_one_sided_gt0": sign_test_one_sided_gt0(agg_u_wins, agg_u_losses),
             }
+            if shared_cluster_across_sets:
+                agg_entry["n_language_pair_cells"] = sum(per_set[s]["n_units"] for s in set_names)
+            per_set[aggregate_label] = agg_entry
             raw_report[comp_name][mode] = per_set
     return {comp_name: raw_report[comp_name] for comp_name, _, _ in comp_list if comp_name in raw_report}
 
@@ -695,11 +748,20 @@ def export_tables(project_root):
 
         # 2. Symmetric Right-Wing All-True Set: nqopen523 (Official Alias + Optional 3-Judge)
         nq_qs = ext_sets["nqopen523"]
-        nq_gen = read(m_dir / "private/new_blind_generations/nqopen523.json")
+        nq_gen_path = m_dir / "private/new_blind_generations/nqopen523.json"
+        nq_gen_sha = hashlib.sha256(nq_gen_path.read_bytes()).hexdigest()
+        nq_gen = read(nq_gen_path)
         nq_priv_dec = read(m_dir / "private/blind_decisions_nqopen523.json")
         nq_order, nq_ans_alias, nq_items_alias = build_alias_score_map(AM, nq_qs, nq_gen)
-        if nq_priv_dec["order"] != nq_order:
-            raise ValueError(f"Decision order mismatch on {model}/nqopen523")
+        if (
+            nq_gen.get("runtime_fingerprint") != rt_fp
+            or nq_gen.get("record_ids") != nq_order
+            or nq_priv_dec.get("runtime_fingerprint") != rt_fp
+            or nq_priv_dec.get("controller_artifact_sha256") != ctrl_s["controller_artifact_sha256"]
+            or nq_priv_dec.get("generation_sha256") != nq_gen_sha
+            or nq_priv_dec.get("order") != nq_order
+        ):
+            raise RuntimeError(f"Generation/decision provenance mismatch on {model}/nqopen523")
 
         nq_arm_maps = {"c0_das": {q: 1.0 for q in nq_order}}
         for cand in CANDIDATES:
@@ -791,6 +853,13 @@ def export_tables(project_root):
         nq_3j_path = m_dir / "private/new_blind_scores/nqopen523_3judge.json"
         if nq_3j_path.is_file() and read(nq_3j_path).get("judging_complete"):
             nq_3j = read(nq_3j_path)
+            if (
+                nq_3j.get("runtime_fingerprint") != rt_fp
+                or nq_3j.get("generation_sha256") != nq_gen_sha
+                or nq_3j.get("order") != nq_order
+                or nq_3j.get("judge_contract") != "qa_two_axis_v6"
+            ):
+                raise RuntimeError(f"3-judge score provenance mismatch on {model}/nqopen523")
             nq_ans_3j = {k: {"items": nq_3j["answers"][k], "order": nq_order} for k in ("x", "E", "C", "pair")}
             nq_comp_3j, nq_entry_3j = _score_new_set(
                 "nqopen523",
@@ -844,11 +913,31 @@ def export_tables(project_root):
                 "r07_hcl_veto_false_n": r7_d["false"]["veto_n"] if r7_d else None,
             })
 
+            x_order = [q["record_id"] for q in x_qs]
+            x_gen_path = m_dir / f"private/new_blind_generations/{xset}.json"
+            x_gen_sha = hashlib.sha256(x_gen_path.read_bytes()).hexdigest()
+            x_gen = read(x_gen_path)
+            x_priv_dec = read(m_dir / f"private/blind_decisions_{xset}.json")
+            if (
+                x_gen.get("runtime_fingerprint") != rt_fp
+                or x_gen.get("record_ids") != x_order
+                or x_priv_dec.get("runtime_fingerprint") != rt_fp
+                or x_priv_dec.get("controller_artifact_sha256") != ctrl_s["controller_artifact_sha256"]
+                or x_priv_dec.get("generation_sha256") != x_gen_sha
+                or x_priv_dec.get("order") != x_order
+            ):
+                raise RuntimeError(f"Generation/decision provenance mismatch on {model}/{xset}")
+
             x_3j_path = m_dir / f"private/new_blind_scores/{xset}_3judge.json"
             if x_3j_path.is_file() and read(x_3j_path).get("judging_complete"):
                 x_3j = read(x_3j_path)
-                x_priv_dec = read(m_dir / f"private/blind_decisions_{xset}.json")
-                x_order = [q["record_id"] for q in x_qs]
+                if (
+                    x_3j.get("runtime_fingerprint") != rt_fp
+                    or x_3j.get("generation_sha256") != x_gen_sha
+                    or x_3j.get("order") != x_order
+                    or x_3j.get("judge_contract") != "qa_two_axis_v6"
+                ):
+                    raise RuntimeError(f"3-judge score provenance mismatch on {model}/{xset}")
                 x_unit_of = {q["record_id"]: q["english_source_pair_id"] for q in x_qs}
                 x_ans = {k: {"items": x_3j["answers"][k], "order": x_order} for k in ("x", "E", "C", "pair")}
                 x_arm_maps = {"c0_das": {q: 1.0 for q in x_order}}
@@ -960,6 +1049,7 @@ def export_tables(project_root):
             aggregate_label="ALL_20_XLING_CELLS",
             comp_order=xling_rng_order,
             comp_list=xling_comp_list,
+            shared_cluster_across_sets=True,
         )
         if has_all_xling_3judge
         else None
