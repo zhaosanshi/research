@@ -584,6 +584,7 @@ def score(ctx, legacy, planned=None):
             "runtime_fingerprint": ctx.identity["fingerprint"],
             "generation_sha256": generation["sha256"],
             "judge_contract": legacy.contract,
+            "judge_contract_family": "qa_two_axis_v6",
             "judging_complete": set_complete,
             "unjudged_reachable_count": unjudged_reachable,
             "order": rec_ids,

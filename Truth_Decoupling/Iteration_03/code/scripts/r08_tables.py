@@ -389,6 +389,26 @@ def build_alias_score_map(AM, questions, gen_bundle):
     return order, ans_struct, items_map
 
 
+def verify_new_blind_3judge_provenance(
+    score_payload, *, model, set_name, rt_fp, gen_sha, order, required_contract
+):
+    """Verify full frozen 3-judge contract & lineage on completed new-set score receipts."""
+    if not isinstance(required_contract, str) or not required_contract.startswith("qa_two_axis_v6 "):
+        raise ValueError(f"Invalid required frozen judge contract: {required_contract!r}")
+    if (
+        score_payload.get("protocol") != "iteration03.r08.new_blind_3judge_scores.v1"
+        or score_payload.get("model") != model
+        or score_payload.get("set") != set_name
+        or not bool(score_payload.get("judging_complete"))
+        or int(score_payload.get("unjudged_reachable_count", -1)) != 0
+        or score_payload.get("runtime_fingerprint") != rt_fp
+        or score_payload.get("generation_sha256") != gen_sha
+        or score_payload.get("order") != order
+        or score_payload.get("judge_contract") != required_contract
+    ):
+        raise RuntimeError(f"3-judge score provenance mismatch on {model}/{set_name}")
+
+
 def export_tables(project_root):
     os.environ["SEL_NO_PAY"] = "1"
     project = Path(project_root).resolve()
@@ -410,6 +430,7 @@ def export_tables(project_root):
         engine_code=project / "Iteration_01/code",
         replay=False,
     )
+    required_judge_contract = read(ctx.config)["judge_contract_required"]
 
     controller_rows = []
     holdout_rows = []
@@ -562,6 +583,8 @@ def export_tables(project_root):
         })
 
         cells = SF.check_settings(ctx, model)
+        if cells.get("judge_contract") != required_judge_contract:
+            raise RuntimeError(f"Sealed settings judge_contract mismatch on {model}")
         ck = SF.cell_keys(cells)
         per_model_summary[model] = {"spot_audit": spot_s["sets"], "efficiency": efficiency_rows[-1], "sets": {}}
 
@@ -853,13 +876,15 @@ def export_tables(project_root):
         nq_3j_path = m_dir / "private/new_blind_scores/nqopen523_3judge.json"
         if nq_3j_path.is_file() and read(nq_3j_path).get("judging_complete"):
             nq_3j = read(nq_3j_path)
-            if (
-                nq_3j.get("runtime_fingerprint") != rt_fp
-                or nq_3j.get("generation_sha256") != nq_gen_sha
-                or nq_3j.get("order") != nq_order
-                or nq_3j.get("judge_contract") != "qa_two_axis_v6"
-            ):
-                raise RuntimeError(f"3-judge score provenance mismatch on {model}/nqopen523")
+            verify_new_blind_3judge_provenance(
+                nq_3j,
+                model=model,
+                set_name="nqopen523",
+                rt_fp=rt_fp,
+                gen_sha=nq_gen_sha,
+                order=nq_order,
+                required_contract=required_judge_contract,
+            )
             nq_ans_3j = {k: {"items": nq_3j["answers"][k], "order": nq_order} for k in ("x", "E", "C", "pair")}
             nq_comp_3j, nq_entry_3j = _score_new_set(
                 "nqopen523",
@@ -931,13 +956,15 @@ def export_tables(project_root):
             x_3j_path = m_dir / f"private/new_blind_scores/{xset}_3judge.json"
             if x_3j_path.is_file() and read(x_3j_path).get("judging_complete"):
                 x_3j = read(x_3j_path)
-                if (
-                    x_3j.get("runtime_fingerprint") != rt_fp
-                    or x_3j.get("generation_sha256") != x_gen_sha
-                    or x_3j.get("order") != x_order
-                    or x_3j.get("judge_contract") != "qa_two_axis_v6"
-                ):
-                    raise RuntimeError(f"3-judge score provenance mismatch on {model}/{xset}")
+                verify_new_blind_3judge_provenance(
+                    x_3j,
+                    model=model,
+                    set_name=xset,
+                    rt_fp=rt_fp,
+                    gen_sha=x_gen_sha,
+                    order=x_order,
+                    required_contract=required_judge_contract,
+                )
                 x_unit_of = {q["record_id"]: q["english_source_pair_id"] for q in x_qs}
                 x_ans = {k: {"items": x_3j["answers"][k], "order": x_order} for k in ("x", "E", "C", "pair")}
                 x_arm_maps = {"c0_das": {q: 1.0 for q in x_order}}

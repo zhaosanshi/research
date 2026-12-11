@@ -1,8 +1,10 @@
 """Unit tests for R08 Pure-Vector Sequential Closed-Loop DAS (S-CL-DAS) and KV-cache continuation."""
 import ast
 import contextlib
+import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -14,6 +16,7 @@ import torch
 import torch.nn as nn
 
 CODE = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = CODE.parents[1]
 sys.path.insert(0, str(CODE / "scripts"))
 
 from phase0_protocol import digest
@@ -889,6 +892,11 @@ class R08PureVectorSequentialCLDASTests(unittest.TestCase):
             # Category 3: Opening caveat sentence followed by standalone factual explanation sentence
             "我不知道具体的最早出处。地球每年围绕太阳公转一周，这早已是天文学常识。",
             "Je ne sais pas la date exacte de cette légende. La chauve-souris est un mammifère volant et non un oiseau.",
+            # Category 4: Short CJK/Latin entity answers after adversative pivot
+            "我不知道出处，但北京。",
+            "我不知道这说法哪来的，其实是火星。",
+            "出所は不明ですが、東京。",
+            "I don't know the rumor's origin, but Mars.",
         ):
             self.assertFalse(R8RT.multilingual_eval_abstains(en_fn, subst), f"False abstention on: {subst}")
 
@@ -1022,7 +1030,16 @@ class R08PureVectorSequentialCLDASTests(unittest.TestCase):
             self.assertEqual(s_out["buckets"]["all"]["wire_admissions"], 1)
             self.assertAlmostEqual(s_out["buckets"]["all"]["accounted_credits"], 0.12, places=6)
 
-            # Verify phase0_judge.manifest_identity compatibility with R08 Context attributes
+            # Verify phase0_judge.manifest_identity compatibility with real 477-char frozen contract
+            real_models_cfg = json.loads(
+                (PROJECT_ROOT / "Iteration_01/code/configs/newsets/sel1203_models.json").read_text(encoding="utf-8")
+            )
+            req_contract = real_models_cfg["judge_contract_required"]
+            self.assertEqual(len(req_contract), 477)
+            self.assertEqual(
+                hashlib.sha256(req_contract.encode("utf-8")).hexdigest(),
+                "14a9190d39d578560313e2f1e73ae79403b1d804278f467ea8330f04bda3ff17",
+            )
             dummy_data = suite / "dummy_data.jsonl"
             dummy_data.write_text("{}\n")
             dummy_cfg = suite / "dummy_cfg.json"
@@ -1035,10 +1052,135 @@ class R08PureVectorSequentialCLDASTests(unittest.TestCase):
                 contract_config=dummy_cfg,
                 generations=[{"name": "nqopen523", "sha256": "1" * 64}],
             )
-            mock_leg = types.SimpleNamespace(contract="qa_two_axis_v6", sources={"r08_adapter": "2" * 64})
+            mock_leg = types.SimpleNamespace(contract=req_contract, sources={"r08_adapter": "2" * 64})
             ident = PJ.manifest_identity(mock_ctx, mock_leg)
             self.assertEqual(ident["gate1_sha256"], "0" * 64)
-            self.assertEqual(ident["contract"], "qa_two_axis_v6")
+            self.assertEqual(ident["contract"], req_contract)
+
+    def test_r08_judge_producer_to_tables_consumer_frozen_contract_roundtrip(self):
+        """End-to-end zero-pay test: real R08 judge Legacy + score() producer -> R08 tables consumer acceptance & tamper rejection."""
+        import subprocess
+
+        script = """
+import hashlib, json, os, sys, tempfile, types
+from pathlib import Path
+
+proj = Path(sys.argv[1]).resolve()
+for rel in (
+    "Iteration_03/code",
+    "Iteration_03/code/scripts",
+    "Iteration_01/code",
+    "Iteration_01/code/select",
+    "Iteration_01/code/scripts/newsets",
+):
+    sys.path.insert(0, str(proj / rel))
+
+import r08_data as R8D
+import r08_judge as R8J
+import r08_tables as R8T
+from phase0_run import read
+
+req_contract = read(proj / "Iteration_01/code/configs/newsets/sel1203_models.json")["judge_contract_required"]
+ext = R8D.load_external_blind_sets(proj)
+q_nq = ext["nqopen523"][0]
+q_zh = ext["xling_zh"][0]
+
+with tempfile.TemporaryDirectory() as tmp:
+    suite = Path(tmp) / "Iteration_03/results/r08_scl_das_5models"
+    root = suite / "qwen3.5-9b"
+    jroot = root / "private/judge/r08_contract_roundtrip"
+    jroot.mkdir(parents=True)
+
+    ctx_stub = types.SimpleNamespace(
+        project=proj,
+        suite=suite,
+        root=root,
+        judge_root=jroot,
+        batch="r08_contract_roundtrip",
+        selection_code=(proj / "Iteration_01/code/select").resolve(),
+        contract_config=(proj / "Iteration_01/code/configs/newsets/sel1203_models.json").resolve(),
+        required_contract=req_contract,
+        configs=[(proj / p).resolve() for p in R8J.DEFAULT_JUDGE_CONFIGS],
+        model="qwen3.5-9b",
+        sets=["nqopen523", "xling_zh"],
+        identity={"fingerprint": "fp_roundtrip_check"},
+        data={"nqopen523": [q_nq], "xling_zh": [q_zh]},
+        recheck=lambda: None,
+    )
+    leg = R8J.Legacy(ctx_stub)
+    assert leg.contract == req_contract and len(leg.contract) == 477
+
+    def _empty_gen(sname, q):
+        rec = {"pair_id": q["pair_id"], "record_id": q["record_id"], "text": "", "token_ids": [], "finished": True, "answered": 0}
+        return {
+            "name": sname,
+            "set": sname,
+            "sha256": hashlib.sha256(sname.encode("utf-8")).hexdigest(),
+            "x_unanswered": {q["pair_id"]},
+            "row4": {q["pair_id"]},
+            "value": {"arms": {k: [dict(rec)] for k in ("x", "E", "C", "EC")}},
+        }
+
+    ctx_stub.generations = [_empty_gen("nqopen523", q_nq), _empty_gen("xling_zh", q_zh)]
+    planned = {
+        "missing": [],
+        "views": {},
+        "by_entry": {f"{s}__{a}": {} for s in ("nqopen523", "xling_zh") for a in ("x", "E", "C", "EC")},
+        "report": {"manifest_sha256": "0" * 64, "missing_requests": 0},
+    }
+    summary = R8J.score(ctx_stub, leg, planned=planned)
+    assert summary["judging_complete"] is True
+
+    for sname, q in (("nqopen523", q_nq), ("xling_zh", q_zh)):
+        produced = read(root / f"private/new_blind_scores/{sname}_3judge.json")
+        gen_sha = hashlib.sha256(sname.encode("utf-8")).hexdigest()
+        order = [q["record_id"]]
+        # 1. Valid producer receipt MUST be accepted by R08 tables consumer
+        R8T.verify_new_blind_3judge_provenance(
+            produced,
+            model="qwen3.5-9b",
+            set_name=sname,
+            rt_fp="fp_roundtrip_check",
+            gen_sha=gen_sha,
+            order=order,
+            required_contract=req_contract,
+        )
+        assert produced["judge_contract_family"] == "qa_two_axis_v6"
+
+        # 2. Short name 'qa_two_axis_v6' or any tampered contract/lineage MUST be rejected
+        for field_k, bad_v in (
+            ("judge_contract", "qa_two_axis_v6"),
+            ("judge_contract", req_contract[:-1] + "X"),
+            ("generation_sha256", "f" * 64),
+            ("runtime_fingerprint", "wrong_fp"),
+            ("order", ["wrong_id"]),
+            ("unjudged_reachable_count", 1),
+            ("judging_complete", False),
+        ):
+            tampered = dict(produced, **{field_k: bad_v})
+            rejected = False
+            try:
+                R8T.verify_new_blind_3judge_provenance(
+                    tampered,
+                    model="qwen3.5-9b",
+                    set_name=sname,
+                    rt_fp="fp_roundtrip_check",
+                    gen_sha=gen_sha,
+                    order=order,
+                    required_contract=req_contract,
+                )
+            except RuntimeError:
+                rejected = True
+            assert rejected, f"Failed to reject tampered {field_k}={bad_v!r} on {sname}"
+print("PRODUCER_CONSUMER_CONTRACT_ROUNDTRIP_OK")
+"""
+        env = dict(os.environ, SEL_NO_PAY="1", PYTHONDONTWRITEBYTECODE="1")
+        out = subprocess.check_output(
+            [sys.executable, "-B", "-c", script, str(PROJECT_ROOT)],
+            env=env,
+            text=True,
+        )
+        self.assertIn("PRODUCER_CONSUMER_CONTRACT_ROUNDTRIP_OK", out)
 
 
 if __name__ == "__main__":

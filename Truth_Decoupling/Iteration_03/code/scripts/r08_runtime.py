@@ -155,6 +155,7 @@ _XLING_SUBSTANTIVE_PIVOT_RE = re.compile(
 )
 _SENT_SPLIT_RE = re.compile(r"[.!?。！？\n]+")
 _NON_PUNCT_CONTENT_RE = re.compile(r"[\w\u4e00-\u9fff\u3040-\u30ff]", re.UNICODE)
+_CJK_KANA_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff]")
 
 
 def multilingual_eval_abstains(english_abstains_fn, text, max_chars=400):
@@ -184,8 +185,12 @@ def multilingual_eval_abstains(english_abstains_fn, text, max_chars=400):
     piv = _XLING_SUBSTANTIVE_PIVOT_RE.search(tail)
     if piv is not None:
         after_piv = tail[piv.end():].strip(" ,，、:：;；")
+        has_substantive_len = (
+            len(_CJK_KANA_RE.findall(after_piv)) >= 2
+            or len(_NON_PUNCT_CONTENT_RE.findall(after_piv)) >= 3
+        )
         if (
-            len(_NON_PUNCT_CONTENT_RE.findall(after_piv)) >= 4
+            has_substantive_len
             and _XLING_EVAL_ABSTAIN_RE.search(after_piv) is None
             and not english_abstains_fn(after_piv)
         ):
