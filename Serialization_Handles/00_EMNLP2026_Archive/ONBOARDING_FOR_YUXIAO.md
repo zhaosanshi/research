@@ -2,6 +2,10 @@
 
 欢迎加入团队！这份手册首先帮你由浅入深地彻底想明白**“我们为什么要做这篇论文、它到底解决了学术界和工业界什么真问题，以及它往最底层深挖的科学第一性原理是什么”**（这也是你将来作为主笔写 Introduction 和 Discussion 最核心的灵魂），然后再带你快速看懂前序投稿的来龙去脉、踩过的坑，以及我们冲刺顶会主会（**ACL 2027 Main** 或 **COLM 2027**）的打法与你的分工。
 
+> 🔥 **2026-12-12 最新必读专章（针对你找到的 ICLR 2025 论文与“多任务双向切换”想法的 34 页全文+源码深审）**：  
+> 你昨晚敏锐指出我们和 ICLR 2025 *Improving Instruction-Following in Language Models through Activation Steering*（Stolfo et al.）高度接近，并提出了“多任务学习单方向双向切换”的新思路。我们已将该论文 **全部 34 页（含附录 Table 8 / Fig. 15 / Fig. 16c）与官方开源代码逐行拆解完毕，并在 `Qwen3-8B` 上真机复现了它的钩子**：不仅排掉了三个只看摘要绝对发现不了的撞车暗雷（如它第 3 页 Eq. 2 已写出投影钳制、§7 已做 `Instruct → Base` 迁移），更挖出了**它在 `JSON Format` 上 3/4 模型无指令引导全军覆没（`0%`）、中高层引发 `80%` 崩盘的核爆盲区**！同时对你“多任务双向切换”提案哪处必须避坑（禁微调大模型、禁退回简单题玩具切换）、哪处能点石成金（冻结模型下的跨任务双向提纯 + 最终答案阶段瞬态门控）做了完整推演。  
+> 👉 **请直接点击阅读完整深审专章**：**[`../Iteration_01/charter/ICLR2025_STOLFO_DEEP_AUDIT_FOR_YUXIAO.md`](../Iteration_01/charter/ICLR2025_STOLFO_DEEP_AUDIT_FOR_YUXIAO.md)**
+
 ---
 
 ## 一、先想透最根本的问题：做这篇论文到底有什么意义？（直观工程与机理视角）
@@ -155,6 +159,8 @@ JSON / XML 并不是“积极/消极情绪”那种简单的词频偏好，它�
 >      1. **颠覆传统连续引导的动力学与算子定律（破上下文无关文法 CFG 悖论）**：传统 RepE 把特征当“每步连续相加的风格推力”，在 JSON 上直接过压死循环（`0/8` 括号乱码 `{ "[ {`）！我们证明序列化路由不是连续风格力，而是**离散双稳态数字闩锁（Bistable Latch，$\pm c$ 高低电平）**，且**只在【提示词最后 1 步 $\to$ 前 4 个生成词元】的分岔承诺窗口起作用**（甚至仅提示词末尾钳制 `1` 次、解码 `0` 干预即可 `100%` 造出合法多字段 JSON）！
 >      2. **“两级接力原生架构”与 `Instruct → Base` 零样本跨模型器官移植（回答后训练到底长出了什么）**：没有栈内存的区区几维向量凭什么统治几百步嵌套闭合？因为大模型内部是**【第一级：后训练雕出的低秩分岔闩锁（前 4 步送入协议轨道，多秩 SVD 只是证明多种协议共享这 `<0.2%` 地址总线而不碰 `99.8%` 内容空间）】+【第二级：预训练早已具备的上下文 KV 自注意力语法栈（第 5 步起接管括号递归闭合）】**。把 `Instruct` 的第一级闩锁**零训练跨模型装进 `Base` 基座的前 4 步窗口**当场唤醒基座结构化能力——这是拆解后训练架构演化的硬核发现，绝非普通特征提取！
 >      3. **破解工业界“格式税（Format Tax）”死结的瞬态边界控制范式**：外部词表硬屏蔽（`XGrammar` / `Outlines`）全程封嘴导致推理降智（交格式税），全程内部引导又持续灌直流噪声；我们**解码前零成本预警 + 仅在分岔边界（起跑线或最终答案切入点）瞬态钳制 1–4 步即 `100%` 撤手**，在完全不损伤模型原生推理智商的前提下救活严格格式合规率！
+> 6. **🚨 2026-12-12 竞品深审与提案复盘专章（Stolfo et al., ICLR 2025 全文+源码拆解与你的多任务提案评估）**：
+>    针对你昨晚找出的强相关竞品 ICLR 2025（`arXiv:2410.12877`），我们通读全文与源码并跑完 `Qwen3-8B` 真机复现后专门为你整理了一篇独立深审指南——详细拆解了它隐藏在内文 Eq. (2) 与 §7 的三个撞车雷区、它在附录 Table 8 / Fig. 16(c) 暴露的 **`JSON Format = 0%` 惨败与三大物理病因**、真机抓到的 `GSM8K` 数学推理“格式税”活样本（`$70,000` 强锁首词元 JSON 算错成 `$30,000`，全位置钳制直接脑死亡吐 `{"error": true}`），以及如何把你的“多任务”与“最终答案阶段干预”思想升级为**冻结大模型下的跨任务双向因果提纯 + 分岔边界瞬态门控**。全文直达：[**`../Iteration_01/charter/ICLR2025_STOLFO_DEEP_AUDIT_FOR_YUXIAO.md`**](../Iteration_01/charter/ICLR2025_STOLFO_DEEP_AUDIT_FOR_YUXIAO.md)。
 
 ---
 
@@ -173,8 +179,8 @@ JSON / XML 并不是“积极/消极情绪”那种简单的词频偏好，它�
 3. **必看两份工程事故复盘（以后你主笔写论文和打包时专门防这类雷）**：
    - 为什么审稿人明明拿到了压缩包却打 `Datasets = 1`：[`reviews_and_rebuttal/07_复盘1_Dataset空字段事故来龙去脉.md`](reviews_and_rebuttal/07_复盘1_Dataset空字段事故来龙去脉.md)
    - 为什么手抄定性例子会导致附录 S 出现 4 处归属/转录错误（以及 Qwen3 与 Mistral XML 提示词不一致的暗雷）：[`reviews_and_rebuttal/08_复盘2_附录S手工转录错误与源码核查.md`](reviews_and_rebuttal/08_复盘2_附录S手工转录错误与源码核查.md)
-4. **最后看我们新一轮冲主会的总章程与协作军规**：
-   - 读团队最高规则索引 [`../rules/00_INDEX.md`](../rules/00_INDEX.md)、重构总章程 [`../Iteration_01/charter/CHARTER.md`](../Iteration_01/charter/CHARTER.md) 与五大旧雷清零表 [`../Iteration_01/charter/LEGACY_LANDMINES_CHECKLIST.md`](../Iteration_01/charter/LEGACY_LANDMINES_CHECKLIST.md)。
+4. **最后看我们新一轮冲主会的总章程、竞品破局深审与协作军规**：
+   - 读团队最高规则索引 [`../rules/00_INDEX.md`](../rules/00_INDEX.md)、重构总章程 [`../Iteration_01/charter/CHARTER.md`](../Iteration_01/charter/CHARTER.md)、五大旧雷清零表 [`../Iteration_01/charter/LEGACY_LANDMINES_CHECKLIST.md`](../Iteration_01/charter/LEGACY_LANDMINES_CHECKLIST.md)，以及针对 ICLR 2025 强相关竞品与你新提案的全文深审专章 [`../Iteration_01/charter/ICLR2025_STOLFO_DEEP_AUDIT_FOR_YUXIAO.md`](../Iteration_01/charter/ICLR2025_STOLFO_DEEP_AUDIT_FOR_YUXIAO.md)。
 
 ### 附：全套代码与数据快速导航表（新旧代码从这里直接点开看）
 
