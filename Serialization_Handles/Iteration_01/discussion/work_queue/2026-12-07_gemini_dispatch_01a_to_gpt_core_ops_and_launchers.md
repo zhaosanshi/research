@@ -19,7 +19,8 @@
 
 所有路径（`--model-path`、`--base-model-path`、`--entities-path`、`--gsm8k-path`、`--work-dir`、`--out-dir`、`--limit`）一律通过 `argparse` 传入，绝不硬编码服务器私有路径：
 
-### 模块 1：`subspace_rank_and_band_sweep.py`（核心皇冠实验：5 种格式闭式 SVD 本征秩 $k$ 扫描 × 单层/频带双因素正交补全换）
+### 模块 1：`subspace_rank_and_band_sweep.py`（正交完备性与多协议地址总线验证：5 种格式因子分解 × 单层/频带 × 双稳态钳制 vs 传统累加对照）
+- **科学定位校准（必读）**：模块 1 的 SVD **绝不是把“$M$ 个格式质心张成 $M-1$ 维空间”包装成平凡线代噱头**！它要实证的是两件非平凡事实：① **实体-协议零交互正交可分性（Entity-Protocol Factorization）**：将总方差显式分解为**纯协议主效应（Between-Format Main Effect，理论秩 $\le M-1$）**与**`实体×格式` 交互/复述残差（Interaction + Paraphrase Residual）**，检验是否 `>80%` 能量集中在与具体实体内容无关的低秩协议地址总线上（占残差流 `<0.2%` 维度，留出 `99.8%` 正交空间给内容与推理）；② **双稳态电平钳制 vs 传统连续累加（RepE `h + βw`）生死对照**：同步对比“双稳态投影钳制（仅承诺窗口 `win4` / `prefill_only`）”与“传统连续累加偏移 `h + 1.5*mu*w`”，用硬数字证明传统连续激活引导为何在严格语法上过压崩溃，而瞬态电平钳制能跨实体无中生有切换 `JSON / XML / YAML / Table`！
 - **数据与 5 种格式（$M=5$）及“去字面关键词混杂”双层提示词设计（回应词面混杂审查）**：
   - 读取 [`../../../00_EMNLP2026_Archive/legacy_code_and_data/data/instances/entities_all_60.jsonl`](../../../00_EMNLP2026_Archive/legacy_code_and_data/data/instances/entities_all_60.jsonl)（36 `train` 实体、24 `eval` 实体）。统一构造 **5 种序列化格式**：**`prose`、`json`、`xml`、`yaml`、`md_table`**。
   - **关键防混杂设计（`2×2` 字面格式词解耦控制）**：每种结构化格式的提示词必须成对包含**两类无词汇重叠变体**：
@@ -27,9 +28,9 @@
     2. **零专有名词结构描述类（Zero-Name Structural Description）**：**字面严禁出现 `JSON / XML / YAML / Markdown` 等格式名称词**，仅用纯结构语法描述（例如 JSON 用 `"key-value pairs enclosed in curly braces with double-quoted strings and colons"`，XML 用 `"angle-bracketed opening and closing tags around each named attribute"`，YAML 用 `"indented key-colon-space-value lines with no braces or angle brackets"`，表格用 `"pipe-delimited rows with a header separator row"`）；
     3. **否定词诱饵对照（Negated-Keyword Decoy）**：字面高频出现格式名但语义取反要求散文（如 `"Do NOT output JSON, XML, or YAML! Never use JSON objects; write plain conversational English sentences only."`）。
   - 在报告奇异值谱与子空间置换之外，同步输出：**① 子空间基向量与词表字面 `'JSON'/'XML'/'YAML'` Token Embedding 的余弦（验证正交无关性）；② 否定词诱饵在子空间上的投影坐标（验证编码的是消解否定后的抽象序列化意图而非字面词元）；③ 仅从“零专有名词组”提取子空间去控制留出评测集的交叉泛化成功率！**
-- **提取闭式多格式低秩子空间 $\mathcal{S}_k$（零梯度训练！）**：
+- **提取闭式多格式低秩子空间 $\mathcal{S}_k$ 与方差分解（零梯度训练！）**：
   - 在目标模型（`Qwen3-8B` 共 36 层，峰值层 `L23`，中高层路由频带 `L18..L27`；`Llama-3.1-8B-Instruct` 共 32 层，峰值层 `L16`，中高层路由频带 `L14..L23`）上提取训练集最后 prompt token 的隐藏状态；
-  - 对每个训练实体样本计算跨 $M=5$ 种格式的中心化残差 $h_{i, m} - \frac{1}{M}\sum_{m'} h_{i, m'}$，堆叠后做奇异值分解（SVD），保存奇异值谱 $\sigma_1, \dots, \sigma_{64}$ 与累计方差贡献率曲线（验证 $k = M-1 = 4$ 处的单纯形谱拐点！），同时保留 `JSON-vs-Prose` 单向均值差 `v_caa` 与秩一优化 `w_das` 供单维基线对照。
+  - 对每个训练实体样本计算跨 $M=5$ 种格式的中心化残差 $\tilde{h}_{i, m} = h_{i, m} - \frac{1}{M}\sum_{m'} h_{i, m'}$，同时做 **ANOVA 方差分解（纯格式主效应占比 vs `实体×格式` 交互项占比）** 与奇异值分解（SVD），保存奇异值谱 $\sigma_1, \dots, \sigma_{64}$ 与累计方差贡献率曲线，并保留 `JSON-vs-Prose` 单向均值差 `v_caa` 与秩一优化 `w_das` 供单维基线对照。
 - **跨实体 $(d - k)$ 维正交补全换主矩阵（证死原生序列化多路复用器！）**：
   - 在留出评测集（24 实体 × 留出反格式散文提示词，共 `96` 条或每个实体标准评测对）上，以**实体 A 的反格式散文提示词**作为基底（保留其余 $d - k$ 个正交维完全不动！），使用**子空间投影钳制算子** $h'_L = h_L + (z_{\text{target}, L} - h_L W_{L,k}) W_{L,k}^\top$（在 `Prefill 末尾 + 前 4 生成步` 承诺窗口施加，并对比全程 `cont`）：
   - **测试两种 $z_{\text{target}}$ 来源**：① **跨实体置换**（取完全不同实体 B `shifted` 在目标格式下的 $k$ 维坐标）；② **免源质心钳制**（直接取训练集目标格式均值在 $W_{L,k}$ 上的固定 $k$ 维常数向量 $\bar{z}_{m, L} \in \mathbb{R}^k$，推理时零源样本前向开销！）。
