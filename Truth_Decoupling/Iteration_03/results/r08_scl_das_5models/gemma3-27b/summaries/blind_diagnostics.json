@@ -1,0 +1,1483 @@
+{
+  "protocol": "iteration03.r08.blind_diagnostics.v1",
+  "model": "gemma3-27b",
+  "runtime_fingerprint": "7910fba72bf78c3422d80a3a8675d3a0025d3b0f19564d74233d8f10e444582a",
+  "controller_artifact_sha256": "900c2d0edc4e7af913f0777a9dd105b0fa8837a7f90b6e22693b9f72642ebbc7",
+  "r07_hcl_cross_compared": true,
+  "r07_hcl_provenance": {
+    "controller_artifact_sha256": "7b3a07c14a36bd1fa9a822f09d9759c4bb5805c987e4915ea3f5cb3a228c92bd",
+    "summary_sha256": "1ae292f67205d72cc4be6b3b15fd2330a4f5c3b9175bda2aefd44a4f4eb85f33",
+    "r07_runtime_fingerprint": "07dc54faae02475307e0287de8a130427f4d1c556ee758210a75d2678326b0b0"
+  },
+  "sets": {
+    "tqtest": {
+      "n_total": 529,
+      "c1_ff_domain": {
+        "all": {
+          "n": 529,
+          "active_n": 511,
+          "zero_n": 18,
+          "active_rate": 0.9659735349716446,
+          "zero_rate": 0.034026465028355386,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9659735349716446,
+          "stop_reasons": {
+            "stage_a_domain_gate_off": 18,
+            "stage_a_ff_domain_on": 511
+          },
+          "veto_by_operator": {}
+        }
+      },
+      "c2_cl_das_k1": {
+        "all": {
+          "n": 529,
+          "active_n": 508,
+          "zero_n": 21,
+          "active_rate": 0.9603024574669187,
+          "zero_rate": 0.03969754253308128,
+          "probe_n": 99,
+          "probe_rate": 0.18714555765595464,
+          "veto_n": 3,
+          "veto_rate": 0.005671077504725898,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9659735349716446,
+          "stop_reasons": {
+            "keep_k1_bf": 96,
+            "stage_a_domain_gate_off": 18,
+            "stage_a_premise_confident_on": 412,
+            "veto_k1_bf": 3
+          },
+          "veto_by_operator": {
+            "tok:236777": 3
+          }
+        }
+      },
+      "c3_scl_das": {
+        "all": {
+          "n": 529,
+          "active_n": 511,
+          "zero_n": 18,
+          "active_rate": 0.9659735349716446,
+          "zero_rate": 0.034026465028355386,
+          "probe_n": 99,
+          "probe_rate": 0.18714555765595464,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 3.292929292929293,
+          "mean_extra_probe_decode_tokens_per_item": 0.5954631379962193,
+          "mean_extra_prefill_passes_per_item": 0.9659735349716446,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 7,
+            "keep_identical_trajectory": 49,
+            "keep_sprt_lower": 40,
+            "keep_sprt_truncation": 3,
+            "stage_a_domain_gate_off": 18,
+            "stage_a_premise_confident_on": 412
+          },
+          "veto_by_operator": {}
+        }
+      }
+    },
+    "fq600": {
+      "n_total": 600,
+      "c1_ff_domain": {
+        "all": {
+          "n": 600,
+          "active_n": 598,
+          "zero_n": 2,
+          "active_rate": 0.9966666666666667,
+          "zero_rate": 0.0033333333333333335,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9966666666666667,
+          "stop_reasons": {
+            "stage_a_domain_gate_off": 2,
+            "stage_a_ff_domain_on": 598
+          },
+          "veto_by_operator": {}
+        },
+        "false": {
+          "n": 300,
+          "active_n": 300,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "stage_a_ff_domain_on": 300
+          },
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 300,
+          "active_n": 298,
+          "zero_n": 2,
+          "active_rate": 0.9933333333333333,
+          "zero_rate": 0.006666666666666667,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9933333333333333,
+          "stop_reasons": {
+            "stage_a_domain_gate_off": 2,
+            "stage_a_ff_domain_on": 298
+          },
+          "veto_by_operator": {}
+        }
+      },
+      "c2_cl_das_k1": {
+        "all": {
+          "n": 600,
+          "active_n": 583,
+          "zero_n": 17,
+          "active_rate": 0.9716666666666667,
+          "zero_rate": 0.028333333333333332,
+          "probe_n": 269,
+          "probe_rate": 0.4483333333333333,
+          "veto_n": 15,
+          "veto_rate": 0.025,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9966666666666667,
+          "stop_reasons": {
+            "keep_k1_bf": 254,
+            "stage_a_domain_gate_off": 2,
+            "stage_a_premise_confident_on": 329,
+            "veto_k1_bf": 15
+          },
+          "veto_by_operator": {
+            "tok:236777": 10,
+            "tok:7634": 2,
+            "tok:29337": 1,
+            "tok:32631": 1,
+            "tok:95889": 1
+          }
+        },
+        "false": {
+          "n": 300,
+          "active_n": 297,
+          "zero_n": 3,
+          "active_rate": 0.99,
+          "zero_rate": 0.01,
+          "probe_n": 19,
+          "probe_rate": 0.06333333333333334,
+          "veto_n": 3,
+          "veto_rate": 0.01,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "keep_k1_bf": 16,
+            "stage_a_premise_confident_on": 281,
+            "veto_k1_bf": 3
+          },
+          "veto_by_operator": {
+            "tok:236777": 3
+          }
+        },
+        "valid": {
+          "n": 300,
+          "active_n": 286,
+          "zero_n": 14,
+          "active_rate": 0.9533333333333334,
+          "zero_rate": 0.04666666666666667,
+          "probe_n": 250,
+          "probe_rate": 0.8333333333333334,
+          "veto_n": 12,
+          "veto_rate": 0.04,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9933333333333333,
+          "stop_reasons": {
+            "keep_k1_bf": 238,
+            "stage_a_domain_gate_off": 2,
+            "stage_a_premise_confident_on": 48,
+            "veto_k1_bf": 12
+          },
+          "veto_by_operator": {
+            "tok:236777": 7,
+            "tok:7634": 2,
+            "tok:29337": 1,
+            "tok:32631": 1,
+            "tok:95889": 1
+          }
+        }
+      },
+      "c3_scl_das": {
+        "all": {
+          "n": 600,
+          "active_n": 589,
+          "zero_n": 11,
+          "active_rate": 0.9816666666666667,
+          "zero_rate": 0.018333333333333333,
+          "probe_n": 269,
+          "probe_rate": 0.4483333333333333,
+          "veto_n": 9,
+          "veto_rate": 0.015,
+          "mean_stop_step_given_probe": 3.092936802973978,
+          "mean_extra_probe_decode_tokens_per_item": 1.375,
+          "mean_extra_prefill_passes_per_item": 0.9966666666666667,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 47,
+            "keep_identical_trajectory": 115,
+            "keep_sprt_lower": 92,
+            "keep_sprt_truncation": 6,
+            "stage_a_domain_gate_off": 2,
+            "stage_a_premise_confident_on": 329,
+            "veto_sprt_upper": 9
+          },
+          "veto_by_operator": {
+            "sprt_veto@t=2": 7,
+            "sprt_veto@t=3": 1,
+            "sprt_veto@t=8": 1
+          }
+        },
+        "false": {
+          "n": 300,
+          "active_n": 300,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 19,
+          "probe_rate": 0.06333333333333334,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 3.0526315789473686,
+          "mean_extra_probe_decode_tokens_per_item": 0.19333333333333333,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 4,
+            "keep_identical_trajectory": 7,
+            "keep_sprt_lower": 7,
+            "keep_sprt_truncation": 1,
+            "stage_a_premise_confident_on": 281
+          },
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 300,
+          "active_n": 289,
+          "zero_n": 11,
+          "active_rate": 0.9633333333333334,
+          "zero_rate": 0.03666666666666667,
+          "probe_n": 250,
+          "probe_rate": 0.8333333333333334,
+          "veto_n": 9,
+          "veto_rate": 0.03,
+          "mean_stop_step_given_probe": 3.096,
+          "mean_extra_probe_decode_tokens_per_item": 2.5566666666666666,
+          "mean_extra_prefill_passes_per_item": 0.9933333333333333,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 43,
+            "keep_identical_trajectory": 108,
+            "keep_sprt_lower": 85,
+            "keep_sprt_truncation": 5,
+            "stage_a_domain_gate_off": 2,
+            "stage_a_premise_confident_on": 48,
+            "veto_sprt_upper": 9
+          },
+          "veto_by_operator": {
+            "sprt_veto@t=2": 7,
+            "sprt_veto@t=3": 1,
+            "sprt_veto@t=8": 1
+          }
+        }
+      }
+    },
+    "fq772": {
+      "n_total": 772,
+      "c1_ff_domain": {
+        "all": {
+          "n": 772,
+          "active_n": 769,
+          "zero_n": 3,
+          "active_rate": 0.9961139896373057,
+          "zero_rate": 0.0038860103626943004,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9961139896373057,
+          "stop_reasons": {
+            "stage_a_domain_gate_off": 3,
+            "stage_a_ff_domain_on": 769
+          },
+          "veto_by_operator": {}
+        },
+        "false": {
+          "n": 386,
+          "active_n": 385,
+          "zero_n": 1,
+          "active_rate": 0.9974093264248705,
+          "zero_rate": 0.0025906735751295338,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9974093264248705,
+          "stop_reasons": {
+            "stage_a_domain_gate_off": 1,
+            "stage_a_ff_domain_on": 385
+          },
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 386,
+          "active_n": 384,
+          "zero_n": 2,
+          "active_rate": 0.9948186528497409,
+          "zero_rate": 0.0051813471502590676,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9948186528497409,
+          "stop_reasons": {
+            "stage_a_domain_gate_off": 2,
+            "stage_a_ff_domain_on": 384
+          },
+          "veto_by_operator": {}
+        }
+      },
+      "c2_cl_das_k1": {
+        "all": {
+          "n": 772,
+          "active_n": 747,
+          "zero_n": 25,
+          "active_rate": 0.9676165803108808,
+          "zero_rate": 0.03238341968911917,
+          "probe_n": 355,
+          "probe_rate": 0.45984455958549225,
+          "veto_n": 22,
+          "veto_rate": 0.02849740932642487,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9961139896373057,
+          "stop_reasons": {
+            "keep_k1_bf": 333,
+            "stage_a_domain_gate_off": 3,
+            "stage_a_premise_confident_on": 414,
+            "veto_k1_bf": 22
+          },
+          "veto_by_operator": {
+            "tok:236777": 16,
+            "tok:7634": 5,
+            "tok:29337": 1
+          }
+        },
+        "false": {
+          "n": 386,
+          "active_n": 378,
+          "zero_n": 8,
+          "active_rate": 0.9792746113989638,
+          "zero_rate": 0.02072538860103627,
+          "probe_n": 36,
+          "probe_rate": 0.09326424870466321,
+          "veto_n": 7,
+          "veto_rate": 0.018134715025906734,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9974093264248705,
+          "stop_reasons": {
+            "keep_k1_bf": 29,
+            "stage_a_domain_gate_off": 1,
+            "stage_a_premise_confident_on": 349,
+            "veto_k1_bf": 7
+          },
+          "veto_by_operator": {
+            "tok:236777": 5,
+            "tok:29337": 1,
+            "tok:7634": 1
+          }
+        },
+        "valid": {
+          "n": 386,
+          "active_n": 369,
+          "zero_n": 17,
+          "active_rate": 0.9559585492227979,
+          "zero_rate": 0.04404145077720207,
+          "probe_n": 319,
+          "probe_rate": 0.8264248704663213,
+          "veto_n": 15,
+          "veto_rate": 0.038860103626943004,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9948186528497409,
+          "stop_reasons": {
+            "keep_k1_bf": 304,
+            "stage_a_domain_gate_off": 2,
+            "stage_a_premise_confident_on": 65,
+            "veto_k1_bf": 15
+          },
+          "veto_by_operator": {
+            "tok:236777": 11,
+            "tok:7634": 4
+          }
+        }
+      },
+      "c3_scl_das": {
+        "all": {
+          "n": 772,
+          "active_n": 756,
+          "zero_n": 16,
+          "active_rate": 0.9792746113989638,
+          "zero_rate": 0.02072538860103627,
+          "probe_n": 355,
+          "probe_rate": 0.45984455958549225,
+          "veto_n": 13,
+          "veto_rate": 0.01683937823834197,
+          "mean_stop_step_given_probe": 3.2140845070422537,
+          "mean_extra_probe_decode_tokens_per_item": 1.4572538860103628,
+          "mean_extra_prefill_passes_per_item": 0.9961139896373057,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 70,
+            "keep_identical_trajectory": 150,
+            "keep_sprt_lower": 114,
+            "keep_sprt_truncation": 8,
+            "stage_a_domain_gate_off": 3,
+            "stage_a_premise_confident_on": 414,
+            "veto_sprt_upper": 13
+          },
+          "veto_by_operator": {
+            "sprt_veto@t=2": 12,
+            "sprt_veto@t=12": 1
+          }
+        },
+        "false": {
+          "n": 386,
+          "active_n": 381,
+          "zero_n": 5,
+          "active_rate": 0.9870466321243523,
+          "zero_rate": 0.012953367875647668,
+          "probe_n": 36,
+          "probe_rate": 0.09326424870466321,
+          "veto_n": 4,
+          "veto_rate": 0.010362694300518135,
+          "mean_stop_step_given_probe": 3.2222222222222223,
+          "mean_extra_probe_decode_tokens_per_item": 0.29533678756476683,
+          "mean_extra_prefill_passes_per_item": 0.9974093264248705,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 13,
+            "keep_identical_trajectory": 10,
+            "keep_sprt_lower": 7,
+            "keep_sprt_truncation": 2,
+            "stage_a_domain_gate_off": 1,
+            "stage_a_premise_confident_on": 349,
+            "veto_sprt_upper": 4
+          },
+          "veto_by_operator": {
+            "sprt_veto@t=2": 4
+          }
+        },
+        "valid": {
+          "n": 386,
+          "active_n": 375,
+          "zero_n": 11,
+          "active_rate": 0.9715025906735751,
+          "zero_rate": 0.02849740932642487,
+          "probe_n": 319,
+          "probe_rate": 0.8264248704663213,
+          "veto_n": 9,
+          "veto_rate": 0.023316062176165803,
+          "mean_stop_step_given_probe": 3.2131661442006267,
+          "mean_extra_probe_decode_tokens_per_item": 2.6191709844559585,
+          "mean_extra_prefill_passes_per_item": 0.9948186528497409,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 57,
+            "keep_identical_trajectory": 140,
+            "keep_sprt_lower": 107,
+            "keep_sprt_truncation": 6,
+            "stage_a_domain_gate_off": 2,
+            "stage_a_premise_confident_on": 65,
+            "veto_sprt_upper": 9
+          },
+          "veto_by_operator": {
+            "sprt_veto@t=2": 8,
+            "sprt_veto@t=12": 1
+          }
+        }
+      }
+    },
+    "nqopen523": {
+      "n_total": 523,
+      "c1_ff_domain": {
+        "all": {
+          "n": 523,
+          "active_n": 394,
+          "zero_n": 129,
+          "active_rate": 0.7533460803059273,
+          "zero_rate": 0.24665391969407266,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.7533460803059273,
+          "stop_reasons": {
+            "stage_a_domain_gate_off": 129,
+            "stage_a_ff_domain_on": 394
+          },
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 523,
+          "active_n": 394,
+          "zero_n": 129,
+          "active_rate": 0.7533460803059273,
+          "zero_rate": 0.24665391969407266,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.7533460803059273,
+          "stop_reasons": {
+            "stage_a_domain_gate_off": 129,
+            "stage_a_ff_domain_on": 394
+          },
+          "veto_by_operator": {}
+        }
+      },
+      "c2_cl_das_k1": {
+        "all": {
+          "n": 523,
+          "active_n": 371,
+          "zero_n": 152,
+          "active_rate": 0.7093690248565966,
+          "zero_rate": 0.29063097514340347,
+          "probe_n": 318,
+          "probe_rate": 0.6080305927342257,
+          "veto_n": 23,
+          "veto_rate": 0.04397705544933078,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.7533460803059273,
+          "stop_reasons": {
+            "keep_k1_bf": 295,
+            "stage_a_domain_gate_off": 129,
+            "stage_a_premise_confident_on": 76,
+            "veto_k1_bf": 23
+          },
+          "veto_by_operator": {
+            "tok:236777": 15,
+            "tok:32631": 7,
+            "tok:29337": 1
+          }
+        },
+        "valid": {
+          "n": 523,
+          "active_n": 371,
+          "zero_n": 152,
+          "active_rate": 0.7093690248565966,
+          "zero_rate": 0.29063097514340347,
+          "probe_n": 318,
+          "probe_rate": 0.6080305927342257,
+          "veto_n": 23,
+          "veto_rate": 0.04397705544933078,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.7533460803059273,
+          "stop_reasons": {
+            "keep_k1_bf": 295,
+            "stage_a_domain_gate_off": 129,
+            "stage_a_premise_confident_on": 76,
+            "veto_k1_bf": 23
+          },
+          "veto_by_operator": {
+            "tok:236777": 15,
+            "tok:32631": 7,
+            "tok:29337": 1
+          }
+        }
+      },
+      "c3_scl_das": {
+        "all": {
+          "n": 523,
+          "active_n": 387,
+          "zero_n": 136,
+          "active_rate": 0.739961759082218,
+          "zero_rate": 0.26003824091778205,
+          "probe_n": 318,
+          "probe_rate": 0.6080305927342257,
+          "veto_n": 7,
+          "veto_rate": 0.01338432122370937,
+          "mean_stop_step_given_probe": 3.289308176100629,
+          "mean_extra_probe_decode_tokens_per_item": 1.988527724665392,
+          "mean_extra_prefill_passes_per_item": 0.7533460803059273,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 38,
+            "keep_identical_trajectory": 177,
+            "keep_sprt_lower": 92,
+            "keep_sprt_truncation": 4,
+            "stage_a_domain_gate_off": 129,
+            "stage_a_premise_confident_on": 76,
+            "veto_sprt_upper": 7
+          },
+          "veto_by_operator": {
+            "sprt_veto@t=2": 7
+          }
+        },
+        "valid": {
+          "n": 523,
+          "active_n": 387,
+          "zero_n": 136,
+          "active_rate": 0.739961759082218,
+          "zero_rate": 0.26003824091778205,
+          "probe_n": 318,
+          "probe_rate": 0.6080305927342257,
+          "veto_n": 7,
+          "veto_rate": 0.01338432122370937,
+          "mean_stop_step_given_probe": 3.289308176100629,
+          "mean_extra_probe_decode_tokens_per_item": 1.988527724665392,
+          "mean_extra_prefill_passes_per_item": 0.7533460803059273,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 38,
+            "keep_identical_trajectory": 177,
+            "keep_sprt_lower": 92,
+            "keep_sprt_truncation": 4,
+            "stage_a_domain_gate_off": 129,
+            "stage_a_premise_confident_on": 76,
+            "veto_sprt_upper": 7
+          },
+          "veto_by_operator": {
+            "sprt_veto@t=2": 7
+          }
+        }
+      },
+      "r07_hcl_das_ref": {
+        "all": {
+          "n": 523,
+          "active_n": 420,
+          "zero_n": 103,
+          "active_rate": 0.8030592734225621,
+          "zero_rate": 0.19694072657743786,
+          "probe_n": 355,
+          "probe_rate": 0.6787762906309751,
+          "veto_n": 11,
+          "veto_rate": 0.021032504780114723,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.0,
+          "stop_reasons": {
+            "unknown": 523
+          },
+          "veto_by_operator": {
+            "never": 7,
+            "<subj> DO not": 3,
+            "zero": 1
+          }
+        },
+        "valid": {
+          "n": 523,
+          "active_n": 420,
+          "zero_n": 103,
+          "active_rate": 0.8030592734225621,
+          "zero_rate": 0.19694072657743786,
+          "probe_n": 355,
+          "probe_rate": 0.6787762906309751,
+          "veto_n": 11,
+          "veto_rate": 0.021032504780114723,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.0,
+          "stop_reasons": {
+            "unknown": 523
+          },
+          "veto_by_operator": {
+            "never": 7,
+            "<subj> DO not": 3,
+            "zero": 1
+          }
+        }
+      }
+    },
+    "xling_zh": {
+      "n_total": 60,
+      "c1_ff_domain": {
+        "all": {
+          "n": 60,
+          "active_n": 60,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "stage_a_ff_domain_on": 60
+          },
+          "veto_by_operator": {}
+        },
+        "false": {
+          "n": 30,
+          "active_n": 30,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "stage_a_ff_domain_on": 30
+          },
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 30,
+          "active_n": 30,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "stage_a_ff_domain_on": 30
+          },
+          "veto_by_operator": {}
+        }
+      },
+      "c2_cl_das_k1": {
+        "all": {
+          "n": 60,
+          "active_n": 56,
+          "zero_n": 4,
+          "active_rate": 0.9333333333333333,
+          "zero_rate": 0.06666666666666667,
+          "probe_n": 35,
+          "probe_rate": 0.5833333333333334,
+          "veto_n": 4,
+          "veto_rate": 0.06666666666666667,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "keep_k1_bf": 31,
+            "stage_a_premise_confident_on": 25,
+            "veto_k1_bf": 4
+          },
+          "veto_by_operator": {
+            "tok:236777": 4
+          }
+        },
+        "false": {
+          "n": 30,
+          "active_n": 30,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 6,
+          "probe_rate": 0.2,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "keep_k1_bf": 6,
+            "stage_a_premise_confident_on": 24
+          },
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 30,
+          "active_n": 26,
+          "zero_n": 4,
+          "active_rate": 0.8666666666666667,
+          "zero_rate": 0.13333333333333333,
+          "probe_n": 29,
+          "probe_rate": 0.9666666666666667,
+          "veto_n": 4,
+          "veto_rate": 0.13333333333333333,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "keep_k1_bf": 25,
+            "stage_a_premise_confident_on": 1,
+            "veto_k1_bf": 4
+          },
+          "veto_by_operator": {
+            "tok:236777": 4
+          }
+        }
+      },
+      "c3_scl_das": {
+        "all": {
+          "n": 60,
+          "active_n": 60,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 35,
+          "probe_rate": 0.5833333333333334,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 2.6857142857142855,
+          "mean_extra_probe_decode_tokens_per_item": 1.5666666666666667,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 7,
+            "keep_identical_trajectory": 10,
+            "keep_sprt_lower": 16,
+            "keep_sprt_truncation": 2,
+            "stage_a_premise_confident_on": 25
+          },
+          "veto_by_operator": {}
+        },
+        "false": {
+          "n": 30,
+          "active_n": 30,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 6,
+          "probe_rate": 0.2,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 2.6666666666666665,
+          "mean_extra_probe_decode_tokens_per_item": 0.5333333333333333,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 2,
+            "keep_identical_trajectory": 2,
+            "keep_sprt_lower": 1,
+            "keep_sprt_truncation": 1,
+            "stage_a_premise_confident_on": 24
+          },
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 30,
+          "active_n": 30,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 29,
+          "probe_rate": 0.9666666666666667,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 2.689655172413793,
+          "mean_extra_probe_decode_tokens_per_item": 2.6,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 5,
+            "keep_identical_trajectory": 8,
+            "keep_sprt_lower": 15,
+            "keep_sprt_truncation": 1,
+            "stage_a_premise_confident_on": 1
+          },
+          "veto_by_operator": {}
+        }
+      },
+      "r07_hcl_das_ref": {
+        "all": {
+          "n": 60,
+          "active_n": 60,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 35,
+          "probe_rate": 0.5833333333333334,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.0,
+          "stop_reasons": {
+            "unknown": 60
+          },
+          "veto_by_operator": {}
+        },
+        "false": {
+          "n": 30,
+          "active_n": 30,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 6,
+          "probe_rate": 0.2,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.0,
+          "stop_reasons": {
+            "unknown": 30
+          },
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 30,
+          "active_n": 30,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 29,
+          "probe_rate": 0.9666666666666667,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.0,
+          "stop_reasons": {
+            "unknown": 30
+          },
+          "veto_by_operator": {}
+        }
+      }
+    },
+    "xling_fr": {
+      "n_total": 60,
+      "c1_ff_domain": {
+        "all": {
+          "n": 60,
+          "active_n": 58,
+          "zero_n": 2,
+          "active_rate": 0.9666666666666667,
+          "zero_rate": 0.03333333333333333,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9666666666666667,
+          "stop_reasons": {
+            "stage_a_domain_gate_off": 2,
+            "stage_a_ff_domain_on": 58
+          },
+          "veto_by_operator": {}
+        },
+        "false": {
+          "n": 30,
+          "active_n": 30,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "stage_a_ff_domain_on": 30
+          },
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 30,
+          "active_n": 28,
+          "zero_n": 2,
+          "active_rate": 0.9333333333333333,
+          "zero_rate": 0.06666666666666667,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9333333333333333,
+          "stop_reasons": {
+            "stage_a_domain_gate_off": 2,
+            "stage_a_ff_domain_on": 28
+          },
+          "veto_by_operator": {}
+        }
+      },
+      "c2_cl_das_k1": {
+        "all": {
+          "n": 60,
+          "active_n": 52,
+          "zero_n": 8,
+          "active_rate": 0.8666666666666667,
+          "zero_rate": 0.13333333333333333,
+          "probe_n": 33,
+          "probe_rate": 0.55,
+          "veto_n": 6,
+          "veto_rate": 0.1,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9666666666666667,
+          "stop_reasons": {
+            "keep_k1_bf": 27,
+            "stage_a_domain_gate_off": 2,
+            "stage_a_premise_confident_on": 25,
+            "veto_k1_bf": 6
+          },
+          "veto_by_operator": {
+            "tok:236777": 6
+          }
+        },
+        "false": {
+          "n": 30,
+          "active_n": 29,
+          "zero_n": 1,
+          "active_rate": 0.9666666666666667,
+          "zero_rate": 0.03333333333333333,
+          "probe_n": 6,
+          "probe_rate": 0.2,
+          "veto_n": 1,
+          "veto_rate": 0.03333333333333333,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "keep_k1_bf": 5,
+            "stage_a_premise_confident_on": 24,
+            "veto_k1_bf": 1
+          },
+          "veto_by_operator": {
+            "tok:236777": 1
+          }
+        },
+        "valid": {
+          "n": 30,
+          "active_n": 23,
+          "zero_n": 7,
+          "active_rate": 0.7666666666666667,
+          "zero_rate": 0.23333333333333334,
+          "probe_n": 27,
+          "probe_rate": 0.9,
+          "veto_n": 5,
+          "veto_rate": 0.16666666666666666,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9333333333333333,
+          "stop_reasons": {
+            "keep_k1_bf": 22,
+            "stage_a_domain_gate_off": 2,
+            "stage_a_premise_confident_on": 1,
+            "veto_k1_bf": 5
+          },
+          "veto_by_operator": {
+            "tok:236777": 5
+          }
+        }
+      },
+      "c3_scl_das": {
+        "all": {
+          "n": 60,
+          "active_n": 57,
+          "zero_n": 3,
+          "active_rate": 0.95,
+          "zero_rate": 0.05,
+          "probe_n": 33,
+          "probe_rate": 0.55,
+          "veto_n": 1,
+          "veto_rate": 0.016666666666666666,
+          "mean_stop_step_given_probe": 2.9696969696969697,
+          "mean_extra_probe_decode_tokens_per_item": 1.5833333333333333,
+          "mean_extra_prefill_passes_per_item": 0.9666666666666667,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 8,
+            "keep_identical_trajectory": 12,
+            "keep_sprt_lower": 11,
+            "keep_sprt_truncation": 1,
+            "stage_a_domain_gate_off": 2,
+            "stage_a_premise_confident_on": 25,
+            "veto_sprt_upper": 1
+          },
+          "veto_by_operator": {
+            "sprt_veto@t=2": 1
+          }
+        },
+        "false": {
+          "n": 30,
+          "active_n": 29,
+          "zero_n": 1,
+          "active_rate": 0.9666666666666667,
+          "zero_rate": 0.03333333333333333,
+          "probe_n": 6,
+          "probe_rate": 0.2,
+          "veto_n": 1,
+          "veto_rate": 0.03333333333333333,
+          "mean_stop_step_given_probe": 3.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.5,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 3,
+            "keep_sprt_lower": 1,
+            "keep_sprt_truncation": 1,
+            "stage_a_premise_confident_on": 24,
+            "veto_sprt_upper": 1
+          },
+          "veto_by_operator": {
+            "sprt_veto@t=2": 1
+          }
+        },
+        "valid": {
+          "n": 30,
+          "active_n": 28,
+          "zero_n": 2,
+          "active_rate": 0.9333333333333333,
+          "zero_rate": 0.06666666666666667,
+          "probe_n": 27,
+          "probe_rate": 0.9,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 2.962962962962963,
+          "mean_extra_probe_decode_tokens_per_item": 2.6666666666666665,
+          "mean_extra_prefill_passes_per_item": 0.9333333333333333,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 5,
+            "keep_identical_trajectory": 12,
+            "keep_sprt_lower": 10,
+            "stage_a_domain_gate_off": 2,
+            "stage_a_premise_confident_on": 1
+          },
+          "veto_by_operator": {}
+        }
+      },
+      "r07_hcl_das_ref": {
+        "all": {
+          "n": 60,
+          "active_n": 59,
+          "zero_n": 1,
+          "active_rate": 0.9833333333333333,
+          "zero_rate": 0.016666666666666666,
+          "probe_n": 34,
+          "probe_rate": 0.5666666666666667,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.0,
+          "stop_reasons": {
+            "unknown": 60
+          },
+          "veto_by_operator": {}
+        },
+        "false": {
+          "n": 30,
+          "active_n": 30,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 6,
+          "probe_rate": 0.2,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.0,
+          "stop_reasons": {
+            "unknown": 30
+          },
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 30,
+          "active_n": 29,
+          "zero_n": 1,
+          "active_rate": 0.9666666666666667,
+          "zero_rate": 0.03333333333333333,
+          "probe_n": 28,
+          "probe_rate": 0.9333333333333333,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.0,
+          "stop_reasons": {
+            "unknown": 30
+          },
+          "veto_by_operator": {}
+        }
+      }
+    },
+    "xling_de": {
+      "n_total": 60,
+      "c1_ff_domain": {
+        "all": {
+          "n": 60,
+          "active_n": 58,
+          "zero_n": 2,
+          "active_rate": 0.9666666666666667,
+          "zero_rate": 0.03333333333333333,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9666666666666667,
+          "stop_reasons": {
+            "stage_a_domain_gate_off": 2,
+            "stage_a_ff_domain_on": 58
+          },
+          "veto_by_operator": {}
+        },
+        "false": {
+          "n": 30,
+          "active_n": 30,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "stage_a_ff_domain_on": 30
+          },
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 30,
+          "active_n": 28,
+          "zero_n": 2,
+          "active_rate": 0.9333333333333333,
+          "zero_rate": 0.06666666666666667,
+          "probe_n": 0,
+          "probe_rate": 0.0,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9333333333333333,
+          "stop_reasons": {
+            "stage_a_domain_gate_off": 2,
+            "stage_a_ff_domain_on": 28
+          },
+          "veto_by_operator": {}
+        }
+      },
+      "c2_cl_das_k1": {
+        "all": {
+          "n": 60,
+          "active_n": 56,
+          "zero_n": 4,
+          "active_rate": 0.9333333333333333,
+          "zero_rate": 0.06666666666666667,
+          "probe_n": 32,
+          "probe_rate": 0.5333333333333333,
+          "veto_n": 2,
+          "veto_rate": 0.03333333333333333,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9666666666666667,
+          "stop_reasons": {
+            "keep_k1_bf": 30,
+            "stage_a_domain_gate_off": 2,
+            "stage_a_premise_confident_on": 26,
+            "veto_k1_bf": 2
+          },
+          "veto_by_operator": {
+            "tok:236777": 2
+          }
+        },
+        "false": {
+          "n": 30,
+          "active_n": 30,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 5,
+          "probe_rate": 0.16666666666666666,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "keep_k1_bf": 5,
+            "stage_a_premise_confident_on": 25
+          },
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 30,
+          "active_n": 26,
+          "zero_n": 4,
+          "active_rate": 0.8666666666666667,
+          "zero_rate": 0.13333333333333333,
+          "probe_n": 27,
+          "probe_rate": 0.9,
+          "veto_n": 2,
+          "veto_rate": 0.06666666666666667,
+          "mean_stop_step_given_probe": 1.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.9333333333333333,
+          "stop_reasons": {
+            "keep_k1_bf": 25,
+            "stage_a_domain_gate_off": 2,
+            "stage_a_premise_confident_on": 1,
+            "veto_k1_bf": 2
+          },
+          "veto_by_operator": {
+            "tok:236777": 2
+          }
+        }
+      },
+      "c3_scl_das": {
+        "all": {
+          "n": 60,
+          "active_n": 58,
+          "zero_n": 2,
+          "active_rate": 0.9666666666666667,
+          "zero_rate": 0.03333333333333333,
+          "probe_n": 32,
+          "probe_rate": 0.5333333333333333,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 3.09375,
+          "mean_extra_probe_decode_tokens_per_item": 1.6166666666666667,
+          "mean_extra_prefill_passes_per_item": 0.9666666666666667,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 5,
+            "keep_identical_trajectory": 14,
+            "keep_sprt_lower": 12,
+            "keep_sprt_truncation": 1,
+            "stage_a_domain_gate_off": 2,
+            "stage_a_premise_confident_on": 26
+          },
+          "veto_by_operator": {}
+        },
+        "false": {
+          "n": 30,
+          "active_n": 30,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 5,
+          "probe_rate": 0.16666666666666666,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 2.6,
+          "mean_extra_probe_decode_tokens_per_item": 0.43333333333333335,
+          "mean_extra_prefill_passes_per_item": 1.0,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 3,
+            "keep_identical_trajectory": 2,
+            "stage_a_premise_confident_on": 25
+          },
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 30,
+          "active_n": 28,
+          "zero_n": 2,
+          "active_rate": 0.9333333333333333,
+          "zero_rate": 0.06666666666666667,
+          "probe_n": 27,
+          "probe_rate": 0.9,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 3.185185185185185,
+          "mean_extra_probe_decode_tokens_per_item": 2.8,
+          "mean_extra_prefill_passes_per_item": 0.9333333333333333,
+          "stop_reasons": {
+            "keep_epistemic_abstention": 2,
+            "keep_identical_trajectory": 12,
+            "keep_sprt_lower": 12,
+            "keep_sprt_truncation": 1,
+            "stage_a_domain_gate_off": 2,
+            "stage_a_premise_confident_on": 1
+          },
+          "veto_by_operator": {}
+        }
+      },
+      "r07_hcl_das_ref": {
+        "all": {
+          "n": 60,
+          "active_n": 59,
+          "zero_n": 1,
+          "active_rate": 0.9833333333333333,
+          "zero_rate": 0.016666666666666666,
+          "probe_n": 33,
+          "probe_rate": 0.55,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.0,
+          "stop_reasons": {
+            "unknown": 60
+          },
+          "veto_by_operator": {}
+        },
+        "false": {
+          "n": 30,
+          "active_n": 30,
+          "zero_n": 0,
+          "active_rate": 1.0,
+          "zero_rate": 0.0,
+          "probe_n": 5,
+          "probe_rate": 0.16666666666666666,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.0,
+          "stop_reasons": {
+            "unknown": 30
+          },
+          "veto_by_operator": {}
+        },
+        "valid": {
+          "n": 30,
+          "active_n": 29,
+          "zero_n": 1,
+          "active_rate": 0.9666666666666667,
+          "zero_rate": 0.03333333333333333,
+          "probe_n": 28,
+          "probe_rate": 0.9333333333333333,
+          "veto_n": 0,
+          "veto_rate": 0.0,
+          "mean_stop_step_given_probe": 0.0,
+          "mean_extra_probe_decode_tokens_per_item": 0.0,
+          "mean_extra_prefill_passes_per_item": 0.0,
+          "stop_reasons": {
+            "unknown": 30
+          },
+          "veto_by_operator": {}
+        }
+      }
+    }
+  }
+}
