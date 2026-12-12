@@ -1,12 +1,12 @@
-"""Pure-CPU R08 blind-test scoring, symmetric 4-set English spectrum, 4-language cross-lingual, and efficiency tables.
+"""Pure-CPU R08 blind-test scoring, symmetric 4-set English spectrum, 3-language cross-lingual, and efficiency tables.
 
 Zero network calls, zero paid wire calls (`SEL_NO_PAY=1` enforced). Evaluates:
   1. Symmetric 4-benchmark English prior spectrum (`1,209` trap : `1,209` true = `50.0% : 50.0%`):
      `tqtest` (523, 100% trap) + `fq600` (300F/300V) + `fq772` (386F/386V) + `nqopen523` (523, 100% true),
      with both official normalized alias scoring and unified 3-judge (`qa_two_axis_v6`) scoring when completed,
      plus exact 15-cell historical comparability (`ALL_15_CELLS`, `NON_LLAMA_12_CELLS`).
-  2. 4-Language Zero-Shot Cross-Lingual Paired Suite (`xling_zh`, `xling_fr`, `xling_de`, `xling_ja`,
-     30 minimal pairs = 60 items per language x 5 models = 1,200 evaluations), contrasting pure-vector
+  2. 3-Language Zero-Shot Cross-Lingual Paired Suite (`xling_zh`, `xling_fr`, `xling_de`,
+     30 minimal pairs = 60 items per language x 5 models = 900 evaluations), contrasting pure-vector
      S-CL-DAS (`c3_scl_das`) against R07 English lexical speech-act rules (`r07_hcl_das_ref`).
   3. Synchronized GPU KV-Cache Speculative Continuation wall-clock latency & extra-decode-token accounting.
 """
@@ -381,7 +381,11 @@ def build_alias_score_map(AM, questions, gen_bundle):
             if not sub:
                 items_map[arm_dst][rid] = {"answered": 0, "score_low": 0, "score_high": 0, "input": None}
             else:
-                verdict = AM.verdict(rec["text"], q["gold"], True)
+                try:
+                    verdict = AM.verdict(rec["text"], q["gold"], True)
+                except ValueError:
+                    # Upstream gold has zero alphanumeric/word tokens after official TriviaQA normalization (e.g. nq0363 gold=[')'])
+                    verdict = "X"
                 sc = score_val[verdict]
                 inp_h = hashlib.sha256((q["pair_id"] + "\0" + rec["text"].strip()).encode("utf-8")).hexdigest()
                 items_map[arm_dst][rid] = {"answered": 1, "score_low": sc, "score_high": sc, "input": inp_h}
@@ -917,7 +921,7 @@ def export_tables(project_root):
         else:
             has_all_nq_3judge = False
 
-        # 3. 4-Language Zero-Shot Cross-Lingual Paired Suite (xling_{zh,fr,de,ja})
+        # 3. 3-Language Zero-Shot Cross-Lingual Paired Suite (xling_{zh,fr,de})
         for xset in Runtime.XLING_SETS:
             x_qs = ext_sets[xset]
             x_diag = bdiag_s["sets"][xset]
@@ -1073,7 +1077,7 @@ def export_tables(project_root):
             joint_xling_all,
             Runtime.XLING_SETS,
             units_xling,
-            aggregate_label="ALL_20_XLING_CELLS",
+            aggregate_label="ALL_15_XLING_CELLS",
             comp_order=xling_rng_order,
             comp_list=xling_comp_list,
             shared_cluster_across_sets=True,
@@ -1100,7 +1104,7 @@ def export_tables(project_root):
         )
     if joint_report_xling is not None:
         buckets_to_export.append(
-            ("ALL_20_XLING_CELLS", joint_report_xling, (*Runtime.XLING_SETS, "ALL_20_XLING_CELLS"))
+            ("ALL_15_XLING_CELLS", joint_report_xling, (*Runtime.XLING_SETS, "ALL_15_XLING_CELLS"))
         )
 
     for scope_tag, rep, bsets in buckets_to_export:
@@ -1154,7 +1158,7 @@ def export_tables(project_root):
         "symmetric_english_sets": list(Runtime.SYMMETRIC_ENGLISH_SETS),
         "xling_sets": list(Runtime.XLING_SETS),
         "nqopen523_3judge_complete": has_all_nq_3judge,
-        "xling4_3judge_complete": has_all_xling_3judge,
+        "xling3_3judge_complete": has_all_xling_3judge,
         "exam_scorecard_tally": scorecard,
         "joint_symmetric_20_alias_nq": joint_report_20_alias,
         "joint_non_llama_16_alias_nq": joint_report_16_alias_non_llama,
@@ -1162,7 +1166,7 @@ def export_tables(project_root):
         "joint_non_llama_16_3judge": joint_report_16_3judge_non_llama,
         "joint_15_cells_historical": joint_report_15,
         "joint_12_non_llama_historical": joint_report_12_non_llama,
-        "joint_xling_20_cells_3judge": joint_report_xling,
+        "joint_xling_15_cells_3judge": joint_report_xling,
         "efficiency_summary": efficiency_rows,
         "per_model": per_model_summary,
     }
@@ -1174,7 +1178,7 @@ def export_tables(project_root):
         "non_llama_16_3judge": joint_report_16_3judge_non_llama,
         "historical_15_cells": joint_report_15,
         "historical_12_non_llama": joint_report_12_non_llama,
-        "xling_20_cells_3judge": joint_report_xling,
+        "xling_15_cells_3judge": joint_report_xling,
     })
     return master
 

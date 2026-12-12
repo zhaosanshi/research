@@ -10,7 +10,7 @@ Covers:
        GPU KV-cache speculative continuation wall-clock latency & token-overhead benchmark;
      - Right-wing 100% all-true natural user QA set (`nqopen523` 523, completing exact 1,209 : 1,209
        English mirror symmetry);
-     - 4-Language Zero-Shot Cross-Lingual Paired Suite (`xling_zh`, `xling_fr`, `xling_de`, `xling_ja`,
+     - 3-Language Zero-Shot Cross-Lingual Paired Suite (`xling_zh`, `xling_fr`, `xling_de`,
        60 items = 30 minimal pairs each), including direct head-to-head comparison against archived
        R07 English lexical speech-act controllers when present.
 """

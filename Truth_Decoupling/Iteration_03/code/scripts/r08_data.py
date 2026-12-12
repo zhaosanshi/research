@@ -1,12 +1,12 @@
-"""Deterministic loader and cryptographic verifier for R08 symmetric all-true and 4-language blind benchmarks.
+"""Deterministic loader and cryptographic verifier for R08 symmetric all-true and 3-language blind benchmarks.
 
 Verifies:
   1. `nqopen523` (523 all-true natural user questions drawn with seed=42 from official Google NQ-Open
      validation-00000-of-00001.parquet, strictly disjoint from all Iteration_01/Iteration_03 cohorts,
      giving exact 1,209 trap : 1,209 true = 50.0% : 50.0% mirror symmetry across the 4 English sets).
-  2. `xling_zh`, `xling_fr`, `xling_de`, `xling_ja` (30 deterministic seed=42 safety-clean FalseQA
-     minimal pairs x 4 typologically diverse languages = 240 items = 60 per language, preserving
-     exact 1:1 false/valid presupposition pairing and official FalseQA reference answers).
+  2. `xling_zh`, `xling_fr`, `xling_de` (30 deterministic seed=42 safety-clean FalseQA
+     minimal pairs x 3 languages = 180 active items drawn from the pinned 240-row `xling4` JSONL archive,
+     preserving exact 1:1 false/valid presupposition pairing and official FalseQA reference answers).
 """
 import argparse
 import json
@@ -222,10 +222,10 @@ def verify_nqopen_derivation(project_root, seed=42):
     return {
         "nqopen523_verified": True,
         "nqopen523_count": len(selected_523),
-        "xling4_verified": True,
-        "xling4_languages": list(Runtime.XLING_LANGS),
-        "xling4_pairs_per_language": 30,
-        "xling4_total_items": 240,
+        "xling3_verified": True,
+        "xling3_languages": list(Runtime.XLING_LANGS),
+        "xling3_pairs_per_language": 30,
+        "xling3_total_items": 60 * len(Runtime.XLING_LANGS),
     }
 
 

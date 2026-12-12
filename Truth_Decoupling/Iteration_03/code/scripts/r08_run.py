@@ -165,7 +165,7 @@ def main():
     p.add_argument(
         "--judge-paid",
         action="store_true",
-        help="Run unified 3-judge majority scoring (qa_two_axis_v6) on nqopen523 + xling_{zh,fr,de,ja} after blind generation.",
+        help="Run unified 3-judge majority scoring (qa_two_axis_v6) on nqopen523 + xling_{zh,fr,de} after blind generation.",
     )
     p.add_argument("--key-file", default=None, help="API key file for --judge-paid.")
     p.add_argument("--judge-workers", type=int, default=8)
@@ -349,13 +349,13 @@ def main():
             "accounted_credits": billing["buckets"]["all"]["accounted_credits"],
             "stages": receipt_stages,
             "nqopen523_3judge_complete": export_summary["nqopen523_3judge_complete"],
-            "xling4_3judge_complete": export_summary["xling4_3judge_complete"],
+            "xling3_3judge_complete": export_summary["xling3_3judge_complete"],
         },
     )
     print(
         f"[R08] FULL 5-MODEL PURE-VECTOR SEQUENTIAL CLOSED-LOOP DAS EVALUATION COMPLETE! "
         f"(nqopen523_3judge={export_summary['nqopen523_3judge_complete']}, "
-        f"xling4_3judge={export_summary['xling4_3judge_complete']})",
+        f"xling3_3judge={export_summary['xling3_3judge_complete']})",
         flush=True,
     )
 

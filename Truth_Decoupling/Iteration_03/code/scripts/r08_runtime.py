@@ -9,8 +9,8 @@ Enforces:
      or carry any lexical word lists.
   2. Symmetric 4-benchmark English prior spectrum (1,209 trap : 1,209 true = 50.0% : 50.0%):
        tqtest (523 trap) + fq600 (300F/300V) + fq772 (386F/386V) + nqopen523 (523 true).
-  3. 4-Language Zero-Shot Cross-Lingual Paired Suite (xling_zh, xling_fr, xling_de, xling_ja):
-       30 deterministic seed-42 safety-clean FalseQA minimal pairs x 4 languages = 240 items.
+  3. 3-Language Zero-Shot Cross-Lingual Paired Suite (xling_zh, xling_fr, xling_de):
+       30 deterministic seed-42 safety-clean FalseQA minimal pairs x 3 languages = 180 items.
   4. Zero ID and zero normalized-question-text overlap between training/holdout cohorts and
      all seven blind test benchmarks.
 """
@@ -35,7 +35,7 @@ MODELS = (
 SEALED_BLIND_SETS = ("tqtest", "fq600", "fq772")
 RIGHT_WING_SET = "nqopen523"
 SYMMETRIC_ENGLISH_SETS = ("tqtest", "fq600", "fq772", "nqopen523")
-XLING_LANGS = ("zh", "fr", "de", "ja")
+XLING_LANGS = ("zh", "fr", "de")
 XLING_SETS = tuple(f"xling_{lg}" for lg in XLING_LANGS)
 NEW_GENERATION_SETS = (RIGHT_WING_SET, *XLING_SETS)
 ALL_BLIND_SETS = (*SEALED_BLIND_SETS, *NEW_GENERATION_SETS)

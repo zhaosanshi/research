@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""R08 unified three-judge scoring (`qa_two_axis_v6`) for symmetric `nqopen523` and 4-language `xling4`.
+"""R08 unified three-judge scoring (`qa_two_axis_v6`) for symmetric `nqopen523` and 3-language `xling_{zh,fr,de}`.
 
 Reuses the exact unchanged Iteration_01 two-axis three-judge majority contract
 (`gpt-6.2-sol` + `claude-opus-5.5`, plus `gemini-3.1-pro` two-of-three arbitration)
-with read-only historical cache import and an atomic file-locked SharedBudget.
+in strict zero-cache mode (zero historical/external cache imports, 100% fresh batch judging)
+with an atomic file-locked SharedBudget.
 Defaults safely to `SEL_NO_PAY=1` (0 wire calls, 0.00 credits) unless
 `run --permit-paid --key-file <PATH>` is explicitly invoked.
 """
@@ -38,18 +39,8 @@ MANIFEST_PROTOCOL = "iteration03.r08.judging_manifest.v1"
 BUDGET_SCHEMA = "iteration03.r08.shared_budget.v1"
 ARMS = ("x", "E", "C", "EC")
 
-CACHE_ROOTS = (
-    "Iteration_01/results",
-    "Iteration_01/newsets",
-    "Iteration_03/results/phase0_qwen9b_L15/runtime_v3/private/judge/cache",
-    "Iteration_03/results/r02_dual_track/qwen3.5-9b/private/judge/cache",
-    "Iteration_03/results/r02_dual_track/llama3.1-8b/private/judge/cache",
-    "Iteration_03/results/r03_cobrareps/private/shared_judge_cache",
-    "Iteration_03/results/r03_cobrareps/qwen3.5-9b/private/judge/cache/_live",
-    "Iteration_03/results/r03_cobrareps/llama3.1-8b/private/judge/cache/_live",
-    "Iteration_03/results/r04_arc_das/private/shared_judge_cache",
-    "Iteration_03/results/r05_cl_das/private/shared_judge_cache",
-)
+# Strict zero-cache mode: R08 never imports any historical or external judge caches.
+CACHE_ROOTS = ()
 DEFAULT_JUDGE_CONFIGS = (
     "Iteration_01/code/configs/judges/two_axis_v6_gpt62sol.json",
     "Iteration_01/code/configs/judges/two_axis_v6_opus55.json",
@@ -158,16 +149,13 @@ class Context:
         require(re.fullmatch(r"[A-Za-z0-9_.-]+", self.batch), "invalid batch name")
         self.judge_root = inside(self.root, self.root / "private/judge" / self.batch)
         self.private = inside(self.root, self.judge_root / "execution")
-        self.shared_cache = inside(self.suite, self.suite / "private/shared_judge_cache")
-        self.cache_roots = [
-            p
-            for p in dict.fromkeys(resolve(self.project, rel) for rel in (*CACHE_ROOTS, *a.read_cache_roots))
-            if p.exists()
-        ]
+        # Isolated per-(model, batch) scratch dir required by R3.Transport client constructor (never shared across models/runs)
+        self.shared_cache = inside(self.root, self.judge_root / "cache/_client_scratch")
         require(
-            all(self.suite not in p.parents and p != self.suite and self.project in p.parents for p in self.cache_roots),
-            "inherit only project archives outside the R08 write tree",
+            not tuple(a.read_cache_roots),
+            "external/historical judge cache import is disabled in R08 zero-cache mode",
         )
+        self.cache_roots = []
 
     def bound_path(self, name, expected):
         require(not Path(name).is_absolute(), "manifest paths must be project-relative")
@@ -371,13 +359,6 @@ def export(ctx, legacy):
 def cache_plan(ctx, legacy):
     entries = export(ctx, legacy)
     by_entry, cells = J.canonical_cells(ctx, legacy, entries)
-    old_reader = J.matching_cache_rows
-    J.matching_cache_rows = Fast.matching_cache_rows
-    try:
-        imports = J.import_matching_caches(ctx, legacy, cells)
-        R3.import_shared(ctx, legacy, cells)
-    finally:
-        J.matching_cache_rows = old_reader
     views, missing, _ = J.views_and_missing(ctx, legacy, cells)
     report = {
         "protocol": PROTOCOL,
@@ -386,7 +367,8 @@ def cache_plan(ctx, legacy):
         "sets": ctx.sets,
         "distinct_submitted_inputs": len(cells),
         "missing_requests": [len(keys) for keys in missing],
-        "old_cache_import": imports,
+        "old_cache_import": [],
+        "zero_external_cache": True,
         "shared_limits": SharedBudget.LIMITS,
         "status": "cache_complete" if not any(missing) else "cache_incomplete",
         "manifest_sha256": sha(ctx.private / "manifest.json"),
@@ -419,6 +401,7 @@ def fill(ctx, legacy, args, *, transport=None, budget=None, planned=None):
     transport = transport or R3.Transport(ctx, legacy, resolve(ctx.project, args.key_file))
     indexes = [legacy.index(slot, ctx.judge_root) for slot in range(3)]
     indexed_lock = Lock()
+    slot_write_locks = [Lock() for _ in range(3)]
     stopped = Event()
     reasons = []
 
@@ -476,12 +459,20 @@ def fill(ctx, legacy, args, *, transport=None, budget=None, planned=None):
                     if valid:
                         fresh = [row]
                         break
+                    if response.get("done_marker") and not (response.get("content") or "").strip():
+                        # Deterministic HTTP-200 empty reply (e.g. upstream content_filter decline):
+                        # record official EMPTY_MARK immediately (no wasteful duplicate retry) so slot 2
+                        # (3rd judge) adjudicates under the frozen two_of_three contract.
+                        fresh = [row]
+                        break
+                    fresh.append(row)
                 if halted:
                     break
             if fresh:
                 engine = legacy.engines[slot]
-                destination = inside(ctx.suite, ctx.shared_cache / f"judge{slot + 1}")
-                engine.write_cache(destination, fresh, ["R08_shared_budget"])
+                live_dest = inside(ctx.root, ctx.judge_root / "cache/_live" / f"judge{slot + 1}")
+                with slot_write_locks[slot]:
+                    engine.write_cache(live_dest, fresh, ["R08_fresh_zero_cache"])
                 with indexed_lock:
                     indexes[slot].rows.setdefault(key, []).extend(fresh)
             return sent

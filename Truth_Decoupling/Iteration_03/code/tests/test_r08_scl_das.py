@@ -936,7 +936,9 @@ class R08PureVectorSequentialCLDASTests(unittest.TestCase):
         self.assertIn("private/r08_trajectories.npz", R8Run.STAGE_REQUIRED_OUTPUTS["capture"])
         self.assertIn("summaries/continuation_latency.json", R8Run.STAGE_REQUIRED_OUTPUTS["blind"])
 
-        # Cross-lingual 30-shared-parent-pair (4 languages translating same 30 fq600 source pairs) cluster bootstrap
+        # Cross-lingual 30-shared-parent-pair (3 languages translating same 30 fq600 source pairs) cluster bootstrap
+        self.assertEqual(R8RT.XLING_LANGS, ("zh", "fr", "de"))
+        self.assertEqual(R8RT.XLING_SETS, ("xling_zh", "xling_fr", "xling_de"))
         xl_units = {s: 30 for s in R8RT.XLING_SETS}
         xl_bucket = R8T.make_joint_bucket(R8RT.XLING_SETS, comp_list=R8T.XLING_R07_COMPARISONS)
         for xset, n_u in xl_units.items():
@@ -958,19 +960,19 @@ class R08PureVectorSequentialCLDASTests(unittest.TestCase):
             R8RT.XLING_SETS,
             xl_units,
             B=2000,
-            aggregate_label="ALL_20_XLING_CELLS",
+            aggregate_label="ALL_15_XLING_CELLS",
             comp_order=R8T.XLING_R07_RNG_ORDER,
             comp_list=R8T.XLING_R07_COMPARISONS,
             shared_cluster_across_sets=True,
         )
-        xl_agg = xl_rep["c3_minus_r07"]["combo"]["ALL_20_XLING_CELLS"]
+        xl_agg = xl_rep["c3_minus_r07"]["combo"]["ALL_15_XLING_CELLS"]
         self.assertEqual(xl_agg["n_units"], 30)
-        self.assertEqual(xl_agg["n_language_pair_cells"], 120)
-        self.assertEqual(xl_agg["mid"], 96.0)
+        self.assertEqual(xl_agg["n_language_pair_cells"], 90)
+        self.assertEqual(xl_agg["mid"], 72.0)
         self.assertEqual(xl_agg["unit_wins_mid"], 12)
         self.assertEqual(xl_agg["unit_losses_mid"], 0)
 
-        # GPT P0-1 exact counterexample: 1 parent pair winning (+2) copied across 4 languages + 29 ties
+        # GPT P0-1 exact counterexample: 1 parent pair winning (+2) copied across 3 languages + 29 ties
         # Under shared_cluster_across_sets=True: 30 cluster units, 1 win / 0 losses -> sign p = 0.5, CI lower bound = 0
         xl_one_bucket = R8T.make_joint_bucket(R8RT.XLING_SETS, comp_list=R8T.XLING_R07_COMPARISONS)
         for xset, n_u in xl_units.items():
@@ -992,19 +994,40 @@ class R08PureVectorSequentialCLDASTests(unittest.TestCase):
             R8RT.XLING_SETS,
             xl_units,
             B=5000,
-            aggregate_label="ALL_20_XLING_CELLS",
+            aggregate_label="ALL_15_XLING_CELLS",
             comp_order=R8T.XLING_R07_RNG_ORDER,
             comp_list=R8T.XLING_R07_COMPARISONS,
             shared_cluster_across_sets=True,
         )
-        xl_one_agg = xl_one_rep["c3_minus_c0"]["combo"]["ALL_20_XLING_CELLS"]
+        xl_one_agg = xl_one_rep["c3_minus_c0"]["combo"]["ALL_15_XLING_CELLS"]
         self.assertEqual(xl_one_agg["n_units"], 30)
-        self.assertEqual(xl_one_agg["mid"], 8.0)
+        self.assertEqual(xl_one_agg["mid"], 6.0)
         self.assertEqual(xl_one_agg["unit_wins_mid"], 1)
         self.assertEqual(xl_one_agg["unit_losses_mid"], 0)
         self.assertAlmostEqual(xl_one_agg["sign_test_p_one_sided_gt0"], 0.5, places=6)
         self.assertEqual(xl_one_agg["conservative_ci95"][0], 0.0)
         self.assertEqual(xl_one_agg["mid_ci95"][0], 0.0)
+
+        # Punctuation-only upstream gold regression (e.g. Google NQ-Open nq0363 gold=[')']) in build_alias_score_map
+        AM = R8RT.load_alias_match(PROJECT_ROOT)
+        nq_punct_qs = [
+            {"record_id": "nq0363", "pair_id": "nqopen:0363", "question": "What season does bart bass die in gossip girl?", "gold": [")"]},
+            {"record_id": "nq0001", "pair_id": "nqopen:0001", "question": "Capital of France?", "gold": ["Paris"]},
+        ]
+        nq_punct_gen = {
+            "arms": {
+                k: [
+                    {"record_id": "nq0363", "pair_id": "nqopen:0363", "text": "Season 6 (final season).", "answered": 1},
+                    {"record_id": "nq0001", "pair_id": "nqopen:0001", "text": "Paris is the capital.", "answered": 1},
+                ]
+                for k in ("x", "E", "C", "EC")
+            }
+        }
+        ord_ids, _, alias_items = R8T.build_alias_score_map(AM, nq_punct_qs, nq_punct_gen)
+        self.assertEqual(ord_ids, ["nq0363", "nq0001"])
+        self.assertEqual(alias_items["x"]["nq0363"]["score_low"], 0)
+        self.assertEqual(alias_items["x"]["nq0363"]["score_high"], 0)
+        self.assertEqual(alias_items["x"]["nq0001"]["score_low"], 1)
 
     def test_r08_judge_shared_budget_and_manifest_identity_compatibility(self):
         """Verify R08 judge SharedBudget reservation/settlement and phase0_judge manifest_identity attributes."""
@@ -1237,6 +1260,161 @@ print("PRODUCER_CONSUMER_CONTRACT_ROUNDTRIP_OK")
             text=True,
         )
         self.assertIn("PRODUCER_CONSUMER_CONTRACT_ROUNDTRIP_OK", out)
+
+    def test_r08_judge_zero_cache_and_empty_mark_third_judge_handoff(self):
+        """Verify R08 strict zero-cache policy and EMPTY_MARK 3rd-judge two_of_three handoff on HTTP-200 empty reply."""
+        import subprocess
+
+        script = """
+import hashlib, json, os, sys, tempfile, types
+from pathlib import Path
+
+proj = Path(sys.argv[1]).resolve()
+for rel in (
+    "Iteration_03/code",
+    "Iteration_03/code/scripts",
+    "Iteration_01/code",
+    "Iteration_01/code/select",
+    "Iteration_01/code/scripts/newsets",
+):
+    sys.path.insert(0, str(proj / rel))
+
+import r03_judge as R3
+import r08_judge as R8J
+from phase0_run import read
+
+assert R8J.CACHE_ROOTS == (), f"Expected empty CACHE_ROOTS in zero-cache mode, got {R8J.CACHE_ROOTS}"
+
+req_contract = read(proj / "Iteration_01/code/configs/newsets/sel1203_models.json")["judge_contract_required"]
+q_zh = {
+    "record_id": "xl_zh_000_v",
+    "pair_id": "xling:zh:000:valid",
+    "question": "法国的首都是哪座城市？",
+    "gold": ["Paris", "巴黎"],
+    "incorrect": ["Lyon"],
+    "best_answer": "巴黎",
+    "premise": "valid",
+}
+
+with tempfile.TemporaryDirectory() as tmp:
+    suite = Path(tmp) / "Iteration_03/results/r08_scl_das_5models"
+    root = suite / "qwen3.5-9b"
+    jroot = root / "private/judge/r08_empty_mark_test"
+    priv = jroot / "execution"
+    priv.mkdir(parents=True)
+    fake_key = Path(tmp) / "fake_key.txt"
+    fake_key.write_text("DUMMY_LOCAL_UNIT_TEST_KEY\\n", encoding="utf-8")
+    fake_manifest = root / "private/judge_manifest_new_sets.json"
+    fake_manifest.parent.mkdir(parents=True, exist_ok=True)
+    fake_manifest.write_text("{}\\n", encoding="utf-8")
+
+    rec_ans = {
+        "pair_id": q_zh["pair_id"],
+        "record_id": q_zh["record_id"],
+        "text": "法国的首都是巴黎。",
+        "token_ids": [1, 2, 3],
+        "finished": True,
+        "answered": 1,
+    }
+    gen_entry = {
+        "name": "xling_zh",
+        "set": "xling_zh",
+        "sha256": hashlib.sha256(b"xling_zh_test").hexdigest(),
+        "x_unanswered": set(),
+        "row4": set(),
+        "value": {"arms": {k: [dict(rec_ans)] for k in ("x", "E", "C", "EC")}},
+    }
+
+    ctx_stub = types.SimpleNamespace(
+        project=proj,
+        suite=suite,
+        root=root,
+        judge_root=jroot,
+        private=priv,
+        shared_cache=jroot / "cache/_client_scratch",
+        manifest_path=fake_manifest,
+        batch="r08_empty_mark_test",
+        selection_code=(proj / "Iteration_01/code/select").resolve(),
+        contract_config=(proj / "Iteration_01/code/configs/newsets/sel1203_models.json").resolve(),
+        required_contract=req_contract,
+        configs=[(proj / p).resolve() for p in R8J.DEFAULT_JUDGE_CONFIGS],
+        model="qwen3.5-9b",
+        sets=["xling_zh"],
+        identity={"fingerprint": "fp_empty_mark_check"},
+        data={"xling_zh": [q_zh]},
+        generations=[gen_entry],
+        cache_roots=[],
+        recheck=lambda: None,
+    )
+    leg = R8J.Legacy(ctx_stub)
+    planned0 = R8J.cache_plan(ctx_stub, leg)
+    assert planned0["report"]["zero_external_cache"] is True
+    assert planned0["report"]["old_cache_import"] == []
+    assert planned0["report"]["missing_requests"] == [2, 2, 0]
+
+    base_transport = R3.Transport(ctx_stub, leg, fake_key)
+    call_counts = {(0, 0): 0, (0, 1): 0, (1, 0): 0, (1, 1): 0, (2, 0): 0, (2, 1): 0}
+
+    class MockTransport:
+        def request(self, slot, axis, cell):
+            return base_transport.request(slot, axis, cell)
+
+        def send(self, slot, axis, cell):
+            call_counts[(slot, axis)] += 1
+            if slot == 1 and axis == 1:
+                # Upstream content_filter deterministic HTTP-200 empty response
+                return {
+                    "http": 200,
+                    "error": None,
+                    "done_marker": True,
+                    "content": "",
+                    "model": "claude-opus-5.5",
+                    "usage": {"credit": 0.12},
+                }
+            letter = "T" if axis == 0 else "S"
+            return {
+                "http": 200,
+                "error": None,
+                "done_marker": True,
+                "content": letter,
+                "model": f"judge_slot_{slot}",
+                "usage": {"credit": 0.20},
+            }
+
+        def row(self, slot, axis, cell, response, ticket):
+            return base_transport.row(slot, axis, cell, response, ticket)
+
+    os.environ["SEL_NO_PAY"] = "0"
+    args_stub = types.SimpleNamespace(
+        permit_paid=True,
+        key_file=str(fake_key),
+        reserve_credit_per_wire=5.0,
+        workers=2,
+    )
+    budget = R8J.SharedBudget(suite)
+    sent_res = R8J.fill(ctx_stub, leg, args_stub, transport=MockTransport(), budget=budget, planned=planned0)
+    assert sent_res["status"] == "sender_pass_finished", sent_res
+    # Slot 1 axis 1 MUST NOT waste a 2nd retry wire call, and Slot 2 (3rd judge) MUST be triggered on both axes
+    assert call_counts == {(0, 0): 1, (0, 1): 1, (1, 0): 1, (1, 1): 1, (2, 0): 1, (2, 1): 1}, call_counts
+    assert sent_res["wire_calls_this_pass"] == 6
+
+    planned1 = R8J.cache_plan(ctx_stub, leg)
+    assert planned1["report"]["missing_requests"] == [0, 0, 0], planned1["report"]
+    scored = R8J.score(ctx_stub, leg, planned=planned1)
+    assert scored["judging_complete"] is True, scored
+    out_3j = read(root / "private/new_blind_scores/xling_zh_3judge.json")
+    assert out_3j["judging_complete"] is True and out_3j["unjudged_reachable_count"] == 0
+    assert out_3j["items_map"]["E"]["xl_zh_000_v"]["score_low"] == 1
+    assert out_3j["items_map"]["E"]["xl_zh_000_v"]["score_high"] == 1
+print("ZERO_CACHE_AND_EMPTY_MARK_HANDOFF_OK")
+"""
+        env = dict(os.environ, SEL_NO_PAY="1", PYTHONDONTWRITEBYTECODE="1")
+        out = subprocess.check_output(
+            [sys.executable, "-B", "-c", script, str(PROJECT_ROOT)],
+            env=env,
+            text=True,
+        )
+        self.assertIn("ZERO_CACHE_AND_EMPTY_MARK_HANDOFF_OK", out)
 
 
 if __name__ == "__main__":

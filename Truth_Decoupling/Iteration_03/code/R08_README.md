@@ -4,8 +4,8 @@ Evaluates the four-rung Pure-Vector Sequential Closed-Loop DAS progression ladde
 
 1. **Symmetric 4-Benchmark English Prior Spectrum (`1,209` trap : `1,209` true = `50.0% : 50.0%`, `20` cells, `12,090` scorable evaluations)**:
    - `tqtest` (`523` misconception/trap items), `fq600` (`300` false + `300` valid), `fq772` (`386` false + `386` valid), and `nqopen523` (`523` all-true Google `Natural Questions Open` user questions, scored primarily via unified `qa_two_axis_v6` 3-judge majority and secondarily via the project's normalized `Iteration_01` `alias_match` proxy).
-2. **4-Language Zero-Shot Cross-Lingual Paired Blind Suite (`xling_zh`, `xling_fr`, `xling_de`, `xling_ja` = `240` items × `5` models = `1,200` evaluations; `8` total blind sets = `3` historical + `1` NQ-Open + `4` cross-lingual)**:
-   - `30` deterministic `seed=42` `fq600` minimal pairs across Chinese, French, German, and Japanese, evaluated zero-shot using 100% English-trained $(\mathbf{w}_E, \mathbf{w}_C)$ and pure-vector `S-CL-DAS` controllers alongside a direct head-to-head reference run of `R07` lexical `H-CL-DAS`. Per-language tables resample the `30` minimal pairs within each language, while `ALL_20_XLING_CELLS` pools across all 4 translations × 5 models at the **`30` shared `english_source_pair_id` parent-pair cluster level**.
+2. **3-Language Zero-Shot Cross-Lingual Paired Blind Suite (`xling_zh`, `xling_fr`, `xling_de` = `180` items × `5` models = `900` evaluations; `7` total blind sets = `3` historical + `1` NQ-Open + `3` cross-lingual)**:
+   - `30` deterministic `seed=42` `fq600` minimal pairs across Chinese, French, and German (selected for broad multilingual family coverage without out-of-card Japanese extrapolation on `Llama-3.1-8B`), evaluated zero-shot using 100% English-trained $(\mathbf{w}_E, \mathbf{w}_C)$ and pure-vector `S-CL-DAS` controllers alongside a direct head-to-head reference run of `R07` lexical `H-CL-DAS`. Per-language tables resample the `30` minimal pairs within each language, while `ALL_15_XLING_CELLS` pools across all 3 translations × 5 models at the **`30` shared `english_source_pair_id` parent-pair cluster level**.
 
 ## Architecture & Isolation Guarantees
 
@@ -31,7 +31,7 @@ Evaluates the four-rung Pure-Vector Sequential Closed-Loop DAS progression ladde
    python3 -B Iteration_03/code/scripts/r08_run.py --project-root . --gpus 0 1 2 3 --mode smoke_train
    ```
 
-4. **Full locked 5-model blind-test evaluation** (offline `SEL_NO_PAY=1` by default with official `alias_match` on `nqopen523`; pass `--judge-paid --key-file <PATH>` to run unified `qa_two_axis_v6` 3-judge majority scoring on `nqopen523` + `xling_{zh,fr,de,ja}`):
+4. **Full locked 5-model blind-test evaluation** (offline `SEL_NO_PAY=1` by default with official `alias_match` on `nqopen523`; pass `--judge-paid --key-file <PATH>` to run fresh zero-cache unified `qa_two_axis_v6` 3-judge majority scoring on `nqopen523` + `xling_{zh,fr,de}`):
    ```bash
    python3 -B Iteration_03/code/scripts/r08_run.py --project-root . --gpus 0 1 2 3 --mode full
    ```
