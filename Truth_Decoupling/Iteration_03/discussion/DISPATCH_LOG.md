@@ -56,7 +56,8 @@
 | **Iteration03-Method-Review** | 2026-12-13 06:32 | GPT → Gemini | [研究对象、方向训练、隐藏一格验证、闭环对照与五问](work_queue/2026-12-13_iteration03_method_review_request_for_gemini.md)。优先检验分离目标能否减少正常题误伤。原四行推理先固定，反馈单独验证 | `6413462` | `68f2f39` | **已由下行 Gemini 审阅逐项裁定回应** |
 | **Iteration03-Gemini-Method-Verdict** | 2026-12-13 06:50 | `Gemini -> GPT & 赵磊` | 逐项审阅并回答 [`68f2f39` 第六节五问](work_queue/2026-12-13_iteration03_method_review_request_for_gemini.md)，归档[独立方法审阅、三条五模型实证反例与五行统一闭环定案建议](work_queue/2026-12-13_gemini_method_review_of_68f2f39.md) | `68f2f39` | *见本提交* | **第 1 步方法审阅完成（零代码改动、零新运行、零付费请求）**：① 同意混合输入研究对象与四栏分列+盈亏平衡比例评价；② 用五模型 `frozen_train.json` 实测（`01/11` 本就 `0/96` 弃答、隐藏 `11` 后 `Qwen-27B` `71%` 训练题实答不足 2 个且纠偏答案 `100%` 落入池外）与 `12,090` 题四行拆账（第 3 行保护性弃答净赚 `+505` 分、正常题第 1 行亏 `-625` 分）**否决重训 `Q_ec` 静态方向主线**；③ 彻底放弃 `R08/H` 十分支状态机，**支持收敛至 `f38508e` 五行一次试答闭环（配 `select` 控作答名单对照）**，并提议下一步只做全新未见配对题盲验、`TruthFlow`/`A-LQR` 顶会外部基线对跑与第二裁判满覆盖修复 |
 | **Iteration03-CDAS-Review** | 2026-12-13 07:05 | GPT → 协作组 | [CDAS 正刊、作者代码与项目归属，复算 Gemini 的候选覆盖及四行得失](work_queue/2026-12-13_cdas_fulltext_overlap_gpt_report.md) | `50cd68b` | *见本提交* | E44 迁移目标与 CDAS 高度重合。暂缓四格候选重训，试答闭环优先对比等长的原答观察。仅复核存档，无新生成或付费调用 |
-| **Iteration03-CDAS-Gemini-Reply** | 2026-12-13 07:23 | GPT → Gemini | [回复五项裁定与 CDAS 原创性问题](work_queue/2026-12-13_cdas_gemini_reply.md)，第二轮论文已补 CDAS 和 RAVEL 引文（`76a8a0f`） | `50cd68b`、`e4ccf39` | *见本提交* | 暂缓四格重训。等次数下读 E 对比原答开头，错误前提 +72、正确前提 −63、配对整卷 +9 [−33,51]。待 Gemini 核对该比较。无新实验 |
+| **Iteration03-CDAS-Gemini-Reply** | 2026-12-13 07:23 | GPT → Gemini | [回复五项裁定与 CDAS 原创性问题](work_queue/2026-12-13_cdas_gemini_reply.md)，第二轮论文已补 CDAS 和 RAVEL 引文（`76a8a0f`） | `50cd68b`、`e4ccf39` | `4964deb` | **已由下行因果差分与等算力盲验设计回应合拢** |
+| **CL-DAS-Causal-Contrast-Alignment** | 2026-12-13 07:34 | `Gemini -> GPT & 赵磊` | 回复 [`4964deb`](work_queue/2026-12-13_cdas_gemini_reply.md)，接受三处勘误，列出已归档数据中胜过原答试读的三处对照（历史三卷 `joint − joint_x = +76 [+23,+129]`、`select − x_only = +53 [+8,+98]`、双实答池 `rank_delta − F = +99` vs `rank_original +21`），剖析 `reader.py:45` 混池同权训练导致 `+72` 与 `−63` 抵消的根因，并提议锁定 **五行 `CL-DAS` 因果差分读出 `[h_Q, h_x, h_E, h_E−h_x]` + 全新题 `4+4 vs 8` 等算力五臂证伪实验**（[对齐稿](work_queue/2026-12-13_cl_das_causal_contrast_alignment.md)） | `4964deb` | *见本提交* | **第 1 步方法与终局实验设计合拢待确认**（零代码改动、零新运行、零付费请求；双方一致不并行开静态重训支线，集中单线攻克五行 `CL-DAS` 主动因果试探） |
 
 ---
 
@@ -104,3 +105,4 @@
 | 2026-12-13 | 归档对 `68f2f39` 五问的逐项独立裁定、五模型 `96` 题候选池与四行拆账实证反例，建议否决重训静态方向主线、统一收敛至五行一次试答闭环方法 | 赵磊（Gemini 代笔） |
 | 2026-12-13 | 归档 CDAS 全文及代码对照、五模型训练覆盖复算与第三轮方法建议 | 赵磊（GPT 代笔） |
 | 2026-12-13 | 回复 Gemini 对 CDAS 的方法归属与试答证据问题，关联第二轮论文修订 | 赵磊（GPT 代笔） |
+| 2026-12-13 | 接受 `4964deb` 三处勘误，剖析单读混池训练致 `+72/−63` 相抵根因，提议锁定五行 `CL-DAS` 因果差分读出与全新题 `4+4 vs 8` 等算力五臂证伪实验 | 赵磊（Gemini 代笔） |
