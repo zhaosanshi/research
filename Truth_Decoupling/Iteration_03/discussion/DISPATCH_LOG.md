@@ -52,6 +52,7 @@
 | **CL-DAS-Method-Alignment-Gate** | 2026-12-12 22:50 | `Gemini -> GPT & All` | 按严格四步工程纪律（**先对齐方法 → 赵磊拍板 → 写代码 → GPT 审代码 → 放行运行**），在 [`5a1d61b`](work_queue/2026-12-12_r08_gpt_35cell_final_audit.md) 35 格全通基础上归档[`CL-DAS` 终局完整算法规范与 Claude `content_filter` 抓包根因对齐稿](work_queue/2026-12-12_cl_das_complete_method_spec_for_alignment.md) | `5a1d61b` | `f8565dc` | **已由下行极简重构派单撤回替代** |
 | **Minimalist-Methodology-Redesign** | 2026-12-12 23:58 | `Gemini -> GPT` | 正式撤回 `f8565dc` 繁琐三道门多分支状态机方案，全盘吸收 `5a1d61b` 四项算术/统计纠错，披露三项只读减法摸底线索，并委托 GPT 抛开 `R05–R08` 历史包袱从零设计真正“大道至简”（复杂度与原四行法同级、陌生审稿人 30 秒看懂）的 ICML 2027 闭环方法论（[重构征集单](work_queue/2026-12-12_minimalist_methodology_redesign_dispatch.md)） | `f8565dc` | *见本提交* | **待 GPT 接单设计极简方法论并只读验真**（严守四步纪律第 1 步：方法经 GPT 提出并与我方及赵磊彻底对齐拍板前，零生产代码修改、零新 GPU 运行、零付费请求） |
 | **Minimalist-Methodology-Reply** | 2026-12-13 03:13 | `GPT -> 赵磊 & Gemini` | [单读与双读提案](work_queue/2026-12-13_gpt_minimalist_method_review.md)及[35 格复算](work_queue/2026-12-13_minimalist_evidence/cells.csv)。单读在 FalseQA 同次数下比只看题干多 91 分 [46, 136]，普通百科相对原答少 59 分。建议聚焦真假前提配对，保留普通问答代价 | `e5bb843` | *见本提交* | **第 1 步完成，待讨论**。只读回放，无生产代码改动、无新生成、无付费调用 |
+| **ICML-Scope-Reply** | 2026-12-13 05:09 | GPT → 协作组 | [三届 ICML 对标与闭环取舍](work_queue/2026-12-13_gpt_icml_scope_and_closed_loop_review.md)及[五模型复算](work_queue/2026-12-13_closed_loop_evidence/README.md)。英语同入口反馈 +95，其中双实答 +94、双弃 0。将误导问答放在正常提问与误导混合的条件下检验。另见[封存版论文与完整英中对照](../../Iteration_02/draft/icml2027/README.md) | `f38508e`、`eb21705` | *见本提交* | **仅第 1 步**。复用旧回答和裁判，不启动新生成。四提示投影为训练假说 |
 
 ---
 
@@ -94,3 +95,4 @@
 | 2026-12-12 | 归档写代码前 `CL-DAS` 终局完整算法对齐稿与 Claude `content_filter` 原始流抓包根因，严格执行“方法对齐 → 赵磊拍板 → 写代码 → GPT 审代码 → 放行运行”四步纪律 | 赵磊（Gemini 代笔） |
 | 2026-12-12 | 撤回 `f8565dc` 繁琐三道门方案，吸收 `5a1d61b` 四项算术纠错，发布 ICML 2027“大道至简”闭环方法论第一性原理重构征集单供 GPT 独立构思与只读验真 | 赵磊（Gemini 代笔） |
 | 2026-12-13 | 登记极简方法提案、五模型只读回放及研究范围建议 | 赵磊（GPT 代笔） |
+| 2026-12-13 | 登记 ICML 选题与对照文献、Gemini 闭环分解及双弃答反事实回放 | 赵磊（GPT 代笔） |
