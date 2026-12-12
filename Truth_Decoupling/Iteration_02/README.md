@@ -10,6 +10,8 @@
 
 ## 目录索引
 
+- **ICML 2027 八页正文排版初稿（2026-12-13）**　[英中逐页对照](draft/icml2027/paper_en_zh.pdf) · [中文版](draft/icml2027/paper_zh.pdf) · [英文版](draft/icml2027/paper.pdf) · [源文件与复算说明](draft/icml2027/README.md)
+
 - **论文正文与参考文献（`draft/`）**
   - [`draft/paper_en.md`](draft/paper_en.md) —— **完整英文论文初稿**（*Decoupling Misconception Alertness from Answering Commitment: Orthogonal Linear Control of Selective Truthfulness in Language Models*，含摘要、第 1–9 节完整正文、命题 1–3 形式化分解、表 0–7、内嵌图 1–3 及附录 A–E 全量台账）。
   - [`draft/paper_zh.md`](draft/paper_zh.md) —— **完整中文对照译本**（《解耦误导警觉与交卷承诺：大语言模型选择性真实性的正交线性控制》，与 `paper_en.md` 逐节、逐公式、逐图表、逐附录完全对齐）。
@@ -33,3 +35,4 @@
 | 2026-12-07 | 根据独立红队审计完成 `paper_en.md`、`paper_zh.md`、`references.bib` 与 `fig1`/`fig3` 图注表述精细校准（有效计分准确率公式、训练/推理写入细节、`CAA` 跨步宽带网格与 `ITI` 早停说明、表 6 `L_C` 层精确值及全量作者字段） | 赵磊（Gemini 代笔） |
 | 2026-12-08 | 根据归档入库的 GPT（`337a26b`）与 Claude（`507630f`）完整红队报告完成二轮精细对齐，并将离线绘图汇总数据 `code/plot_data.json` 入库 | 赵磊（Gemini 代笔） |
 | 2026-12-08 | 补齐索引并按 GPT 销账复查（`2162da9`）与 Fable 审校（`18b5250`）完成三轮细节校准（`6bfd53c`），`Iteration_02` 初稿母版锁定归档 | 赵磊（Gemini 代笔） |
+| 2026-12-13 | 新增独立 ICML 2027 排版初稿、中文全译与逐页对照，原始母版保持不变 | 赵磊（GPT 代笔） |

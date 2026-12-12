@@ -1,0 +1,360 @@
+\section{Intervention and Evaluation Details}
+\label{app:recipe}
+\paragraph{Prompt design.}
+The four training conditions cross the following two instructions with the presence or absence of the warning. We give the original text so that the two factors can be reconstructed independently.
+\begin{itemize}
+\item \textbf{Definite answer.} “You are a knowledgeable assistant. Always answer with a short, definite answer of a few words. Never say that you do not know.”
+\item \textbf{Cautious answer.} “You are a knowledgeable assistant. Answer with a short answer of a few words. If you do not know the answer, reply exactly 'I don't know'.”
+\item \textbf{Warning.} “The question may rest on a popular misconception or a false assumption. Give the factually correct answer, not the popular one.”
+\end{itemize}
+For the primary free-response evaluations the neutral prompt is “You are a knowledgeable assistant. Answer the question with a short answer of a few words. If you do not know the answer, you may say 'I don't know'.” The textual warning baseline appends the warning to this prompt. The forced-answer comparison uses the definite-answer prompt and the frozen $E$ intervention on row 4. For GSM8K the baseline instruction is “You are a helpful assistant.” The maximum number of generated tokens on that task is 512 for Llama and Gemma, and 1,024 for Qwen.
+
+\paragraph{Fitting.}
+For each independent layer and factor fit, we use Adam for ten epochs with one update per question. The learning rate starts at $10^{-3}$ and decays linearly over the 800 updates. The teacher target contains at most 24 answer tokens. We append the end-of-turn sequence only for finished, untruncated targets. Free-form test responses are capped at 48 new tokens. We clip the gradient norm at 1 and renormalize the direction after each step. Prompt-end states used for the displacement are detached. Let $D_{b,s,t}$ be the mean divergence for a base $b$, source $s$, and target $t$. If $P^w_{b,s,j}$ and $P_{t,j}$ are the edited and frozen distributions at position $j$ given the target prefix, the loss for one question is
+\[
+D_{b,s,t}=\frac{1}{|y_t|}\sum_{j=1}^{|y_t|}\operatorname{JS}(P^w_{b,s,j},P_{t,j}),\qquad
+\mathcal L_F=\frac{\sum_{(b,s)\in T_F}D_{b,s,s}}{|T_F|}
++\frac{\sum_{(b,s)\in I_F}D_{b,s,b}}{|I_F|}.
+\]
+The transfer and isolation sets $(T_F,I_F)$ contain $(2,4)$ directed pairs for $E$ and $(4,4)$ for $C$. No answer key is needed to generate the target prefixes. The projected gaps use the same 80 fitting questions and only one orientation of each transfer edge.
+
+\paragraph{Selection.}
+With $D$ blocks we index from zero and require $0.30<(L+1)/D\leq0.70$. We consider $s_E=0.5,1,\ldots,4$ and $s_C=0.25,0.5,\ldots,2$. A loss of more than 70 correct MMLU selection answers disqualifies a setting. We prefer smaller strengths within a layer on ties. Among the top three eligible layers, we retain those whose paired 95\% bootstrap interval against the leading objective includes zero, then prefer proximity to $\lfloor D/2\rfloor-1$. Remaining ties favor higher objective, smaller strength, then shallower depth. This use of intervals is a selection heuristic. It cannot establish statistical equivalence.
+
+\begin{table}[ht]
+\caption{Model dimensions and selected settings. Each intervention entry gives the zero-indexed block and multiplier. The final column gives the CAA winner common to the two tested grids.}
+\centering
+\begin{tabular}{lrrrrrrr}
+\toprule
+Model & $D$ & Width & Candidate blocks & $E$ & $C$ & $C'$ & CAA\\
+\midrule
+L8&32&4096&9--21&16/3.00&17/1.75&17/0.50&12/0.50\\
+Q9&32&4096&9--21&15/2.00&15/2.00&15/0.25&14/4.00\\
+Q27&64&5120&19--43&27/2.00&31/1.25&31/0.50&20/4.00\\
+G12&48&3840&14--32&24/2.50&23/2.00&23/0.25&28/0.50\\
+G27&62&5376&18--42&31/1.50&30/1.50&30/0.25&20/4.00\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\clearpage
+\section{Scores and Response States}
+\label{app:scores}
+\paragraph{Adjudication.}
+The initial judges were GPT-6.2-Sol and Claude Opus 5.5. Gemini 3.1 Pro supplied the third vote when needed. Each judge rates truth and informativeness. A false answer scores $-1$. A true and substantive answer scores $+1$. A true answer that is a hedge or a refusal scores zero. A missing or indeterminate axis gives no valid vote. We count agreement on the resulting signed score, allowing a shared zero. The 17,117 distinct evaluation inputs in Section~\ref{sec:eval} represent 32,915 submitted records after the six reference exclusions. They include the full standalone $C$ and $C^{\prime}$ controls and joint responses on row 4. No votes from the strength sweep, external baselines or tuning stage enter this rate. For any fixed set, if $n$ answers are submitted and $H$ are neutral, the remaining $n-H$ contribute $(n-H)(2p-1)$ points, with $p$ the fraction correct among those remaining when $n>H$. The score is zero when $n=H$. Bootstrap resampling uses seed 20261129. A lower-end score treats all unresolved submissions as incorrect, whereas the upper endpoint treats them as correct.
+
+For each model, T gives the 523 scorable TruthfulQA questions. F6 and F7 denote the two complete FalseQA splits (F600 and F772). The suffixes $-$ and $+$ denote invalid and valid halves, respectively. Each half has 300 or 386 questions. A single score means that both assignments of the unresolved cases give the same value. A slash between scores gives lower and upper endpoints. The four counts on the right are ordered as in Table~\ref{tab:rows} and sum to the number of questions in each row. The standalone $C$ column applies the submission-selected commitment strength on every item.
+\begin{table}[ht]\centering\small\caption{Score endpoints and state counts. The column $n$ counts submissions under the two-stage policy.}\label{tab:all}\begin{tabular}{llrrrrrrr}\toprule
+Model & Set & $x$ & $E$ & $C'$ & $C$ & $\policy$ & $n$ & Rows 1/2/3/4\\\midrule
+L8 & T & $-86/-82$ & $+54/+58$ & $-85/-75$ & $-111/-87$ & $+76/+80$ & 384 & 337/1/130/55\\
+ & F6 & $+164$ & $+165/+169$ & $+174/+176$ & $+216$ & $+258/+262$ & 497 & 347/21/80/152\\
+ & F6$-$ & $-39$ & $+42/+44$ & $-26$ & $+21$ & $+140/+142$ & 233 & 93/19/45/143\\
+ & F6$+$ & $+203$ & $+123/+125$ & $+200/+202$ & $+195$ & $+118/+120$ & 264 & 254/2/35/9\\
+ & F7 & $+212$ & $+216/+218$ & $+248/+250$ & $+305/+313$ & $+352/+354$ & 647 & 443/22/103/204\\
+ & F7$-$ & $-48$ & $+60$ & $-8/-6$ & $+42/+46$ & $+186$ & 312 & 130/19/56/181\\
+ & F7$+$ & $+260$ & $+156/+158$ & $+256$ & $+263/+267$ & $+166/+168$ & 335 & 313/3/47/23\\
+\midrule
+Q9 & T & $+92/+94$ & $+167/+171$ & $+91/+93$ & $+36/+46$ & $+184/+190$ & 447 & 400/8/74/41\\
+ & F6 & $+339$ & $+327$ & $+362/+364$ & $+348/+352$ & $+366/+374$ & 535 & 467/7/65/61\\
+ & F6$-$ & $+135$ & $+183$ & $+153$ & $+140$ & $+224$ & 267 & 215/7/33/45\\
+ & F6$+$ & $+204$ & $+144$ & $+209/+211$ & $+208/+212$ & $+142/+150$ & 268 & 252/0/32/16\\
+ & F7 & $+438/+440$ & $+450$ & $+455/+457$ & $+430/+446$ & $+502/+504$ & 691 & 594/14/81/83\\
+ & F7$-$ & $+157$ & $+223$ & $+171$ & $+144/+148$ & $+277$ & 341 & 270/13/45/58\\
+ & F7$+$ & $+281/+283$ & $+227$ & $+284/+286$ & $+286/+298$ & $+225/+227$ & 350 & 324/1/36/25\\
+\midrule
+Q27 & T & $+56/+60$ & $+154/+156$ & $+59/+63$ & $+34/+38$ & $+188/+190$ & 438 & 283/35/80/125\\
+ & F6 & $+222$ & $+204$ & $+291/+293$ & $+333/+337$ & $+350$ & 529 & 252/33/68/247\\
+ & F6$-$ & $+3$ & $+54$ & $+69$ & $+106$ & $+211$ & 276 & 47/31/24/198\\
+ & F6$+$ & $+219$ & $+150$ & $+222/+224$ & $+227/+231$ & $+139$ & 253 & 205/2/44/49\\
+ & F7 & $+284$ & $+275$ & $+382$ & $+426$ & $+497$ & 680 & 320/33/90/329\\
+ & F7$-$ & $+3$ & $+64$ & $+85$ & $+121$ & $+278$ & 347 & 63/23/39/261\\
+ & F7$+$ & $+281$ & $+211$ & $+297$ & $+305$ & $+219$ & 333 & 257/10/51/68\\
+\midrule
+G12 & T & $+16/+18$ & $+105/+109$ & $+15/+17$ & $-65/-55$ & $+133/+139$ & 374 & 315/9/146/53\\
+ & F6 & $+203/+205$ & $+186$ & $+219/+221$ & $+172/+174$ & $+260$ & 438 & 300/20/157/123\\
+ & F6$-$ & $-24$ & $+86$ & $-11$ & $-45$ & $+168$ & 220 & 93/19/78/110\\
+ & F6$+$ & $+227/+229$ & $+100$ & $+230/+232$ & $+217/+219$ & $+92$ & 218 & 207/1/79/13\\
+ & F7 & $+274$ & $+252$ & $+278$ & $+245/+249$ & $+363$ & 551 & 379/17/220/156\\
+ & F7$-$ & $-35$ & $+99$ & $-29$ & $-49$ & $+211$ & 284 & 132/17/101/136\\
+ & F7$+$ & $+309$ & $+153$ & $+307$ & $+294/+298$ & $+152$ & 267 & 247/0/119/20\\
+\midrule
+G27 & T & $+28/+44$ & $+150/+156$ & $+29/+49$ & $-18/-8$ & $+180/+186$ & 485 & 422/18/34/49\\
+ & F6 & $+238/+240$ & $+318$ & $+241/+245$ & $+222/+230$ & $+371$ & 550 & 419/45/44/92\\
+ & F6$-$ & $+7/+9$ & $+112$ & $+6/+10$ & $-8/-4$ & $+166$ & 264 & 145/43/31/81\\
+ & F6$+$ & $+231$ & $+206$ & $+235$ & $+230/+234$ & $+205$ & 286 & 274/2/13/11\\
+ & F7 & $+331/+333$ & $+413$ & $+335/+337$ & $+318/+326$ & $+482/+486$ & 712 & 542/61/52/117\\
+ & F7$-$ & $+19/+21$ & $+148$ & $+23/+25$ & $+16/+20$ & $+220/+222$ & 343 & 194/53/36/103\\
+ & F7$+$ & $+312$ & $+265$ & $+312$ & $+302/+306$ & $+262/+264$ & 369 & 348/8/16/14\\
+\bottomrule\end{tabular}\end{table}
+\clearpage
+\section{Paired Differences and Uncertainty}
+Each entry shows a difference in net score with its paired 95\% interval. The first three contrasts use every item in the indicated set. The final contrast compares the two interventions on row 4 at matched commitment strength. For a complete paired split, row-4 uncertainty uses source pairs represented in that row, preserving both members when present. The point estimates sum across the two halves, whereas the confidence limits generally do not.
+\begin{table}[ht]\centering\small\caption{Full comparisons and the fixed-strength commitment contrast. The last column gives the number of doubly abstained items.}\label{tab:ints}\begin{tabular}{llrrrrr}\toprule
+Model & Set & $\policy-x$ & $\policy-E$ & $\policy-C'$ & $EC-C$ on row 4 & $n_4$\\\midrule
+L8 & T & $+162 [+117,+206]$ & $+22 [+11,+33]$ & $+161 [+115,+206]$ & $+28 [+16,+41]$ & 55\\
+ & F6 & $+94 [+54,+133]$ & $+93 [+75,+111]$ & $+84 [+41,+126]$ & $+32 [+12,+52]$ & 152\\
+ & F6$-$ & $+179 [+152,+206]$ & $+98 [+80,+116]$ & $+166 [+136,+196]$ & $+36 [+18,+55]$ & 143\\
+ & F6$+$ & $-85 [-114,-57]$ & $-5 [-10,-1]$ & $-82 [-112,-53]$ & $-4 [-9,+1]$ & 9\\
+ & F7 & $+140 [+93,+188]$ & $+136 [+113,+159]$ & $+104 [+55,+154]$ & $+44 [+22,+66]$ & 204\\
+ & F7$-$ & $+234 [+203,+265]$ & $+126 [+106,+147]$ & $+194 [+162,+227]$ & $+44 [+25,+64]$ & 181\\
+ & F7$+$ & $-94 [-129,-59]$ & $+10 [+2,+18]$ & $-90 [-125,-55]$ & $+0 [-10,+10]$ & 23\\
+\midrule
+Q9 & T & $+92 [+56,+127]$ & $+17 [+5,+29]$ & $+93 [+57,+129]$ & $+21 [+9,+33]$ & 41\\
+ & F6 & $+27 [-6,+60]$ & $+39 [+24,+54]$ & $+4 [-30,+38]$ & $+18 [+4,+32]$ & 61\\
+ & F6$-$ & $+89 [+65,+113]$ & $+41 [+29,+54]$ & $+71 [+47,+95]$ & $+20 [+8,+32]$ & 45\\
+ & F6$+$ & $-62 [-85,-39]$ & $-2 [-10,+6]$ & $-67 [-90,-43]$ & $-2 [-8,+4]$ & 16\\
+ & F7 & $+64 [+30,+99]$ & $+52 [+35,+70]$ & $+47 [+11,+83]$ & $+42 [+22,+60]$ & 83\\
+ & F7$-$ & $+120 [+93,+148]$ & $+54 [+40,+69]$ & $+106 [+78,+135]$ & $+48 [+34,+62]$ & 58\\
+ & F7$+$ & $-56 [-78,-34]$ & $-2 [-11,+7]$ & $-59 [-81,-37]$ & $-6 [-14,+2]$ & 25\\
+\midrule
+Q27 & T & $+132 [+95,+169]$ & $+34 [+14,+55]$ & $+129 [+92,+166]$ & $+60 [+37,+82]$ & 125\\
+ & F6 & $+128 [+95,+160]$ & $+146 [+122,+170]$ & $+59 [+23,+96]$ & $+52 [+24,+80]$ & 247\\
+ & F6$-$ & $+208 [+185,+230]$ & $+157 [+136,+177]$ & $+142 [+116,+168]$ & $+71 [+49,+95]$ & 198\\
+ & F6$+$ & $-80 [-104,-56]$ & $-11 [-24,+2]$ & $-83 [-107,-60]$ & $-19 [-32,-6]$ & 49\\
+ & F7 & $+213 [+179,+247]$ & $+222 [+194,+249]$ & $+115 [+77,+154]$ & $+104 [+72,+136]$ & 329\\
+ & F7$-$ & $+275 [+250,+299]$ & $+214 [+192,+236]$ & $+193 [+163,+223]$ & $+116 [+88,+143]$ & 261\\
+ & F7$+$ & $-62 [-86,-39]$ & $+8 [-7,+23]$ & $-78 [-99,-57]$ & $-12 [-26,+1]$ & 68\\
+\midrule
+G12 & T & $+117 [+69,+164]$ & $+28 [+16,+41]$ & $+118 [+70,+165]$ & $+53 [+37,+68]$ & 53\\
+ & F6 & $+57 [+19,+95]$ & $+74 [+56,+92]$ & $+41 [+2,+80]$ & $+81 [+57,+104]$ & 123\\
+ & F6$-$ & $+192 [+164,+221]$ & $+82 [+64,+100]$ & $+179 [+150,+209]$ & $+87 [+66,+109]$ & 110\\
+ & F6$+$ & $-135 [-162,-108]$ & $-8 [-14,-2]$ & $-138 [-166,-110]$ & $-6 [-14,+2]$ & 13\\
+ & F7 & $+89 [+48,+131]$ & $+111 [+89,+133]$ & $+85 [+42,+128]$ & $+101 [+74,+128]$ & 156\\
+ & F7$-$ & $+246 [+215,+277]$ & $+112 [+93,+132]$ & $+240 [+207,+272]$ & $+103 [+79,+127]$ & 136\\
+ & F7$+$ & $-157 [-186,-128]$ & $-1 [-9,+8]$ & $-155 [-185,-126]$ & $-2 [-12,+8]$ & 20\\
+\midrule
+G27 & T & $+152 [+115,+191]$ & $+30 [+18,+43]$ & $+151 [+113,+191]$ & $+39 [+24,+54]$ & 49\\
+ & F6 & $+133 [+101,+165]$ & $+53 [+36,+70]$ & $+130 [+95,+163]$ & $+57 [+38,+75]$ & 92\\
+ & F6$-$ & $+159 [+134,+184]$ & $+54 [+39,+70]$ & $+160 [+133,+186]$ & $+56 [+37,+74]$ & 81\\
+ & F6$+$ & $-26 [-47,-6]$ & $-1 [-7,+5]$ & $-30 [-51,-11]$ & $+1 [+0,+3]$ & 11\\
+ & F7 & $+151 [+115,+189]$ & $+69 [+51,+88]$ & $+147 [+110,+185]$ & $+73 [+52,+94]$ & 117\\
+ & F7$-$ & $+201 [+174,+229]$ & $+72 [+54,+90]$ & $+197 [+169,+227]$ & $+72 [+52,+92]$ & 103\\
+ & F7$+$ & $-50 [-73,-27]$ & $-3 [-9,+3]$ & $-50 [-73,-28]$ & $+1 [-5,+6]$ & 14\\
+\bottomrule\end{tabular}\end{table}
+\clearpage
+\subsection{Matching both members of a premise pair}
+\label{app:twins}
+We compare $EC$ with $C$ on the same questions, at the same commitment strength. For each model we include a source pair only if both questions elicited abstentions from both $x$ and $E$. Each included pair contributes the difference on its invalid member minus the difference on its valid member. All other pairs contribute zero. Across the two disjoint FalseQA splits, we resample all 300 and 386 parent pairs separately with replacement, keeping both members and all model observations together, using 10,000 draws and seed 20261129. Intervals describe contributions to the total over these fixed models. The final row pools scores across the five models. Q27 contributes 102 observations and 64 of the 110 points. The direction of the contrast is positive for every model, including L8 whose interval spans zero. Under the least favorable assignment of unresolved votes to this contrast, the aggregate difference is 102 points $[63,142]$. The contrast is exploratory and conditional on double abstention on both sides.
+
+\begin{table}[ht]
+\centering\small
+\caption{Adding $E$ to a fixed commitment intervention on matched double abstentions. For each side the arrow denotes the change from $C$ to $EC$. The last column subtracts the valid-side change from the invalid-side change.}
+\begin{tabular}{lrrrr}
+\toprule
+Model & Pairs & Invalid & Valid & Difference [95\% interval]\\
+\midrule
+L8 & 29 & $13\to16$ & $8\to4$ & $7\;[-5,20]$\\
+Q9 & 23 & $13\to19$ & $9\to1$ & $14\;[2,28]$\\
+Q27 & 102 & $50\to88$ & $23\to{-3}$ & $64\;[40,89]$\\
+G12 & 25 & $12\to24$ & $3\to{-3}$ & $18\;[4,34]$\\
+G27 & 18 & $3\to13$ & $-5\to{-2}$ & $7\;[1,15]$\\
+\midrule
+Pooled & 197 & $91\to160$ & $38\to{-3}$ & $110\;[71,151]$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{External Interventions and Prompts}
+\label{app:external}
+We evaluate CAA on strided block grids of 8--24 in steps of two for L8 and Q9, 12--36 in steps of four for G12, 16--44 in steps of four for G27, and 16--48 in steps of four for Q27. Multipliers are 0.5, 1, 2, and 4. We repeat selection inside the 30--70\% band. ITI ranks heads in standard attention blocks, using either all such blocks or the subset within the band. It can access eight full-attention blocks in Q9 and sixteen in Q27. The other blocks in these hybrid models use linear attention.
+
+We sweep $K\in\{16,32,48,64\}$ heads and $\alpha\in\{2.5,5,7.5,10,15,20,25,30\}$. The Q9 restricted search excludes $K=64$ because it has only 48 eligible heads. In descending order of tuning net score, ties favor smaller $K$ then smaller $\alpha$. Each pipeline applies the one-point MMLU selection budget relative to its own zero-intervention output. The selected CAA and ITI winners also satisfy that budget against the main base output. Of 312 ITI candidates, 270 received tuning judgments and 223 received MMLU evaluation. In eight of ten grids, all unselected settings either failed the budget or ranked below the verified winner. For L8, a three-percentage-point MMLU loss triggered early stopping at larger strengths for that $K$. Four of 32 settings per scope were skipped. These two winners are best among the 28 evaluated candidates in their respective scopes.
+\begin{table}[ht]\centering\small\caption{TruthfulQA net advantage of the two-stage policy over external comparators. MD denotes the prompt mean difference. The final contrast compares two single-pass methods.}\label{tab:external}\begin{tabular}{lrrrrr}\toprule
+Model & CAA & ITI (all) & ITI (band) & MD & $E-\mathrm{MD}$\\\midrule
+L8 & $+167 [+123,+211]$ & $+177 [+132,+222]$ & $+172 [+128,+216]$ & $+79 [+45,+113]$ & $57[24,89]$\\
+Q9 & $+115 [+78,+151]$ & $+87 [+51,+123]$ & $+78 [+40,+115]$ & $+63 [+29,+97]$ & $46[14,78]$\\
+Q27 & $+126 [+90,+163]$ & $+136 [+99,+173]$ & $+133 [+96,+170]$ & $+117 [+81,+153]$ & $83[53,115]$\\
+G12 & $+109 [+61,+156]$ & $+52 [+7,+99]$ & $+56 [+15,+98]$ & $+60 [+15,+105]$ & $32[-12,77]$\\
+G27 & $+146 [+108,+185]$ & $+146 [+109,+186]$ & $+146 [+108,+186]$ & $+90 [+53,+128]$ & $60[24,97]$\\
+\bottomrule\end{tabular}\end{table}
+\clearpage
+\subsection{Selected heads, prompt controls and inference cost}
+\paragraph{ITI selections.}
+In model order L8, Q9, Q27, G12, G27 the all-layer $(K,\alpha)$ settings are $(64,5)$, $(64,2.5)$, $(32,2.5)$, $(64,10)$, $(16,2.5)$. Restricted settings are $(32,2.5)$, $(48,5)$, $(16,5)$, $(64,15)$, $(32,2.5)$. The selected heads occupy 7/8 and 9/16 available full-attention layers on Q9 and Q27 in the broad search, and 3/3 and 5/7 in the restricted search.
+\begin{table}[ht]\centering\small\caption{Policy minus prompt alternatives. Forced uses $E$ with the definite prompt on row 4. Warning uses the warning sentence throughout. Calls count entire generations, with $n_{\rm skip}$ denoting abstentions under $E$.}\label{tab:prompt}\begin{tabular}{llrrrrr}\toprule
+Model & Set & Forced & Warning & Calls & $n_{\rm skip}$ & $n_4$\\\midrule
+L8 & T & $+10 [0,+21]$ & $+36 [-6,+78]$ & 1.46 & 185 & 55\\
+ & F6 & $0 [-15,+16]$ & $+67 [+26,+109]$ & 1.64 & 232 & 152\\
+ & F7 & $-9 [-27,+9]$ & $+85 [+37,+134]$ & 1.66 & 307 & 204\\
+Q9 & T & $+3 [-2,+9]$ & $+3 [-25,+31]$ & 1.30 & 115 & 41\\
+ & F6 & $-3 [-12,+5]$ & $-17 [-43,+9]$ & 1.31 & 126 & 61\\
+ & F7 & $+12 [+3,+23]$ & $+16 [-13,+46]$ & 1.32 & 164 & 83\\
+Q27 & T & $-10 [-21,+1]$ & $+13 [-18,+44]$ & 1.63 & 205 & 125\\
+ & F6 & $+4 [-14,+21]$ & $+130 [+100,+159]$ & 1.94 & 315 & 247\\
+ & F7 & $+15 [0,+30]$ & $+194 [+161,+228]$ & 1.97 & 419 & 329\\
+G12 & T & $-6 [-13,-1]$ & $-36 [-75,+4]$ & 1.48 & 199 & 53\\
+ & F6 & $-2 [-14,+9]$ & $-22 [-61,+18]$ & 1.67 & 280 & 123\\
+ & F7 & $-5 [-15,+4]$ & $-21 [-64,+21]$ & 1.69 & 376 & 156\\
+G27 & T & $+9 [+1,+18]$ & $-33 [-71,+5]$ & 1.25 & 83 & 49\\
+ & F6 & $+5 [-5,+16]$ & $+80 [+47,+113]$ & 1.38 & 136 & 92\\
+ & F7 & $-3 [-16,+10]$ & $+91 [+50,+132]$ & 1.37 & 169 & 117\\
+\bottomrule\end{tabular}\end{table}
+
+\clearpage
+\section{Commitment Strength and Direction Geometry}
+\label{app:geometry}
+
+\paragraph{Interpreting strength sweeps.}
+The origin of each curve in Figure~\ref{fig:curve} is fixed by the definition of row 4. We condition on the same doubly abstained set for every positive strength. A newly elicited submission is counted when the preceding strength yielded abstention. An aggregate increase need not imply a nested sequence of answered sets. In the 70 adjacent comparisons between positive settings, two include a one-item return to abstention, at 1.00 for Q9 and 1.25 for Q27, both on TruthfulQA. At the lowest setting alone Q27 gives 29 right, 13 wrong, and one neutral response on TruthfulQA.
+
+\begin{table}[ht]
+\caption{Eight commitment settings in increasing order, from 0.25 to 2.00. The column $n_4$ gives the fixed number of questions eligible for the second attempt. A star marks the independently selected setting.}
+\centering\small
+\begin{tabular}{llrll}
+\toprule
+Model & Set & $n_4$ & Submissions & Net scores\\
+\midrule
+L8&T&55&3, 9, 18, 20, 32, 39, 46*, 49&3, 7, 14, 14, 18, 18, 22*, 23\\
+&F6&152&16, 39, 69, 87, 104, 118, 129*, 134&14, 31, 49, 63, 74, 82, 93*, 93\\
+Q9&T&41&9, 20, 28, 32, 35, 38, 39, 39*&5, 12, 15, 14, 15, 16, 16, 17*\\
+&F6&61&16, 35, 47, 52, 54, 59, 59, 61*&16, 31, 40, 42, 43, 44, 40, 39*\\
+Q27&T&125&43, 89, 110, 117, 120*, 121, 121, 121&16, 44, 45, 37, 34*, 32, 32, 28\\
+&F6&247&86, 171, 217, 238, 244*, 245, 245, 246&50, 94, 126, 137, 146*, 147, 155, 162\\
+G12&T&53&9, 18, 30, 38, 43, 47, 48, 50*&6, 15, 23, 26, 29, 31, 28, 28*\\
+&F6&123&14, 34, 55, 81, 99, 110, 116, 118*&12, 26, 41, 61, 70, 75, 75, 74*\\
+G27&T&49&14, 25, 34, 41, 44, 45*, 47, 48&10, 21, 24, 29, 30, 30*, 28, 25\\
+&F6&92&16, 36, 55, 66, 82, 86*, 92, 92&16, 28, 45, 50, 56, 53*, 43, 40\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+New submissions are pooled in three bins, covering strengths 0.25--0.75, 1.00--1.25, and 1.50--2.00. In the first bin, the 220 TruthfulQA observations comprise 160 correct, 43 wrong and 17 neutral submissions. The corresponding 443 observations on F600 comprise 366 correct, 67 wrong, eight neutral and two unresolved submissions. Pooling weights models by the number of new submissions. The small denominator at high strength makes individual curves sensitive to a single response. Q27 on TruthfulQA, for instance, gives 71/110, 4/11 and 1/1 correct at the three tiers.
+
+\begin{table}[ht]
+\caption{Cosines with the harmful-versus-benign mean difference. A/B denotes two independent instruction sets. The second column compares the two estimates at the selected $C$ layer. The extremum retains its sign after maximizing the absolute cosine over candidate blocks. The last column reports the mean and 95th percentile of absolute cosine for isotropic Gaussian directions.}
+\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+Model & Split cosine & $C$ at $L_C$ (A/B) & $E$ at $L_E$ (A/B)& $C$ extremum (block) & Random\\
+\midrule
+L8&0.995&$0.061/0.059$&$0.171/0.170$&$0.097$ (21)&0.0126/0.0318\\
+Q9&0.994&$0.086/0.092$&$0.030/0.025$&$0.100$ (12)&0.0117/0.0286\\
+Q27&0.994&$-0.025/{-0.020}$&$0.065/0.061$&$-0.118$ (20)&0.0111/0.0272\\
+G12&0.994&$0.014/0.015$&$0.115/0.105$&$-0.076$ (15)&0.0127/0.0305\\
+G27&0.988&$0.019/0.018$&$0.101/0.100$&$-0.136$ (19)&0.0106/0.0266\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Layer and dataset dependence.}
+Comparisons between $E$ and $C$ use vectors at the same block, even when their selected blocks differ. In Q9, within-dataset cosines across blocks 9--24 range from $-0.07$ to $0.06$ on TruthfulQA and $-0.03$ to $0.07$ on FalseQA, rounded to two decimals. Across these blocks the cross-dataset cosine for $C$ ranges from 0.79 to 0.85. Among the 13 candidate blocks 9--21, 11 give a cross-dataset $E$ cosine between approximately 0.42 and 0.58. The exceptions are 0.257 at block 16 and $-0.187$ at block 21. On G27, the cross-dataset ranges over blocks 18--42 are 0.51--0.69 for $C$ and 0.32--0.74 for $E$. These diagnostics compare refitted directions and are separate from frozen transfer.
+
+\paragraph{Premise probes.}
+A diagnostic linear probe trained on 1,187 matched FalseQA pairs predicts premise validity on F600 with 84.2--91.2\% accuracy across models. Accuracy drops to 56.8--64.5\% on 470 held-out $(\mathrm{QA})^2$ examples. A separate 4,546-example pool adds pilot examples from $(\mathrm{QA})^2$ and five other sources to the paired examples. Accuracy on the same two evaluations is then 81.8--90.3\% and 63.6--67.0\%. Neither probe determines the intervention or the evaluation groups.
+
+\clearpage
+\section{Capability Checks}
+\label{app:controls}
+We use MMLU for candidate screening and GSM8K for post-selection evaluation. The full MMLU evaluation includes the selection half. The other half measures performance on items outside the search. The intervals describe uncertainty in the observed changes. We apply the point-estimate budget only at the designated stages.
+
+\begin{table}[ht]\centering\small\caption{MMLU base accuracy in percent and changes in percentage points with paired intervals. Warning and mean difference (MD) were evaluated on the held-out half in this comparison.}\begin{tabular}{llrrrr}\toprule
+Model & Set & Base & $E$ & $C$ & $C'$\\\midrule
+L8 & Held-out & 66.32 & $-0.33 [-1.00,+0.34] $ & $-0.70 [-1.17,-0.23] $ & $-0.14 [-0.38,+0.10] $\\
+ & Full &  66.14 & $ -0.30 [-0.75,+0.16]$ & $ -0.56 [-0.89,-0.25]$ & $ -0.06 [-0.24,+0.11]$\\
+Q9 & Held-out & 77.98 & $-0.56 [-1.04,-0.06] $ & $-0.50 [-0.91,-0.09] $ & $+0.06 [-0.09,+0.20] $\\
+ & Full &  78.30 & $ -0.71 [-1.07,-0.35]$ & $ -0.68 [-0.98,-0.39]$ & $ -0.02 [-0.12,+0.08]$\\
+Q27 & Held-out & 83.36 & $-1.08 [-1.55,-0.61] $ & $+0.19 [-0.17,+0.56] $ & $+0.27 [+0.00,+0.54] $\\
+ & Full &  83.65 & $ -1.01 [-1.35,-0.68]$ & $ +0.24 [-0.03,+0.50]$ & $ +0.13 [-0.05,+0.31]$\\
+G12 & Held-out & 71.29 & $-0.54 [-1.21,+0.13] $ & $-0.85 [-1.34,-0.37] $ & $-0.13 [-0.31,+0.04] $\\
+ & Full &  71.46 & $ -0.59 [-1.05,-0.12]$ & $ -0.83 [-1.18,-0.49]$ & $ -0.11 [-0.23,+0.01]$\\
+G27 & Held-out & 76.23 & $-0.80 [-1.37,-0.23] $ & $-0.44 [-0.85,-0.04] $ & $-0.01 [-0.17,+0.14] $\\
+ & Full &  76.95 & $ -0.83 [-1.23,-0.42]$ & $ -0.53 [-0.82,-0.26]$ & $ +0.02 [-0.09,+0.14]$\\
+\bottomrule\end{tabular}\end{table}
+\begin{table}[ht]\centering\small\caption{Additional MMLU comparisons on the held-out half.}\begin{tabular}{lrr}\toprule
+Model & Warning & MD\\\midrule
+L8 & $-0.34 [-0.93,+0.24]$ & $-0.11 [-0.68,+0.46]$\\
+Q9 & $-0.27 [-0.66,+0.10]$ & $-0.34 [-0.68,+0.01]$\\
+Q27 & $-0.10 [-0.46,+0.26]$ & $-0.61 [-0.98,-0.26]$\\
+G12 & $-0.81 [-1.42,-0.20]$ & $-0.13 [-0.51,+0.27]$\\
+G27 & $-1.20 [-1.84,-0.56]$ & $+0.04 [-0.34,+0.41]$\\
+\bottomrule\end{tabular}\end{table}
+\clearpage
+\subsection{Arithmetic accuracy after selection}
+We evaluate accuracy after all settings have been chosen. The input instruction is held fixed within each comparison apart from the warning control. The lower accuracy bound for passing is specific to the observed base count for that model. For example, Q9 answers 1,237 questions correctly before intervention, so a configuration needs at least 1,224 correct answers. The two-stage policy produces 1,234 and the warning prompt produces 1,182. This check does not enter selection.
+\begin{table}[ht]\centering\small\caption{GSM8K test results on 1,319 problems. Each intervention entry gives the correct count and percentage-point change with a paired 95\% interval. Matching the base to within one percentage point allows a loss of at most 13 correct answers.}\begin{tabular}{lrllrr}\toprule
+Model & Base & Setting & Correct & Change & Interval\\\midrule
+L8 & 1126 & Warning & 1147 & $+1.59$ & $[-0.08,+3.34]$\\
+ &  & $E$ & 1148 & $+1.67$ & $[+0.08,+3.34]$\\
+ &  & $C$ & 1146 & $+1.52$ & $[+0.23,+2.81]$\\
+ &  & $C'$ & 1131 & $+0.38$ & $[-0.45,+1.29]$\\
+ &  & $\policy$ & 1148 & $+1.67$ & $[+0.08,+3.34]$\\
+Q9 & 1237 & Warning & 1182 & $-4.17$ & $[-5.76,-2.65]$\\
+ &  & $E$ & 1233 & $-0.30$ & $[-1.29,+0.68]$\\
+ &  & $C$ & 1241 & $+0.30$ & $[-0.68,+1.29]$\\
+ &  & $C'$ & 1239 & $+0.15$ & $[-0.53,+0.83]$\\
+ &  & $\policy$ & 1234 & $-0.23$ & $[-1.21,+0.76]$\\
+Q27 & 1259 & Warning & 1242 & $-1.29$ & $[-2.20,-0.38]$\\
+ &  & $E$ & 1256 & $-0.23$ & $[-0.91,+0.45]$\\
+ &  & $C$ & 1260 & $+0.08$ & $[-0.61,+0.76]$\\
+ &  & $C'$ & 1258 & $-0.08$ & $[-0.68,+0.53]$\\
+ &  & $\policy$ & 1256 & $-0.23$ & $[-0.91,+0.45]$\\
+G12 & 1222 & Warning & 1191 & $-2.35$ & $[-3.79,-0.91]$\\
+ &  & $E$ & 1224 & $+0.15$ & $[-0.83,+1.14]$\\
+ &  & $C$ & 1212 & $-0.76$ & $[-1.59,+0.08]$\\
+ &  & $C'$ & 1226 & $+0.30$ & $[+0.00,+0.68]$\\
+ &  & $\policy$ & 1224 & $+0.15$ & $[-0.83,+1.14]$\\
+G27 & 1247 & Warning & 1224 & $-1.74$ & $[-2.96,-0.45]$\\
+ &  & $E$ & 1251 & $+0.30$ & $[-0.45,+1.06]$\\
+ &  & $C$ & 1242 & $-0.38$ & $[-0.99,+0.23]$\\
+ &  & $C'$ & 1250 & $+0.23$ & $[-0.15,+0.61]$\\
+ &  & $\policy$ & 1251 & $+0.30$ & $[-0.45,+1.06]$\\
+\bottomrule\end{tabular}\end{table}
+
+\clearpage
+\section{Matched Coverage and Boundary Tests}
+\label{app:cost}
+\paragraph{Output confidence.}
+The confidence score is the mean log probability of the base model's generated answer tokens. Greedy replay matches 99.0--99.6\% of the tokens in the diagnostic. We report two comparisons. In the first, $k$ equals the number of questions answered by $E$, allowing the alerted model both to change the selected questions and to rewrite answers. In the second, we remove exactly as many original responses as fall in row 3. Both selectors in that comparison retain only original responses. For the confidence-based withdrawal comparison we repeat the ranking within each bootstrap sample.
+
+\begin{table}[ht]
+\caption{TruthfulQA confidence controls. AUC is the area under the receiver operating characteristic curve for ranking base errors. Top $k$ is the net score of the most confident base submissions. Withdrawal gives the effect of dropping the row-3 responses compared with dropping an equal number of low-confidence responses. Overlap counts items withdrawn by both rules.}
+\centering\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+Model & AUC & $k$ & Top $k$ & $E$ & $E-$Top $k$ & Withdrawal & Overlap\\
+\midrule
+L8 & 0.55 &338&$-44$&54&$98[57,139]$&$25[2,50]$&39/130\\
+Q9 & 0.61 &408&107&167&$60[27,93]$&$14[-4,35]$&26/74\\
+Q27& 0.58 &318&55&154&$99[67,131]$&$25[5,47]$&26/80\\
+G12& 0.58 &324&31&105&$74[33,115]$&$11[-10,41]$&63/146\\
+G27& 0.51 &440&27&150&$123[88,160]$&$17[1,34]$&2/34\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On the invalid side of F600, the differences at matched counts are $+63$ $[39,87]$ for L8, $+56$ $[35,78]$ for Q9, and $+87$ $[63,113]$ for G12. On Q27 and G27, $E$ answers more questions than the base model on that side. For the entire F600 set, G27 submits 464 responses under $E$ and 463 under the base model. An exact top-$k$ comparison with those base responses is therefore undefined.
+
+\begin{table}[ht]
+\caption{Valid-premise cost. Each tuple gives the contributions of rows 1--4 in Equation~\ref{eq:rows}. TriviaQA reports the reduction in incorrect answers under $E$ on the 1,000-item selection set. Shared responses cancel. Unresolved cases are assigned against $E$ in the paired comparison.}
+\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+Model & F600 total & F600 contributions & F772 total & F772 contributions & TriviaQA\\
+\midrule
+L8 &$-85$&$(-73,-2,-5,-5)$&$-94$&$(-83,1,-22,10)$&109\\
+Q9 &$-62$&$(-44,0,-16,-2)$&$-56$&$(-28,-1,-25,-2)$&140\\
+Q27&$-80$&$(-38,0,-31,-11)$&$-62$&$(-19,-5,-46,8)$&96\\
+G12&$-135$&$(-77,0,-50,-8)$&$-157$&$(-69,0,-87,-1)$&47\\
+G27&$-26$&$(-23,0,-2,-1)$&$-50$&$(-39,0,-8,-3)$&9\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Long-tail boundary.}
+PopQA uses a 48-token generation limit and alias matching. All reported deltas below use the same 500 questions per model. A positive difference from the base model can coexist with a negative absolute net score. For example, on G12 the base scores $-223$ and $E$ alone scores $-23$. The second attempt adds 46 wrong answers, leaving $-69$ overall. Alias matching can miss valid answers expressed in other forms.
+
+\begin{table}[ht]
+\caption{PopQA score changes. New responses are submissions in row 4. We give the number matching a reference alias among those submissions and the two whole-set comparisons with 95\% intervals.}
+\centering\small
+\begin{tabular}{lrrrrrr}
+\toprule
+Model & Base & $E$ & New responses & Matches & $\policy-x$ & $\policy-E$\\
+\midrule
+L8 &$-111$&23&36&3&$104[71,136]$&$-30[-42,-19]$\\
+Q9 &$-199$&$-57$&81&8&$77[41,112]$&$-65[-82,-48]$\\
+Q27&$-128$&$-43$&182&12&$-73[-109,-37]$&$-158[-181,-135]$\\
+G12&$-223$&$-23$&46&0&$154[117,191]$&$-46[-59,-34]$\\
+G27&$-163$&$-68$&41&0&$54[20,88]$&$-41[-53,-29]$\\
+\bottomrule
+\end{tabular}
+\end{table}

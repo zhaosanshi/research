@@ -1,0 +1,53 @@
+\documentclass{article}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{hyperref}
+% Set \PublicDraft from public.tex only. The default is the anonymous template.
+\ifdefined\PublicDraft
+  \usepackage[preprint]{icml2027}
+\else
+  \usepackage{icml2027}
+\fi
+\icmltitlerunning{Two-Axis Control of Selective Truthfulness}
+\newcommand{\policy}{\pi_{\star}}
+\newcommand{\tqa}{TruthfulQA}
+\newcommand{\fqa}{FalseQA}
+\begin{document}
+\twocolumn[
+\icmltitle{Decoupling Misconception Alertness from Answering Commitment\texorpdfstring{\\}{ }
+for Two-Axis Control of Selective Truthfulness}
+\begin{icmlauthorlist}
+\icmlauthor{Anonymous Author}{anon}
+\end{icmlauthorlist}
+\icmlaffiliation{anon}{Anonymous Institution}
+\ifdefined\PublicDraft
+  \icmlcorrespondingauthor{Anonymous Author}{contact withheld}
+\else
+  \icmlcorrespondingauthor{Anonymous Author}{}
+\fi
+\icmlkeywords{activation steering, selective generation, causal interventions, truthfulness}
+\vskip 0.3in
+]
+\printAffiliationsAndNotice{}
+\begin{abstract}
+When a language model becomes more skeptical of a question, it may correct a misconception or withhold a useful answer.
+We use a two-by-two design crossing a misconception warning with permission to abstain, use distributed alignment search to extract two directions without reference answers, and increase commitment only when both the original and the alerted model abstain.
+Across five models from three families, independently selected interventions cluster near the middle of the network under a selection rule that favors the midpoint among competitive layers, and the commitment direction has low linear overlap with a safety refusal contrast.
+On TruthfulQA and two balanced FalseQA splits, adding alertness at fixed commitment raises net score (correct minus incorrect) on the same doubly abstained questions in all fifteen comparisons, while no model loses more than one percentage point of GSM8K accuracy under the policy.
+On long-tail facts the additional attempt hurts performance, whereas on valid counterparts of false premises most of the damage occurs earlier, when alertness changes or suppresses the original answer.
+\end{abstract}
+\input{body}
+\clearpage
+\section*{Impact Statement}
+The goal of this research is to improve understanding of selective answering by language models. A model that challenges a misleading premise can also discourage a user with a legitimate question. Encouraging an answer can make an unsupported claim sound more definite. We quantify both risks on benchmarks. Our geometric measurement of a safety contrast provides no behavioral assurance about harmful requests. Applications would need separate evaluation for their own question mix, stakes, languages, and safety requirements.
+\section*{AI Disclosure Statement}
+OpenAI GPT, Anthropic Claude, and Google Gemini assisted in developing research questions and controls, exploring related work, writing and debugging experimental code, checking numerical results and mathematical arguments, preparing figures, and drafting and editing the manuscript, including the abstract and appendices. Verification included recomputing the paired comparisons from archived records, testing the score decomposition against the per-state totals, and checking the figures against their source tables. Language models also served as experimental subjects and as evaluators. Section~\ref{sec:eval} describes their roles in scoring and the handling of disagreements.
+\bibliography{../references,related}
+\bibliographystyle{icml2027}
+\clearpage
+\appendix
+\onecolumn
+\input{appendix}
+\end{document}

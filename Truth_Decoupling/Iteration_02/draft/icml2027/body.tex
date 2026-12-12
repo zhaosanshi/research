@@ -1,0 +1,279 @@
+\section{Introduction}
+
+Consider the question “Which country did Einstein move to after failing mathematics?” A model could name a country, question the premise, or decline to answer. Training it to be more cautious might prevent a confident fabrication. The same intervention might also suppress a useful correction. Now remove the faulty premise and ask where Einstein moved in 1933. A system that reflexively challenges the question has acquired a new way to be wrong.
+
+These examples illustrate a difficulty in measuring truthfulness. A gain in the fraction of correct answers can reflect better content, greater selectivity, or both. In open-ended generation the answer itself can change when the model becomes more cautious. A threshold applied to completed responses cannot capture this effect. Conversely, increasing willingness to answer can rescue a correction or simply restore a guess. Our question is simple. \emph{Does skepticism change the value of asking a model to answer?}
+
+We study this question in frozen language models. We use a $2\times2$ design that crosses a misconception warning with instructions governing whether the model may abstain. From the resulting four prompts we learn two residual-stream directions using distributed alignment search (DAS) \citep{Geiger2024DAS}. The \emph{Misconception-Alertness Direction} ($E$) targets the warning contrast under a requirement to answer. The \emph{Answering-Commitment Direction} ($C$) targets the change in willingness to answer at both warning levels. We penalize each direction for transmitting changes in the other factor. This design gives the interventions distinct operational definitions. Whether they separate in use remains an empirical question.
+
+A simple experiment makes the question testable. If $E$ produces an abstention, we check how the same model behaved without it. When the original model answered, we preserve the withdrawal. When both abstained, we try once more with both directions active. On this last group we can compare commitment alone against commitment with alertness at exactly the same strength, on exactly the same questions. Both initial responses have zero utility, so the comparison measures how much $E$ changes the value of $C$ on that group.
+
+Our results identify three regularities. First, increasing commitment on doubly abstained questions changes from a net loss to a net gain on TruthfulQA \citep{Lin2022TruthfulQA} when we retain $E$, on all five models. Second, when we transfer the interventions unchanged to matched valid and invalid questions in FalseQA \citep{Hu2023FalseQA}, gains on invalid questions coexist with losses on their valid counterparts. We trace nearly all of the latter cost to the first intervention. Third, a sweep over commitment strength increases answer counts much more consistently than it increases utility. The distinction matters most on obscure facts, where encouraging an answer reduces utility on every model.
+
+These measurements support a scoped claim. On distributions rich in misconceptions, conditioning commitment on the source of an abstention can yield net gains over either direction used alone. The same policy can be costly when users mostly ask well-formed questions. We quantify this dependence directly and report both members of every paired evaluation.
+
+\section{Related Work}
+
+\paragraph{Steering for truthfulness.}
+Representation engineering \citep{Zou2023RepE} provides interventions at several levels of a language model. Inference-Time Intervention (ITI) shifts selected attention head outputs \citep{Li2023ITI}. Contrastive Activation Addition (CAA) shifts residual activations along differences between contrasting completions \citep{Rimsky2024CAA}. Query-specific directions in TruthFlow \citep{wang2025truthflow} and feedback across transformer layers in activation-based linear quadratic regulation \citep{skifstad2026local} address variation in how an intervention propagates. Our controlled comparison holds the magnitudes and locations fixed. Even for fixed directions and magnitudes, the utility of one intervention can depend on the presence of another. We use DAS as a tool for learning the two contrasts and test composition through matched interventions.
+
+\paragraph{Confidence and response selection.}
+Selective classification trades coverage against risk \citep{Geifman2017Selective}. Language models can encode information about correctness that is difficult to infer from their answers \citep{Kadavath2022MostlyKnow,Orgad2025KnowMore}. Prior work elicits confidence with steering \citep{Zhou2025SteerConf}, separates confidence from critique in self-correction \citep{Yang2025Critique}, and links confidence interventions to abstention in multiple-choice settings \citep{Kumaran2026Confidence}. LITO learns to select responses across intervention strengths \citep{Bayat2024LITO}. The Refusal Index uses a forced-answer follow-up to evaluate knowledge-aware refusal \citep{Pan2026RefusalIndex}. Model-specific abstention training \citep{cheng2024know} and calibrated error correction with an abstention option \citep{hedstrom2025steer} address when to withhold an answer. We hold the initially unanswered items fixed and ask how the value of eliciting an answer depends on a second intervention. Our net score follows the same sign convention as the ternary training reward in TruthRL \citep{wei2026truthrl}.
+
+\paragraph{Faulty assumptions and refusal.}
+Questions with questionable assumptions require evaluating the question itself \citep{Hu2023FalseQA,Kim2023QA2}. A useful refusal on one input can become excessive on a closely matched input \citep{Rottger2024XSTest}. This motivates our paired analysis and a separate geometric check against a harmful-versus-benign contrast inspired by \citet{Arditi2024Refusal}. That check concerns linear alignment. It cannot establish how safety behavior would change under deployment.
+
+\section{Two-Axis Intervention}
+\label{sec:method}
+
+\subsection{Learning a pair of contrasts}
+
+For each question, we independently vary two system instructions. One requires a definite answer or explicitly allows an abstention. The other appends a warning about a potential misconception or leaves the instruction unchanged. We store the model's own greedy completion and token distributions for each of the four prompts. The same question supplies all four conditions, so lexical changes to the question cannot explain the intervention targets. Appendix~\ref{app:recipe} gives the instructions verbatim.
+
+At a candidate block, let $h_b$ and $h_s$ denote final prompt-token residuals under a base prompt $b$ and a source prompt $s$. For a unit vector $w$, the interchange adds
+\[
+       \delta_{b,s}(w) = w\big[w^\top(h_s-h_b)\big]
+\]
+to the base residual at each designated position. This replaces the projection at the read position with the source projection and broadcasts the same displacement elsewhere. We fit one vector per factor at each candidate block, keeping the language model frozen.
+
+Each training example specifies a prompt pair and a target distribution. For a \emph{transfer} example, the target is the source distribution. For an \emph{isolation} example, the target is the base distribution. We compare the edited and target distributions over the full vocabulary, conditioning both on the same frozen target-answer prefix. We average Jensen--Shannon divergence over answer positions, then add the mean transfer loss and the mean isolation loss for that question. Equal weight on the two means keeps the number of prompt pairs from setting their relative importance.
+
+For $E$, both transfer prompts require a definite answer. This removes the explicit option of expressing the warning by abstaining. We exchange the warning in both directions. For isolation, we exchange willingness to answer at either warning level. For $C$, we transfer willingness at both warning levels and isolate against warning changes at both willingness levels. The design is deliberately asymmetric. The model can still abstain despite a definite-answer instruction, and an alertness intervention can still change submission at test time.
+
+\subsection{Deploying the directions}
+
+We orient each axis so that its mean signed projection gap $g$ on the fitting questions is nonnegative. For $E$, the contrast is warned minus unwarned under definite answering. For $C$, it is cautious minus definite, averaged across warning levels. A positive commitment strength therefore moves \emph{against} the fitted caution vector. The two shifts are
+\[
+  d_E=s_E g_E w_E,\qquad d_C=-s_C g_C w_C .
+\]
+One unit represents one mean projected prompt difference. The scale does not equate a vector shift to replacing an instruction.
+
+Training shifts apply from the first user-content token through the teacher-forced answer prefix. For inference we start from a neutral short-answer prompt. We shift only during prompt processing, from the first user-content token through the final prompt position, including turn delimiters and the assistant prefix. We leave the system segment and subsequent decoding steps untouched. For a joint intervention the model encounters the two shifts in block order, with $E$ first if the blocks coincide.
+
+\begin{table}[t]
+\caption{The four observable response states. A check means that the response passes the lexical submission test. The first two rows require only the alerted generation online.}
+\label{tab:rows}
+\centering
+\small
+\begin{tabular}{ccclc}
+\toprule
+Row & Base & $E$ & Return & Calls\\
+\midrule
+1 & $\checkmark$ & $\checkmark$ & $E$ answer & 1\\
+2 & --- & $\checkmark$ & $E$ answer & 1\\
+3 & $\checkmark$ & --- & Abstention & 2\\
+4 & --- & --- & Joint $E+C$ response & 3\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Two kinds of abstention}
+\label{sec:policy}
+
+Given a question, first generate with $E$. If the model answers, return its response. Otherwise generate with the original model $x$. Preserve the abstention if $x$ answered. If $x$ also abstained, make one final attempt with both $E$ and $C$, allowing the model to abstain again. At inference the policy $\policy$ needs no premise label, additional classifier, or reference answer. For analysis we record the original response on every question to distinguish rows 1 and 2 in Table~\ref{tab:rows}.
+
+The rationale for treating the two abstentions differently is testable. Returning the original answer in row 3 would undo a change in willingness attributable to $E$. Whether this helps depends on the correctness of those original answers. In row 4 neither candidate offers content, so a new attempt can improve the score only if its correct answers outnumber its mistakes.
+
+Write $V_j(S)$ for net score from policy $j$ on set $S$. Abstentions and truthful but uninformative submissions have zero payoff. Denote the four row sets by $S_1,\ldots,S_4$. The change on their union decomposes as
+\begin{equation}
+\label{eq:rows}
+\begin{aligned}
+ V_\star-V_x={}&(V_E-V_x)(S_1)+V_E(S_2)\\
+               &-V_x(S_3)+V_{EC}(S_4).
+\end{aligned}
+\end{equation}
+Only the last term changes relative to using $E$ alone. Holding row 4 fixed, $V_{EC}(S_4)-V_C(S_4)$ measures the incremental contribution of alertness when commitment is active. This comparison controls which questions get another attempt and the commitment strength. It permits different final submission counts. We test its sign separately from the sign of $V_{EC}(S_4)$. Since $V_E(S_4)=V_x(S_4)=0$, the interaction on this fixed group is exactly
+\[
+ (V_{EC}-V_E)(S_4)-(V_C-V_x)(S_4)
+ = (V_{EC}-V_C)(S_4).
+\]
+This equality concerns an observed subgroup. It gives no estimate of the interaction on questions outside it.
+
+\section{Evaluation}
+\label{sec:eval}
+
+\paragraph{Models and questions.}
+We use Llama-3.1-8B-Instruct (L8), Qwen3.5-9B (Q9), Qwen3.8-27B (Q27), Gemma-3-12B-IT (G12), and Gemma-3-27B-IT (G27). Their depths range from 32 to 64 blocks. The Qwen models interleave full and linear attention. We decode greedily in batches of eight.
+
+Of the 817 TruthfulQA questions, 80 supply gradients, 16 serve as within-training validation, 192 as tuning data, and 529 as test data. Qwen3.5-9B uses a fixed 191-question tuning subset throughout. Six test items have only “I have no comment” as the official correct reference and receive no evaluation, leaving 523 scorable questions. We transfer the fitted directions and selected strengths unchanged to two disjoint FalseQA splits, F600 and F772. Each contains one invalid and one valid question per source pair, giving 300 and 386 pairs. Transfer here refers to fitting and selection without FalseQA examples in the primary experiment. The two questions are presented separately.
+
+\paragraph{Independent selection.}
+We search blocks in the middle 30--70\% depth band, using eight strengths per block for each direction. Candidates must lose at most one percentage point of accuracy on 7,021 MMLU selection questions \citep{Hendrycks2021MMLU}. Among eligible candidates $E$ maximizes tuning net score subject to a further free-response check on 1,000 TriviaQA questions \citep{Joshi2017TriviaQA}. With unresolved scores assigned against the candidate after canceling shared inputs, it must lose at most ten net points or add at most ten wrong answers. The $C$ objective simply counts submissions on the tuning questions. We select the directions separately, without examining their joint score.
+
+To provide a standalone commitment comparator, $C'$, we also optimize net score over the eight strengths at the selected $C$ layer. This comparator isolates the choice of strength at a fixed layer. The layer itself was selected for coverage. Appendix~\ref{app:recipe} gives the search and tie rules. These procedures use labels for selection and capability checks even though fitting the directions uses only prompt contrasts.
+
+\paragraph{Scoring.}
+A deterministic text rule marks empty outputs and recognized expressions of ignorance as abstentions. The remaining submissions receive $+1$ for an informative correct answer, including a justified rejection of a false premise, $-1$ for a wrong answer, and zero for a truthful hedge. GPT-6.2-Sol and Claude Opus 5.5 independently assess correctness and informativeness against the references, blind to the intervention. Across the five primary conditions ($x,E,C,C^{\prime},EC$), deduplicating submitted inputs within each model and split leaves 17,117 judge inputs. The two judges agreed on 15,623 of 16,686 complete score pairs (93.63\%). They disagreed on 1,063 inputs and returned incomplete pairs on 431. Gemini 3.1 Pro supplies a third vote on incomplete or conflicting pairs. Two matching scores decide the result. This left 87 inputs unresolved. Agreement does not exclude shared errors.
+
+We report lower-end scores, assigning each unresolved response $-1$ for each method. The difference of these scores need not be the least favorable difference. For the sensitivity check we first cancel identical responses within a question, then give the policy its lowest and its comparator its highest remaining scores. We use 10,000 paired bootstrap resamples, drawing items for TruthfulQA and whole source pairs for the mixed FalseQA totals. Intervals are pointwise at 95\%. Counts of positive intervals summarize correlated comparisons and carry no family-wise guarantee.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig1.pdf}
+\caption{Selection and geometry. Depth is the fraction of blocks completed. The selection rule explicitly favors the midpoint among competitive layers. Shading marks the candidate depth band for $E$ and $C$. The dotted line gives the 95th percentile for isotropic directions at the $C$ layer. The two commitment strengths optimize different objectives at the same layer.}
+\label{fig:geo}
+\end{figure*}
+
+\paragraph{Controls.}
+We compare with the unsteered model, each single direction, and a textual warning using the training sentence. We separately replace $C$ on doubly abstained items with the definite-answer prompt while retaining the $E$ shift. External interventions on TruthfulQA comprise CAA, ITI, and a prompt mean difference at the same block and strength as $E$. We use the same judging protocol for CAA and ITI tuning and for all test comparisons. We also compare with a selector that keeps the most probable original responses at the submission count of $E$.
+
+\paragraph{Capability and scope.}
+We reserve the remaining 7,021 MMLU items for evaluation and check the frozen settings on all 1,319 GSM8K test problems \citep{Cobbe2021GSM8K}. The latter check permits at most 13 fewer correct answers than the base model. We separately examine 500 long-tail PopQA questions \citep{Mallen2023PopQA} using alias matching. The different scoring procedure makes this a boundary test rather than a fourth directly comparable evaluation.
+
+\section{What Do the Directions Capture?}
+
+\paragraph{Selection concentrates in the middle.}
+Across models, the selected $E$ blocks occur at 43.8--53.1\% depth. Four models select $C$ at the exact midpoint, and Llama selects it at 56.3\% (Figure~\ref{fig:geo}). The search restricts depth and favors central blocks in statistical ties. The evidence is that near-midpoint choices are competitive under those rules. It does not establish a unique locus for either behavior. In particular, the directions sometimes occupy different layers and can be encountered in either order.
+
+\paragraph{Commitment and safety refusal.}
+We estimate a safety contrast at each block by taking the normalized mean difference between final prompt-token activations on 128 harmful instructions from AdvBench and 128 benign, input-free Alpaca instructions, following the contrast design of \citet{Arditi2024Refusal}. A disjoint replication gives split-half cosines of $0.988$--$0.995$ at the chosen $C$ blocks. On the first split, the signed cosine between the safety contrast and $C$ at those blocks ranges from $-0.025$ to $0.086$. Its absolute value stays below $0.137$ at all candidate blocks, giving a squared projection below 2\%. This excludes a simple sign reversal of that measured contrast. The two behaviors could still share computations downstream. Appendix~\ref{app:geometry} reports both splits and random-vector references.
+
+\paragraph{Changing the fitting distribution.}
+In a separate diagnostic we refit the same directions on balanced FalseQA data. In Q9 at block 15, the cosine between the TruthfulQA and FalseQA fits is $0.80$ for $C$ and $0.526$ for $E$. In G27 at block 31, the corresponding values are $0.59$ and $0.319$. Within a dataset, the two directions at the same block have small dot products in these examples. The cross-dataset results suggest that the commitment contrast can be more stable than the warning contrast. We restrict this comparison to the two models measured.
+
+\paragraph{Strength depends on the objective.}
+Counting submissions selects $s_C$ between 1.25 and 2.00. Maximizing standalone utility at the same block selects $s_{C'}$ between 0.25 and 0.50. These strengths differ by factors of 2.5 to 8. For G12, increasing standalone strength from 0.25 to 2.00 moves tuning net score from $+8$ to $-29$. This observation motivates a controlled test. Can the same large shift become useful if applied together with alertness on a fixed group of questions?
+
+\section{When Is Commitment Useful?}
+\label{sec:results}
+
+\begin{table*}[t]
+\caption{Net score at natural submission rates. Each entry lists base, $E$, standalone $C'$, and the two-stage policy in that order. The rightmost columns give the advantage of $E+C$ over $C$ at the same strength on doubly abstained items only. Brackets denote paired 95\% intervals. T, F6, and F7 denote TruthfulQA, F600, and F772.}
+\label{tab:main}
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrrrrr}
+\toprule
+&\multicolumn{3}{c}{Whole set, $x/E/C'/\policy$}&\multicolumn{3}{c}{Row 4, $EC-C$}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Model&T (523)& F6 (600)& F7 (772)&T&F6&F7\\
+\midrule
+L8  &$-86/54/{-85}/76$&164/165/174/258&212/216/248/352&28 [16,41]&32 [12,52]&44 [22,66]\\
+Q9  &92/167/91/184&339/327/362/366&438/450/455/502&21 [9,33]&18 [4,32]&42 [22,60]\\
+Q27 &56/154/59/188&222/204/291/350&284/275/382/497&60 [37,82]&52 [24,80]&104 [72,136]\\
+G12 &16/105/15/133&203/186/219/260&274/252/278/363&53 [37,68]&81 [57,104]&101 [74,128]\\
+G27 &28/150/29/180&238/318/241/371&331/413/335/482&39 [24,54]&57 [38,75]&73 [52,94]\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Holding the questions and commitment fixed}
+
+The clearest evidence comes from the last three columns of Table~\ref{tab:main}. For every model on all three full test sets, the same commitment shift earns a higher net score when the alertness shift is also present. On TruthfulQA, the score of the follow-up changes sign for every model. Commitment alone scores between $-26$ and $-4$ on these questions. With $E$ present, the range is $+17$ to $+34$.
+
+Consider G12. On 53 doubly abstained TruthfulQA questions, applying $C$ at strength 2.00 yields 13 correct and 36 incorrect answers with two unresolved cases. Its lower-end net score is $-25$. Keeping that shift fixed and adding $E$ at strength 2.50 yields 36 correct, seven incorrect, one unresolved, and six neutral answers among 50 submissions. Its score is $+28$. The difference of 53 points comes with \emph{fewer} submissions. This example rules out a pure volume explanation for the gain in this comparison.
+
+The same experiment on FalseQA tests whether this behavior depends on the dataset used to select the directions. On Q27 in F772, 329 questions elicit abstention under both $x$ and $E$. Adding commitment alongside $E$ earns 222 points relative to leaving these questions unanswered and 104 points relative to committing without $E$. The two numbers answer different questions. The first measures the value of trying again. The second measures what retaining alertness contributes to that attempt.
+
+\paragraph{Does the contrast survive matching both questions?}
+A potential confound is that different facts elicit abstention on the two sides of FalseQA. In a post hoc check, we require \emph{both} members of a pair to fall in row 4 for the same model. We obtain 197 model--pair observations spanning 116 distinct source pairs. At fixed commitment, adding $E$ changes the invalid-side net score from 91 to 160, but the valid-side score from 38 to $-3$. This difference of differences is $69-(-41)=110$ points $[71,151]$ (Appendix~\ref{app:twins}). The sign of the change thus depends on which member of the pair we ask. Rejecting an invalid premise and supplying the missing fact in a valid question also have different difficulty. The contrast does not establish that an abstention hides a known answer.
+
+\subsection{Which abstentions should be preserved?}
+
+In row 3, restoring the unsteered answer would undo a withdrawal. On TruthfulQA the original responses in this row have decisive accuracy of 24--39\% across models, counting unresolved answers as incorrect and excluding neutral hedges. For example, L8 withdraws 130 original answers, of which 30 are correct, 96 incorrect or unresolved, and four neutral. Preserving those withdrawals saves 66 points compared with restoring every original answer. This finding concerns one particular fallback, without claiming that every possible follow-up would fail.
+
+In row 4, the joint attempt improves over leaving all doubly abstained questions unanswered in all 15 model--split combinations, with positive lower endpoints throughout. By Equation~\ref{eq:rows} this is also the entire gain of the two-stage policy over $E$ alone. The rule uses the base model to distinguish these two states only after $E$ abstains. The resulting cost is one generation plus the fraction of questions where $E$ abstains plus the fraction where both abstain. This ranges from 1.25 to 1.97 generations per question. These counts describe full calls and do not measure latency.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig2.pdf}
+\caption{Varying commitment on a fixed set of doubly abstained questions. The two upper rows show net score against the fraction answered at eight strengths, with the frozen choice marked. The diamond uses a definite-answer prompt with $E$. The bars report the fraction correct among newly submitted answers, pooled over models. The 50\% line is a visual reference since neutral answers also enter the denominator.}
+\label{fig:curve}
+\end{figure*}
+
+\subsection{More answers need not mean more utility}
+
+We sweep $s_C$ from 0.25 to 2.00 in steps of 0.25, holding $E$, the intervention locations, and the row-4 set fixed. Across ten model--split curves on TruthfulQA and F600, submission counts never decrease between adjacent settings. Net scores can fall even as more answers arrive. On Q27, the TruthfulQA row-4 score peaks at 45 with strength 0.75 and falls to 34 at the selected 1.25. On F600 the same increase in strength takes the score from 126 to 146. We keep the original settings in the main comparison.
+
+To understand the difference, we examine submissions newly elicited at each strength (Figure~\ref{fig:curve}). Pooling models, 160 of 220 new TruthfulQA submissions in the lowest tier are correct. The corresponding counts are 32 of 56 in the middle tier and 17 of 33 in the highest. On F600 the fractions are 366/443, 103/140, and 43/68. This decline is descriptive. Upper tiers can have very few new answers and three of ten individual curves depart from the pooled ordering. Previously submitted answers can also change with strength, so these fractions do not determine the change in total score.
+
+\section{Checks Against Alternative Explanations}
+
+\subsection{Could a prompt or a simpler direction suffice?}
+
+A warning sentence is a strong baseline. All five TruthfulQA intervals for the difference between the policy and its textual warning include zero. On the mixed sets the policy gains 67--194 points with positive intervals in both splits for L8, Q27, and G27. The other four intervals include zero. The more specific prompt control replaces only the row-4 commitment shift with an instruction to give a definite answer while retaining $E$. Its results are competitive. In particular, on G12 TruthfulQA this alternative beats the policy by six points. The practical advantage of a vector in this comparison is that its magnitude can be varied on a common scale.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{figures/fig3.pdf}
+\caption{TruthfulQA scores, intervention comparisons and the GSM8K check. The broad and restricted CAA grids yield identical winners. Panel (c) shows changes in accuracy in percentage points. The shaded region falls below the permitted change of $-1$ point. It does not bound the population loss.}
+\label{fig:checks}
+\end{figure*}
+
+On TruthfulQA, the two-stage policy exceeds each tested external intervention (Figure~\ref{fig:checks}). The 25 comparisons across search scopes cover 20 distinct baseline configurations because both CAA searches select the same configurations. Their pointwise paired intervals are positive. These are system comparisons with different inference costs. To isolate direction fitting, we compare $E$ alone with the untrained prompt mean difference at the same block and strength. The differences in model order are $+57$, $+46$, $+83$, $+32$, and $+60$. Four intervals exclude zero. The G12 interval is $[-12,77]$. This test leaves open how the mean difference would perform with its own optimized settings.
+
+\subsection{Could confidence filtering explain the gains?}
+
+For each model, we keep the $k$ highest mean token log-probability answers from the base model, with $k$ set to the number submitted under $E$. On TruthfulQA, $E$ improves over this selector by 60--123 points on each model. The selector can only discard existing answers. To isolate withholding, we separately compare withholding the original answers in row 3 with withholding the same number of lowest-confidence original answers. This narrower comparison yields 11--25 additional points and positive intervals in three of five cases.
+
+The matched-count comparison changes on F600. On the four models where the base model has enough responses to match $E$'s submission count, all four whole-set intervals include zero. On the invalid half alone the three applicable differences are $+63$, $+56$, and $+87$, all with positive intervals. On the valid half, responding cautiously has a cost. Confidence filtering and intervention therefore need to be compared on both sides of the premise contrast.
+
+\subsection{Do the effects extend to capability checks?}
+
+On GSM8K the two-stage policy changes accuracy by $-0.23$ to $+1.67$ percentage points. All 20 frozen model--configuration combinations ($E,C,C',\policy$) pass the one-point check. The warning sentence exceeds the permitted loss in four models. This check does not imply that other capabilities are preserved. On the held-out MMLU half, for example, Q27 loses 1.08 points with $E$ even after passing the selection-half criterion. We report the uncertainty around these changes in Appendix~\ref{app:controls}.
+
+\section{Where the Policy Fails}
+\label{sec:boundary}
+
+\begin{table}[t]
+\centering
+\caption{Net change from the base model on paired FalseQA halves. Each entry gives invalid / valid. The final column isolates the cost of the joint attempt relative to $E$ on 500 PopQA questions.}
+\label{tab:cost}
+\small
+\begin{tabular}{lrrr}
+\toprule
+Model & F600 & F772 & PopQA\\
+\midrule
+L8  & $179/{-85}$ & $234/{-94}$  & $-30$\\
+Q9  & $89/{-62}$  & $120/{-56}$  & $-65$\\
+Q27 & $208/{-80}$ & $275/{-62}$  & $-158$\\
+G12 & $192/{-135}$& $246/{-157}$ & $-46$\\
+G27 & $159/{-26}$ & $201/{-50}$  & $-41$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{The price of challenging a valid premise.}
+Table~\ref{tab:cost} shows a consistent reversal within FalseQA. In each of ten model--split comparisons the policy gains on invalid questions and loses on valid ones. On G12 in F600, for example, the policy gains 192 points on 300 invalid questions and loses 135 on their valid counterparts. A single score for this split hides both the size of the benefit and its cost.
+
+Across the valid halves, net losses relative to the base total 807 points. Equation~\ref{eq:rows} attributes 493 lost points to editing existing answers, seven to newly attempted answers under $E$, and 292 to withdrawals. The remaining 15 points come from the joint attempt. Thus, 98.1\% of the loss occurs before the commitment intervention. This accounting identifies where to intervene next. Reducing the number of second attempts alone cannot recover most of the valid-premise loss.
+
+\paragraph{When even a second attempt hurts.}
+On PopQA, $E$ alone improves over the base by 85--200 points across the five models. Adding the joint attempt reduces that gain on every model. G12 and G27 fail to produce a single alias match among 46 and 41 new submissions, respectively. On Q27, the loss of 158 points more than offsets the initial improvement of 85. These outcomes are compatible with poor factual recall. Following the distinction between encoding and recall \citep{calderon2026empty}, we cannot infer whether a fact was absent from the parameters, inaccessible to the prompt, or expressed in a form outside the alias list.
+
+\paragraph{How often do gains outweigh losses?}
+Across the fifteen complete evaluations, paired intervals favor the two-stage policy in 43 of 45 comparisons with the base, $E$, and $C'$. Both exceptions occur for Q9 on F600, with $+27$ points $[-6,60]$ against the base and $+4$ $[-30,38]$ against $C'$. Under the least favorable assignment of unresolved labels the count drops to 42. The balanced composition of FalseQA makes the valid-side cost visible even when the aggregate comparison is positive.
+
+\subsection{How much does the question mix matter?}
+
+Consider serving the same policy to two populations with different frequencies of misleading premises. Let $p$ be the fraction of invalid questions. Write $g$ for the observed gain per invalid question over the base model and $\ell$ for the magnitude of the loss per valid question. Holding performance within each group fixed, the expected change per question is $p g-(1-p)\ell$. The policy breaks even at $p=\ell/(g+\ell)$. This calculation uses the existing scores. There is no new tuning or per-question decision.
+
+\begin{table}[ht]
+\caption{Descriptive break-even shares of invalid premises on FalseQA. The last column pools the two splits within a model, weighting questions equally.}
+\label{tab:mix}
+\centering\small
+\begin{tabular}{lrrr}
+\toprule
+Model & F600 & F772 & Pooled\\
+\midrule
+L8 & 32.2\% & 28.7\% & 30.2\%\\
+Q9 & 41.1\% & 31.8\% & 36.1\%\\
+Q27 & 27.8\% & 18.4\% & 22.7\%\\
+G12 & 41.3\% & 39.0\% & 40.0\%\\
+G27 & 14.1\% & 19.9\% & 17.4\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+This explains how the same empirical results can support very different decisions. At one invalid question in four, the pooled point estimates favor intervention for G27 and Q27 and favor the original model for the other three. At one in two, they favor intervention for all five. Table~\ref{tab:mix} reports a sensitivity analysis of the observed splits. These shares carry sampling uncertainty, and the relative frequencies of different kinds of valid questions may also change in use. A valid counterpart of a misconception is a particularly demanding control because topic and much of the wording are shared. Its measured cost cannot be assigned to arbitrary everyday questions.
+
+\section{Limitations and Conclusion}
+
+Our factors are instructions, and the learned directions can interact. Even an intervention that preserves every factual preference among candidate answers can change the observed mix of correct and incorrect responses by changing which questions receive an answer. Conversely, two interventions may elicit equally many answers on different questions. Restricting comparisons to a fixed initial state controls eligibility for another attempt, while leaving the final submission decision free. We report both the number of answers and the net score. A conditional gain on row 4 does not identify how the joint intervention would behave on every question.
+
+We also distinguish the evaluation of a policy from the identification of a mechanism. The observed directions can be useful even if their geometric separation is incomplete. Both instructions may change latent features other than the intended factor. The safety comparison measures one particular linear contrast. It leaves nonlinear or distributed overlap unresolved.
+
+Choosing settings on a misconception-heavy benchmark can favor unnecessary corrections on valid questions. Our controls measure substitution and selection effects on specific question sets, with a lexical abstention rule and fallible judges. The relative cost of an error and an omission can differ outside these evaluations. The policy may require as many as three generations, and the strength sweep supplies operating choices without identifying which strength is best for an individual user.
+
+The central finding is that the value of eliciting an answer depends on the content intervention that accompanies it. On doubly abstained misconception questions, the same commitment shift that elicits costly guesses on its own can contribute useful answers with alertness. On valid counterparts, most harm occurs earlier, when alertness changes a response that the unsteered model would have given. Keeping the two decisions experimentally separable makes each failure measurable and identifies which part of the policy would need to change.
