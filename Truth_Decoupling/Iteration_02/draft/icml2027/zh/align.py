@@ -35,17 +35,23 @@ def checked(name):
 def bibliography():
     tex = (here.parent / "build/public.bbl").read_text()
     chunks = tex.split("\\bibitem[")
-    titles = (here / "titles_zh.txt").read_text().splitlines()
-    assert len(titles) == len(chunks) - 1 == 27
+    entries = (here / "titles_zh.txt").read_text().splitlines()
+    titles = dict(entry.split("\t", 1) for entry in entries)
+    if len(titles) != len(entries):
+        raise ValueError("duplicate translated bibliography key")
     out = [chunks[0]]
-    for i, (title, chunk) in enumerate(zip(titles, chunks[1:])):
+    for i, chunk in enumerate(chunks[1:]):
         lines = chunk.splitlines()
+        key = re.search(r"\]\{([^}]+)\}$", lines[0])[1]
+        title = titles.pop(key)
         assert lines[2].startswith(r"\newblock ")
         lines[0] = "\\bibitem[" + lines[0]
         lines[2] = r"\newblock " + title + "。"
-        if i == 12:
+        if i == 13:
             out.append(r"\clearpage\fontsize{9.25}{12.2}\selectfont")
         out.extend(lines)
+    if titles:
+        raise ValueError(("uncited translations", sorted(titles)))
     s = "\n".join(out)
     s = s.replace("arXiv preprint arXiv:", "arXiv 预印本 arXiv:")
     s = (
@@ -99,7 +105,7 @@ def paginate():
     # Preserve floating material on its printed English page, placing split paragraphs whole.
     mapping = [
         (10.8, 15.2, [(1, 11)]),
-        (9.45, 13.25, [(12, 45)]),
+        (9.45, 12.9, [(12, 45)]),
         (9.45, 12.6, [(46, 52), (53, 68), (69, 104)]),
         (9.65, 13.5, [(105, 109), (116, 139), (160, 164)]),
         (9.6, 13.0, [(110, 115), (140, 159), (165, 177)]),

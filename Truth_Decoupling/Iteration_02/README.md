@@ -15,7 +15,7 @@
 - **论文正文与参考文献（`draft/`）**
   - [`draft/paper_en.md`](draft/paper_en.md) —— **完整英文论文初稿**（*Decoupling Misconception Alertness from Answering Commitment: Orthogonal Linear Control of Selective Truthfulness in Language Models*，含摘要、第 1–9 节完整正文、命题 1–3 形式化分解、表 0–7、内嵌图 1–3 及附录 A–E 全量台账）。
   - [`draft/paper_zh.md`](draft/paper_zh.md) —— **完整中文对照译本**（《解耦误导警觉与交卷承诺：大语言模型选择性真实性的正交线性控制》，与 `paper_en.md` 逐节、逐公式、逐图表、逐附录完全对齐）。
-  - [`draft/references.bib`](draft/references.bib) —— BibTeX 参考文献库（23 篇经核实的 2017–2026 顶会/顶刊与核心文献）。
+  - [`draft/references.bib`](draft/references.bib) —— BibTeX 参考文献库（25 篇经核实的 2017–2026 顶会/顶刊与核心文献）。
 - **出版级图表（`draft/figures/`，矢量 `.pdf` + 300-DPI `.png`）**
   - [`draft/figures/fig1_geometry_and_scissors.png`](draft/figures/fig1_geometry_and_scissors.png)（及 [`.pdf`](draft/figures/fig1_geometry_and_scissors.pdf)）—— **图 1**：选定中层深度、与安全拒答向量的低余弦重叠（`S12`）、以及配对 `C` 对选定层独立单 `C′` 的力度差。
   - [`draft/figures/fig2_continuous_commitment_curve.png`](draft/figures/fig2_continuous_commitment_curve.png)（及 [`.pdf`](draft/figures/fig2_continuous_commitment_curve.pdf)）—— **图 2**：第 4 行八档（`0.25..2.00`）连续承诺旋钮曲线与分档合并边际解锁准确率（`C2`）。
@@ -36,3 +36,4 @@
 | 2026-12-08 | 根据归档入库的 GPT（`337a26b`）与 Claude（`507630f`）完整红队报告完成二轮精细对齐，并将离线绘图汇总数据 `code/plot_data.json` 入库 | 赵磊（Gemini 代笔） |
 | 2026-12-08 | 补齐索引并按 GPT 销账复查（`2162da9`）与 Fable 审校（`18b5250`）完成三轮细节校准（`6bfd53c`），`Iteration_02` 初稿母版锁定归档 | 赵磊（Gemini 代笔） |
 | 2026-12-13 | 新增独立 ICML 2027 排版初稿、中文全译与逐页对照，原始母版保持不变 | 赵磊（GPT 代笔） |
+| 2026-12-13 | 在长稿、ICML 中英文会议稿和参考文献库中补入 CDAS 与 RAVEL，同步更新三份 PDF。实验、图表与结论不变 | 赵磊（GPT 代笔） |
