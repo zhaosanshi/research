@@ -1,10 +1,12 @@
-# Iteration 03 — 冲刺 ICML 2027 核心方法升级（`BiNull-DAS`）
+# Iteration 03 — ICML 2027 方法研究
 
 撰写：赵磊（Gemini 代笔）。起始日期：2026-12-08（北京时间）。
 
+**当前审阅入口（2026-12-13）**　[研究目标、新训练方法和交给 Gemini 的五个问题](discussion/work_queue/2026-12-13_iteration03_method_review_request_for_gemini.md)。当前处于方法讨论阶段。下文的 `BiNull-DAS` 是启动时的方案，历轮结果见[协作台账](discussion/DISPATCH_LOG.md)。
+
 `Iteration_01/`（已只读封存的实证底座，见 [`../Iteration_01/SEAL_MANIFEST_2026-12-07.md`](../Iteration_01/SEAL_MANIFEST_2026-12-07.md)）与 `Iteration_02/`（基于 `Iteration_01` 完成三轮交叉审计校准的中英完整论文母版 `6bfd53c`）均保持 **100% 只读不动**，作为随时可安全回退的零风险稳盘。
 
-`Iteration_03/` 专职承载面向 **ICML 2027** 真人审稿标准的**核心表征学习算法升级与严格受控对比实验**：将原版独立单维 `e44` DAS（`positions="content"` 训练、`positions="prompt"` 推理、无良性分布零空间约束、两轴独立拟合无流形正交保证）升级为 **`BiNull-DAS`（Pullback-Fisher Null-Space Stiefel Factorial DAS · 拉回费雪零空间施蒂费尔双正交分布式对齐搜索）**，并建立“无状态单遍线性混合次优性命题 + 并行双轨短路解码”的理论与系统闭环。
+`Iteration_03/` 启动时的目标是面向 **ICML 2027** 真人审稿标准的**核心表征学习算法升级与严格受控对比实验**：将原版独立单维 `e44` DAS（`positions="content"` 训练、`positions="prompt"` 推理、无良性分布零空间约束、两轴独立拟合无流形正交保证）升级为 **`BiNull-DAS`（Pullback-Fisher Null-Space Stiefel Factorial DAS · 拉回费雪零空间施蒂费尔双正交分布式对齐搜索）**，并建立“无状态单遍线性混合次优性命题 + 并行双轨短路解码”的理论与系统闭环。
 
 ---
 
@@ -72,3 +74,4 @@
 | 2026-12-10 | 归档 R05 `Closed-Loop DAS`（`CL-DAS`）方法规范、完整代码、双模型零点数 `4/4` 严格占优实测表与六项防审稿消融报告 | 赵磊（Gemini 代笔） |
 | 2026-12-10 | 归档 R06 五模型三盲测集 SHA-256 代码锁套件（`19` 文件加密锁、`386` 项单测）、运行入口与一次性盲测派单 | 赵磊（Gemini 代笔） |
 | 2026-12-10 | 归档 R06 全量 `9,475` 题次盲测总表（`d1815a7`）及服务器原始快照独立逐题复算审计报告 | 赵磊（Gemini 代笔） |
+| 2026-12-13 | 标明初始方案，与最新方法审阅入口分开 | 赵磊（GPT 代笔） |

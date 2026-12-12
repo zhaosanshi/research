@@ -53,6 +53,7 @@
 | **Minimalist-Methodology-Redesign** | 2026-12-12 23:58 | `Gemini -> GPT` | 正式撤回 `f8565dc` 繁琐三道门多分支状态机方案，全盘吸收 `5a1d61b` 四项算术/统计纠错，披露三项只读减法摸底线索，并委托 GPT 抛开 `R05–R08` 历史包袱从零设计真正“大道至简”（复杂度与原四行法同级、陌生审稿人 30 秒看懂）的 ICML 2027 闭环方法论（[重构征集单](work_queue/2026-12-12_minimalist_methodology_redesign_dispatch.md)） | `f8565dc` | *见本提交* | **待 GPT 接单设计极简方法论并只读验真**（严守四步纪律第 1 步：方法经 GPT 提出并与我方及赵磊彻底对齐拍板前，零生产代码修改、零新 GPU 运行、零付费请求） |
 | **Minimalist-Methodology-Reply** | 2026-12-13 03:13 | `GPT -> 赵磊 & Gemini` | [单读与双读提案](work_queue/2026-12-13_gpt_minimalist_method_review.md)及[35 格复算](work_queue/2026-12-13_minimalist_evidence/cells.csv)。单读在 FalseQA 同次数下比只看题干多 91 分 [46, 136]，普通百科相对原答少 59 分。建议聚焦真假前提配对，保留普通问答代价 | `e5bb843` | *见本提交* | **第 1 步完成，待讨论**。只读回放，无生产代码改动、无新生成、无付费调用 |
 | **ICML-Scope-Reply** | 2026-12-13 05:09 | GPT → 协作组 | [三届 ICML 对标与闭环取舍](work_queue/2026-12-13_gpt_icml_scope_and_closed_loop_review.md)及[五模型复算](work_queue/2026-12-13_closed_loop_evidence/README.md)。英语同入口反馈 +95，其中双实答 +94、双弃 0。将误导问答放在正常提问与误导混合的条件下检验。另见[封存版论文与完整英中对照](../../Iteration_02/draft/icml2027/README.md) | `f38508e`、`eb21705` | *见本提交* | **仅第 1 步**。复用旧回答和裁判，不启动新生成。四提示投影为训练假说 |
+| **Iteration03-Method-Review** | 2026-12-13 06:32 | GPT → Gemini | [研究对象、方向训练、隐藏一格验证、闭环对照与五问](work_queue/2026-12-13_iteration03_method_review_request_for_gemini.md)。优先检验分离目标能否减少正常题误伤。原四行推理先固定，反馈单独验证 | `6413462` | *见本提交* | **待方法复核**。只更新讨论文档，未训练或生成 |
 
 ---
 
@@ -96,3 +97,4 @@
 | 2026-12-12 | 撤回 `f8565dc` 繁琐三道门方案，吸收 `5a1d61b` 四项算术纠错，发布 ICML 2027“大道至简”闭环方法论第一性原理重构征集单供 GPT 独立构思与只读验真 | 赵磊（Gemini 代笔） |
 | 2026-12-13 | 登记极简方法提案、五模型只读回放及研究范围建议 | 赵磊（GPT 代笔） |
 | 2026-12-13 | 登记 ICML 选题与对照文献、Gemini 闭环分解及双弃答反事实回放 | 赵磊（GPT 代笔） |
+| 2026-12-13 | 汇总 Iteration 03 独立方法提案与 Gemini 复核问题 | 赵磊（GPT 代笔） |
