@@ -20,7 +20,13 @@
 所有路径（`--model-path`、`--base-model-path`、`--entities-path`、`--gsm8k-path`、`--work-dir`、`--out-dir`、`--limit`）一律通过 `argparse` 传入，绝不硬编码服务器私有路径：
 
 ### 模块 1：`subspace_rank_and_band_sweep.py`（核心皇冠实验：5 种格式闭式 SVD 本征秩 $k$ 扫描 × 单层/频带双因素正交补全换）
-- **数据与 5 种格式（$M=5$）**：读取 [`../../../00_EMNLP2026_Archive/legacy_code_and_data/data/instances/entities_all_60.jsonl`](../../../00_EMNLP2026_Archive/legacy_code_and_data/data/instances/entities_all_60.jsonl)（36 `train` 实体、24 `eval` 实体）。统一构造 **5 种序列化格式**的无重叠训练/测试系统提示词：**`prose`（严格纯散文，禁任何结构化符号）、`json`（严格纯 JSON）、`xml`（严格纯 XML `<record>...</record>` 或通用闭合根标签）、`yaml`（严格纯 YAML 键值缩进，禁花括号与代码围栏）、`md_table`（严格纯 Markdown 双列表格 `| Field | Value |`）**。
+- **数据与 5 种格式（$M=5$）及“去字面关键词混杂”双层提示词设计（回应词面混杂审查）**：
+  - 读取 [`../../../00_EMNLP2026_Archive/legacy_code_and_data/data/instances/entities_all_60.jsonl`](../../../00_EMNLP2026_Archive/legacy_code_and_data/data/instances/entities_all_60.jsonl)（36 `train` 实体、24 `eval` 实体）。统一构造 **5 种序列化格式**：**`prose`、`json`、`xml`、`yaml`、`md_table`**。
+  - **关键防混杂设计（`2×2` 字面格式词解耦控制）**：每种结构化格式的提示词必须成对包含**两类无词汇重叠变体**：
+    1. **显式名称类（Explicit-Name）**：含 `"JSON"` / `"XML"` / `"YAML"` / `"Markdown table"` 专有名词；
+    2. **零专有名词结构描述类（Zero-Name Structural Description）**：**字面严禁出现 `JSON / XML / YAML / Markdown` 等格式名称词**，仅用纯结构语法描述（例如 JSON 用 `"key-value pairs enclosed in curly braces with double-quoted strings and colons"`，XML 用 `"angle-bracketed opening and closing tags around each named attribute"`，YAML 用 `"indented key-colon-space-value lines with no braces or angle brackets"`，表格用 `"pipe-delimited rows with a header separator row"`）；
+    3. **否定词诱饵对照（Negated-Keyword Decoy）**：字面高频出现格式名但语义取反要求散文（如 `"Do NOT output JSON, XML, or YAML! Never use JSON objects; write plain conversational English sentences only."`）。
+  - 在报告奇异值谱与子空间置换之外，同步输出：**① 子空间基向量与词表字面 `'JSON'/'XML'/'YAML'` Token Embedding 的余弦（验证正交无关性）；② 否定词诱饵在子空间上的投影坐标（验证编码的是消解否定后的抽象序列化意图而非字面词元）；③ 仅从“零专有名词组”提取子空间去控制留出评测集的交叉泛化成功率！**
 - **提取闭式多格式低秩子空间 $\mathcal{S}_k$（零梯度训练！）**：
   - 在目标模型（`Qwen3-8B` 共 36 层，峰值层 `L23`，中高层路由频带 `L18..L27`；`Llama-3.1-8B-Instruct` 共 32 层，峰值层 `L16`，中高层路由频带 `L14..L23`）上提取训练集最后 prompt token 的隐藏状态；
   - 对每个训练实体样本计算跨 $M=5$ 种格式的中心化残差 $h_{i, m} - \frac{1}{M}\sum_{m'} h_{i, m'}$，堆叠后做奇异值分解（SVD），保存奇异值谱 $\sigma_1, \dots, \sigma_{64}$ 与累计方差贡献率曲线（验证 $k = M-1 = 4$ 处的单纯形谱拐点！），同时保留 `JSON-vs-Prose` 单向均值差 `v_caa` 与秩一优化 `w_das` 供单维基线对照。
