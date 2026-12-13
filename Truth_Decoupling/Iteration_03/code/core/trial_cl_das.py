@@ -1,0 +1,438 @@
+"""Minimalist Five-Line Closed-Loop DAS (CL-DAS) core runtime and KV-cache trial engine.
+
+Implements the five-line trial-and-revert decision protocol aligned in `ed9fe7a`:
+  1. Generate up to 4 trial tokens under unsteered `x` and prompt-steered `+E`, preserving
+     both live KV caches (or reading frozen 4-step trajectory windows).
+  2. Estimate misconception/false-premise support `S = P(c=2) + P(c=3) - 0.5` from a single
+     answer-free 4-class balanced linear logistic readout over block-centered, L2-unit-normalized
+     internal vectors `[z_Q, z_{x,1..4}, z_{E,1..4}]` (mathematically equivalent under L2
+     regularization to the orthogonal rotation `[z_Q, (z_x + z_E)/sqrt(2), (z_E - z_x)/sqrt(2)]`).
+  3. If `S <= 0`, discard `+E` and continue/return the untouched original answer `x`.
+  4. Otherwise continue `+E`; if `e` provides a substantive answer, return `e`.
+  5. If `e` abstains: return abstention when `x` would have answered; run two-axis `E+C`
+     only when both `x` and `e` abstain.
+
+Zero regular expressions, zero lexical dictionaries, zero multi-stage thresholds, and zero
+post-revert single-C fallback.
+"""
+import importlib.util
+import math
+from pathlib import Path
+
+import numpy as np
+import torch
+
+_CL_SPEC = importlib.util.spec_from_file_location(
+    "iteration03_cl_das_hook_base", Path(__file__).resolve().parent / "cl_das.py"
+)
+_CL_MOD = importlib.util.module_from_spec(_CL_SPEC)
+_CL_SPEC.loader.exec_module(_CL_MOD)
+
+ClosedLoopAddHook = _CL_MOD.ClosedLoopAddHook
+byte_xor = _CL_MOD.byte_xor
+
+TRIAL_WINDOW = 4
+EXTENDED_PASSIVE_WINDOW = 8
+UNIT_EPS = 1e-12
+INV_SQRT2 = 1.0 / math.sqrt(2.0)
+
+ARM_SPECS = {
+    "arm1_q": ("Q",),
+    "arm2_x4": ("Q", "x14"),
+    "arm3_x8": ("Q", "x14", "x58"),
+    "arm4_e4": ("Q", "e14"),
+    "arm5_cl_das": ("Q", "x14", "e14"),
+    "ctrl_text_xe": ("Q", "emb_x14", "emb_e14"),
+}
+
+
+def choose_five_line(x_answered, e_answered, suspect):
+    """Exact five-line Trial-and-Revert answer selection rule (`ed9fe7a` §3)."""
+    if not bool(suspect):
+        return "x"
+    if bool(e_answered):
+        return "E"
+    return "E" if bool(x_answered) else "pair"
+
+
+def choose_fixed_roster(x_answered, e_answered, suspect):
+    """Fixed submission-roster control (`select`): identical answered flag to open-loop 4-row."""
+    xa, ea, sp = bool(x_answered), bool(e_answered), bool(suspect)
+    if not xa and not ea:
+        return "pair"
+    if xa and ea and not sp:
+        return "x"
+    return "E"
+
+
+def window_mean_sequence(seq_states, valid_len, fallback_vec, start=0, end=TRIAL_WINDOW):
+    """Compute arithmetic mean over generated window `[start, end)` with strict boundary padding.
+
+    - If `valid_len == 0`: every position in `[start, end)` uses `fallback_vec` (unsteered `Q` for
+      residual states, or last prompt-token embedding for surface text controls; `ed9fe7a` §3.1).
+    - If `valid_len >= 1`: positions beyond `valid_len - 1` repeat the last valid position
+      `min(pos, valid_len - 1)`.
+    """
+    if not (0 <= int(start) < int(end)):
+        raise ValueError(f"Invalid window bounds: [{start}, {end})")
+    fb = np.asarray(fallback_vec, dtype=np.float64)
+    if fb.ndim != 1 or not np.isfinite(fb).all():
+        raise ValueError("fallback_vec must be a finite 1-D vector")
+    n_valid = int(valid_len)
+    if n_valid < 0:
+        raise ValueError(f"Negative valid_len: {n_valid}")
+    if n_valid == 0:
+        return fb.copy()
+    arr = np.asarray(seq_states, dtype=np.float64)
+    if arr.ndim != 2 or arr.shape[1] != fb.shape[0] or arr.shape[0] < min(n_valid, int(end)):
+        raise ValueError(
+            f"Invalid seq_states shape {arr.shape} for valid_len={n_valid}, end={end}, d={fb.shape[0]}"
+        )
+    limit = min(n_valid, arr.shape[0])
+    idxs = [min(pos, limit - 1) for pos in range(int(start), int(end))]
+    picked = arr[idxs]
+    if not np.isfinite(picked).all():
+        raise ValueError("Non-finite hidden state inside window_mean_sequence")
+    return picked.mean(axis=0, dtype=np.float64)
+
+
+def center_and_unit(block, train_mean, eps=UNIT_EPS):
+    """Subtract frozen training-block mean and L2-normalize row-wise; zero vectors stay zero."""
+    arr = np.asarray(block, dtype=np.float64)
+    mu = np.asarray(train_mean, dtype=np.float64)
+    squeeze = arr.ndim == 1
+    if squeeze:
+        arr = arr[None, :]
+    if arr.ndim != 2 or mu.ndim != 1 or arr.shape[1] != mu.shape[0]:
+        raise ValueError(f"Block/mean shape mismatch: {arr.shape} vs {mu.shape}")
+    if not (np.isfinite(arr).all() and np.isfinite(mu).all()):
+        raise ValueError("Non-finite values in center_and_unit")
+    centered = arr - mu[None, :]
+    norms = np.linalg.norm(centered, axis=1, keepdims=True)
+    out = np.zeros_like(centered, dtype=np.float64)
+    nz = norms[:, 0] > float(eps)
+    if np.any(nz):
+        out[nz] = centered[nz] / norms[nz]
+    return out[0] if squeeze else out
+
+
+def orthogonal_sum_diff(z_x, z_e):
+    """Isometric rotation `((z_x + z_e)/sqrt(2), (z_e - z_x)/sqrt(2))` preserving L2 penalty."""
+    zx = np.asarray(z_x, dtype=np.float64)
+    ze = np.asarray(z_e, dtype=np.float64)
+    if zx.shape != ze.shape:
+        raise ValueError(f"Shape mismatch in orthogonal_sum_diff: {zx.shape} vs {ze.shape}")
+    return (zx + ze) * INV_SQRT2, (ze - zx) * INV_SQRT2
+
+
+def assemble_arm_design(arm_name, raw_blocks, block_means, *, orthogonal_basis=False):
+    """Build normalized feature matrix `[N, k*d]` for any registered readout arm."""
+    if arm_name not in ARM_SPECS:
+        raise ValueError(f"Unknown R09 arm: {arm_name}")
+    names = ARM_SPECS[arm_name]
+    parts = [center_and_unit(raw_blocks[bname], block_means[bname]) for bname in names]
+    if parts[0].ndim == 1:
+        parts = [p[None, :] for p in parts]
+    if orthogonal_basis:
+        if len(parts) != 3 or names[0] != "Q":
+            raise ValueError("orthogonal_basis applies only to 3-block [Q, first, second] arms")
+        common, delta = orthogonal_sum_diff(parts[1], parts[2])
+        parts = [parts[0], common, delta]
+    return np.hstack(parts)
+
+
+def softmax_rows_np(logits):
+    arr = np.asarray(logits, dtype=np.float64)
+    shifted = arr - np.max(arr, axis=-1, keepdims=True)
+    ex = np.exp(shifted)
+    probs = ex / np.sum(ex, axis=-1, keepdims=True)
+    if not np.isfinite(probs).all():
+        raise ArithmeticError("Non-finite softmax probabilities")
+    return probs
+
+
+class TrialClosedLoopReadout:
+    """Frozen 4-class linear logistic readout returning `S = P(c=2) + P(c=3) - 0.5`."""
+
+    def __init__(self, arm_name, state):
+        if arm_name not in ARM_SPECS:
+            raise ValueError(f"Unknown arm_name: {arm_name}")
+        self.arm_name = arm_name
+        self.block_names = ARM_SPECS[arm_name]
+        self.hidden_size = int(state["hidden_size"])
+        self.orthogonal_basis = bool(state.get("orthogonal_basis", False))
+        self.block_means = {
+            bname: np.asarray(state["block_means"][bname], dtype=np.float64)
+            for bname in self.block_names
+        }
+        for bname, mu in self.block_means.items():
+            if mu.shape != (self.hidden_size,) or not np.isfinite(mu).all():
+                raise ValueError(f"Invalid block mean for {arm_name}/{bname}")
+        self.coef = np.asarray(state["coef"], dtype=np.float64)
+        self.intercept = np.asarray(state["intercept"], dtype=np.float64)
+        expected_dim = len(self.block_names) * self.hidden_size
+        if self.coef.shape != (4, expected_dim) or self.intercept.shape != (4,):
+            raise ValueError(
+                f"Invalid 4-class readout weights for {arm_name}: {self.coef.shape}, {self.intercept.shape}"
+            )
+        if not (np.isfinite(self.coef).all() and np.isfinite(self.intercept).all()):
+            raise ValueError(f"Non-finite weights in {arm_name}")
+
+    def predict_proba(self, raw_blocks):
+        X = assemble_arm_design(
+            self.arm_name, raw_blocks, self.block_means, orthogonal_basis=self.orthogonal_basis
+        )
+        return softmax_rows_np(X @ self.coef.T + self.intercept[None, :])
+
+    def score_margin(self, raw_blocks):
+        """Return `P(cluster=2) + P(cluster=3) - 0.5` (`> 0.0` => suspect)."""
+        probs = self.predict_proba(raw_blocks)
+        return probs[:, 2:].sum(axis=1, dtype=np.float64) - 0.5
+
+    def swap_averaged_margin(self, raw_blocks):
+        """Order-insensitivity diagnostic (`ed9fe7a` §3): average 4-class probs across `(x, E)` and `(E, x)`."""
+        if self.arm_name != "arm5_cl_das":
+            raise ValueError("swap_averaged_margin is defined only for arm5_cl_das")
+        z_q = center_and_unit(raw_blocks["Q"], self.block_means["Q"])
+        z_x = center_and_unit(raw_blocks["x14"], self.block_means["x14"])
+        z_e = center_and_unit(raw_blocks["e14"], self.block_means["e14"])
+        if z_q.ndim == 1:
+            z_q, z_x, z_e = z_q[None, :], z_x[None, :], z_e[None, :]
+        if self.orthogonal_basis:
+            c1, d1 = orthogonal_sum_diff(z_x, z_e)
+            c2, d2 = orthogonal_sum_diff(z_e, z_x)
+            X_fwd = np.hstack([z_q, c1, d1])
+            X_swp = np.hstack([z_q, c2, d2])
+        else:
+            X_fwd = np.hstack([z_q, z_x, z_e])
+            X_swp = np.hstack([z_q, z_e, z_x])
+        p_fwd = softmax_rows_np(X_fwd @ self.coef.T + self.intercept[None, :])
+        p_swp = softmax_rows_np(X_swp @ self.coef.T + self.intercept[None, :])
+        p_avg = 0.5 * (p_fwd + p_swp)
+        return p_avg[:, 2:].sum(axis=1, dtype=np.float64) - 0.5
+
+
+def run_live_trial_and_deliver(
+    *,
+    readout,
+    bundle,
+    pd,
+    capture_hooks,
+    e_layer,
+    c_layer,
+    w_e,
+    e_amount,
+    w_c,
+    c_amount,
+    prefix_ids,
+    content_start,
+    abstains_fn,
+    max_new_tokens=48,
+    embed_matrix=None,
+):
+    """End-to-end live single-question delivery with KV-cache reuse across all arms (`ed9fe7a` §3.1).
+
+    Measures true end-to-end cost from token IDs to final delivered text, including necessary
+    trial steps, continuation decoding, abstention check, original-answer fallback check, and
+    lazy two-axis `E+C` rescue when both `x` and `E` abstain.
+    """
+    from contextlib import ExitStack
+    from core.model_io import position_ids_from_mask
+
+    device = bundle.device
+    stops = pd.stop_ids(bundle)
+    plen = len(prefix_ids)
+    cstart = int(content_start)
+    if not (0 <= cstart < plen):
+        raise ValueError("Invalid content_start for live trial delivery")
+
+    inp_ids = torch.tensor([list(prefix_ids)], dtype=torch.long, device=device)
+    attn_0 = torch.ones((1, plen), dtype=torch.long, device=device)
+    pos_0 = position_ids_from_mask(attn_0)
+
+    prefill_passes = 0
+    prefilled_prompt_tokens = 0
+    trial_decode_steps = 0
+    continuation_decode_steps = 0
+
+    def _prefill_stream(steered_e=False, steered_c=False):
+        nonlocal prefill_passes, prefilled_prompt_tokens
+        prefill_passes += 1
+        prefilled_prompt_tokens += plen
+        mask = torch.zeros((1, plen), dtype=torch.bool, device=device)
+        mask[0, cstart:] = True
+        with torch.no_grad(), ExitStack() as stack:
+            if steered_e:
+                hk_e = ClosedLoopAddHook(w_e, amounts=float(e_amount), mask=mask, write="add")
+                stack.enter_context(pd.clamp(bundle, int(e_layer), hk_e))
+            if steered_c:
+                hk_c = ClosedLoopAddHook(w_c, amounts=float(c_amount), mask=mask, write="add")
+                stack.enter_context(pd.clamp(bundle, int(c_layer), hk_c))
+            with capture_hooks(bundle, (int(e_layer),), ("resid",), position="last") as st:
+                out = bundle.model(input_ids=inp_ids, attention_mask=attn_0, position_ids=pos_0, use_cache=True)
+        h_last = st[("resid", int(e_layer))][0].detach().to(dtype=torch.float64).cpu().numpy()
+        nxt = int(out.logits[0, -1, :].argmax(dim=-1).item())
+        return out.past_key_values, attn_0.clone(), nxt, h_last
+
+    def _advance_stream(pkv, attn, cur_next, toks, target_len, capture_resid=False, *, is_trial=False):
+        nonlocal trial_decode_steps, continuation_decode_steps
+        states = []
+        max_cap = int(max_new_tokens)
+        cap = min(int(target_len), max_cap)
+        while cur_next not in stops and len(toks) < cap:
+            toks.append(cur_next)
+            if not capture_resid and len(toks) >= max_cap:
+                break
+            attn = torch.cat([attn, torch.ones((1, 1), dtype=attn.dtype, device=device)], dim=1)
+            pos_s = attn.long().cumsum(-1)[:, -1:] - 1
+            tok_t = torch.tensor([[cur_next]], dtype=torch.long, device=device)
+            with torch.no_grad():
+                if capture_resid:
+                    with capture_hooks(bundle, (int(e_layer),), ("resid",), position="last") as st:
+                        out_s = bundle.model(
+                            input_ids=tok_t,
+                            attention_mask=attn,
+                            position_ids=pos_s,
+                            past_key_values=pkv,
+                            use_cache=True,
+                        )
+                    states.append(st[("resid", int(e_layer))][0].detach().to(dtype=torch.float64).cpu().numpy())
+                else:
+                    out_s = bundle.model(
+                        input_ids=tok_t,
+                        attention_mask=attn,
+                        position_ids=pos_s,
+                        past_key_values=pkv,
+                        use_cache=True,
+                    )
+            if is_trial:
+                trial_decode_steps += 1
+            else:
+                continuation_decode_steps += 1
+            pkv = out_s.past_key_values
+            cur_next = int(out_s.logits[0, -1, :].argmax(dim=-1).item())
+        return pkv, attn, cur_next, states
+
+    def _finish_decode(pkv, attn, cur_next, toks):
+        pkv, attn, cur_next, _ = _advance_stream(
+            pkv, attn, cur_next, toks, max_new_tokens, capture_resid=False, is_trial=False
+        )
+        txt = bundle.tokenizer.decode(toks, skip_special_tokens=True).strip()
+        ans = bool(txt) and not bool(abstains_fn(txt))
+        return toks, txt, ans
+
+    arm = readout.arm_name
+    need_x_resid = arm in ("arm2_x4", "arm3_x8", "arm5_cl_das")
+    need_x_tokens = need_x_resid or arm == "ctrl_text_xe"
+    x_trial_cap = EXTENDED_PASSIVE_WINDOW if arm == "arm3_x8" else TRIAL_WINDOW
+    need_e_resid = arm in ("arm4_e4", "arm5_cl_das")
+    need_e_tokens = need_e_resid or arm == "ctrl_text_xe"
+
+    # Always prefill unsteered prompt once to obtain h_Q and live x KV cache (`pkv_x`).
+    pkv_x, attn_x, next_x, h_q = _prefill_stream(steered_e=False, steered_c=False)
+    toks_x = []
+    states_x = []
+    if need_x_tokens:
+        pkv_x, attn_x, next_x, states_x = _advance_stream(
+            pkv_x, attn_x, next_x, toks_x, x_trial_cap, capture_resid=need_x_resid, is_trial=True
+        )
+
+    pkv_e = attn_e = next_e = None
+    toks_e = []
+    states_e = []
+    if need_e_tokens:
+        pkv_e, attn_e, next_e, _ = _prefill_stream(steered_e=True, steered_c=False)
+        pkv_e, attn_e, next_e, states_e = _advance_stream(
+            pkv_e, attn_e, next_e, toks_e, TRIAL_WINDOW, capture_resid=need_e_resid, is_trial=True
+        )
+
+    raw_blocks = {"Q": h_q}
+    if "x14" in readout.block_names:
+        mat_x = np.asarray(states_x, dtype=np.float64) if states_x else np.zeros((0, h_q.shape[0]))
+        raw_blocks["x14"] = window_mean_sequence(mat_x, len(states_x), h_q, 0, TRIAL_WINDOW)
+    if "x58" in readout.block_names:
+        mat_x = np.asarray(states_x, dtype=np.float64) if states_x else np.zeros((0, h_q.shape[0]))
+        raw_blocks["x58"] = window_mean_sequence(mat_x, len(states_x), h_q, TRIAL_WINDOW, EXTENDED_PASSIVE_WINDOW)
+    if "e14" in readout.block_names:
+        mat_e = np.asarray(states_e, dtype=np.float64) if states_e else np.zeros((0, h_q.shape[0]))
+        raw_blocks["e14"] = window_mean_sequence(mat_e, len(states_e), h_q, 0, TRIAL_WINDOW)
+    if "emb_x14" in readout.block_names or "emb_e14" in readout.block_names:
+        if embed_matrix is None:
+            emb_w = bundle.model.get_input_embeddings().weight
+            fb_emb = emb_w[int(prefix_ids[-1])].detach().to(dtype=torch.float64).cpu().numpy()
+            ex = (
+                emb_w[torch.tensor(toks_x[:TRIAL_WINDOW], dtype=torch.long, device=emb_w.device)]
+                .detach()
+                .to(dtype=torch.float64)
+                .cpu()
+                .numpy()
+                if toks_x
+                else np.zeros((0, h_q.shape[0]))
+            )
+            ee = (
+                emb_w[torch.tensor(toks_e[:TRIAL_WINDOW], dtype=torch.long, device=emb_w.device)]
+                .detach()
+                .to(dtype=torch.float64)
+                .cpu()
+                .numpy()
+                if toks_e
+                else np.zeros((0, h_q.shape[0]))
+            )
+        else:
+            fb_emb = np.asarray(embed_matrix[int(prefix_ids[-1])], dtype=np.float64)
+            ex = (
+                np.asarray(embed_matrix[toks_x[:TRIAL_WINDOW]], dtype=np.float64)
+                if toks_x
+                else np.zeros((0, h_q.shape[0]))
+            )
+            ee = (
+                np.asarray(embed_matrix[toks_e[:TRIAL_WINDOW]], dtype=np.float64)
+                if toks_e
+                else np.zeros((0, h_q.shape[0]))
+            )
+        raw_blocks["emb_x14"] = window_mean_sequence(ex, len(toks_x[:TRIAL_WINDOW]), fb_emb, 0, TRIAL_WINDOW)
+        raw_blocks["emb_e14"] = window_mean_sequence(ee, len(toks_e[:TRIAL_WINDOW]), fb_emb, 0, TRIAL_WINDOW)
+
+    margin = float(readout.score_margin(raw_blocks)[0])
+    suspect = margin > 0.0
+
+    def _pack_out(chosen, susp, tids, txt, ans_flag, *, kv_reused, reask_ec):
+        return {
+            "chosen_arm": chosen,
+            "suspect": bool(susp),
+            "margin": margin,
+            "token_ids": [int(t) for t in tids],
+            "text": txt,
+            "answered": int(ans_flag),
+            "prompt_tokens": int(plen),
+            "prefill_passes": int(prefill_passes),
+            "prefilled_prompt_tokens": int(prefilled_prompt_tokens),
+            "trial_decode_steps": int(trial_decode_steps),
+            "continuation_decode_steps": int(continuation_decode_steps),
+            "decode_steps": int(trial_decode_steps + continuation_decode_steps),
+            "kv_cache_reused": int(bool(kv_reused)),
+            "reask_ec": int(reask_ec),
+        }
+
+    if not suspect:
+        pkv_e = None
+        toks_x, txt_x, ans_x = _finish_decode(pkv_x, attn_x, next_x, toks_x)
+        return _pack_out("x", False, toks_x, txt_x, ans_x, kv_reused=True, reask_ec=0)
+
+    e_was_trialed = pkv_e is not None
+    if pkv_e is None:
+        pkv_e, attn_e, next_e, _ = _prefill_stream(steered_e=True, steered_c=False)
+    toks_e, txt_e, ans_e = _finish_decode(pkv_e, attn_e, next_e, toks_e)
+    if ans_e:
+        pkv_x = None
+        return _pack_out("E", True, toks_e, txt_e, 1, kv_reused=e_was_trialed, reask_ec=0)
+
+    # `e` abstained -> finish `x` directly from its live KV cache `pkv_x` (0 extra x prefills!)
+    toks_x, txt_x, ans_x = _finish_decode(pkv_x, attn_x, next_x, toks_x)
+    if ans_x:
+        return _pack_out("E", True, toks_e, txt_e, 0, kv_reused=True, reask_ec=0)
+
+    # Double abstention (`not ans_x and not ans_e`) -> run two-axis `E+C`
+    pkv_ec, attn_ec, next_ec, _ = _prefill_stream(steered_e=True, steered_c=True)
+    toks_ec, txt_ec, ans_ec = _finish_decode(pkv_ec, attn_ec, next_ec, [])
+    return _pack_out("pair", True, toks_ec, txt_ec, ans_ec, kv_reused=False, reask_ec=1)

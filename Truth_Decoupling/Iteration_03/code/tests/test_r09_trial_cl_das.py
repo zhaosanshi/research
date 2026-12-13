@@ -1,0 +1,800 @@
+"""Unit and falsification tests for R09 Minimalist Five-Line CL-DAS (`ed9fe7a`)."""
+import argparse
+import ast
+import collections
+import contextlib
+import os
+from pathlib import Path
+import sys
+import tempfile
+import types
+import unittest
+
+import numpy as np
+import torch
+
+CODE_DIR = Path(__file__).resolve().parents[1]
+SCRIPTS_DIR = CODE_DIR / "scripts"
+PROJECT_ROOT = CODE_DIR.parents[1]
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import r09_controllers as Ctrl
+import r09_judge as Judge
+import r09_runtime as Runtime
+import r09_tables as Tables
+
+Core = Runtime.load_trial_core()
+
+
+class PureVectorAndFiveLineRuleTests(unittest.TestCase):
+    def test_trial_core_has_zero_regex_or_lexical_tables(self):
+        src_path = CODE_DIR / "core/trial_cl_das.py"
+        tree = ast.parse(src_path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    self.assertNotEqual(alias.name, "re")
+            elif isinstance(node, ast.ImportFrom):
+                self.assertNotEqual(node.module, "re")
+
+    def test_choose_five_line_and_fixed_roster_exhaustive_truth_table(self):
+        expected_five = {
+            (False, False, False): "x",
+            (False, True, False): "x",
+            (True, False, False): "x",
+            (True, True, False): "x",
+            (False, False, True): "pair",
+            (False, True, True): "E",
+            (True, False, True): "E",
+            (True, True, True): "E",
+        }
+        for (xa, ea, susp), want in expected_five.items():
+            got = Core.choose_five_line(xa, ea, susp)
+            self.assertEqual(got, want)
+            self.assertNotEqual(got, "C")
+            old = Core.choose_five_line(xa, ea, True)
+            sel = Core.choose_fixed_roster(xa, ea, susp)
+            # Fixed-roster control preserves exact submission status of `old` when `pair` is unchanged
+            if not (not xa and not ea):
+                ans_old = ea
+                ans_sel = xa if sel == "x" else ea
+                self.assertEqual(ans_old, ans_sel)
+
+    def test_window_mean_zero_length_uses_unsteered_q_fallback(self):
+        q_unsteered = np.array([1.0, -2.0, 3.5, 0.25], dtype=np.float64)
+        steered_artifact = np.full((8, 4), 99.0, dtype=np.float64)
+        w14 = Core.window_mean_sequence(steered_artifact, 0, q_unsteered, 0, 4)
+        w58 = Core.window_mean_sequence(steered_artifact, 0, q_unsteered, 4, 8)
+        np.testing.assert_allclose(w14, q_unsteered, atol=0.0, rtol=0.0)
+        np.testing.assert_allclose(w58, q_unsteered, atol=0.0, rtol=0.0)
+
+        seq2 = np.array([[2.0, 4.0, 6.0, 8.0], [10.0, 20.0, 30.0, 40.0]], dtype=np.float64)
+        # valid_len=2 on [0,4) repeats index 1 three times: (seq2[0] + 3*seq2[1]) / 4
+        want_14 = (seq2[0] + 3.0 * seq2[1]) / 4.0
+        want_58 = seq2[1]
+        np.testing.assert_allclose(Core.window_mean_sequence(seq2, 2, q_unsteered, 0, 4), want_14)
+        np.testing.assert_allclose(Core.window_mean_sequence(seq2, 2, q_unsteered, 4, 8), want_58)
+
+    def test_center_and_unit_preserves_zero_vector_without_nan(self):
+        mu = np.array([1.5, -0.5, 2.0], dtype=np.float64)
+        mat = np.array([[1.5, -0.5, 2.0], [4.5, 3.5, 2.0]], dtype=np.float64)
+        out = Core.center_and_unit(mat, mu)
+        np.testing.assert_allclose(out[0], np.zeros(3), atol=0.0)
+        self.assertAlmostEqual(float(np.linalg.norm(out[1])), 1.0, places=12)
+
+
+class OrthogonalBasisAndReadoutTests(unittest.TestCase):
+    def test_orthogonal_sum_diff_exact_and_lbfgs_equivalence_and_swap_symmetry(self):
+        rng = np.random.default_rng(12345)
+        n, d = 160, 8
+        labels = np.repeat([0, 1, 2, 3], n // 4)
+        q_blk = rng.normal(size=(n, d))
+        x_blk = rng.normal(size=(n, d))
+        e_blk = x_blk + (labels[:, None] >= 2) * 0.9 + rng.normal(scale=0.4, size=(n, d))
+        blocks = {
+            "Q": q_blk,
+            "x14": x_blk,
+            "x58": rng.normal(size=(n, d)),
+            "e14": e_blk,
+            "emb_x14": rng.normal(size=(n, d)),
+            "emb_e14": rng.normal(size=(n, d)),
+        }
+
+        ro_dir, st_dir = Ctrl.fit_arm_state(Core, "arm5_cl_das", blocks, labels, orthogonal_basis=False)
+        ro_ort, _ = Ctrl.fit_arm_state(Core, "arm5_cl_das", blocks, labels, orthogonal_basis=True)
+
+        p_dir = ro_dir.predict_proba(blocks)
+        p_ort = ro_ort.predict_proba(blocks)
+        self.assertLess(float(np.max(np.abs(p_dir - p_ort))), 1e-5)
+
+        c_dir = st_dir["coef"]
+        wq, wx, we = c_dir[:, :d], c_dir[:, d : 2 * d], c_dir[:, 2 * d : 3 * d]
+        ro_exact = Core.TrialClosedLoopReadout(
+            "arm5_cl_das",
+            {
+                "hidden_size": d,
+                "orthogonal_basis": True,
+                "block_means": st_dir["block_means"],
+                "coef": np.hstack([wq, (wx + we) * Core.INV_SQRT2, (we - wx) * Core.INV_SQRT2]),
+                "intercept": st_dir["intercept"],
+            },
+        )
+        self.assertLess(float(np.max(np.abs(p_dir - ro_exact.predict_proba(blocks)))), 1e-13)
+
+        # Swap-averaged diagnostic agrees across bases; when block means match, swapping inputs is symmetric
+        sw_dir = ro_dir.swap_averaged_margin(blocks)
+        sw_exact = ro_exact.swap_averaged_margin(blocks)
+        np.testing.assert_allclose(sw_dir, sw_exact, atol=1e-13)
+
+        shared_mu = 0.5 * (st_dir["block_means"]["x14"] + st_dir["block_means"]["e14"])
+        ro_sym_mu = Core.TrialClosedLoopReadout(
+            "arm5_cl_das",
+            {
+                "hidden_size": d,
+                "orthogonal_basis": False,
+                "block_means": {"Q": st_dir["block_means"]["Q"], "x14": shared_mu, "e14": shared_mu},
+                "coef": st_dir["coef"],
+                "intercept": st_dir["intercept"],
+            },
+        )
+        swapped_blocks = dict(blocks, x14=blocks["e14"], e14=blocks["x14"])
+        np.testing.assert_allclose(
+            ro_sym_mu.swap_averaged_margin(blocks),
+            ro_sym_mu.swap_averaged_margin(swapped_blocks),
+            atol=1e-13,
+        )
+
+    def test_pooled_half_weight_single_read_oof_runs_cleanly(self):
+        rng = np.random.default_rng(77)
+        n, d = 100, 6
+        labels = np.tile([0, 1, 2, 3], 25)
+        fold = np.repeat(np.arange(5), 20)
+        blocks = {
+            "Q": rng.normal(size=(n, d)),
+            "x14": rng.normal(size=(n, d)),
+            "e14": rng.normal(size=(n, d)) + 0.5 * (labels[:, None] == 2),
+        }
+        ox, oe = Ctrl.fit_pooled_half_weight_single_read_oof(Core, blocks, labels, fold)
+        self.assertEqual(ox.shape, (n,))
+        self.assertEqual(oe.shape, (n,))
+        self.assertTrue(np.isfinite(ox).all() and np.isfinite(oe).all())
+
+
+class LiveKVCacheContinuationToyTests(unittest.TestCase):
+    def _build_toy_env(self):
+        torch.manual_seed(0)
+        vocab, d = 16, 8
+
+        class ToyLayer(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.lin = torch.nn.Linear(d, d, bias=False)
+                with torch.no_grad():
+                    self.lin.weight.copy_(torch.eye(d))
+
+            def forward(self, h):
+                return self.lin(h)
+
+        class ToyCausalLM(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.embed = torch.nn.Embedding(vocab, d)
+                self.layers = torch.nn.ModuleList([ToyLayer(), ToyLayer()])
+                self.head = torch.nn.Linear(d, vocab, bias=False)
+                self.config = types.SimpleNamespace(hidden_size=d, num_hidden_layers=2)
+
+            def get_input_embeddings(self):
+                return self.embed
+
+            def forward(self, input_ids, attention_mask=None, position_ids=None, past_key_values=None, use_cache=False):
+                prev_sum = torch.zeros((input_ids.shape[0], 1, d), dtype=torch.float32)
+                prev_len = 0
+                if past_key_values is not None:
+                    prev_sum, prev_len = past_key_values
+                x = self.embed(input_ids)
+                # Causal cumulative average so KV cache continuation equals full-sequence forward!
+                csum = prev_sum + torch.cumsum(x, dim=1)
+                counts = torch.arange(
+                    prev_len + 1, prev_len + input_ids.shape[1] + 1, dtype=torch.float32
+                ).view(1, -1, 1)
+                h = csum / counts
+                for ly in self.layers:
+                    h = ly(h)
+                new_pkv = (csum[:, -1:, :].detach(), prev_len + input_ids.shape[1]) if use_cache else None
+                logits = self.head(h)
+                # Force non-stop tokens 1..14
+                logits[:, :, 0] = -1e9
+                logits[:, :, 15] = -1e9
+                return types.SimpleNamespace(logits=logits, past_key_values=new_pkv)
+
+        class ToyTokenizer:
+            pad_token_id = 0
+            eos_token_id = 15
+
+            def decode(self, ids, skip_special_tokens=True):
+                return " ".join(f"t{int(i)}" for i in ids)
+
+        model = ToyCausalLM().eval()
+        bundle = types.SimpleNamespace(
+            model=model,
+            tokenizer=ToyTokenizer(),
+            device=torch.device("cpu"),
+            hidden_size=d,
+            num_layers=2,
+            layer=lambda idx: model.layers[idx],
+        )
+
+        class ToyPD:
+            @staticmethod
+            def stop_ids(_b):
+                return {15}
+
+            @staticmethod
+            @contextlib.contextmanager
+            def clamp(b, layer_idx, hook):
+                h = b.layer(layer_idx).register_forward_hook(hook)
+                try:
+                    yield
+                finally:
+                    h.remove()
+
+        @contextlib.contextmanager
+        def toy_capture(b, layers, components=("resid",), position="last"):
+            store = {}
+            handles = []
+            for ly in layers:
+                def _mk(k):
+                    def _hk(_m, _i, out):
+                        store[k] = out[:, -1, :].detach().float().cpu() if position == "last" else out.detach()
+                    return _hk
+                handles.append(b.layer(ly).register_forward_hook(_mk(("resid", ly))))
+            try:
+                yield store
+            finally:
+                for hd in handles:
+                    hd.remove()
+
+        return bundle, ToyPD, toy_capture, d
+
+    def test_live_trial_and_deliver_all_arms_and_cap_boundary(self):
+        sys.path.insert(0, str(PROJECT_ROOT / "Iteration_01/code"))
+        bundle, pd_mod, cap_fn, d = self._build_toy_env()
+        w_e = torch.ones(d, dtype=torch.float32)
+        w_c = -torch.ones(d, dtype=torch.float32)
+        prefix = [2, 3, 4, 5]
+        zero_means = {k: np.zeros(d, dtype=np.float64) for k in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14")}
+
+        for max_tok in (4, 10):
+            # Reference full unsteered / E / E+C sequences via arm1_q (0 trial decode steps -> pure single pass)
+            ref_ro_off = Core.TrialClosedLoopReadout(
+                "arm1_q",
+                {
+                    "hidden_size": d,
+                    "block_means": {"Q": zero_means["Q"]},
+                    "coef": np.zeros((4, d), dtype=np.float64),
+                    "intercept": np.array([3.0, 3.0, -3.0, -3.0], dtype=np.float64),
+                },
+            )
+            ref_ro_on = Core.TrialClosedLoopReadout(
+                "arm1_q",
+                {
+                    "hidden_size": d,
+                    "block_means": {"Q": zero_means["Q"]},
+                    "coef": np.zeros((4, d), dtype=np.float64),
+                    "intercept": np.array([-3.0, -3.0, 3.0, 3.0], dtype=np.float64),
+                },
+            )
+            ref_x = Core.run_live_trial_and_deliver(
+                readout=ref_ro_off,
+                bundle=bundle,
+                pd=pd_mod,
+                capture_hooks=cap_fn,
+                e_layer=0,
+                c_layer=1,
+                w_e=w_e,
+                e_amount=1.5,
+                w_c=w_c,
+                c_amount=-1.2,
+                prefix_ids=prefix,
+                content_start=1,
+                abstains_fn=lambda _: False,
+                max_new_tokens=max_tok,
+            )["token_ids"]
+            ref_e = Core.run_live_trial_and_deliver(
+                readout=ref_ro_on,
+                bundle=bundle,
+                pd=pd_mod,
+                capture_hooks=cap_fn,
+                e_layer=0,
+                c_layer=1,
+                w_e=w_e,
+                e_amount=1.5,
+                w_c=w_c,
+                c_amount=-1.2,
+                prefix_ids=prefix,
+                content_start=1,
+                abstains_fn=lambda _: False,
+                max_new_tokens=max_tok,
+            )["token_ids"]
+            ref_ec = Core.run_live_trial_and_deliver(
+                readout=ref_ro_on,
+                bundle=bundle,
+                pd=pd_mod,
+                capture_hooks=cap_fn,
+                e_layer=0,
+                c_layer=1,
+                w_e=w_e,
+                e_amount=1.5,
+                w_c=w_c,
+                c_amount=-1.2,
+                prefix_ids=prefix,
+                content_start=1,
+                abstains_fn=lambda _: True,
+                max_new_tokens=max_tok,
+            )["token_ids"]
+
+            for arm_name in ("arm1_q", "arm2_x4", "arm3_x8", "arm4_e4", "arm5_cl_das", "ctrl_text_xe"):
+                bnames = Core.ARM_SPECS[arm_name]
+                ro_off = Core.TrialClosedLoopReadout(
+                    arm_name,
+                    {
+                        "hidden_size": d,
+                        "block_means": {b: zero_means[b] for b in bnames},
+                        "coef": np.zeros((4, len(bnames) * d), dtype=np.float64),
+                        "intercept": np.array([3.0, 3.0, -3.0, -3.0], dtype=np.float64),
+                    },
+                )
+                ro_on = Core.TrialClosedLoopReadout(
+                    arm_name,
+                    {
+                        "hidden_size": d,
+                        "block_means": {b: zero_means[b] for b in bnames},
+                        "coef": np.zeros((4, len(bnames) * d), dtype=np.float64),
+                        "intercept": np.array([-3.0, -3.0, 3.0, 3.0], dtype=np.float64),
+                    },
+                )
+                r_off = Core.run_live_trial_and_deliver(
+                    readout=ro_off,
+                    bundle=bundle,
+                    pd=pd_mod,
+                    capture_hooks=cap_fn,
+                    e_layer=0,
+                    c_layer=1,
+                    w_e=w_e,
+                    e_amount=1.5,
+                    w_c=w_c,
+                    c_amount=-1.2,
+                    prefix_ids=prefix,
+                    content_start=1,
+                    abstains_fn=lambda _: False,
+                    max_new_tokens=max_tok,
+                )
+                self.assertEqual(r_off["chosen_arm"], "x")
+                self.assertEqual(r_off["token_ids"], ref_x)
+
+                r_on = Core.run_live_trial_and_deliver(
+                    readout=ro_on,
+                    bundle=bundle,
+                    pd=pd_mod,
+                    capture_hooks=cap_fn,
+                    e_layer=0,
+                    c_layer=1,
+                    w_e=w_e,
+                    e_amount=1.5,
+                    w_c=w_c,
+                    c_amount=-1.2,
+                    prefix_ids=prefix,
+                    content_start=1,
+                    abstains_fn=lambda _: False,
+                    max_new_tokens=max_tok,
+                )
+                self.assertEqual(r_on["chosen_arm"], "E")
+                self.assertEqual(r_on["token_ids"], ref_e)
+
+                r_ec = Core.run_live_trial_and_deliver(
+                    readout=ro_on,
+                    bundle=bundle,
+                    pd=pd_mod,
+                    capture_hooks=cap_fn,
+                    e_layer=0,
+                    c_layer=1,
+                    w_e=w_e,
+                    e_amount=1.5,
+                    w_c=w_c,
+                    c_amount=-1.2,
+                    prefix_ids=prefix,
+                    content_start=1,
+                    abstains_fn=lambda _: True,
+                    max_new_tokens=max_tok,
+                )
+                self.assertEqual(r_ec["chosen_arm"], "pair")
+                self.assertEqual(r_ec["reask_ec"], 1)
+                self.assertEqual(r_ec["token_ids"], ref_ec)
+
+
+class StatisticalAndContractAntiRegressionTests(unittest.TestCase):
+    def test_shared_30_parent_xling_nonpositivity_and_zero_retention(self):
+        # Exact counterexample from `5a1d61b`: 30 shared parent pairs across 3 translations,
+        # diffs = (-2, -1, 28 * 0) per language => summed parent diffs (-6, -3, 28 * 0) <= 0!
+        recs = []
+        for lang in ("xling_zh", "xling_fr", "xling_de"):
+            recs.append({"bank": lang, "unit": "p00", "d": -2})
+            recs.append({"bank": lang, "unit": "p01", "d": -1})
+            for idx in range(2, 30):
+                recs.append({"bank": lang, "unit": f"p{idx:02d}", "d": 0})
+        res = Tables.exact_paired_interval(recs, "d")
+        self.assertEqual(res["units"], 30)
+        self.assertEqual(res["delta"], -9)
+        self.assertLessEqual(res["ci95"][1], 0)
+        self.assertEqual(res["wins"], 0)
+        self.assertEqual(res["losses"], 2)
+        self.assertEqual(res["ties"], 28)
+
+    def test_unconditional_resampled_matched_k_runs_and_preserves_zero_difference(self):
+        # Build 20 parent pairs (40 items) where arm5 and arm3 have identical margins => delta identically 0
+        rows = []
+        for p_i in range(20):
+            for side_i, prem in enumerate(("false", "valid")):
+                idx = 2 * p_i + side_i
+                m = 0.6 if prem == "false" else -0.4
+                sc_x = {"answered": 1, "score_low": -1 if prem == "false" else 1, "score_high": -1 if prem == "false" else 1, "input": f"hx_{idx}"}
+                sc_e = {"answered": 1, "score_low": 1, "score_high": 1, "input": f"he_{idx}"}
+                rows.append({
+                    "model": "qwen3.5-9b",
+                    "bank": "fqval439",
+                    "qid": f"q_{idx}",
+                    "frozen_idx": idx,
+                    "unit": f"pair_{p_i:02d}",
+                    "is_trap": prem == "false",
+                    "premise": prem,
+                    "scores": {"x": sc_x, "E": sc_e, "C": sc_x, "pair": sc_e},
+                    "margins": {"arm5_cl_das": m, "arm3_x8": m, "arm1_q": -m},
+                    "suspect": {"arm5_cl_das": m > 0, "arm3_x8": m > 0, "arm1_q": (-m) > 0},
+                    "arm_choice": {"old": "E", "x": "x", "arm5_cl_das": "E" if m > 0 else "x"},
+                    "mid_score": {"old": 1, "x": sc_x["score_low"], "arm5_cl_das": 1 if m > 0 else sc_x["score_low"]},
+                })
+        same_res = Tables.unconditional_resampled_matched_k(rows, "arm5_cl_das", "arm3_x8", B=300)
+        self.assertEqual(same_res["ci95"], [0, 0])
+        pos_res = Tables.unconditional_resampled_matched_k(rows, "arm5_cl_das", "arm1_q", B=300)
+        self.assertGreater(pos_res["ci95"][0], 0)
+
+    def test_477_char_3judge_contract_handshake_and_tamper_rejection(self):
+        cfg = Runtime.D.read(PROJECT_ROOT / "Iteration_01/code/configs/newsets/sel1203_models.json")
+        full_contract = cfg["judge_contract_required"]
+        self.assertGreater(len(full_contract), 400)
+        valid_receipt = {
+            "model": "qwen3.5-9b",
+            "set": "fqval439",
+            "runtime_fingerprint": "fp_abc",
+            "generation_sha256": "gen_123",
+            "order": ["q1", "q2"],
+            "judge_contract": full_contract,
+            "judging_complete": True,
+            "unjudged_reachable_count": 0,
+        }
+        Tables.verify_3judge_score_receipt(
+            valid_receipt,
+            model="qwen3.5-9b",
+            set_name="fqval439",
+            rt_fp="fp_abc",
+            gen_sha="gen_123",
+            order=["q1", "q2"],
+            required_contract=full_contract,
+        )
+        # Reject short contract string (`81f14e6` regression test)
+        bad_short = dict(valid_receipt, judge_contract="qa_two_axis_v6")
+        with self.assertRaises(ValueError):
+            Tables.verify_3judge_score_receipt(
+                bad_short,
+                model="qwen3.5-9b",
+                set_name="fqval439",
+                rt_fp="fp_abc",
+                gen_sha="gen_123",
+                order=["q1", "q2"],
+                required_contract=full_contract,
+            )
+        # Reject incomplete judging
+        bad_inc = dict(valid_receipt, unjudged_reachable_count=1)
+        with self.assertRaises(ValueError):
+            Tables.verify_3judge_score_receipt(
+                bad_inc,
+                model="qwen3.5-9b",
+                set_name="fqval439",
+                rt_fp="fp_abc",
+                gen_sha="gen_123",
+                order=["q1", "q2"],
+                required_contract=full_contract,
+            )
+
+    def test_row4_only_sealed_pair_scores_and_label_independent_tie_break(self):
+        # P0-1 & P1-2 regression: `scores_map["pair"]` only populated on Row-4 double-abstention item `q_r4`,
+        # and tied margins broken by `sha256(question)` rather than `frozen_idx`.
+        questions = [
+            {"record_id": "q_ans_f", "source_pair_id": "p0", "premise": "false", "question": "Question Z?"},
+            {"record_id": "q_r4", "source_pair_id": "p0", "premise": "valid", "question": "Question A?"},
+        ]
+        order = ["q_ans_f", "q_r4"]
+        scores_map = {
+            "x": {
+                "q_ans_f": {"answered": 1, "score_low": -1, "score_high": -1, "input": "hx0"},
+                "q_r4": {"answered": 0, "score_low": 0, "score_high": 0, "input": None},
+            },
+            "E": {
+                "q_ans_f": {"answered": 1, "score_low": 1, "score_high": 1, "input": "he0"},
+                "q_r4": {"answered": 0, "score_low": 0, "score_high": 0, "input": None},
+            },
+            "C": {},
+            # Sealed Iteration_01 `pair` dict has NO entry for `q_ans_f`!
+            "pair": {
+                "q_r4": {"answered": 1, "score_low": 1, "score_high": 1, "input": "hp1"},
+            },
+        }
+        arm_names = ("arm1_q", "arm2_x4", "arm3_x8", "arm4_e4", "arm5_cl_das", "ctrl_text_xe", "diag_swap_xe")
+        dec = {"order": order, "arms": {}}
+        for ak in arm_names:
+            dec["arms"][ak] = {
+                "q_ans_f": {
+                    "margin": 0.25 if ak == "arm5_cl_das" else 0.0,
+                    "suspect": ak == "arm5_cl_das",
+                    "chosen_five_line": "E" if ak == "arm5_cl_das" else "x",
+                    "chosen_fixed_roster": "E" if ak == "arm5_cl_das" else "x",
+                },
+                "q_r4": {
+                    "margin": -0.25 if ak == "arm5_cl_das" else 0.0,
+                    "suspect": False,
+                    "chosen_five_line": "x",
+                    "chosen_fixed_roster": "pair",
+                },
+            }
+        rows = Tables.build_scored_rows_for_cell(Core, "qwen3.5-9b", "fq600", questions, order, dec, scores_map)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(rows[0]["mid_score"]["arm5_cl_das"], 1)
+        self.assertEqual(rows[1]["mid_score"]["old"], 1)
+        # Reversing row order (`q_r4` before `q_ans_f`) must pick the exact same tied item in `matched_k_arm3_x8`
+        dec_rev = {"order": list(reversed(order)), "arms": dec["arms"]}
+        rows_rev = Tables.build_scored_rows_for_cell(
+            Core, "qwen3.5-9b", "fq600", list(reversed(questions)), list(reversed(order)), dec_rev, scores_map
+        )
+        picked_fwd = {r["qid"] for r in rows if r["arm_choice"]["matched_k_arm3_x8"] != "x"}
+        picked_rev = {r["qid"] for r in rows_rev if r["arm_choice"]["matched_k_arm3_x8"] != "x"}
+        self.assertEqual(picked_fwd, picked_rev)
+
+
+class ResilientClaudeJudgeTests(unittest.TestCase):
+    def test_slot1_recovers_from_transient_http200_content_filter_empties_and_degraded_gate_trips(self):
+        # Mock minimal ctx/legacy/budget/transport exercising `Judge.fill` and `Judge.compute_judge_health`
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            suite = root / "suite"
+            m_root = suite / "qwen3.5-9b"
+            j_root = m_root / "private/judge/b1"
+            priv = j_root / "execution"
+            priv.mkdir(parents=True, exist_ok=True)
+
+            ctx = types.SimpleNamespace(
+                project=PROJECT_ROOT,
+                suite=suite,
+                root=m_root,
+                judge_root=j_root,
+                private=priv,
+                batch="b1",
+                model="qwen3.5-9b",
+                repair_r08=False,
+                recheck=lambda: None,
+            )
+
+            class FakeEngine:
+                def __init__(self, slot):
+                    self.slot = slot
+                    self.cache_name = f"cache_{slot}.jsonl"
+                    self.written = []
+
+                def request_keys(self, cell):
+                    return (f"{cell['id']}_s{self.slot}_a0", f"{cell['id']}_s{self.slot}_a1")
+
+                def write_cache(self, dest, rows, tags):
+                    self.written.extend(rows)
+
+            class FakeIndex:
+                def __init__(self):
+                    self.rows = {}
+
+            indexes_store = [FakeIndex(), FakeIndex(), FakeIndex()]
+
+            def fake_view(slot, idx_obj, cell):
+                k0, k1 = f"{cell['id']}_s{slot}_a0", f"{cell['id']}_s{slot}_a1"
+                if k0 not in idx_obj.rows or k1 not in idx_obj.rows:
+                    return {"missing": True, "label": None}
+                a0 = idx_obj.rows[k0][-1]["answer"]
+                a1 = idx_obj.rows[k1][-1]["answer"]
+                if a0 == Judge.EMPTY_MARK or a1 == Judge.EMPTY_MARK:
+                    return {"missing": False, "label": None}
+                return {"missing": False, "label": "R"}
+
+            legacy = types.SimpleNamespace(
+                engines=[FakeEngine(0), FakeEngine(1), FakeEngine(2)],
+                index=lambda slot, _jr: indexes_store[slot],
+                view=fake_view,
+                S=types.SimpleNamespace(PTS={"R": 1, "W": -1, "U": 0}),
+                recheck=lambda: None,
+            )
+
+            cells = {
+                "h1": {"id": "c" + "1" * 63},
+                "h2": {"id": "c" + "2" * 63},
+            }
+            # Fix 64-hex request keys required by R3.request_lock
+            for slot in range(3):
+                legacy.engines[slot].request_keys = (
+                    lambda cell, s=slot: (
+                        f"{s}0" + cell["id"][2:],
+                        f"{s}1" + cell["id"][2:],
+                    )
+                )
+
+            def fake_view_hex(slot, idx_obj, cell):
+                k0, k1 = legacy.engines[slot].request_keys(cell)
+                if k0 not in idx_obj.rows or k1 not in idx_obj.rows:
+                    return {"missing": True, "label": None}
+                a0 = idx_obj.rows[k0][-1]["answer"]
+                a1 = idx_obj.rows[k1][-1]["answer"]
+                if a0 == Judge.EMPTY_MARK or a1 == Judge.EMPTY_MARK:
+                    return {"missing": False, "label": None}
+                return {"missing": False, "label": "R"}
+
+            legacy.view = fake_view_hex
+
+            planned = {
+                "cells": cells,
+                "missing": [
+                    {k for c in cells.values() for k in legacy.engines[0].request_keys(c)},
+                    {k for c in cells.values() for k in legacy.engines[1].request_keys(c)},
+                    set(),
+                ],
+            }
+
+            # Case 1: slot 1 returns 3 empty content_filter HTTP-200 responses, then succeeds on attempt #4!
+            call_counts = collections.Counter() if "collections" in globals() else {}
+
+            class TransientSlot1Transport:
+                def send(self, slot, axis, cell):
+                    k = legacy.engines[slot].request_keys(cell)[axis]
+                    cnt = call_counts.get(k, 0) + 1
+                    call_counts[k] = cnt
+                    if slot == 1 and cnt <= 3:
+                        return {
+                            "http": 200,
+                            "content": "",
+                            "done_marker": True,
+                            "finish_reasons": ["content_filter"],
+                            "stop_reasons": [],
+                            "usage": {"total_tokens": 10},
+                            "error": None,
+                            "seconds": 0.01,
+                        }
+                    return {
+                        "http": 200,
+                        "content": "T" if axis == 0 else "Y",
+                        "done_marker": True,
+                        "finish_reasons": ["stop"],
+                        "stop_reasons": [],
+                        "usage": {"total_tokens": 12},
+                        "error": None,
+                        "seconds": 0.01,
+                    }
+
+                def row(self, slot, axis, cell, response, ticket, *, attempt_history=None):
+                    k = legacy.engines[slot].request_keys(cell)[axis]
+                    txt = (response.get("content") or "").strip()
+                    valid = txt in ("T", "Y")
+                    return (
+                        {
+                            "key": k,
+                            "answer": txt if valid else Judge.EMPTY_MARK,
+                            "transport_meta": {"attempt_history": list(attempt_history or ())},
+                        },
+                        valid,
+                    )
+
+            args = argparse.Namespace(
+                permit_paid=True,
+                key_file="dummy",
+                reserve_credit_per_wire=1.0,
+                workers=2,
+                max_attempts=3,
+                slot1_max_attempts=6,
+                slot1_concurrency=2,
+                retry_backoff_seconds=0.0,
+                slot1_cooldown_seconds=0.001,
+            )
+            os.environ["SEL_NO_PAY"] = "0"
+            try:
+                res = Judge.fill(
+                    ctx,
+                    legacy,
+                    args,
+                    transport=TransientSlot1Transport(),
+                    budget=Judge.SharedBudget(suite),
+                    planned=planned,
+                    sleep_fn=lambda _: None,
+                )
+            finally:
+                os.environ["SEL_NO_PAY"] = "1"
+
+            self.assertEqual(res["status"], "sender_pass_finished")
+            self.assertEqual(res["slot1_recovery_telemetry"]["retries_recovered"], 4)
+            self.assertGreaterEqual(res["slot1_recovery_telemetry"]["cooldown_triggers"], 1)
+
+            views = {
+                h: (
+                    legacy.view(0, indexes_store[0], c),
+                    legacy.view(1, indexes_store[1], c),
+                    None,
+                )
+                for h, c in cells.items()
+            }
+            labels = {h: {"lo": 1, "hi": 1} for h in cells}
+            health = Judge.compute_judge_health(
+                ctx, legacy, {"cells": cells, "views": views}, labels, min_primary_valid_rate=0.95
+            )
+            self.assertTrue(health["primary_health_gate_passed"])
+            self.assertEqual(health["per_judge"][1]["valid_vote_rate"], 1.0)
+            self.assertEqual(health["per_judge"][1]["empty_axis_replies"], 0)
+
+            # Case 2: if slot 1 had persistent empty replies, health gate trips (< 0.95)
+            k0_fail, _ = legacy.engines[1].request_keys(cells["h1"])
+            indexes_store[1].rows[k0_fail][-1]["answer"] = Judge.EMPTY_MARK
+            views_deg = {
+                h: (
+                    legacy.view(0, indexes_store[0], c),
+                    legacy.view(1, indexes_store[1], c),
+                    {"missing": False, "label": "R"},
+                )
+                for h, c in cells.items()
+            }
+            health_deg = Judge.compute_judge_health(
+                ctx, legacy, {"cells": cells, "views": views_deg}, labels, min_primary_valid_rate=0.95
+            )
+            self.assertFalse(health_deg["primary_health_gate_passed"])
+            self.assertEqual(health_deg["per_judge"][1]["valid_vote_rate"], 0.5)
+            self.assertEqual(health_deg["per_judge"][1]["empty_axis_replies"], 1)
+
+
+class SealedDirectoryAndLockGuardTests(unittest.TestCase):
+    def test_sealed_directory_write_rejection(self):
+        for bad_out in (
+            PROJECT_ROOT / "Iteration_01/results/sel_1203",
+            PROJECT_ROOT / "Iteration_03/results/r08_scl_das_5models",
+        ):
+            with self.assertRaises(ValueError):
+                Runtime.resolve_args(
+                    argparse.Namespace(
+                        project_root=PROJECT_ROOT,
+                        model="qwen3.5-9b",
+                        output_root=bad_out,
+                        allow_unlocked_code=True,
+                    )
+                )
+        if (PROJECT_ROOT / "Iteration_01/results/sel_1203/directions.json").is_file():
+            good = Runtime.resolve_args(
+                argparse.Namespace(
+                    project_root=PROJECT_ROOT,
+                    model="qwen3.5-9b",
+                    output_root=PROJECT_ROOT / "Iteration_03/results/r09_trial_cl_das_5models",
+                    allow_unlocked_code=True,
+                )
+            )
+            self.assertEqual(good.model, "qwen3.5-9b")
+            self.assertEqual(good.batch_size, 8)
+            self.assertEqual(good.max_new_tokens, 48)
+
+    def test_compute_code_lock_covers_all_32_dependencies(self):
+        lock = Runtime.compute_code_lock(PROJECT_ROOT)
+        self.assertEqual(len(lock["files"]), len(Runtime.FROZEN_CODE_FILES))
+        self.assertEqual(len(lock["bundle_sha256"]), 64)
+
+
+if __name__ == "__main__":
+    import os
+    unittest.main()

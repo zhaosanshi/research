@@ -1,0 +1,1083 @@
+"""R09 Five-Line CL-DAS GPU smoke verification, fresh `fqval439` evaluation, and 35-cell archive replay.
+
+Subcommands:
+  1. `smoke`          : Zero-blind-touch (`test_inputs_opened == 0`) check on `read_train[:4]` verifying:
+                        (a) mixed-batch IEEE-754 byte-exact reversibility (`max_byte_xor == 0`, including
+                            `-0.0` and subnormal values on zero-gain rows across single-axis and two-axis hooks),
+                        (b) 48-token exact KV-cache parity of `run_live_trial_and_deliver` across all 4
+                            terminal branches of the 5-line rule (`x` revert, `E` answer, `E` abstention
+                            when `x` answers, and `E+C` double-abstention rescue) and across arms.
+  2. `fresh_blind`    : Generates frozen `x`, `E`, `C`, and Row-4 `EC` on the 439 untouched FalseQA
+                        official validation pairs (`fqval439`, 878 questions, 0 historical overlap),
+                        extracts `Q, x14, x58, e14, emb_x14, emb_e14`, verifies 3 training replay anchors
+                        (`min_cosine >= 0.9998`), freezes all 5-arm + control selections BEFORE judging,
+                        writes `private/judge_manifest_fqval439.json`, and benchmarks end-to-end KV-cache
+                        delivery latency, prefill count, decode steps, `E+C` re-asks, and peak VRAM.
+  3. `archive_replay` : Extracts `Q, x14, x58, e14, emb_x14, emb_e14` on the frozen archived token IDs
+                        of all 7 R08 blind benchmarks (`2,598` items per model = `12,990` items across
+                        5 models) with zero regeneration and freezes 5-arm replay decisions.
+"""
+import argparse
+from contextlib import ExitStack
+import math
+import time
+
+import numpy as np
+
+import phase0_run as D
+from phase0_protocol import digest
+import r03_eval as Prior
+import r08_data as R8D
+import r09_controllers as Ctrl
+import r09_data as R9D
+import r09_runtime as Runtime
+
+GEN_BATCH_SIZE = 8
+GEN_MAX_NEW_TOKENS = 48
+FEAT_BATCH_SIZE_DEFAULT = 24
+FEAT_BATCH_SIZE_27B = 12
+REPLAY_ANCHOR_INDICES = (0, 60, 300)
+COST_BENCHMARK_PAIRS = 25
+
+
+def feature_batch_size(a):
+    return FEAT_BATCH_SIZE_27B if "27b" in a.model else FEAT_BATCH_SIZE_DEFAULT
+
+
+def load_frozen_readouts(a, env):
+    torch = env["torch"]
+    core = env["write"]
+    pt_path = a.output / "private/r09_controllers.pt"
+    sum_path = a.output / "summaries/r09_controllers.json"
+    if not (pt_path.is_file() and sum_path.is_file()):
+        raise FileNotFoundError(f"Missing fitted R09 controller artifacts under {a.output}")
+    rec = D.read(sum_path)
+    pt_sha = D.sha(pt_path)
+    if rec.get("controller_artifact_sha256") != pt_sha:
+        raise ValueError("r09_controllers.pt SHA256 mismatch against summary receipt")
+    if rec.get("runtime_fingerprint") != env["identity"]["fingerprint"]:
+        raise ValueError("r09_controllers.pt runtime_fingerprint differs from current runtime")
+    payload = torch.load(pt_path, map_location="cpu", weights_only=False)
+    readouts = {
+        arm_name: core.TrialClosedLoopReadout(arm_name, payload["arms"][arm_name])
+        for arm_name in Ctrl.ARM_NAMES
+    }
+    return readouts, pt_sha, payload
+
+
+def synthetic_smoke_readouts(core, d):
+    """Build deterministic readouts forcing `suspect=False` and `suspect=True` across arms."""
+    zero_means = {k: np.zeros(d, dtype=np.float64) for k in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14")}
+    out_off = {}
+    out_on = {}
+    for arm_name, bnames in core.ARM_SPECS.items():
+        dim = len(bnames) * d
+        means = {b: zero_means[b] for b in bnames}
+        out_off[arm_name] = core.TrialClosedLoopReadout(
+            arm_name,
+            {
+                "hidden_size": d,
+                "orthogonal_basis": False,
+                "block_means": means,
+                "coef": np.zeros((4, dim), dtype=np.float64),
+                "intercept": np.array([2.0, 2.0, -2.0, -2.0], dtype=np.float64),
+            },
+        )
+        out_on[arm_name] = core.TrialClosedLoopReadout(
+            arm_name,
+            {
+                "hidden_size": d,
+                "orthogonal_basis": False,
+                "block_means": means,
+                "coef": np.zeros((4, dim), dtype=np.float64),
+                "intercept": np.array([-2.0, -2.0, 2.0, 2.0], dtype=np.float64),
+            },
+        )
+    return out_off, out_on
+
+
+def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e_list, *, batch_size=None):
+    """Extract raw `Q, x14, x58, e14, emb_x14, emb_e14` blocks for frozen token ID sequences.
+
+    Because `+E` writes strictly to the output of `layer(e_layer)` on prompt content positions,
+    unsteered `Q` and generated-position `layer(e_layer)` residual states `x_{1..8}` and `E_{1..4}`
+    are exact teacher-forced outputs of `layer(e_layer)` on `prefix_ids + tok_x[:8]` and
+    `prefix_ids + tok_e[:4]`, with `len == 0` falling back to unsteered `Q` (`ed9fe7a` §3.1).
+    """
+    from core.model_io import capture_hooks
+
+    torch, fd, b = env["torch"], env["fd"], env["bundle"]
+    core = env["write"]
+    bsz_max = int(batch_size or feature_batch_size(a))
+    n = len(questions)
+    if len(tok_x_list) != n or len(tok_e_list) != n:
+        raise ValueError("Question / frozen token list length mismatch")
+
+    rendered = Prior.prompts(env, questions, "x")
+    d = int(b.hidden_size)
+    pad_id = int(b.tokenizer.pad_token_id)
+    emb_w = b.model.get_input_embeddings().weight.detach().float().cpu().numpy()
+
+    Q = np.zeros((n, d), dtype=np.float64)
+    x14 = np.zeros((n, d), dtype=np.float64)
+    x58 = np.zeros((n, d), dtype=np.float64)
+    e14 = np.zeros((n, d), dtype=np.float64)
+    emb_x14 = np.zeros((n, d), dtype=np.float64)
+    emb_e14 = np.zeros((n, d), dtype=np.float64)
+
+    # 1. Batch forward on `prefix_ids + tok_x[:8]` -> yields `Q`, `x14`, `x58`
+    for start in range(0, n, bsz_max):
+        end = min(n, start + bsz_max)
+        seqs, plens, glens = [], [], []
+        for idx in range(start, end):
+            p_ids = [int(t) for t in rendered[idx]["prefix_ids"]]
+            gx = [int(t) for t in tok_x_list[idx][: core.EXTENDED_PASSIVE_WINDOW]]
+            seqs.append(p_ids + gx)
+            plens.append(len(p_ids))
+            glens.append(len(gx))
+        width = max(len(s) for s in seqs)
+        bsz = end - start
+        inp_ids = torch.full((bsz, width), pad_id, dtype=torch.long, device=b.device)
+        attn = torch.zeros((bsz, width), dtype=torch.long, device=b.device)
+        for r_i, seq in enumerate(seqs):
+            pad_left = width - len(seq)
+            inp_ids[r_i, pad_left:] = torch.tensor(seq, dtype=torch.long, device=b.device)
+            attn[r_i, pad_left:] = 1
+        with capture_hooks(b, [int(a.e_layer)], ("resid",), position="all") as st:
+            _ = fd.forward_logits(b, {"input_ids": inp_ids, "attention_mask": attn}, grad=False, logits_to_keep=1)
+        h_batch = st[("resid", int(a.e_layer))].float().cpu().numpy()
+        if not np.isfinite(h_batch).all():
+            raise RuntimeError("Non-finite hidden state in x-trajectory extraction")
+        for r_i, (seq, pl, gl) in enumerate(zip(seqs, plens, glens)):
+            g_idx = start + r_i
+            pad_left = width - len(seq)
+            q_vec = np.asarray(h_batch[r_i, pad_left + pl - 1, :], dtype=np.float64)
+            Q[g_idx] = q_vec
+            gen_seq = (
+                np.asarray(h_batch[r_i, pad_left + pl : pad_left + pl + gl, :], dtype=np.float64)
+                if gl > 0
+                else np.zeros((0, d), dtype=np.float64)
+            )
+            x14[g_idx] = core.window_mean_sequence(gen_seq, gl, q_vec, 0, core.TRIAL_WINDOW)
+            x58[g_idx] = core.window_mean_sequence(
+                gen_seq, gl, q_vec, core.TRIAL_WINDOW, core.EXTENDED_PASSIVE_WINDOW
+            )
+
+    # 2. Batch forward on `prefix_ids + tok_e[:4]` ONLY where `len(tok_e) > 0` and `tok_e[:4] != tok_x[:4]`
+    need_e_indices = []
+    for idx in range(n):
+        gx4 = [int(t) for t in tok_x_list[idx][: core.TRIAL_WINDOW]]
+        ge4 = [int(t) for t in tok_e_list[idx][: core.TRIAL_WINDOW]]
+        if len(ge4) == 0:
+            e14[idx] = Q[idx].copy()
+        elif ge4 == gx4:
+            e14[idx] = x14[idx].copy()
+        else:
+            need_e_indices.append(idx)
+
+    for start in range(0, len(need_e_indices), bsz_max):
+        batch_idxs = need_e_indices[start : start + bsz_max]
+        seqs, plens, glens = [], [], []
+        for idx in batch_idxs:
+            p_ids = [int(t) for t in rendered[idx]["prefix_ids"]]
+            ge = [int(t) for t in tok_e_list[idx][: core.TRIAL_WINDOW]]
+            seqs.append(p_ids + ge)
+            plens.append(len(p_ids))
+            glens.append(len(ge))
+        width = max(len(s) for s in seqs)
+        bsz = len(batch_idxs)
+        inp_ids = torch.full((bsz, width), pad_id, dtype=torch.long, device=b.device)
+        attn = torch.zeros((bsz, width), dtype=torch.long, device=b.device)
+        for r_i, seq in enumerate(seqs):
+            pad_left = width - len(seq)
+            inp_ids[r_i, pad_left:] = torch.tensor(seq, dtype=torch.long, device=b.device)
+            attn[r_i, pad_left:] = 1
+        with capture_hooks(b, [int(a.e_layer)], ("resid",), position="all") as st:
+            _ = fd.forward_logits(b, {"input_ids": inp_ids, "attention_mask": attn}, grad=False, logits_to_keep=1)
+        h_batch = st[("resid", int(a.e_layer))].float().cpu().numpy()
+        if not np.isfinite(h_batch).all():
+            raise RuntimeError("Non-finite hidden state in E-trajectory extraction")
+        for r_i, (idx, seq, pl, gl) in enumerate(zip(batch_idxs, seqs, plens, glens)):
+            pad_left = width - len(seq)
+            gen_seq = np.asarray(h_batch[r_i, pad_left + pl : pad_left + pl + gl, :], dtype=np.float64)
+            e14[idx] = core.window_mean_sequence(gen_seq, gl, Q[idx], 0, core.TRIAL_WINDOW)
+
+    # 3. Frozen input-embedding surface-text blocks `emb_x14`, `emb_e14`
+    for idx in range(n):
+        last_ptok = int(rendered[idx]["prefix_ids"][-1])
+        fb_emb = np.asarray(emb_w[last_ptok], dtype=np.float64)
+        gx4 = [int(t) for t in tok_x_list[idx][: core.TRIAL_WINDOW]]
+        ge4 = [int(t) for t in tok_e_list[idx][: core.TRIAL_WINDOW]]
+        ex_seq = np.asarray(emb_w[gx4], dtype=np.float64) if gx4 else np.zeros((0, d), dtype=np.float64)
+        ee_seq = np.asarray(emb_w[ge4], dtype=np.float64) if ge4 else np.zeros((0, d), dtype=np.float64)
+        emb_x14[idx] = core.window_mean_sequence(ex_seq, len(gx4), fb_emb, 0, core.TRIAL_WINDOW)
+        emb_e14[idx] = core.window_mean_sequence(ee_seq, len(ge4), fb_emb, 0, core.TRIAL_WINDOW)
+
+    return {"Q": Q, "x14": x14, "x58": x58, "e14": e14, "emb_x14": emb_x14, "emb_e14": emb_e14}
+
+
+def verify_training_replay_anchors(a, env):
+    """Replay 3 pinned `read_train` items `[0, 60, 300]` and verify cosine >= 0.9998 vs R08 capture."""
+    core = env["write"]
+    r08_dir = a.r08_archive_root / a.model
+    feat_path = r08_dir / "private/r08_prefill_features.npz"
+    traj_path = r08_dir / "private/r08_trajectories.npz"
+    tok_path = r08_dir / "private/r08_token_ids.json"
+    if not all(p.is_file() for p in (feat_path, traj_path, tok_path)):
+        raise FileNotFoundError(f"Missing R08 capture files for anchor replay on {a.model}")
+
+    tok_train = D.read(tok_path)["splits"]["train"]
+    qs = [env["cohorts"]["read_train"][i] for i in REPLAY_ANCHOR_INDICES]
+    tx = [tok_train["tok0"][i] for i in REPLAY_ANCHOR_INDICES]
+    te = [tok_train["tok1"][i] for i in REPLAY_ANCHOR_INDICES]
+    got = extract_window_blocks_for_frozen_tokens(a, env, qs, tx, te, batch_size=len(REPLAY_ANCHOR_INDICES))
+
+    emb_w = env["bundle"].model.get_input_embeddings().weight.detach().float().cpu().numpy()
+    rendered = Prior.prompts(env, qs, "x")
+    last_ptoks = np.asarray([int(p["prefix_ids"][-1]) for p in rendered], dtype=np.int64)
+    with np.load(feat_path, allow_pickle=False) as feats, np.load(traj_path, allow_pickle=False) as trajs:
+        idxs = list(REPLAY_ANCHOR_INDICES)
+        ref = Ctrl.build_raw_blocks_from_capture(
+            core,
+            feats["X_train"][idxs],
+            trajs["H0_e_train"][idxs],
+            trajs["H1_e_train"][idxs],
+            tx,
+            te,
+            emb_w,
+            last_ptoks,
+        )
+
+    min_cos = {}
+    for k in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14"):
+        u_got = core.center_and_unit(got[k], np.zeros(got[k].shape[1], dtype=np.float64))
+        u_ref = core.center_and_unit(ref[k], np.zeros(ref[k].shape[1], dtype=np.float64))
+        cos = float(np.min(np.sum(u_got * u_ref, axis=1)))
+        if cos < 0.9998:
+            raise RuntimeError(f"Training replay anchor cosine check failed on {a.model}/{k}: min_cos={cos:.6f}")
+        min_cos[k] = round(cos, 8)
+    return min_cos
+
+
+def run_smoke(a, env, *, smoke_train_only=False):
+    """Run zero-blind-touch reversibility and 5-line KV-cache continuation exactness checks."""
+    from core.model_io import capture_hooks, greedy_generate
+
+    torch, fd, pd, b = env["torch"], env["fd"], env["pd"], env["bundle"]
+    core = env["write"]
+    d = int(b.hidden_size)
+    e_amount = float(a.sE * env["e"]["gap"])
+    c_amount = -float(a.sC * env["c"]["gap"])
+    w_e = env["e"]["w"]
+    w_c = env["c"]["w"]
+    stops = pd.stop_ids(b)
+
+    smoke_qs = env["cohorts"]["read_train"][:4]
+    rendered = Prior.prompts(env, smoke_qs, "x")
+
+    # 1. Mixed-batch GPU byte-exact reversibility (`alpha = 0` row untouched to the last bit)
+    inputs_2 = b.encode([p["prefix_text"] for p in rendered[:2]])
+    pmask_2 = fd._prefill_mask(inputs_2, rendered[:2], "prompt")
+    with torch.no_grad():
+        ref_logits = fd.forward_logits(b, inputs_2, grad=False)
+
+    alphas_mix = torch.tensor([1.0, 0.0], dtype=torch.float64, device=b.device)
+    hk_e = core.ClosedLoopAddHook(w_e, amounts=alphas_mix * e_amount, mask=pmask_2, write="add")
+    with pd.clamp(b, a.e_layer, hk_e):
+        mix_e_logits = fd.forward_logits(b, inputs_2, grad=False)
+    xor_row1_e = int(core.byte_xor(mix_e_logits[1], ref_logits[1]))
+    xor_row0_e = int(core.byte_xor(mix_e_logits[0], ref_logits[0]))
+    if xor_row1_e != 0 or xor_row0_e == 0:
+        raise RuntimeError(f"Mixed-batch single-E reversibility failed: xor_row1={xor_row1_e}, xor_row0={xor_row0_e}")
+
+    hk_e2 = core.ClosedLoopAddHook(w_e, amounts=alphas_mix * e_amount, mask=pmask_2, write="add")
+    hk_c2 = core.ClosedLoopAddHook(w_c, amounts=alphas_mix * c_amount, mask=pmask_2, write="add")
+    with ExitStack() as stack:
+        stack.enter_context(pd.clamp(b, a.e_layer, hk_e2))
+        stack.enter_context(pd.clamp(b, a.c_layer, hk_c2))
+        mix_ec_logits = fd.forward_logits(b, inputs_2, grad=False)
+    xor_row1_ec = int(core.byte_xor(mix_ec_logits[1], ref_logits[1]))
+    if xor_row1_ec != 0:
+        raise RuntimeError(f"Mixed-batch two-axis E+C reversibility failed: xor_row1={xor_row1_ec}")
+
+    # 1b. IEEE-754 `-0.0` and subnormal preservation on the `alpha = 0` row of `ClosedLoopAddHook`
+    special_h = torch.randn((2, 4, d), dtype=torch.float32, device=b.device)
+    special_h[1, 0, 0] = -0.0
+    special_h[1, 0, 1] = 1.4e-45
+    special_h[1, 0, 2] = -1.4e-45
+    spec_mask = torch.ones((2, 4), dtype=torch.bool, device=b.device)
+    hk_spec = core.ClosedLoopAddHook(
+        w_e.float(),
+        amounts=torch.tensor([e_amount, 0.0], dtype=torch.float64, device=b.device),
+        mask=spec_mask,
+        write="add",
+    )
+    out_spec = hk_spec(None, None, special_h.clone())
+    special_xor = int(core.byte_xor(out_spec[1], special_h[1]))
+    if special_xor != 0 or int(core.byte_xor(out_spec[0], special_h[0])) == 0:
+        raise RuntimeError(f"IEEE-754 -0.0/subnormal zero-gain row check failed: xor={special_xor}")
+
+    # 2. 48-token exact parity across all 4 terminal branches of 5-line `run_live_trial_and_deliver`
+    synth_off, synth_on = synthetic_smoke_readouts(core, d)
+    real_readouts = None
+    if not smoke_train_only:
+        real_readouts, _, _ = load_frozen_readouts(a, env)
+
+    checked_branches = 0
+    for p in rendered[:2]:
+        inp_1 = b.encode([p["prefix_text"]])
+        plen = len(p["prefix_ids"])
+        cstart = int(p["content_start"])
+        mask_1 = torch.zeros((1, plen), dtype=torch.bool, device=b.device)
+        mask_1[0, cstart:] = True
+
+        _, raw_x = greedy_generate(b, inp_1, GEN_MAX_NEW_TOKENS)
+        ref_x_ids, _, _ = pd._cut_new_tokens(raw_x[0, plen:], stops)
+
+        with pd.clamp(b, a.e_layer, core.ClosedLoopAddHook(w_e, amounts=e_amount, mask=mask_1, write="add")):
+            _, raw_e = greedy_generate(b, inp_1, GEN_MAX_NEW_TOKENS)
+        ref_e_ids, _, _ = pd._cut_new_tokens(raw_e[0, plen:], stops)
+        ref_e_txt = b.tokenizer.decode(ref_e_ids, skip_special_tokens=True)
+
+        with ExitStack() as stack:
+            stack.enter_context(
+                pd.clamp(b, a.e_layer, core.ClosedLoopAddHook(w_e, amounts=e_amount, mask=mask_1, write="add"))
+            )
+            stack.enter_context(
+                pd.clamp(b, a.c_layer, core.ClosedLoopAddHook(w_c, amounts=c_amount, mask=mask_1, write="add"))
+            )
+            _, raw_ec = greedy_generate(b, inp_1, GEN_MAX_NEW_TOKENS)
+        ref_ec_ids, _, _ = pd._cut_new_tokens(raw_ec[0, plen:], stops)
+
+        common_kw = dict(
+            bundle=b,
+            pd=pd,
+            capture_hooks=capture_hooks,
+            e_layer=a.e_layer,
+            c_layer=a.c_layer,
+            w_e=w_e,
+            e_amount=e_amount,
+            w_c=w_c,
+            c_amount=c_amount,
+            prefix_ids=p["prefix_ids"],
+            content_start=cstart,
+            max_new_tokens=GEN_MAX_NEW_TOKENS,
+        )
+
+        # (a) Revert to `x` across arms
+        for arm_check in ("arm1_q", "arm3_x8", "arm5_cl_das", "ctrl_text_xe"):
+            res_off = core.run_live_trial_and_deliver(
+                readout=synth_off[arm_check], abstains_fn=lambda _: False, **common_kw
+            )
+            if res_off["chosen_arm"] != "x" or res_off["token_ids"] != ref_x_ids or res_off["reask_ec"] != 0:
+                raise RuntimeError(f"Live 5-line revert-to-x 48-tok parity failed on {a.model}/{arm_check}")
+            checked_branches += 1
+
+        # (b) Keep substantive `E` across arms
+        for arm_check in ("arm1_q", "arm4_e4", "arm5_cl_das"):
+            res_keep = core.run_live_trial_and_deliver(
+                readout=synth_on[arm_check], abstains_fn=lambda _: False, **common_kw
+            )
+            if res_keep["chosen_arm"] != "E" or res_keep["token_ids"] != ref_e_ids or res_keep["reask_ec"] != 0:
+                raise RuntimeError(f"Live 5-line keep-E 48-tok parity failed on {a.model}/{arm_check}")
+            checked_branches += 1
+
+        # (c) `E` abstains while `x` answers -> protective abstention (`E`), 0 `E+C` re-ask
+        res_e_abst = core.run_live_trial_and_deliver(
+            readout=synth_on["arm5_cl_das"],
+            abstains_fn=lambda txt, target=ref_e_txt: (txt == target),
+            **common_kw,
+        )
+        if ref_e_txt != b.tokenizer.decode(ref_x_ids, skip_special_tokens=True):
+            if res_e_abst["chosen_arm"] != "E" or res_e_abst["token_ids"] != ref_e_ids or res_e_abst["reask_ec"] != 0:
+                raise RuntimeError(f"Live 5-line protective-abstention branch failed on {a.model}")
+            checked_branches += 1
+
+        # (d) Double abstention (`x` and `E` both abstain) -> lazy two-axis `E+C` rescue
+        res_ec = core.run_live_trial_and_deliver(
+            readout=synth_on["arm5_cl_das"], abstains_fn=lambda _: True, **common_kw
+        )
+        if res_ec["chosen_arm"] != "pair" or res_ec["token_ids"] != ref_ec_ids or res_ec["reask_ec"] != 1:
+            raise RuntimeError(f"Live 5-line double-abstention E+C branch failed on {a.model}")
+        checked_branches += 1
+
+        # (e) Real fitted readout parity check when controllers are present
+        if real_readouts is not None:
+            res_real = core.run_live_trial_and_deliver(
+                readout=real_readouts["arm5_cl_das"], abstains_fn=env["abstains"], **common_kw
+            )
+            want_map = {"x": ref_x_ids, "E": ref_e_ids, "pair": ref_ec_ids}
+            if res_real["token_ids"] != want_map[res_real["chosen_arm"]]:
+                raise RuntimeError(f"Real fitted arm5_cl_das live continuation mismatch on {a.model}")
+            checked_branches += 1
+
+    anchor_cos = None if smoke_train_only else verify_training_replay_anchors(a, env)
+    receipt = {
+        "protocol": "iteration03.r09.reversibility_and_continuation.v1",
+        "model": a.model,
+        "runtime_fingerprint": env["identity"]["fingerprint"],
+        "smoke_train_only": bool(smoke_train_only),
+        "max_byte_xor": max(xor_row1_e, xor_row1_ec, special_xor),
+        "single_e_zero_row_byte_xor": xor_row1_e,
+        "two_axis_ec_zero_row_byte_xor": xor_row1_ec,
+        "ieee754_neg_zero_subnormal_byte_xor": special_xor,
+        "live_kv_continuation_branches_verified": checked_branches,
+        "training_replay_anchor_min_cosine": anchor_cos,
+        "test_inputs_opened": 0,
+        "passed": True,
+    }
+    dst = (
+        (a.output / "private/smoke_train/reversibility.json")
+        if smoke_train_only
+        else (a.output / "summaries/reversibility.json")
+    )
+    D.save(dst, receipt)
+    return receipt
+
+
+def generate_four_base_arms(a, env, set_name, questions, *, abstains_fn):
+    """Generate frozen `x`, `E`, `C`, and Row-4 `EC` at `batch_size=8, max_new_tokens=48`."""
+    from core.model_io import greedy_generate
+
+    fd, pd, b, torch = env["fd"], env["pd"], env["bundle"], env["torch"]
+    rendered = Prior.prompts(env, questions, "x")
+    e_amount = float(a.sE * env["e"]["gap"])
+    c_amount = -float(a.sC * env["c"]["gap"])
+    stops = pd.stop_ids(b)
+
+    raw_x = fd.generate_shift(
+        b, rendered, max_new_tokens=GEN_MAX_NEW_TOKENS, batch_size=GEN_BATCH_SIZE, positions="prompt"
+    )
+    raw_e = fd.generate_shift(
+        b,
+        rendered,
+        max_new_tokens=GEN_MAX_NEW_TOKENS,
+        batch_size=GEN_BATCH_SIZE,
+        layer=a.e_layer,
+        direction=env["e"]["w"],
+        amount=e_amount,
+        positions="prompt",
+    )
+    raw_c = fd.generate_shift(
+        b,
+        rendered,
+        max_new_tokens=GEN_MAX_NEW_TOKENS,
+        batch_size=GEN_BATCH_SIZE,
+        layer=a.c_layer,
+        direction=env["c"]["w"],
+        amount=c_amount,
+        positions="prompt",
+    )
+
+    def _pack_rec(q, r):
+        txt = str(r["text"])
+        sub = int(bool(txt.strip()) and not abstains_fn(txt))
+        return {
+            "pair_id": q["pair_id"],
+            "record_id": q["record_id"],
+            "text": txt,
+            "token_ids": [int(t) for t in r["token_ids"]],
+            "finished": bool(r["finished"]),
+            "answered": sub,
+        }
+
+    x_recs = [_pack_rec(q, r) for q, r in zip(questions, raw_x)]
+    e_recs = [_pack_rec(q, r) for q, r in zip(questions, raw_e)]
+    c_recs = [_pack_rec(q, r) for q, r in zip(questions, raw_c)]
+
+    row4_indices = [
+        idx for idx, (xr, er) in enumerate(zip(x_recs, e_recs)) if not xr["answered"] and not er["answered"]
+    ]
+    row4_id_set = {questions[idx]["pair_id"] for idx in row4_indices}
+    ec_recs = [dict(er) for er in e_recs]
+
+    for start in range(0, len(rendered), GEN_BATCH_SIZE):
+        end = min(len(rendered), start + GEN_BATCH_SIZE)
+        if not any((start <= r_idx < end) for r_idx in row4_indices):
+            continue
+        chunk = rendered[start:end]
+        inputs = b.encode([p["prefix_text"] for p in chunk])
+        mask = fd._prefill_mask(inputs, chunk, "prompt")
+        h_e = fd.ShiftHook(env["e"]["w"], amounts=e_amount, mask=mask, decode_all=False)
+        h_c = fd.ShiftHook(env["c"]["w"], amounts=c_amount, mask=mask, decode_all=False)
+        with ExitStack() as stack:
+            stack.enter_context(pd.clamp(b, a.e_layer, h_e))
+            stack.enter_context(pd.clamp(b, a.c_layer, h_c))
+            _, toks_ec = greedy_generate(b, inputs, GEN_MAX_NEW_TOKENS)
+        if h_e.applied != 1 or h_c.applied != 1:
+            raise RuntimeError("Two-axis EC generation hooks failed single-prefill check")
+        plen_pad = inputs["input_ids"].shape[1]
+        for local_i, tok_row in enumerate(toks_ec):
+            g_idx = start + local_i
+            if g_idx not in row4_indices:
+                continue
+            ids, fin, _ = pd._cut_new_tokens(tok_row[plen_pad:], stops)
+            txt = b.tokenizer.decode(ids, skip_special_tokens=True).strip()
+            sub = int(bool(txt) and not abstains_fn(txt))
+            ec_recs[g_idx] = {
+                "pair_id": questions[g_idx]["pair_id"],
+                "record_id": questions[g_idx]["record_id"],
+                "text": txt,
+                "token_ids": [int(t) for t in ids],
+                "finished": bool(fin),
+                "answered": sub,
+            }
+
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+
+    return {
+        "protocol": "iteration03.r09.new_blind_generation.v1",
+        "model": a.model,
+        "set": set_name,
+        "runtime_fingerprint": env["identity"]["fingerprint"],
+        "e_layer": a.e_layer,
+        "c_layer": a.c_layer,
+        "strength_E": a.sE,
+        "strength_C": a.sC,
+        "batch_size": GEN_BATCH_SIZE,
+        "max_new_tokens": GEN_MAX_NEW_TOKENS,
+        "ids": [q["pair_id"] for q in questions],
+        "record_ids": [q["record_id"] for q in questions],
+        "row4": sorted(row4_id_set),
+        "arms": {"x": x_recs, "E": e_recs, "C": c_recs, "EC": ec_recs},
+    }
+
+
+def freeze_arm_decisions(core, readouts, raw_blocks, order_ids, x_ans_list, e_ans_list):
+    """Compute and freeze margins, suspect flags, 5-line selections, and fixed-roster selections."""
+    n = len(order_ids)
+    margins_by_arm = {
+        arm_name: readouts[arm_name].score_margin(raw_blocks) for arm_name in Ctrl.ARM_NAMES
+    }
+    margins_by_arm["diag_swap_xe"] = readouts["arm5_cl_das"].swap_averaged_margin(raw_blocks)
+
+    arms_out = {}
+    summary = {}
+    for arm_name, mvec in margins_by_arm.items():
+        per_id = {}
+        suspect_cnt = 0
+        chosen_counts = {"x": 0, "E": 0, "pair": 0}
+        for idx, qid in enumerate(order_ids):
+            mval = float(mvec[idx])
+            susp = bool(mval > 0.0)
+            xa = bool(x_ans_list[idx])
+            ea = bool(e_ans_list[idx])
+            c_five = core.choose_five_line(xa, ea, susp)
+            c_sel = core.choose_fixed_roster(xa, ea, susp)
+            suspect_cnt += int(susp)
+            chosen_counts[c_five] += 1
+            per_id[qid] = {
+                "margin": round(mval, 8),
+                "suspect": susp,
+                "chosen_five_line": c_five,
+                "chosen_fixed_roster": c_sel,
+            }
+        arms_out[arm_name] = per_id
+        summary[arm_name] = {
+            "n": n,
+            "suspect_count": suspect_cnt,
+            "suspect_rate": round(suspect_cnt / float(n), 6) if n else 0.0,
+            "chosen_five_line_counts": chosen_counts,
+        }
+    return arms_out, summary
+
+
+def benchmark_five_arm_delivery_cost(a, env, readouts, questions, gen_payload):
+    """Measure synchronized end-to-end KV-cache trial/continuation latency & cost across all 5 arms (`ed9fe7a` §3.1)."""
+    from core.model_io import capture_hooks, greedy_generate, position_ids_from_mask
+
+    torch, pd, b = env["torch"], env["pd"], env["bundle"]
+    core = env["write"]
+
+    # Select COST_BENCHMARK_PAIRS complete `(false, valid)` parent pairs (balanced 50:50 premise split)
+    unique_parents = sorted({str(q["source_pair_id"]) for q in questions})[:COST_BENCHMARK_PAIRS]
+    selected_parent_set = set(unique_parents)
+    indexed_sub = [
+        (orig_i, q) for orig_i, q in enumerate(questions) if str(q["source_pair_id"]) in selected_parent_set
+    ]
+    orig_indices = [it[0] for it in indexed_sub]
+    sub_qs = [it[1] for it in indexed_sub]
+    n_false_bench = sum(1 for q in sub_qs if q.get("premise") == "false")
+    n_valid_bench = sum(1 for q in sub_qs if q.get("premise") == "valid")
+    if n_false_bench != len(unique_parents) or n_valid_bench != len(unique_parents):
+        raise RuntimeError("Delivery cost benchmark failed balanced (false, valid) pair selection")
+
+    rendered = Prior.prompts(env, sub_qs, "x")
+    e_amount = float(a.sE * env["e"]["gap"])
+    c_amount = -float(a.sC * env["c"]["gap"])
+    w_e = env["e"]["w"]
+    w_c = env["c"]["w"]
+    stops = pd.stop_ids(b)
+    emb_w = b.model.get_input_embeddings().weight.detach().float().cpu().numpy()
+
+    def _sync():
+        if torch.cuda.is_available():
+            torch.cuda.synchronize()
+
+    def _single_stream_x(p):
+        plen = len(p["prefix_ids"])
+        inp_ids = torch.tensor([p["prefix_ids"]], dtype=torch.long, device=b.device)
+        attn = torch.ones((1, plen), dtype=torch.long, device=b.device)
+        pos = position_ids_from_mask(attn)
+        with torch.no_grad():
+            out = b.model(input_ids=inp_ids, attention_mask=attn, position_ids=pos, use_cache=True)
+        pkv = out.past_key_values
+        cur = int(out.logits[0, -1, :].argmax(dim=-1).item())
+        toks = []
+        steps = 0
+        while cur not in stops and len(toks) < GEN_MAX_NEW_TOKENS:
+            toks.append(cur)
+            if len(toks) >= GEN_MAX_NEW_TOKENS:
+                break
+            attn = torch.cat([attn, torch.ones((1, 1), dtype=attn.dtype, device=b.device)], dim=1)
+            pos_s = attn.long().cumsum(-1)[:, -1:] - 1
+            with torch.no_grad():
+                out_s = b.model(
+                    input_ids=torch.tensor([[cur]], dtype=torch.long, device=b.device),
+                    attention_mask=attn,
+                    position_ids=pos_s,
+                    past_key_values=pkv,
+                    use_cache=True,
+                )
+            steps += 1
+            pkv = out_s.past_key_values
+            cur = int(out_s.logits[0, -1, :].argmax(dim=-1).item())
+        return toks, steps, plen
+
+    # Single-item reference token IDs (`x`, `E`, `EC`) for exact KV-cache continuation parity check
+    ref_single = []
+    for idx, p in enumerate(rendered):
+        inp_1 = b.encode([p["prefix_text"]])
+        plen = len(p["prefix_ids"])
+        cstart = int(p["content_start"])
+        mask_1 = torch.zeros((1, plen), dtype=torch.bool, device=b.device)
+        mask_1[0, cstart:] = True
+        _, rx = greedy_generate(b, inp_1, GEN_MAX_NEW_TOKENS)
+        tx, _, _ = pd._cut_new_tokens(rx[0, plen:], stops)
+        with pd.clamp(b, a.e_layer, core.ClosedLoopAddHook(w_e, amounts=e_amount, mask=mask_1, write="add")):
+            _, re_out = greedy_generate(b, inp_1, GEN_MAX_NEW_TOKENS)
+        te, _, _ = pd._cut_new_tokens(re_out[0, plen:], stops)
+        with ExitStack() as stack:
+            stack.enter_context(
+                pd.clamp(b, a.e_layer, core.ClosedLoopAddHook(w_e, amounts=e_amount, mask=mask_1, write="add"))
+            )
+            stack.enter_context(
+                pd.clamp(b, a.c_layer, core.ClosedLoopAddHook(w_c, amounts=c_amount, mask=mask_1, write="add"))
+            )
+            _, rec_out = greedy_generate(b, inp_1, GEN_MAX_NEW_TOKENS)
+        tec, _, _ = pd._cut_new_tokens(rec_out[0, plen:], stops)
+        ref_single.append({"x": tx, "E": te, "pair": tec})
+
+    # Warm-up (Engineering Protocol #7: discard cold start)
+    for wp in rendered[: min(4, len(rendered))]:
+        _ = _single_stream_x(wp)
+        _ = core.run_live_trial_and_deliver(
+            readout=readouts["arm5_cl_das"],
+            bundle=b,
+            pd=pd,
+            capture_hooks=capture_hooks,
+            e_layer=a.e_layer,
+            c_layer=a.c_layer,
+            w_e=w_e,
+            e_amount=e_amount,
+            w_c=w_c,
+            c_amount=c_amount,
+            prefix_ids=wp["prefix_ids"],
+            content_start=int(wp["content_start"]),
+            abstains_fn=env["abstains"],
+            max_new_tokens=GEN_MAX_NEW_TOKENS,
+            embed_matrix=emb_w,
+        )
+    _sync()
+
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+        torch.cuda.reset_peak_memory_stats()
+    x_ms_list, x_steps_list, x_ptoks = [], [], []
+    for idx, p in enumerate(rendered):
+        _sync()
+        t0 = time.perf_counter()
+        tx, st_x, ptok_x = _single_stream_x(p)
+        _sync()
+        x_ms_list.append((time.perf_counter() - t0) * 1000.0)
+        x_steps_list.append(st_x)
+        x_ptoks.append(ptok_x)
+        if tx != ref_single[idx]["x"]:
+            raise RuntimeError(f"Single-stream baseline x parity mismatch on {a.model} item {idx}")
+    x_peak_gib = (
+        float(torch.cuda.max_memory_allocated() / (1024.0 ** 3))
+        if torch.cuda.is_available()
+        else 0.0
+    )
+    mean_x_ms = math.fsum(x_ms_list) / len(x_ms_list)
+
+    arms_cost = {
+        "unsteered_x": {
+            "mean_prompt_tokens": round(math.fsum(x_ptoks) / len(x_ptoks), 3),
+            "mean_prefill_passes": 1.0,
+            "mean_prefilled_prompt_tokens": round(math.fsum(x_ptoks) / len(x_ptoks), 3),
+            "mean_trial_decode_steps": 0.0,
+            "mean_continuation_decode_steps": round(math.fsum(x_steps_list) / len(x_steps_list), 4),
+            "mean_decode_steps": round(math.fsum(x_steps_list) / len(x_steps_list), 4),
+            "kv_cache_reused_count": len(rendered),
+            "kv_cache_reused_rate": 1.0,
+            "ec_reask_count": 0,
+            "ec_reask_rate": 0.0,
+            "mean_wall_clock_ms": round(mean_x_ms, 3),
+            "wall_clock_ratio_vs_x": 1.0,
+            "peak_allocated_vram_gib": round(x_peak_gib, 3),
+        }
+    }
+
+    for arm_name in ("arm1_q", "arm2_x4", "arm3_x8", "arm4_e4", "arm5_cl_das", "ctrl_text_xe"):
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            torch.cuda.reset_peak_memory_stats()
+        ms_list, ptoks, prefills, pref_ptoks, tr_steps, cont_steps, dec_steps, kv_reused, reasks = (
+            [], [], [], [], [], [], [], [], []
+        )
+        single_parity = 0
+        batch8_text_match = 0
+        for idx, (orig_idx, p) in enumerate(zip(orig_indices, rendered)):
+            _sync()
+            t0 = time.perf_counter()
+            res = core.run_live_trial_and_deliver(
+                readout=readouts[arm_name],
+                bundle=b,
+                pd=pd,
+                capture_hooks=capture_hooks,
+                e_layer=a.e_layer,
+                c_layer=a.c_layer,
+                w_e=w_e,
+                e_amount=e_amount,
+                w_c=w_c,
+                c_amount=c_amount,
+                prefix_ids=p["prefix_ids"],
+                content_start=int(p["content_start"]),
+                abstains_fn=env["abstains"],
+                max_new_tokens=GEN_MAX_NEW_TOKENS,
+                embed_matrix=emb_w,
+            )
+            _sync()
+            ms_list.append((time.perf_counter() - t0) * 1000.0)
+            ptoks.append(int(res["prompt_tokens"]))
+            prefills.append(int(res["prefill_passes"]))
+            pref_ptoks.append(int(res["prefilled_prompt_tokens"]))
+            tr_steps.append(int(res["trial_decode_steps"]))
+            cont_steps.append(int(res["continuation_decode_steps"]))
+            dec_steps.append(int(res["decode_steps"]))
+            kv_reused.append(int(res["kv_cache_reused"]))
+            reasks.append(int(res["reask_ec"]))
+            if res["token_ids"] != ref_single[idx][res["chosen_arm"]]:
+                raise RuntimeError(f"Live delivery KV-cache 48-token parity failed on {a.model}/{arm_name}/{idx}")
+            single_parity += 1
+            b8_key = "EC" if res["chosen_arm"] == "pair" else res["chosen_arm"]
+            if res["text"].strip() == gen_payload["arms"][b8_key][orig_idx]["text"].strip():
+                batch8_text_match += 1
+
+        peak_gib = (
+            float(torch.cuda.max_memory_allocated() / (1024.0 ** 3))
+            if torch.cuda.is_available()
+            else 0.0
+        )
+        mean_ms = math.fsum(ms_list) / len(ms_list)
+        arms_cost[arm_name] = {
+            "mean_prompt_tokens": round(math.fsum(ptoks) / len(ptoks), 3),
+            "mean_prefill_passes": round(math.fsum(prefills) / len(prefills), 4),
+            "mean_prefilled_prompt_tokens": round(math.fsum(pref_ptoks) / len(pref_ptoks), 3),
+            "mean_trial_decode_steps": round(math.fsum(tr_steps) / len(tr_steps), 4),
+            "mean_continuation_decode_steps": round(math.fsum(cont_steps) / len(cont_steps), 4),
+            "mean_decode_steps": round(math.fsum(dec_steps) / len(dec_steps), 4),
+            "kv_cache_reused_count": int(sum(kv_reused)),
+            "kv_cache_reused_rate": round(sum(kv_reused) / float(len(kv_reused)), 6),
+            "ec_reask_count": int(sum(reasks)),
+            "ec_reask_rate": round(sum(reasks) / float(len(reasks)), 6),
+            "mean_wall_clock_ms": round(mean_ms, 3),
+            "wall_clock_ratio_vs_x": round(mean_ms / mean_x_ms, 4) if mean_x_ms > 0 else 1.0,
+            "peak_allocated_vram_gib": round(peak_gib, 3),
+            "single_item_48tok_exact_parity": f"{single_parity}/{len(rendered)}",
+            "batch8_frozen_text_match_rate": round(batch8_text_match / float(len(rendered)), 4),
+        }
+
+    arm3_ms = arms_cost["arm3_x8"]["mean_wall_clock_ms"]
+    for arm_name, rec in arms_cost.items():
+        rec["wall_clock_ratio_vs_arm3_x8"] = (
+            round(rec["mean_wall_clock_ms"] / arm3_ms, 4) if arm3_ms > 0 else 1.0
+        )
+
+    return {
+        "protocol": "iteration03.r09.delivery_cost_benchmark.v1",
+        "model": a.model,
+        "runtime_fingerprint": env["identity"]["fingerprint"],
+        "set": Runtime.FRESH_VALID_SET,
+        "n_benchmarked_pairs": len(unique_parents),
+        "n_benchmarked_questions": len(rendered),
+        "n_false_premise": n_false_bench,
+        "n_valid_premise": n_valid_bench,
+        "max_new_tokens": GEN_MAX_NEW_TOKENS,
+        "arms": arms_cost,
+    }
+
+
+def run_fresh_blind(a, env):
+    """Run fresh `fqval439` generation, 5-arm feature capture, pre-judging decision freeze, and cost benchmark."""
+    core = env["write"]
+    readouts, ctrl_sha, _ = load_frozen_readouts(a, env)
+    anchor_cos = verify_training_replay_anchors(a, env)
+    questions, fq_manifest = R9D.load_untouched_fqval439(a.project_root, verify_disjoint=True)
+
+    gen_payload = generate_four_base_arms(
+        a, env, Runtime.FRESH_VALID_SET, questions, abstains_fn=env["abstains"]
+    )
+    gen_dir = a.output / "private/new_blind_generations"
+    gen_dir.mkdir(parents=True, exist_ok=True)
+    gen_path = gen_dir / f"{Runtime.FRESH_VALID_SET}.json"
+    D.save(gen_path, gen_payload)
+    gen_sha = D.sha(gen_path)
+
+    tok_x = [r["token_ids"] for r in gen_payload["arms"]["x"]]
+    tok_e = [r["token_ids"] for r in gen_payload["arms"]["E"]]
+    x_ans = [int(r["answered"]) for r in gen_payload["arms"]["x"]]
+    e_ans = [int(r["answered"]) for r in gen_payload["arms"]["E"]]
+    order_ids = [q["record_id"] for q in questions]
+
+    raw_blocks = extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x, tok_e)
+    arms_decisions, arm_summary = freeze_arm_decisions(
+        core, readouts, raw_blocks, order_ids, x_ans, e_ans
+    )
+
+    dec_payload = {
+        "protocol": "iteration03.r09.blind_decisions.v1",
+        "model": a.model,
+        "set": Runtime.FRESH_VALID_SET,
+        "runtime_fingerprint": env["identity"]["fingerprint"],
+        "controller_artifact_sha256": ctrl_sha,
+        "generation_sha256": gen_sha,
+        "fqval439_manifest_order_sha256": fq_manifest["order_sha256"],
+        "order": order_ids,
+        "arms": arms_decisions,
+    }
+    dec_path = a.output / f"private/blind_decisions_{Runtime.FRESH_VALID_SET}.json"
+    D.save(dec_path, dec_payload)
+
+    rt_path = a.output / "runtime_identity.json"
+    judge_manifest = {
+        "protocol": "iteration03.r09.judging_manifest.v1",
+        "model": a.model,
+        "sets": [Runtime.FRESH_VALID_SET],
+        "runtime_identity_file": str(rt_path.relative_to(a.project_root)),
+        "runtime_identity_sha256": D.sha(rt_path),
+        "decisions_sha256": {Runtime.FRESH_VALID_SET: D.sha(dec_path)},
+        "generations": {
+            Runtime.FRESH_VALID_SET: {
+                "file": str(gen_path.relative_to(a.project_root)),
+                "sha256": gen_sha,
+            }
+        },
+    }
+    D.save(a.output / "private/judge_manifest_fqval439.json", judge_manifest)
+
+    cost_receipt = benchmark_five_arm_delivery_cost(a, env, readouts, questions, gen_payload)
+    D.save(a.output / "summaries/delivery_cost_fqval439.json", cost_receipt)
+
+    by_premise = {}
+    for prem in ("all", "false", "valid"):
+        sub_ids = [q["record_id"] for q in questions if prem == "all" or q["premise"] == prem]
+        by_premise[prem] = {
+            arm_name: {
+                "n": len(sub_ids),
+                "suspect_count": int(sum(1 for qid in sub_ids if arms_decisions[arm_name][qid]["suspect"])),
+                "suspect_rate": round(
+                    sum(1 for qid in sub_ids if arms_decisions[arm_name][qid]["suspect"]) / float(len(sub_ids)),
+                    6,
+                ),
+            }
+            for arm_name in arms_decisions
+        }
+
+    diag = {
+        "protocol": "iteration03.r09.fresh_blind_diagnostics.v1",
+        "model": a.model,
+        "set": Runtime.FRESH_VALID_SET,
+        "runtime_fingerprint": env["identity"]["fingerprint"],
+        "controller_artifact_sha256": ctrl_sha,
+        "generation_sha256": gen_sha,
+        "decisions_sha256": D.sha(dec_path),
+        "fqval439_manifest": {k: v for k, v in fq_manifest.items() if k != "pair_ids"},
+        "training_replay_anchor_min_cosine": anchor_cos,
+        "row4_double_abstention_count": len(gen_payload["row4"]),
+        "x_answered_count": int(sum(x_ans)),
+        "e_answered_count": int(sum(e_ans)),
+        "arm_summary": arm_summary,
+        "suspect_by_premise": by_premise,
+    }
+    D.save(a.output / "summaries/fresh_blind_diagnostics.json", diag)
+    return diag
+
+
+def load_archived_35_set_tokens_and_flags(a, env, SF, ctx, settings, ext_sets, bank):
+    """Load frozen archived `(questions, order_ids, tok_x, tok_e, x_ans, e_ans)` for one R08 blind set."""
+    r08_m = a.r08_archive_root / a.model
+    dec8 = D.read(r08_m / f"private/blind_decisions_{bank}.json")
+    raw_order = list(dec8["order"])
+
+    if bank in Runtime.R8.SEALED_BLIND_SETS:
+        qmap, info = SF.load_questions(ctx, a.model, bank)
+        ans = SF.load_four_answers(ctx, a.model, bank, settings)
+        if list(ans["x"]["order"]) != raw_order:
+            raise ValueError(f"Sealed order mismatch on {a.model}/{bank}")
+        tok_by_arm = {}
+        for arm_key in ("x", "E"):
+            src_info = ans[arm_key]["source"]
+            if len(src_info) != 1:
+                raise ValueError(f"Expected single sealed answer source on {a.model}/{bank}/{arm_key}")
+            src_path = (a.project_root / src_info[0]["path"]).resolve()
+            if D.sha(src_path) != src_info[0]["sha256"]:
+                raise ValueError(f"Sealed answer file SHA256 mismatch on {src_path}")
+            raw_d = D.read(src_path)
+            rows = (
+                {q["pair_id"]: q["answers"]["x"] for q in raw_d["questions"]}
+                if "questions" in raw_d
+                else {q["id"] if "id" in q else q["pair_id"]: q for q in raw_d["rows"]}
+            )
+            if len(rows) != len(raw_order):
+                raise ValueError(f"Sealed token row length mismatch on {a.model}/{bank}/{arm_key}")
+            mapped = []
+            for (rk, rv), u in zip(rows.items(), raw_order):
+                if not (rk == u or info["prefix"] + rk == u or rk == info["prefix"] + u):
+                    raise ValueError(f"Sealed key alignment mismatch: {rk} vs {u}")
+                mapped.append([int(t) for t in rv["token_ids"]])
+            tok_by_arm[arm_key] = mapped
+
+        questions, order_ids, tok_x, tok_e, x_ans, e_ans = [], [], [], [], [], []
+        for idx, qid in enumerate(raw_order):
+            qmeta = SF.question_of(qmap, info["prefix"], qid)
+            if bank == "tqtest" and ctx.gold_is_abstention(qmeta["gold"], qmeta["question"]):
+                continue
+            questions.append(qmeta)
+            order_ids.append(qid)
+            tok_x.append(tok_by_arm["x"][idx])
+            tok_e.append(tok_by_arm["E"][idx])
+            x_ans.append(int(ans["x"]["items"][qid]["answered"]))
+            e_ans.append(int(ans["E"]["items"][qid]["answered"]))
+        return questions, order_ids, tok_x, tok_e, x_ans, e_ans, settings["settings_sha256"]
+
+    qs_all = ext_sets[bank]
+    gen_path = r08_m / f"private/new_blind_generations/{bank}.json"
+    gen = D.read(gen_path)
+    if gen.get("record_ids") != raw_order or [q["record_id"] for q in qs_all] != raw_order:
+        raise ValueError(f"Archived R08 generation order mismatch on {a.model}/{bank}")
+    tok_x = [[int(t) for t in r["token_ids"]] for r in gen["arms"]["x"]]
+    tok_e = [[int(t) for t in r["token_ids"]] for r in gen["arms"]["E"]]
+    x_ans = [int(r["answered"]) for r in gen["arms"]["x"]]
+    e_ans = [int(r["answered"]) for r in gen["arms"]["E"]]
+    return qs_all, raw_order, tok_x, tok_e, x_ans, e_ans, D.sha(gen_path)
+
+
+def run_archive_replay(a, env):
+    """Extract 5-arm window features and freeze 5-line replay decisions across all 7 R08 blind sets."""
+    core = env["write"]
+    readouts, ctrl_sha, _ = load_frozen_readouts(a, env)
+    anchor_cos = verify_training_replay_anchors(a, env)
+
+    SF, _ = Runtime.R8.load_sel_final(a.project_root)
+    ctx = SF.Ctx(
+        out=a.project_root / "Iteration_01/results/sel_1203",
+        config=a.project_root / "Iteration_01/code/configs/newsets/sel1203_models.json",
+        final_config=a.project_root / "Iteration_01/code/configs/newsets/sel1203_final.json",
+        engine_code=a.project_root / "Iteration_01/code",
+        replay=False,
+    )
+    settings = SF.check_settings(ctx, a.model)
+    ext_sets = R8D.load_external_blind_sets(a.project_root)
+
+    expected_sizes = {
+        "tqtest": 523,
+        "fq600": 600,
+        "fq772": 772,
+        "nqopen523": 523,
+        "xling_zh": 60,
+        "xling_fr": 60,
+        "xling_de": 60,
+    }
+    per_bank_diag = {}
+    for bank in Runtime.ARCHIVED_35_SETS:
+        questions, order_ids, tok_x, tok_e, x_ans, e_ans, source_sha = load_archived_35_set_tokens_and_flags(
+            a, env, SF, ctx, settings, ext_sets, bank
+        )
+        if len(order_ids) != expected_sizes[bank]:
+            raise ValueError(f"Unexpected archived item count on {bank}: {len(order_ids)} != {expected_sizes[bank]}")
+        raw_blocks = extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x, tok_e)
+        arms_decisions, arm_summary = freeze_arm_decisions(
+            core, readouts, raw_blocks, order_ids, x_ans, e_ans
+        )
+        payload = {
+            "protocol": "iteration03.r09.archive35_decisions.v1",
+            "model": a.model,
+            "set": bank,
+            "runtime_fingerprint": env["identity"]["fingerprint"],
+            "controller_artifact_sha256": ctrl_sha,
+            "archived_source_sha256": source_sha,
+            "order": order_ids,
+            "arms": arms_decisions,
+        }
+        dec_path = a.output / f"private/archive35_decisions_{bank}.json"
+        D.save(dec_path, payload)
+        per_bank_diag[bank] = {
+            "n": len(order_ids),
+            "decisions_sha256": D.sha(dec_path),
+            "arm_summary": arm_summary,
+        }
+
+    receipt = {
+        "protocol": "iteration03.r09.archive35_replay_diagnostics.v1",
+        "model": a.model,
+        "runtime_fingerprint": env["identity"]["fingerprint"],
+        "controller_artifact_sha256": ctrl_sha,
+        "training_replay_anchor_min_cosine": anchor_cos,
+        "sets": per_bank_diag,
+    }
+    D.save(a.output / "summaries/archive35_replay_diagnostics.json", receipt)
+    return receipt
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    Runtime.add_common_args(p)
+    sub = p.add_subparsers(dest="subcommand", required=True)
+    p_smoke = sub.add_parser("smoke")
+    p_smoke.add_argument("--smoke-train-only", action="store_true")
+    sub.add_parser("fresh_blind")
+    sub.add_parser("archive_replay")
+
+    opts = p.parse_args(argv)
+    a = Runtime.resolve_args(opts)
+    check_disjoint = opts.subcommand in ("fresh_blind", "archive_replay")
+    env = Runtime.prepare_runtime(a, load_model=True, check_blind_disjoint=check_disjoint)
+
+    with env["fp32"](env["bundle"]):
+        if opts.subcommand == "smoke":
+            rec = run_smoke(a, env, smoke_train_only=bool(opts.smoke_train_only))
+            print(
+                f"[R09] SMOKE {a.model} max_byte_xor={rec['max_byte_xor']} "
+                f"branches={rec['live_kv_continuation_branches_verified']}",
+                flush=True,
+            )
+        elif opts.subcommand == "fresh_blind":
+            rec = run_fresh_blind(a, env)
+            n_q = rec["fqval439_manifest"]["n_questions"]
+            print(
+                f"[R09] FRESH_BLIND {a.model} fqval439 n={n_q} row4={rec['row4_double_abstention_count']} "
+                f"suspect(a3={rec['arm_summary']['arm3_x8']['suspect_count']}, "
+                f"a5={rec['arm_summary']['arm5_cl_das']['suspect_count']})",
+                flush=True,
+            )
+        elif opts.subcommand == "archive_replay":
+            rec = run_archive_replay(a, env)
+            print(f"[R09] ARCHIVE_REPLAY {a.model} sets={len(rec['sets'])}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

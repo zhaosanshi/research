@@ -1,0 +1,41 @@
+# R09 Minimalist Five-Line `CL-DAS` (`Steer or Revert?`) Verification Suite
+
+Implements the ICML 2027 five-line `Closed-Loop DAS` (`CL-DAS`) algorithm and 5-arm observation-budget protocol aligned in `ed9fe7a`.
+
+## 1. Five-Line `CL-DAS` Decision Protocol (`core/trial_cl_das.py`)
+
+Given any input question, frozen Layer-$L_E$ truth-vigilance direction $w_E$ (`amount = +s_E * gap_E`), and frozen Layer-$L_C$ commitment direction $w_C$ (`amount = -s_C * gap_C`):
+
+1. **Trial Rollout**: Generate up to `4` trial tokens under unsteered `x` and prompt-steered `+E`, preserving both live KV caches (`pkv_x`, `pkv_e`).
+2. **Pure-Vector Causal Readout**: Estimate misconception/false-premise support $S = P(c=2) + P(c=3) - 0.5$ from a single answer-free 4-class balanced linear logistic readout (`C = 1.0`) over block-centered, L2-unit-normalized Layer-$L_E$ states `[z_Q, z_{x,1..4}, z_{E,1..4}]` (mathematically identical under L2 regularization to the orthogonal common/change basis `[z_Q, (z_x + z_E)/sqrt(2), (z_E - z_x)/sqrt(2)]`).
+3. **Revert to Untouched Original**: If $S \le 0$, discard `+E` and continue/return the untouched original answer `x`.
+4. **Keep Substantive Intervention**: Otherwise continue `+E`; if `e` provides a substantive answer, return `e`.
+5. **Protective Abstention & Two-Axis Rescue**: If `e` abstains, return abstention when `x` would have answered; invoke two-axis `E+C` only when both `x` and `e` abstain.
+
+Zero regular expressions, zero lexical dictionaries, zero multi-stage heuristic thresholds, and zero post-revert single-`C` fallback.
+
+## 2. Five-Arm Observation-Budget Matrix (`scripts/r09_controllers.py`)
+
+All arms are fit independently at `1` row per training prompt (`N = 2,846` answer-free `read_train` items) with identical 4-class balanced multinomial logistic regression (`class_weight="balanced", C=1.0`), using unsteered `Q` fallback whenever `len(tok) == 0`:
+
+| Arm | Normalized Input Blocks (`d = hidden_size`) | Max Observed Generated Tokens | Scientific Question |
+|---|---|---:|---|
+| `arm1_q` | `[z_Q]` | `0` | Static prompt-only readout ceiling |
+| `arm2_x4` | `[z_Q, z_{x,1..4}]` | `4` | Short passive trial readout |
+| `arm3_x8` | `[z_Q, z_{x,1..4}, z_{x,5..8}]` | `8` | Equal-dimension (`3d`), equal-observation-cap (`8`) passive 2-window control |
+| `arm4_e4` | `[z_Q, z_{E,1..4}]` | `4` | Single-stream active `+E` trial readout |
+| `arm5_cl_das` | `[z_Q, z_{x,1..4}, z_{E,1..4}]` | `4 + 4 = 8` | **Primary `CL-DAS`**: replacing passive `x_{5..8}` with active `+E` `E_{1..4}` |
+| `ctrl_text_xe` | `[z_Q, z_{emb_x,1..4}, z_{emb_E,1..4}]` | `4 + 4 = 8` | Equal-length surface token-embedding baseline |
+
+Primary hypothesis test: **`arm5_cl_das − arm3_x8`** on the 439 untouched FalseQA official validation minimal pairs (`fqval439`, `878` questions × `5` models = `4,390` evaluations, verified `0` ID and `0` normalized-text overlap with whole-pair exclusion across all historical training, tuning, capability, and blind-test sources).
+
+## 3. Code Modules & Entrypoints
+
+- `core/trial_cl_das.py`: Pure-vector 5-line decision rules, zero-length-safe window pooling, isometric common/change rotation, `TrialClosedLoopReadout`, and live KV-cache `run_live_trial_and_deliver`.
+- `scripts/r09_runtime.py`: 39-file cryptographic SHA-256 lock (`r09_code_lock.json`), sealed-directory write guard, pure-vector `re`-import guard, and 5-model `Iteration_01` runtime binder.
+- `scripts/r09_data.py`: Deterministic derivation of `fqval439` (`439` pairs = `878` items) from pinned `valid.csv` minus `falseqa_ids_20261123.json["dev"]` with whole-pair overlap check across all historical sources.
+- `scripts/r09_controllers.py`: CPU-only fitting of all 6 readouts, algebraic & L-BFGS orthogonal rotation verification, 5-fold parent-group OOF diagnostics, and half-weight pooled vs separate single-read comparison.
+- `scripts/r09_eval.py`: `smoke` (FP32 output-projection context, mixed-batch IEEE-754 `max_byte_xor == 0` including `-0.0`/subnormals + 48-token live KV-cache parity across all 4 terminal branches), `fresh_blind` (`fqval439` generation, pre-judging decision freeze, and balanced 25-pair synchronized 5-arm delivery cost benchmark), and `archive_replay` (35-cell `12,990`-item archived suite).
+- `scripts/r09_judge.py`: Resilient 3-judge streaming transport (`Connection: close`, `finish_reason` capture, `slot == 1` concurrency semaphore + persistent exponential backoff + cool-down, forensic separation of `0`-token gateway drops vs `1,024`-token thinking caps, self-healing re-run of empty keys, dual health circuit-breakers `--min-primary-valid-rate 0.90` & `--max-primary-zero-token-empty-rate 0.02`, and optional read-only `--repair-r08-empty`).
+- `scripts/r09_tables.py`: Pure-CPU exact discrete parent-pair convolution tabler + label-independent SHA-256 tie-broken conditional and 10,000-draw unconditional resampled-`k` adoption diagnostics.
+- `scripts/r09_run.py`: Sequential model-by-model runner halting immediately if any stage or primary judge health gate degrades.
