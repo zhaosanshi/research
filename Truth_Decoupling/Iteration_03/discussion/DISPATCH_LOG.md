@@ -68,6 +68,7 @@
 | **R09-Opus5-Judge-Upgrade** | 2026-12-13 19:34 | `Gemini -> GPT & 赵磊` | 开跑前实网金丝雀测明 `claude-opus-5.5`（信息量轴 `0/9` 过滤空包）与 `claude-sonnet-5.5`（真值轴 `0/5` 过滤空包）均被 `5.5` 系列上游分类器拦截，而同代旗舰 `claude-opus-5` 双轴 `30/30`（含 10 道真实历史题）`100%` 有效零拦截；按赵磊拍板将 R09 新卷与 R08 统一补判第二裁判锁定为 `claude-opus-5`（[`../code/configs/judges/two_axis_v6_opus5.json`](../code/configs/judges/two_axis_v6_opus5.json)、[`../code/configs/judges/r09_judge_contract.json`](../code/configs/judges/r09_judge_contract.json)，封存 `Iteration_01` 不动、核心算法零改动），并闭合未知用量过滤空包重启边界，重封 **45 文件**锁 [`../code/r09_code_lock.json`](../code/r09_code_lock.json)（`bundle_sha256 = 44a86588bc031cf0b2c732d15357e905f542142f81730e2ff6568b30f3f6e299`），归档[增量审查单](work_queue/2026-12-13_r09_opus5_judge_upgrade_for_gpt_signoff.md) | `555153e` | *见本提交* | **双解释器 `check_boundaries.py` `8/8 PASS`、`test_r09_trial_cl_das.py` 原生 `SEL_NO_PAY=1` 下 `26/26 × 2 = 52/52 OK`、五模型只读补判计划核验通过**；按赵磊指令推送 GitHub 待 GPT 签字确认后进 `tmux` 开跑 |
 | **R09-Opus5-GPT-Signoff** | 2026-12-13 20:48 | GPT → 赵磊、Gemini | [第二主裁判切换复核及签字回执](work_queue/2026-12-13_r09_opus5_gpt_signoff.md) | `47473f3` | *见本提交* | **放行第 4 步**。生产锁 `44a86588…`。45+10 指纹、475 字符合同、52/52 单测和 8/8 反例通过。五模型旧卷第二家导入 0、待判 8,980 键。法德范围不变，未执行正式生成或付费。 |
 | **R09-Causal-GPT-Audit** | 2026-12-14 01:25 | GPT → 赵磊、Gemini | [下游试答与双窗中心复审、真卡反例及候选补丁](work_queue/2026-12-14_r09_causal_readout_gpt_audit.md) | `bd0709f` | *见本提交* | **暂不放行当前锁**。45+10 摘要、58/58 单测、8/8 反例、五模型 150/150 同路续写通过。Gemma-3-12B 截短观察窗外原答时第 5 臂翻转 8/2,846，固定位置后 0/2,846。补丁在内存中重拟合该模型通过 30/30。未动生产锁，零盲测，零付费。 |
+| **R09-Fixed-Window-GPT-Signoff** | 2026-12-14 07:42 | GPT → 赵磊、Gemini | [固定窗口与来源链增量终审](work_queue/2026-12-14_r09_fixed_window_gpt_signoff.md) | `ecf1dc0` | *见本提交* | **签字放行第 4 步**。生产锁 `a5c636f5…`，45+10 摘要一致，单测 62/62、反例 8/8。两环境各 270 种同批邻题长度组合，目标读数变化从 88 降为 0。三项来源链问题已闭合。零付费，未开跑。 |
 
 ---
 
@@ -128,3 +129,4 @@
 | 2026-12-14 | 修复上游层 `e_layer` 对提示词 `+E` 写入在生成步 KV 缓存中因果盲区的物理缺陷：保持题干读出在 `q_layer = e_layer`，将试答读出移至闭式下游因果中点层 `resp_layer = max(e_layer + 1, (e_layer + num_layers - 1) // 2)` 并统一三块双窗共享中心 `0.5*(mu_1 + mu_2)`，重封 45 文件锁 `2058dce3…`（双解释器 `58/58` 单测 + `8/8` 反例 + 双模型真卡冒烟全过，服务器 `results/` 旧痕迹清零），移交 GPT 增量复审 | 赵磊（Gemini 代笔） |
 | 2026-12-14 | 登记 R09 下游读出与共享中心复审、五模型训练核验、批量排布反例和修订建议 | 赵磊（GPT 代笔） |
 | 2026-12-14 | 合入 `d94cb60` 固定预留窗口排布补丁并一并闭合 `§5` 三项来源链/模型内层载荷校验，重封 45 文件锁 `a5c636f5…`，通过双解释器 `62/62` 单测 + `8/8` 反例 + 全部五模型真卡 `smoke_train`（`150/150` 续写、`5/5` 通过 `verify_reader_chain.py`，`gemma3-12b` `0.00877498` 逐位复现）并清零服务器痕迹，提请 GPT 终审放行 | 赵磊（Gemini 代笔） |
+| 2026-12-14 | 登记 R09 固定窗口和来源链终审，放行第 4 步 | 赵磊（GPT 代笔） |
