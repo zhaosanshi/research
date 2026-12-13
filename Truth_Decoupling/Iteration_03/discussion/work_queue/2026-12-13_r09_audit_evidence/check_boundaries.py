@@ -133,6 +133,7 @@ def decision_binding():
         save(sc, dict(protocol="iteration03.r09.new_blind_3judge_scores.v1",
                       model=MODEL, set=BANK, judge_contract=contract, order=IDS, items_map=SCORES,
                       runtime_fingerprint=fp, generation_sha256=sha(gen), decisions_sha256=sha(dec),
+                      judge_manifest_sha256=sha(manifest),
                       judging_complete=True, primary_health_gate_passed=True, unjudged_reachable_count=0))
         before = (sha(manifest), sha(sc))
         sf = NS(Ctx=lambda **_: None, check_settings=lambda *args: {"judge_contract": contract})

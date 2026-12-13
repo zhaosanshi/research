@@ -26,6 +26,24 @@ import r08_data as R8D
 import r09_runtime as Runtime
 
 
+def load_replay_sets(project_root):
+    """Validate the intact R08 source, then expose only R09's three external banks."""
+    original = R8D.load_external_blind_sets(project_root)
+    selected = {bank: original[bank] for bank in Runtime.R08_REPAIR_SETS}
+    parents = []
+    for bank in Runtime.XLING_SETS:
+        counts = {}
+        for q in selected[bank]:
+            pid = q["english_source_pair_id"]
+            counts.setdefault(pid, []).append(q["premise"])
+        if len(counts) != 30 or any(sorted(sides) != ["false", "valid"] for sides in counts.values()):
+            raise ValueError(f"Invalid translated parent pairs in {bank}")
+        parents.append(set(counts))
+    if parents[0] != parents[1]:
+        raise ValueError("French and German must share the same 30 English parent pairs")
+    return selected
+
+
 def _load_falseqa_prep_module(project_root):
     ns_dir = (Path(project_root).resolve() / "Iteration_01/code/scripts/newsets").resolve()
     if str(ns_dir) not in sys.path:

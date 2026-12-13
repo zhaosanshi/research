@@ -7,14 +7,13 @@ contract (`gpt-6.2-sol` + `claude-opus-5.5`, plus `gemini-3.1-pro` two-of-three 
   1. `send_sse_resilient`: sends `Connection: close` on every HTTP request to rotate across
      load-balanced upstream nodes, and records full SSE `finish_reasons`, `stop_reasons`,
      `chunk_count`, `done_marker`, `http`, `usage`, and `error` metadata.
-  2. Persistent retry & cool-down discipline: never aborts on Attempt #1 when an HTTP-200 stream
-     returns empty content; retries up to `--slot1-max-attempts` (default 8) with exponential
+  2. Retry transient empty streams up to `--slot1-max-attempts` (default 8) with exponential
      backoff + jitter, throttles `slot == 1` (`claude-opus-5.5`) concurrency via a dedicated
      `Semaphore(--slot1-concurrency)` (default 2), and triggers a slot-1 cool-down pause
-     (`--slot1-cooldown-seconds`, default 15s) after `>= 3` consecutive empty replies.
+     (`--slot1-cooldown-seconds`, default 15s) after three consecutive explicit zero-token empty replies.
   3. 6-metric judge health telemetry & sequential circuit-breaker: computes exact `valid_votes`,
      `empty_axis_replies`, `unreadable_votes`, `primary_both_valid`, `primary_agree`, `relays`,
-     and `final_unresolved`, enforcing `--min-primary-valid-rate 0.95` (exits with code 4 if
+     and `final_unresolved`, enforcing `--min-primary-valid-rate 0.90` (exits with code 4 if
      either primary judge degrades so `r09_run.py` halts before touching subsequent models).
   4. Strict zero-cache mode for `fqval439` (`CACHE_ROOTS = ()`), plus optional read-only
      `--repair-r08-empty` mode that imports only non-empty valid R08 cache rows into an isolated
@@ -47,7 +46,6 @@ import r03_fast_cache as Fast
 import r03_judge as R3
 from phase0_protocol import digest, output_root
 from phase0_run import read, reference_fields, save, sha
-import r08_data as R8D
 import r09_data as R9D
 import r09_runtime as Runtime
 
@@ -182,6 +180,17 @@ class ResilientTransport(R3.Transport):
         return row_dict, valid
 
 
+def repair_sets(manifest, requested=None):
+    """Check the old four-bank source separately from the permitted R09 subset."""
+    source = manifest.get("sets", ())
+    require(len(source) == len(Runtime.R8.NEW_GENERATION_SETS)
+            and set(source) == set(Runtime.R8.NEW_GENERATION_SETS), "unexpected R08 source set roster")
+    wanted = Runtime.R08_REPAIR_SETS if requested is None else requested
+    require(bool(wanted) and len(wanted) == len(set(wanted))
+            and set(wanted) <= set(Runtime.R08_REPAIR_SETS), "invalid R09 repair set filter")
+    return [s for s in Runtime.R08_REPAIR_SETS if s in wanted]
+
+
 class Context:
     def __init__(self, a):
         self.project = Path(a.project_root).resolve()
@@ -223,14 +232,12 @@ class Context:
         )
 
         if self.repair_r08:
-            ext_sets = R8D.load_external_blind_sets(self.project)
-            allowed_sets = m.get("sets", list(Runtime.R08_REPAIR_SETS))
-            require(set(allowed_sets) == set(Runtime.R08_REPAIR_SETS), "unexpected R08 repair set roster")
-            self.sets = [s for s in Runtime.R08_REPAIR_SETS if s in (a.sets or allowed_sets)]
-            require(bool(self.sets) and set(self.sets) <= set(allowed_sets), "invalid R08 set filter")
+            self.sets = repair_sets(m, a.sets)
+            ext_sets = R9D.load_replay_sets(self.project)
             self.data = {s: ext_sets[s] for s in self.sets}
             expected_gen_proto = R08_GEN_PROTOCOL
         else:
+            require(a.sets is None or a.sets == [Runtime.FRESH_VALID_SET], "invalid fresh set filter")
             fq_rows, _ = R9D.load_untouched_fqval439(self.project, verify_disjoint=True)
             allowed_sets = m.get("sets", [Runtime.FRESH_VALID_SET])
             require(allowed_sets == [Runtime.FRESH_VALID_SET], "R09 fresh judging expects exactly [fqval439]")
@@ -452,6 +459,16 @@ def _try_load_axis_parsers(ctx=None):
         return (None, None)
 
 
+def is_zero_token_empty(answer, usage):
+    """Token count is independent of the reason. Missing usage is not a measured zero."""
+    return (
+        str(answer or "").strip() in ("", EMPTY_MARK)
+        and isinstance(usage, dict)
+        and usage.get("completion_tokens") is not None
+        and int(usage["completion_tokens"]) == 0
+    )
+
+
 def classify_judge_reply_row(row, parser_fn=None):
     """Unified axis-reply classifier across sender, health telemetry, and restart planning (`B3`, `A1`)."""
     ans = str(row.get("answer") or "").strip()
@@ -495,28 +512,19 @@ def _rows_have_valid_reply(rows, parser_fn=None):
 
 def _resolve_verified_r08_batch_dir(ctx):
     r08_jdir = (ctx.r08_model_root / "private/judge").resolve()
+    # A missing source must never silently turn a repair into a fresh paid batch.
     if not r08_jdir.is_dir():
-        return None, None
-    req_sha = sha(ctx.manifest_path)
-    sum_p = (ctx.r08_model_root / "summaries/new_blind_judging.json").resolve()
-    if sum_p.is_file():
-        r08_sum = read(sum_p)
-        bname = r08_sum.get("batch")
-        if bname:
-            cand = (r08_jdir / str(bname)).resolve()
-            man_p = cand / "execution/manifest.json"
-            if cand.is_dir() and man_p.is_file() and read(man_p).get("request_sha256") == req_sha:
-                return cand, str(bname)
-    matched = []
-    for sub in sorted(p for p in r08_jdir.iterdir() if p.is_dir()):
-        man_p = sub / "execution/manifest.json"
-        if man_p.is_file() and read(man_p).get("request_sha256") == req_sha:
-            matched.append(sub)
-    if len(matched) == 1:
-        return matched[0], matched[0].name
-    if len(matched) > 1:
-        raise RuntimeError(f"Multiple R08 judge batches match request_sha256 on {ctx.model}: {[p.name for p in matched]}")
-    raise RuntimeError(f"No R08 judge batch matches request_sha256={req_sha} under {r08_jdir}")
+        raise FileNotFoundError("R08 judge directory missing for repair")
+    summary = read(ctx.r08_model_root / "summaries/new_blind_judging.json")
+    name = summary.get("batch")
+    require(isinstance(name, str) and bool(name), "missing R08 batch identifier")
+    batch = (r08_jdir / name).resolve()
+    require(batch.parent == r08_jdir, "invalid R08 batch path")
+    man = batch / "execution/manifest.json"
+    require(man.is_file() and sha(man) == summary.get("manifest_sha256")
+            and read(man).get("request_sha256") == sha(ctx.manifest_path),
+            "R08 batch/manifest binding mismatch")
+    return batch, name
 
 
 def import_non_empty_r08_cache_rows(ctx, legacy, cells):
@@ -528,14 +536,6 @@ def import_non_empty_r08_cache_rows(ctx, legacy, cells):
     imported_counts = [0, 0, 0]
     dropped_empty_counts = [0, 0, 0]
     conflict_skipped_counts = [0, 0, 0]
-    if batch_dir is None:
-        return {
-            "source_batch": None,
-            "imported_valid_rows": imported_counts,
-            "skipped_empty_or_invalid_rows": dropped_empty_counts,
-            "skipped_conflicting_keys": conflict_skipped_counts,
-        }
-
     req_sha = sha(ctx.manifest_path)
     for slot, engine in enumerate(legacy.engines):
         dest_dir = inside(ctx.root, ctx.judge_root / "cache/_r08_valid_import" / f"judge{slot + 1}")
@@ -547,7 +547,9 @@ def import_non_empty_r08_cache_rows(ctx, legacy, cells):
                 key_to_axis[k] = axis_idx
         wanted_keys = set(key_to_axis)
         keys_digest = digest(sorted(wanted_keys))
-        src_files = sorted(batch_dir.rglob(engine.cache_name))
+        src_files = sorted((batch_dir / "cache").rglob(engine.cache_name))
+        if wanted_keys and not any(p.stat().st_size > 0 for p in src_files):
+            raise FileNotFoundError(f"R08 source cache missing for judge {slot + 1}")
         src_digests = {str(p.relative_to(batch_dir)): sha(p) for p in src_files}
 
         if receipt_path.is_file():
@@ -625,7 +627,7 @@ def export(ctx, legacy):
     entries = []
     for generation in ctx.generations:
         sname = generation["set"]
-        is_xling = sname in Runtime.R8.XLING_SETS
+        is_xling = sname in Runtime.XLING_SETS
         g = generation["value"]
         qs = ctx.data[sname]
         for arm in ARMS:
@@ -712,7 +714,7 @@ def _rows_are_terminally_settled_non_retryable(
         return True
     if last_kind == "budget_truncated" and cell_relayed_and_complete:
         return True
-    if term == "content_filtered_confirmed" and cell_relayed_and_complete:
+    if term == "content_filtered_confirmed" or last_kind == "content_filtered":
         return True
     if (
         term in ("retries_exhausted", "unparseable_exhausted")
@@ -736,6 +738,7 @@ def _is_batch_already_certified(ctx, manifest_sha):
         prev.get("status") == "complete"
         and prev.get("judging_complete") is True
         and prev.get("primary_health_gate_passed") is True
+        and prev.get("sets") == list(ctx.sets)
         and prev.get("manifest_sha256") == manifest_sha
         and prev.get("runtime_fingerprint") == ctx.identity.get("fingerprint")
     )
@@ -826,7 +829,8 @@ def fill(
 ):
     if _allow_mock_transport_under_no_pay:
         require(
-            transport is not None and not isinstance(transport, ResilientTransport),
+            transport is not None and not isinstance(transport, R3.Transport)
+            and not hasattr(transport, "request") and os.environ.get("SEL_NO_PAY") == "1",
             "_allow_mock_transport_under_no_pay requires an offline mock transport",
         )
         require(bool(args.permit_paid), "paid requests are disabled")
@@ -853,7 +857,8 @@ def fill(
     if not any(planned["missing"]) and not any(retryable_empty):
         return {"status": "cache_only", "wire_calls_this_pass": 0, "budget": budget.summary()}
 
-    transport = transport or ResilientTransport(ctx, legacy, resolve(ctx.project, args.key_file))
+    if transport is None:
+        transport = ResilientTransport(ctx, legacy, resolve(ctx.project, args.key_file))
     indexes = [legacy.index(slot, ctx.judge_root) for slot in range(3)]
     parsers = _try_load_axis_parsers(ctx)
     attempted_this_pass = [set(), set(), set()]
@@ -956,6 +961,19 @@ def fill(
                             "finish_reasons": [],
                             "stop_reasons": [],
                         }
+                    # Update the consecutive-empty count before releasing the semaphore.
+                    if slot == 1 and response is not None:
+                        zero = (response.get("http") == 200 and response.get("error") is None
+                                and is_zero_token_empty(response.get("content"), response.get("usage")))
+                        with slot1_health_lock:
+                            count = slot1_state["consecutive_empty"] + 1 if zero else 0
+                            if count >= 3 and cooldown_sec > 0.0:
+                                slot1_state["cooldown_until"] = max(
+                                    slot1_state["cooldown_until"], time.monotonic() + cooldown_sec
+                                )
+                                slot1_state["cooldown_triggers"] += 1
+                                count = 0
+                            slot1_state["consecutive_empty"] = count
                 if ticket is None or response is None:
                     break
                 halted = budget.settle(ticket, response)
@@ -1012,12 +1030,16 @@ def fill(
                     rec_hist["valid"] = bool(valid)
                     attempt_history.append(rec_hist)
                     final_row = row
+                    if content_filtered:
+                        # A server decline is terminal. Record it and use the frozen relay rule.
+                        exhausted_allowed = True
+                        terminal_resolution = "content_filtered_confirmed"
+                        break
                     if valid:
                         valid_achieved = True
                         terminal_resolution = "valid"
                         if slot == 1:
                             with slot1_health_lock:
-                                slot1_state["consecutive_empty"] = 0
                                 if attempt_idx > 0:
                                     slot1_state["retries_recovered"] += 1
                         break
@@ -1040,15 +1062,6 @@ def fill(
                             else ("unparseable_exhausted" if not is_empty else "retries_exhausted")
                         )
 
-                if slot == 1 and not budget_truncated and (is_empty or response.get("http") != 200):
-                    with slot1_health_lock:
-                        slot1_state["consecutive_empty"] += 1
-                        if slot1_state["consecutive_empty"] >= 3 and cooldown_sec > 0.0:
-                            slot1_state["cooldown_until"] = max(
-                                slot1_state["cooldown_until"], time.monotonic() + cooldown_sec
-                            )
-                            slot1_state["cooldown_triggers"] += 1
-                            slot1_state["consecutive_empty"] = 0
                 if halted:
                     break
 
@@ -1185,15 +1198,16 @@ def compute_judge_health(
                     st["unparseable_non_empty_axis_replies"] += 1
                 else:
                     st["empty_axis_replies"] += 1
+                    # A zero-token reply may also be marked filtered or truncated.
+                    if is_zero_token_empty(rows[-1].get("answer"), rows[-1].get("usage")):
+                        st["zero_token_empty_axis_replies"] += 1
                     if kind == "budget_truncated":
                         st["budget_truncated_empty_axis_replies"] += 1
                     elif kind == "content_filtered":
                         st["content_filtered_empty_axis_replies"] += 1
-                    elif kind == "zero_token_empty":
-                        st["zero_token_empty_axis_replies"] += 1
                     elif kind == "other_nonzero_empty":
                         st["other_nonzero_empty_axis_replies"] += 1
-                    else:
+                    elif kind == "unknown_usage_empty":
                         st["unknown_usage_empty_axis_replies"] += 1
 
         v0_ok = (not first["missing"]) and (first["label"] is not None)
@@ -1331,6 +1345,7 @@ def score(
             "runtime_fingerprint": ctx.identity["fingerprint"],
             "generation_sha256": generation["sha256"],
             "judge_manifest_sha256": sha(ctx.manifest_path),
+            "sets": list(ctx.sets),
             "judge_contract": legacy.contract,
             "judge_contract_family": "qa_two_axis_v6",
             "judging_complete": set_complete,

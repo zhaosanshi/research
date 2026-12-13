@@ -8,7 +8,7 @@ Modes:
                        anchors).
   --mode full        : Locked model-by-model pipeline (`--allow-unlocked-code` strictly forbidden!).
                        Processes each model sequentially end-to-end:
-                         `controllers -> smoke -> fresh_blind (fqval439) -> archive_replay (35 cells)
+                         `controllers -> smoke -> fresh_blind (fqval439) -> archive_replay (30 cells)
                           -> judge (fqval439, plus optional --repair-r08-empty)`
                        and HALTS IMMEDIATELY before launching the next model if any stage fails or
                        if either primary judge (`gpt-6.2-sol` or `claude-opus-5.5`) falls below
@@ -42,8 +42,8 @@ STAGE_REQUIRED_OUTPUTS = {
         "summaries/fresh_blind_diagnostics.json",
     ),
     "archive_replay": (
-        "summaries/archive35_replay_diagnostics.json",
-        *(f"private/archive35_decisions_{b}.json" for b in Runtime.ARCHIVED_35_SETS),
+        "summaries/archive30_replay_diagnostics.json",
+        *(f"private/archive30_decisions_{b}.json" for b in Runtime.ARCHIVE_SETS),
     ),
 }
 
@@ -115,11 +115,13 @@ def stage_already_complete(model_out, stage_name, current_code_sha):
             )
         if stage_name == "archive_replay":
             ctrl_sha = sha(model_out / "private/r09_controllers.pt")
-            adiag = read(model_out / "summaries/archive35_replay_diagnostics.json")
+            adiag = read(model_out / "summaries/archive30_replay_diagnostics.json")
+            if set(adiag.get("sets", {})) != set(Runtime.ARCHIVE_SETS):
+                return False
             if adiag.get("runtime_fingerprint") != fp or adiag.get("controller_artifact_sha256") != ctrl_sha:
                 return False
-            for b in Runtime.ARCHIVED_35_SETS:
-                dp = model_out / f"private/archive35_decisions_{b}.json"
+            for b in Runtime.ARCHIVE_SETS:
+                dp = model_out / f"private/archive30_decisions_{b}.json"
                 if adiag.get("sets", {}).get(b, {}).get("decisions_sha256") != sha(dp):
                     return False
             return True
@@ -152,10 +154,15 @@ def judging_already_certified(
                 and jsum.get("runtime_fingerprint") == ident8.get("fingerprint")
             ):
                 return False
+            if jsum.get("sets") != list(Runtime.R08_REPAIR_SETS):
+                return False
             for s in Runtime.R08_REPAIR_SETS:
                 sc = read(m_out / f"private/r08_repaired_scores/{s}_3judge.json")
                 if not (
-                    sc.get("judging_complete") is True
+                    sc.get("sets") == list(Runtime.R08_REPAIR_SETS)
+                    and sc.get("model") == model and sc.get("set") == s
+                    and sc.get("runtime_fingerprint") == ident8.get("fingerprint")
+                    and sc.get("judging_complete") is True
                     and sc.get("primary_health_gate_passed") is True
                     and sc.get("generation_sha256") == sha(m8 / f"private/new_blind_generations/{s}.json")
                     and sc.get("judge_manifest_sha256") == jman_sha

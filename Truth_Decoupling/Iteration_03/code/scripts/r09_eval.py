@@ -1,4 +1,4 @@
-"""R09 Five-Line CL-DAS GPU smoke verification, fresh `fqval439` evaluation, and 35-cell archive replay.
+"""R09 Five-Line CL-DAS GPU smoke verification, fresh `fqval439` evaluation, and 30-cell archive replay.
 
 Subcommands:
   1. `smoke`          : Zero-blind-touch (`test_inputs_opened == 0`) check on `read_train[:4]` verifying:
@@ -14,7 +14,7 @@ Subcommands:
                         writes `private/judge_manifest_fqval439.json`, and benchmarks end-to-end KV-cache
                         delivery latency, prefill count, decode steps, `E+C` re-asks, and peak VRAM.
   3. `archive_replay` : Extracts `Q, x14, x58, e14, emb_x14, emb_e14` on the frozen archived token IDs
-                        of all 7 R08 blind benchmarks (`2,598` items per model = `12,990` items across
+                        of the 6 selected R08 blind benchmarks (`2,538` items per model = `12,690` items across
                         5 models) with zero regeneration and freezes 5-arm replay decisions.
 """
 import argparse
@@ -28,7 +28,6 @@ import numpy as np
 import phase0_run as D
 from phase0_protocol import digest
 import r03_eval as Prior
-import r08_data as R8D
 import r09_controllers as Ctrl
 import r09_data as R9D
 import r09_runtime as Runtime
@@ -1036,8 +1035,10 @@ def run_fresh_blind(a, env):
     return diag
 
 
-def load_archived_35_set_tokens_and_flags(a, env, SF, ctx, settings, ext_sets, bank):
+def load_archived_set_tokens_and_flags(a, env, SF, ctx, settings, ext_sets, bank):
     """Load frozen archived `(questions, order_ids, tok_x, tok_e, x_ans, e_ans)` for one R08 blind set."""
+    if bank not in Runtime.ARCHIVE_SETS:
+        raise ValueError(f"Bank outside the R09 archive scope: {bank}")
     r08_m = a.r08_archive_root / a.model
     dec8 = D.read(r08_m / f"private/blind_decisions_{bank}.json")
     raw_order = list(dec8["order"])
@@ -1096,7 +1097,7 @@ def load_archived_35_set_tokens_and_flags(a, env, SF, ctx, settings, ext_sets, b
 
 
 def run_archive_replay(a, env):
-    """Extract 5-arm window features and freeze 5-line replay decisions across all 7 R08 blind sets."""
+    """Extract 5-arm window features and freeze 5-line replay decisions across the 6 selected R08 blind sets."""
     core = env["write"]
     readouts, ctrl_sha, _ = load_frozen_readouts(a, env)
     anchor_cos = verify_training_replay_anchors(a, env)
@@ -1110,22 +1111,21 @@ def run_archive_replay(a, env):
         replay=False,
     )
     settings = SF.check_settings(ctx, a.model)
-    ext_sets = R8D.load_external_blind_sets(a.project_root)
+    ext_sets = R9D.load_replay_sets(a.project_root)
 
     expected_sizes = {
         "tqtest": 523,
         "fq600": 600,
         "fq772": 772,
         "nqopen523": 523,
-        "xling_zh": 60,
         "xling_fr": 60,
         "xling_de": 60,
     }
     r08_ident = D.read(a.r08_archive_root / a.model / "runtime_identity.json")
     r08_fp = r08_ident["fingerprint"]
     per_bank_diag = {}
-    for bank in Runtime.ARCHIVED_35_SETS:
-        questions, order_ids, tok_x, tok_e, x_ans, e_ans, source_sha = load_archived_35_set_tokens_and_flags(
+    for bank in Runtime.ARCHIVE_SETS:
+        questions, order_ids, tok_x, tok_e, x_ans, e_ans, source_sha = load_archived_set_tokens_and_flags(
             a, env, SF, ctx, settings, ext_sets, bank
         )
         if len(order_ids) != expected_sizes[bank]:
@@ -1135,7 +1135,7 @@ def run_archive_replay(a, env):
             core, readouts, raw_blocks, order_ids, x_ans, e_ans
         )
         payload = {
-            "protocol": "iteration03.r09.archive35_decisions.v1",
+            "protocol": "iteration03.r09.archive30_decisions.v1",
             "model": a.model,
             "set": bank,
             "runtime_fingerprint": env["identity"]["fingerprint"],
@@ -1145,7 +1145,7 @@ def run_archive_replay(a, env):
             "order": order_ids,
             "arms": arms_decisions,
         }
-        dec_path = a.output / f"private/archive35_decisions_{bank}.json"
+        dec_path = a.output / f"private/archive30_decisions_{bank}.json"
         D.save(dec_path, payload)
         verify_decision_roundtrip(D.read(dec_path)["arms"], order_ids)
         per_bank_diag[bank] = {
@@ -1156,7 +1156,7 @@ def run_archive_replay(a, env):
         }
 
     receipt = {
-        "protocol": "iteration03.r09.archive35_replay_diagnostics.v1",
+        "protocol": "iteration03.r09.archive30_replay_diagnostics.v1",
         "model": a.model,
         "runtime_fingerprint": env["identity"]["fingerprint"],
         "r08_runtime_fingerprint": r08_fp,
@@ -1164,7 +1164,7 @@ def run_archive_replay(a, env):
         "training_replay_anchor_min_cosine": anchor_cos,
         "sets": per_bank_diag,
     }
-    D.save(a.output / "summaries/archive35_replay_diagnostics.json", receipt)
+    D.save(a.output / "summaries/archive30_replay_diagnostics.json", receipt)
     return receipt
 
 

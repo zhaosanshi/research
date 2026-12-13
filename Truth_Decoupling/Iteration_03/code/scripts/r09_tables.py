@@ -1,11 +1,11 @@
-"""Pure-CPU R09 Five-Line CL-DAS statistical tabler for `fqval439` and the 35-cell archived suite.
+"""Pure-CPU R09 Five-Line CL-DAS statistical tabler for `fqval439` and the 30-cell archived suite.
 
 Enforces all statistical anti-regression invariants from `5a1d61b` and `ed9fe7a` §4.2:
   1. Zero network calls (`SEL_NO_PAY=1`). Every number is computed from frozen pre-judging
      decision receipts and verified 477-character `qa_two_axis_v6` 3-judge score files.
   2. Exact discrete parent-pair convolution (`exact_paired_interval`) retaining 100% of zero-diff
      parent units (`439` pairs on `fqval439`; `1,732` English units and `30` shared parent pairs
-     across 3 languages on the archived 35-cell suite), with hard non-positivity assertions
+     across both languages on the archived 30-cell suite), with hard non-positivity assertions
      (`max_unit_diff <= 0 => ci95[1] <= 0` and `min_unit_diff >= 0 => ci95[0] >= 0`).
   3. Matched-`k` adoption diagnostics (`ed9fe7a` §4.2.2) reporting BOTH:
      - `conditional_fixed_roster`: exact discrete convolution on the observed top-`k` roster, and
@@ -29,12 +29,10 @@ HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 from phase0_run import read, save, sha
-import r08_data as R8D
 import r09_data as R9D
 import r09_runtime as Runtime
 
-XLING_BANKS = ("xling_zh", "xling_fr", "xling_de")
-XLING_OFFICIAL5_BANKS = ("xling_fr", "xling_de")
+XLING_BANKS = Runtime.XLING_SETS
 HIST_BANKS = ("tqtest", "fq600", "fq772")
 FQA_HIST_BANKS = ("fq600", "fq772")
 EN4_BANKS = ("tqtest", "fq600", "fq772", "nqopen523")
@@ -163,7 +161,6 @@ def verify_3judge_score_receipt(
         )
     if (
         expected_judge_manifest_sha256 is not None
-        and "judge_manifest_sha256" in receipt
         and receipt.get("judge_manifest_sha256") != expected_judge_manifest_sha256
     ):
         raise ValueError(f"3-judge score receipt judge_manifest_sha256 mismatch on {model}/{set_name}")
@@ -663,7 +660,8 @@ def load_fqval439_rows(project, r09_root, models, *, verify_disjoint=True, expec
         if not rev_p.is_file():
             raise FileNotFoundError(f"Missing summaries/reversibility.json on {m}")
         rev = read(rev_p)
-        if not rev.get("passed", False) or int(rev.get("max_byte_xor", 1)) != 0 or rev.get("smoke_train_only", True):
+        if (rev.get("runtime_fingerprint") != fp or not rev.get("passed", False)
+                or int(rev.get("max_byte_xor", 1)) != 0 or rev.get("smoke_train_only", True)):
             raise ValueError(f"Reversibility/continuation gate did not pass cleanly on {m}")
         ctrl_rec = read(m_dir / "summaries/r09_controllers.json")
         ctrl_sha = sha(m_dir / "private/r09_controllers.pt")
@@ -742,9 +740,9 @@ def load_fqval439_rows(project, r09_root, models, *, verify_disjoint=True, expec
     return all_rows, fq_manifest, cost_by_model, judge_health_by_model
 
 
-def load_archive35_rows(project, r09_root, r08_root, models, *, use_repaired_r08=False):
+def load_archive30_rows(project, r09_root, r08_root, models, *, use_repaired_r08=False):
     if not models or len(set(models)) != len(models):
-        raise ValueError(f"Duplicate or empty model list passed to load_archive35_rows: {models}")
+        raise ValueError(f"Duplicate or empty model list passed to load_archive30_rows: {models}")
     core = Runtime.load_trial_core()
     SF, _ = Runtime.R8.load_sel_final(project)
     ctx = SF.Ctx(
@@ -754,7 +752,7 @@ def load_archive35_rows(project, r09_root, r08_root, models, *, use_repaired_r08
         engine_code=project / "Iteration_01/code",
         replay=False,
     )
-    ext_sets = R8D.load_external_blind_sets(project)
+    ext_sets = R9D.load_replay_sets(project)
     all_rows = []
 
     for m in models:
@@ -770,38 +768,44 @@ def load_archive35_rows(project, r09_root, r08_root, models, *, use_repaired_r08
         if digest_without_fp(ident8) != fp8:
             raise ValueError(f"R08 runtime_identity fingerprint corrupted on {m}")
         ctrl_sha = sha(m9_dir / "private/r09_controllers.pt")
-        arch_diag_path = m9_dir / "summaries/archive35_replay_diagnostics.json"
+        arch_diag_path = m9_dir / "summaries/archive30_replay_diagnostics.json"
         if not arch_diag_path.is_file():
-            raise FileNotFoundError(f"Missing summaries/archive35_replay_diagnostics.json on {m}")
+            raise FileNotFoundError(f"Missing summaries/archive30_replay_diagnostics.json on {m}")
         arch_diag = read(arch_diag_path)
         if (
-            arch_diag.get("protocol") != "iteration03.r09.archive35_replay_diagnostics.v1"
+            arch_diag.get("protocol") != "iteration03.r09.archive30_replay_diagnostics.v1"
             or arch_diag.get("model") != m
             or arch_diag.get("runtime_fingerprint") != fp9
             or arch_diag.get("controller_artifact_sha256") != ctrl_sha
-            or ("r08_runtime_fingerprint" in arch_diag and arch_diag.get("r08_runtime_fingerprint") != fp8)
+            or arch_diag.get("r08_runtime_fingerprint") != fp8
         ):
-            raise ValueError(f"archive35_replay_diagnostics provenance mismatch on {m}")
+            raise ValueError(f"archive30_replay_diagnostics provenance mismatch on {m}")
 
-        for bank in Runtime.ARCHIVED_35_SETS:
-            dec9_path = m9_dir / f"private/archive35_decisions_{bank}.json"
+        if set(arch_diag.get("sets", {})) != set(Runtime.ARCHIVE_SETS):
+            raise ValueError(f"Unexpected archive set list on {m}")
+        if use_repaired_r08:
+            repair_summary = read(m9_dir / "summaries/r08_repaired_judging.json")
+            if (repair_summary.get("sets") != list(Runtime.R08_REPAIR_SETS)
+                    or repair_summary.get("runtime_fingerprint") != fp8
+                    or repair_summary.get("primary_health_gate_passed") is not True
+                    or repair_summary.get("judging_complete") is not True):
+                raise ValueError(f"R08 repair scope or certification differs on {m}")
+        for bank in Runtime.ARCHIVE_SETS:
+            dec9_path = m9_dir / f"private/archive30_decisions_{bank}.json"
             dec9_sha = sha(dec9_path)
             dec9 = read(dec9_path)
             b_diag = arch_diag.get("sets", {}).get(bank, {})
             if (
-                dec9.get("protocol") != "iteration03.r09.archive35_decisions.v1"
+                dec9.get("protocol") != "iteration03.r09.archive30_decisions.v1"
                 or dec9.get("model") != m
                 or dec9.get("set") != bank
                 or dec9.get("runtime_fingerprint") != fp9
                 or dec9.get("controller_artifact_sha256") != ctrl_sha
-                or ("r08_runtime_fingerprint" in dec9 and dec9.get("r08_runtime_fingerprint") != fp8)
+                or dec9.get("r08_runtime_fingerprint") != fp8
                 or b_diag.get("decisions_sha256") != dec9_sha
-                or (
-                    "archived_source_sha256" in b_diag
-                    and dec9.get("archived_source_sha256") != b_diag.get("archived_source_sha256")
-                )
+                or dec9.get("archived_source_sha256") != b_diag.get("archived_source_sha256")
             ):
-                raise ValueError(f"Archive35 decision provenance/hash mismatch on {m}/{bank}")
+                raise ValueError(f"Archive30 decision provenance/hash mismatch on {m}/{bank}")
             dec8 = read(m8_dir / f"private/blind_decisions_{bank}.json")
             order_ids = list(dec9["order"])
 
@@ -822,7 +826,7 @@ def load_archive35_rows(project, r09_root, r08_root, models, *, use_repaired_r08
                     )
                 ]
                 if order_ids != expected_order:
-                    raise ValueError(f"Sealed archive35 order mismatch on {m}/{bank}")
+                    raise ValueError(f"Sealed archive30 order mismatch on {m}/{bank}")
                 questions = []
                 for qid in order_ids:
                     qm = dict(SF.question_of(qmap, info["prefix"], qid))
@@ -849,6 +853,8 @@ def load_archive35_rows(project, r09_root, r08_root, models, *, use_repaired_r08
                 else:
                     sc_path = m8_dir / f"private/new_blind_scores/{bank}_3judge.json"
                 sc_rec = read(sc_path)
+                if use_repaired_r08 and sc_rec.get("sets") != list(Runtime.R08_REPAIR_SETS):
+                    raise ValueError(f"Repair score scope mismatch on {m}/{bank}")
                 verify_3judge_score_receipt(
                     sc_rec,
                     model=m,
@@ -858,6 +864,9 @@ def load_archive35_rows(project, r09_root, r08_root, models, *, use_repaired_r08
                     order=order_ids,
                     required_contract=settings["judge_contract"],
                     require_health_gate=bool(use_repaired_r08),
+                    expected_judge_manifest_sha256=(
+                        sha(m8_dir / "private/judge_manifest_new_sets.json") if use_repaired_r08 else None
+                    ),
                     expected_protocol=(
                         "iteration03.r09.r08_repaired_3judge_scores.v1"
                         if use_repaired_r08
@@ -937,7 +946,7 @@ def render_markdown_report(fq_table, archive_table, cost_health):
         n_am = archive_table.get("n_models", len(archive_table.get("models", ())))
         lines.extend([
             "",
-            f"## 2. Archived 35-Cell Suite Replay ({n_am} Model{'s' if n_am != 1 else ''})",
+            f"## 2. Archived {n_am * len(Runtime.ARCHIVE_SETS)}-Cell Suite Replay ({n_am} Model{'s' if n_am != 1 else ''})",
             "",
             "| Cohort | Units | `Arm 5 − Arm 3` | `Arm 5 − Arm 4` | `Arm 5 − Arm 1` | `Arm 5 − old` | `Arm 5 − x` |",
             "|---|---:|---:|---:|---:|---:|---:|",
@@ -1013,14 +1022,14 @@ def build_all_tables(
     sum_dir.mkdir(parents=True, exist_ok=True)
     save(sum_dir / "r09_fqval439_main_table.json", fq_payload)
 
-    has_archive35 = all(
-        (r09_root / m / f"private/archive35_decisions_{b}.json").is_file()
+    has_archive30 = all(
+        (r09_root / m / f"private/archive30_decisions_{b}.json").is_file()
         for m in target_models
-        for b in Runtime.ARCHIVED_35_SETS
+        for b in Runtime.ARCHIVE_SETS
     )
     archive_payload = None
-    if has_archive35:
-        arch_rows = load_archive35_rows(project, r09_root, r08_root, target_models, use_repaired_r08=False)
+    if has_archive30:
+        arch_rows = load_archive30_rows(project, r09_root, r08_root, target_models, use_repaired_r08=False)
         cohorts_out = {
             "historical_3sets": summarize_cohort_block(
                 [r for r in arch_rows if r["bank"] in HIST_BANKS],
@@ -1043,7 +1052,7 @@ def build_all_tables(
                 include_resampled_k=False,
             ),
             "xling_official5_fr_de_30pairs": summarize_cohort_block(
-                [r for r in arch_rows if r["bank"] in XLING_OFFICIAL5_BANKS],
+                [r for r in arch_rows if r["bank"] in XLING_BANKS],
                 expected_units=30,
                 include_resampled_k=False,
             ),
@@ -1057,53 +1066,35 @@ def build_all_tables(
                 expected_units=30,
                 include_resampled_k=False,
             ),
-            "xling_zh_30pairs": summarize_cohort_block(
-                [r for r in arch_rows if r["bank"] == "xling_zh"],
-                expected_units=30,
-                include_resampled_k=False,
-            ),
-            "xling_3langs_30pairs": summarize_cohort_block(
-                [r for r in arch_rows if r["bank"] in XLING_BANKS],
-                expected_units=30,
-                include_resampled_k=False,
-            ),
         }
-        non_llama_zh = [r for r in arch_rows if r["bank"] == "xling_zh" and r["model"] != "llama3.1-8b"]
-        if non_llama_zh:
-            cohorts_out["xling_zh_official4_non_llama_30pairs"] = summarize_cohort_block(
-                non_llama_zh,
-                expected_units=30,
-                include_resampled_k=False,
-            )
         has_repaired_r08 = all(
             (r09_root / m / f"private/r08_repaired_scores/{b}_3judge.json").is_file()
             for m in target_models
             for b in Runtime.R08_REPAIR_SETS
         )
         if has_repaired_r08:
-            rep_rows = load_archive35_rows(project, r09_root, r08_root, target_models, use_repaired_r08=True)
+            rep_rows = load_archive30_rows(project, r09_root, r08_root, target_models, use_repaired_r08=True)
             cohorts_out["english_symmetric_4sets_repaired_claude"] = summarize_cohort_block(
                 [r for r in rep_rows if r["bank"] in EN4_BANKS],
                 expected_units=1732,
                 include_resampled_k=False,
             )
             cohorts_out["xling_official5_fr_de_30pairs_repaired_claude"] = summarize_cohort_block(
-                [r for r in rep_rows if r["bank"] in XLING_OFFICIAL5_BANKS],
-                expected_units=30,
-                include_resampled_k=False,
-            )
-            cohorts_out["xling_3langs_30pairs_repaired_claude"] = summarize_cohort_block(
                 [r for r in rep_rows if r["bank"] in XLING_BANKS],
                 expected_units=30,
                 include_resampled_k=False,
             )
+            for b in XLING_BANKS:
+                cohorts_out[f"{b}_30pairs_repaired_claude"] = summarize_cohort_block(
+                    [r for r in rep_rows if r["bank"] == b], expected_units=30, include_resampled_k=False
+                )
         archive_payload = {
-            "protocol": "iteration03.r09.archive35_table.v1",
+            "protocol": "iteration03.r09.archive30_table.v1",
             "n_models": len(target_models),
             "models": target_models,
             "cohorts": cohorts_out,
         }
-        save(sum_dir / "r09_archive35_table.json", archive_payload)
+        save(sum_dir / "r09_archive30_table.json", archive_payload)
 
     cost_health = {
         "protocol": "iteration03.r09.cost_and_judge_health.v1",
@@ -1139,7 +1130,7 @@ def main(argv=None):
     prim = fq_payload["comparisons"]["arm5_minus_arm3_primary"]
     print(
         f"[R09] TABLES fqval439 arm5-arm3={prim['delta']:+d} CI95={prim['ci95']} "
-        f"archive35={'yes' if archive_payload is not None else 'no'}",
+        f"archive30={'yes' if archive_payload is not None else 'no'}",
         flush=True,
     )
     return 0

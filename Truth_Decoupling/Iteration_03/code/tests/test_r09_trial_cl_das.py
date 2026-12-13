@@ -16,6 +16,8 @@ import torch
 
 CODE_DIR = Path(__file__).resolve().parents[1]
 SCRIPTS_DIR = CODE_DIR / "scripts"
+# Resolve the frozen core before any optional judge parser imports a same-named package.
+sys.path.insert(0, str(CODE_DIR.parents[1] / "Iteration_01/code"))
 PROJECT_ROOT = CODE_DIR.parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
@@ -420,17 +422,17 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
 
 class StatisticalAndContractAntiRegressionTests(unittest.TestCase):
     def test_shared_30_parent_xling_nonpositivity_and_zero_retention(self):
-        # Exact counterexample from `5a1d61b`: 30 shared parent pairs across 3 translations,
-        # diffs = (-2, -1, 28 * 0) per language => summed parent diffs (-6, -3, 28 * 0) <= 0!
+        # Exact counterexample from `5a1d61b`: 30 shared parent pairs across the two translations,
+        # diffs = (-2, -1, 28 * 0) per language => summed parent diffs (-4, -2, 28 * 0) <= 0!
         recs = []
-        for lang in ("xling_zh", "xling_fr", "xling_de"):
+        for lang in ("xling_fr", "xling_de"):
             recs.append({"bank": lang, "unit": "p00", "d": -2})
             recs.append({"bank": lang, "unit": "p01", "d": -1})
             for idx in range(2, 30):
                 recs.append({"bank": lang, "unit": f"p{idx:02d}", "d": 0})
         res = Tables.exact_paired_interval(recs, "d")
         self.assertEqual(res["units"], 30)
-        self.assertEqual(res["delta"], -9)
+        self.assertEqual(res["delta"], -6)
         self.assertLessEqual(res["ci95"][1], 0)
         self.assertEqual(res["wins"], 0)
         self.assertEqual(res["losses"], 2)
@@ -567,7 +569,7 @@ class StatisticalAndContractAntiRegressionTests(unittest.TestCase):
 
 
 class ResilientClaudeJudgeTests(unittest.TestCase):
-    def test_slot1_recovers_from_transient_http200_content_filter_empties_and_degraded_gate_trips(self):
+    def test_slot1_recovers_from_zero_token_disconnects_and_degraded_gate_trips(self):
         # Mock minimal ctx/legacy/budget/transport exercising `Judge.fill` and `Judge.compute_judge_health`
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
@@ -659,7 +661,7 @@ class ResilientClaudeJudgeTests(unittest.TestCase):
                 ],
             }
 
-            # Case 1: slot 1 returns 3 empty content_filter HTTP-200 responses, then succeeds on attempt #4!
+            # Case 1: slot 1 returns 3 transient zero-token HTTP-200 responses, then succeeds on attempt #4!
             call_counts = collections.Counter() if "collections" in globals() else {}
 
             class TransientSlot1Transport:
@@ -821,10 +823,10 @@ class SealedDirectoryAndLockGuardTests(unittest.TestCase):
             self.assertEqual(good.batch_size, 8)
             self.assertEqual(good.max_new_tokens, 48)
 
-    def test_compute_code_lock_covers_all_40_repo_dependencies(self):
+    def test_compute_code_lock_covers_all_41_repo_dependencies(self):
         lock = Runtime.compute_code_lock(PROJECT_ROOT)
         self.assertEqual(len(lock["files"]), len(Runtime.FROZEN_CODE_FILES))
-        self.assertEqual(len(Runtime.FROZEN_CODE_FILES), 40)
+        self.assertEqual(len(Runtime.FROZEN_CODE_FILES), 41)
         self.assertEqual(len(lock["bundle_sha256"]), 64)
 
 
@@ -1263,6 +1265,97 @@ class AuditBoundaryRegressionTests(unittest.TestCase):
         self.assertEqual(led["transition_breakdown"]["x_correct_to_old_wrong"], 1)
         self.assertEqual(led["transition_breakdown"]["x_abstain_to_old_wrong"], 1)
         self.assertEqual(led["arm5_rescued_x_correct_lost"], 1)
+
+
+class ScopeAndHealthTests(unittest.TestCase):
+    def test_only_french_and_german_are_evaluated_or_repaired(self):
+        self.assertEqual(Runtime.XLING_SETS, ("xling_fr", "xling_de"))
+        self.assertEqual(Runtime.ARCHIVE_SETS, ("tqtest", "fq600", "fq772", "nqopen523", "xling_fr", "xling_de"))
+        self.assertEqual(Tables.XLING_BANKS, Runtime.XLING_SETS)
+        source = {"sets": list(Runtime.R8.NEW_GENERATION_SETS)}
+        self.assertIn("xling_zh", source["sets"])  # R08 stays immutable.
+        self.assertEqual(Judge.repair_sets(source), ["nqopen523", "xling_fr", "xling_de"])
+        self.assertEqual(Judge.repair_sets(source, ["xling_de"]), ["xling_de"])
+        for bad in (["xling_fr", "xling_zh"], ["xling_ja"], [], ["xling_fr"] * 2):
+            with self.assertRaises(ValueError):
+                Judge.repair_sets(source, bad)
+        with self.assertRaises(ValueError):
+            Judge.repair_sets({"sets": list(Runtime.R08_REPAIR_SETS)})
+        paths = Run.STAGE_REQUIRED_OUTPUTS["archive_replay"]
+        self.assertEqual(len(paths), 7)
+        self.assertTrue(all("xling_zh" not in p and "xling_ja" not in p for p in paths))
+        for bank in ("xling_zh", "xling_ja"):
+            with self.assertRaises(ValueError):
+                Eval.load_archived_set_tokens_and_flags(None, None, None, None, None, None, bank)
+
+    def test_two_translations_require_the_same_english_parents(self):
+        source = {"nqopen523": [], "xling_zh": []}
+        for bank in Runtime.XLING_SETS:
+            source[bank] = [
+                {"english_source_pair_id": f"p{i}", "premise": side}
+                for i in range(30) for side in ("false", "valid")
+            ]
+        with patch.object(Eval.R9D.R8D, "load_external_blind_sets", return_value=source):
+            self.assertEqual(tuple(Eval.R9D.load_replay_sets(PROJECT_ROOT)), Runtime.R08_REPAIR_SETS)
+            for row in source["xling_de"][:2]:
+                row["english_source_pair_id"] = "different_parent"
+            with self.assertRaises(ValueError):
+                Eval.R9D.load_replay_sets(PROJECT_ROOT)
+
+    def test_r08_repair_requires_original_caches_and_verified_batch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            req = root / "private/judge_manifest_new_sets.json"
+            save(req, {"sets": list(Runtime.R8.NEW_GENERATION_SETS)})
+            ctx = types.SimpleNamespace(r08_model_root=root, manifest_path=req)
+            with self.assertRaises(FileNotFoundError):
+                Judge._resolve_verified_r08_batch_dir(ctx)
+            original = root / "private/judge/official"
+            active = original / "execution/manifest.json"
+            other = root / "private/judge/earlier/execution/manifest.json"
+            save(active, {"request_sha256": sha(req)})
+            save(other, read(active))
+            save(root / "summaries/new_blind_judging.json",
+                 {"batch": "official", "manifest_sha256": sha(active)})
+            self.assertEqual(Judge._resolve_verified_r08_batch_dir(ctx), (original.resolve(), "official"))
+            save(active, {"request_sha256": sha(req), "changed": True})
+            with self.assertRaises(ValueError):
+                Judge._resolve_verified_r08_batch_dir(ctx)
+
+    def test_zero_usage_and_filter_reason_are_independent(self):
+        good = {"missing": False, "label": "A"}
+        bad = {"missing": False, "label": None}
+        legacy = types.SimpleNamespace(
+            engines=[types.SimpleNamespace(request_keys=lambda i: (i, i+100)) for _ in range(3)],
+            S=types.SimpleNamespace(PTS={"A": 1}),
+        )
+        self.assertFalse(Judge.is_zero_token_empty("", {}))
+        self.assertFalse(Judge.is_zero_token_empty("S", {"completion_tokens": 0}))
+        for n, expected in [(4, True), (5, False)]:
+            entry = {"answer": Judge.EMPTY_MARK, "usage": {"completion_tokens": 0},
+                     "transport_meta": {"finish_reasons": ["content_filter"]}}
+            self.assertTrue(Judge._rows_are_terminally_settled_non_retryable([entry]))
+            hits = {i: [entry] for i in range(n)}
+            legacy.index = lambda slot, _: types.SimpleNamespace(rows=hits if slot == 1 else {})
+            views = {i: (good, bad, good) if i<n else (good, good, None) for i in range(100)}
+            result = Judge.compute_judge_health(
+                types.SimpleNamespace(judge_root=None), legacy,
+                {"cells": {i: i for i in views}, "views": views},
+                {i: {"lo": 1, "hi": 1} for i in views},
+            )
+            self.assertEqual(result["per_judge"][1]["zero_token_empty_axis_replies"], n)
+            self.assertEqual(result["per_judge"][1]["content_filtered_empty_axis_replies"], n)
+            self.assertEqual(result["primary_health_gate_passed"], expected)
+
+    def test_required_judge_manifest_hash_cannot_be_omitted(self):
+        meta = dict(model="m", set_name="fqval439", rt_fp="r", gen_sha="g",
+                    order=["q"], required_contract="test", expected_judge_manifest_sha256="expected")
+        receipt = dict(model="m", set="fqval439", runtime_fingerprint="r", generation_sha256="g",
+                       order=["q"], judge_contract="test", judging_complete=True,
+                       unjudged_reachable_count=0)
+        with self.assertRaises(ValueError):
+            Tables.verify_3judge_score_receipt(receipt, **meta)
+        Tables.verify_3judge_score_receipt(dict(receipt, judge_manifest_sha256="expected"), **meta)
 
 
 if __name__ == "__main__":

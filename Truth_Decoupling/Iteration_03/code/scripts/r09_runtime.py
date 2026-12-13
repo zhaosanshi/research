@@ -25,9 +25,12 @@ from phase0_protocol import digest
 import r08_runtime as R8
 
 MODELS = R8.MODELS
-ARCHIVED_35_SETS = R8.ALL_BLIND_SETS
+# The sealed R08 source manifest stays intact. Only these two translations
+# participate in R09 replay, optional judge repair, cost and score summaries.
+XLING_SETS = ("xling_fr", "xling_de")
+ARCHIVE_SETS = (*R8.SYMMETRIC_ENGLISH_SETS, *XLING_SETS)
 FRESH_VALID_SET = "fqval439"
-R08_REPAIR_SETS = R8.NEW_GENERATION_SETS
+R08_REPAIR_SETS = (R8.RIGHT_WING_SET, *XLING_SETS)
 
 PINNED_FALSEQA_SOURCE_SHA256 = {
     "valid.csv": "4546bd6b5bb3297c1eb1fbf0cab523ffb4d7a6a413ea4ab37bb33d014bec8a2c",
@@ -74,6 +77,7 @@ FROZEN_CODE_FILES = (
     "Iteration_01/code/select/sel_judge_fill.py",
     "Iteration_01/code/scripts/newsets/alias_match.py",
     "Iteration_01/code/scripts/newsets/falseqa_prep.py",
+    "Iteration_01/code/scripts/newsets/newsets_gen.py",
     "Iteration_01/code/core/model_io.py",
     "Iteration_01/code/core/qa_prompt_das.py",
     "Iteration_01/code/core/qa_factorial_das.py",
@@ -90,9 +94,8 @@ PINNED_SERVER_ONLY_CODE_SHA256 = {
     "Iteration_01/code/core/qa_context.py": "721751e00320420898ad3795043f85bc465a0a8fe032c894031b45bfbb6f53dd",
     "Iteration_01/code/core/qa_precision.py": "9ffbc481efe3dac38b0ca708ef0891e999c1b3f846c5a38997bd0cf74f90e175",
     "Iteration_01/code/core/qa_scoring.py": "eab07e4cef218ad4742b92e4492baef484ea71d5e0c472b316fff2d49406009c",
-    "Iteration_01/code/core/readout.py": "434ff2464f8c43689f0ebbe4cc74eb149dbed8d5a1da762d5e5a0511891f9414"
-    if False
-    else "434ff2464f8c43689f0ebbe4cc74eb149dbed8d5a1da762d5e5a0511891f6414",
+    "Iteration_01/code/core/readout.py": "434ff2464f8c43689f0ebbe4cc74eb149dbed8d5a1da762d5e5a0511891f6414",
+    "Iteration_01/code/scripts/review_checks/judge_two_axis_run.py": "a00a6ee44739acc438204493f67405301f9814eac3d628a3b8ba3deaba7ebcc0",
 }
 
 SEALED_RESULT_REL_PATHS = (
@@ -335,6 +338,7 @@ def build_identity(a, *, model_config=None, prompt_systems=None, expected_tqa_fi
         "batch_size": a.batch_size,
         "max_new_tokens": a.max_new_tokens,
         "output_projection": "float32",
+        "archive_sets": list(ARCHIVE_SETS),
         "trial_window": 4,
         "extended_passive_window": 8,
         "seed": a.seed,
