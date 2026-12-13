@@ -1,0 +1,73 @@
+--- a/Truth_Decoupling/Iteration_03/code/scripts/r09_eval.py
++++ b/Truth_Decoupling/Iteration_03/code/scripts/r09_eval.py
+@@ -161,14 +161,14 @@
+             seqs.append(p_ids + gx)
+             plens.append(len(p_ids))
+             glens.append(len(gx))
+-        width = max(len(s) for s in seqs)
++        width = max(plens) + core.EXTENDED_PASSIVE_WINDOW
+         bsz = end - start
+         inp_ids = torch.full((bsz, width), pad_id, dtype=torch.long, device=b.device)
+         attn = torch.zeros((bsz, width), dtype=torch.long, device=b.device)
+         for r_i, seq in enumerate(seqs):
+-            pad_left = width - len(seq)
+-            inp_ids[r_i, pad_left:] = torch.tensor(seq, dtype=torch.long, device=b.device)
+-            attn[r_i, pad_left:] = 1
++            pad_left = width - plens[r_i] - core.EXTENDED_PASSIVE_WINDOW
++            inp_ids[r_i, pad_left : pad_left + len(seq)] = torch.tensor(seq, dtype=torch.long, device=b.device)
++            attn[r_i, pad_left : pad_left + len(seq)] = 1
+         with capture_hooks(b, cap_x_layers, ("resid",), position="all") as st:
+             _ = fd.forward_logits(b, {"input_ids": inp_ids, "attention_mask": attn}, grad=False, logits_to_keep=1)
+         hb_q = st[("resid", q_ly)].float().cpu().numpy()
+@@ -177,7 +177,7 @@
+             raise RuntimeError("Non-finite hidden state in x-trajectory extraction")
+         for r_i, (seq, pl, gl) in enumerate(zip(seqs, plens, glens)):
+             g_idx = start + r_i
+-            pad_left = width - len(seq)
++            pad_left = width - pl - core.EXTENDED_PASSIVE_WINDOW
+             Q[g_idx] = np.asarray(hb_q[r_i, pad_left + pl - 1, :], dtype=np.float64)
+             qr_vec = np.asarray(hb_r[r_i, pad_left + pl - 1, :], dtype=np.float64)
+             Q_resp[g_idx] = qr_vec
+@@ -193,13 +193,7 @@
+
+     # 2. Prompt-steered `+E` batch forward on `prefix_ids + tok_e[:4]` for ALL `len(tok_e[:4]) > 0`
+     #    (must run even when `tok_e[:4] == tok_x[:4]` because `+E` in prompt KV cache shifts `resp_layer > e_layer`!)
+-    need_e_indices = []
+-    for idx in range(n):
+-        ge4 = [int(t) for t in tok_e_list[idx][: core.TRIAL_WINDOW]]
+-        if len(ge4) == 0:
+-            e14[idx] = Q_resp[idx].copy()
+-        else:
+-            need_e_indices.append(idx)
++    need_e_indices = list(range(n))
+
+     for start in range(0, len(need_e_indices), bsz_max):
+         batch_idxs = need_e_indices[start : start + bsz_max]
+@@ -214,15 +208,15 @@
+             plens.append(len(p_ids))
+             glens.append(len(ge))
+             cstarts.append(cs)
+-        width = max(len(s) for s in seqs)
++        width = max(plens) + core.TRIAL_WINDOW
+         bsz = len(batch_idxs)
+         inp_ids = torch.full((bsz, width), pad_id, dtype=torch.long, device=b.device)
+         attn = torch.zeros((bsz, width), dtype=torch.long, device=b.device)
+         pmask = torch.zeros((bsz, width), dtype=torch.bool, device=b.device)
+         for r_i, (seq, pl, cs) in enumerate(zip(seqs, plens, cstarts)):
+-            pad_left = width - len(seq)
+-            inp_ids[r_i, pad_left:] = torch.tensor(seq, dtype=torch.long, device=b.device)
+-            attn[r_i, pad_left:] = 1
++            pad_left = width - plens[r_i] - core.TRIAL_WINDOW
++            inp_ids[r_i, pad_left : pad_left + len(seq)] = torch.tensor(seq, dtype=torch.long, device=b.device)
++            attn[r_i, pad_left : pad_left + len(seq)] = 1
+             pmask[r_i, pad_left + cs : pad_left + pl] = True
+         hk_e = core.ClosedLoopAddHook(w_e, amounts=e_amount, mask=pmask, write="add")
+         with pd.clamp(b, int(a.e_layer), hk_e), capture_hooks(b, [r_ly], ("resid",), position="all") as st:
+@@ -234,6 +228,6 @@
+         if not np.isfinite(hb_e).all():
+             raise RuntimeError("Non-finite hidden state in E-trajectory extraction")
+         for r_i, (idx, seq, pl, gl) in enumerate(zip(batch_idxs, seqs, plens, glens)):
+-            pad_left = width - len(seq)
++            pad_left = width - pl - core.TRIAL_WINDOW
+             gen_seq = np.asarray(hb_e[r_i, pad_left + pl : pad_left + pl + gl, :], dtype=np.float64)
+             e14[idx] = core.window_mean_sequence(gen_seq, gl, Q_resp[idx], 0, core.TRIAL_WINDOW)
