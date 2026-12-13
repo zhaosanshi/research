@@ -90,6 +90,23 @@ class PureVectorAndFiveLineRuleTests(unittest.TestCase):
         np.testing.assert_allclose(out[0], np.zeros(3), atol=0.0)
         self.assertAlmostEqual(float(np.linalg.norm(out[1])), 1.0, places=12)
 
+    def test_causal_response_layer_closed_form_and_validation(self):
+        expected = {
+            (15, 32): 23,  # qwen3.5-9b
+            (16, 32): 23,  # llama3.1-8b
+            (24, 48): 35,  # gemma3-12b
+            (27, 64): 45,  # qwen3.8-27b
+            (31, 62): 46,  # gemma3-27b
+            (0, 2): 1,     # 2-layer causal KV toy model
+            (0, 1): 0,     # 1-layer degenerate boundary
+            (31, 32): 31,  # final-layer degenerate boundary
+        }
+        for (le, nl), want in expected.items():
+            self.assertEqual(Core.causal_response_layer(le, nl), want)
+        for bad_le, bad_nl in ((32, 32), (-1, 32), (0, 0), (5, 3)):
+            with self.assertRaises(ValueError):
+                Core.causal_response_layer(bad_le, bad_nl)
+
 
 class OrthogonalBasisAndReadoutTests(unittest.TestCase):
     def test_orthogonal_sum_diff_exact_and_lbfgs_equivalence_and_swap_symmetry(self):
@@ -167,6 +184,41 @@ class OrthogonalBasisAndReadoutTests(unittest.TestCase):
         self.assertEqual(oe.shape, (n,))
         self.assertTrue(np.isfinite(ox).all() and np.isfinite(oe).all())
 
+    def test_shared_origin_exact_zero_delta_on_identical_windows_and_swap_invariance(self):
+        rng = np.random.default_rng(20261213)
+        n, d = 120, 6
+        labels = np.repeat([0, 1, 2, 3], n // 4)
+        blocks = {
+            "Q": rng.normal(loc=0.3, size=(n, d)),
+            "x14": rng.normal(loc=-0.8, size=(n, d)),
+            "x58": rng.normal(loc=0.4, size=(n, d)),
+            "e14": rng.normal(loc=1.2, size=(n, d)),
+            "emb_x14": rng.normal(loc=-0.2, size=(n, d)),
+            "emb_e14": rng.normal(loc=0.9, size=(n, d)),
+        }
+        for arm3 in ("arm3_x8", "arm5_cl_das", "ctrl_text_xe"):
+            _, b1, b2 = Core.ARM_SPECS[arm3]
+            means = Core.compute_arm_block_means(arm3, blocks)
+            want_shared = 0.5 * (blocks[b1].mean(axis=0) + blocks[b2].mean(axis=0))
+            np.testing.assert_allclose(means[b1], want_shared, atol=1e-14)
+            np.testing.assert_allclose(means[b2], want_shared, atol=1e-14)
+
+        ro5, st5 = Ctrl.fit_arm_state(Core, "arm5_cl_das", blocks, labels, orthogonal_basis=False)
+        # When `e14 == x14`, shared-origin normalization guarantees `z_e == z_x` and `delta == 0` identically!
+        same_vec = rng.normal(size=(5, d))
+        z_x = Core.center_and_unit(same_vec, st5["block_means"]["x14"])
+        z_e = Core.center_and_unit(same_vec, st5["block_means"]["e14"])
+        _, delta = Core.orthogonal_sum_diff(z_x, z_e)
+        np.testing.assert_allclose(delta, np.zeros_like(delta), atol=0.0, rtol=0.0)
+
+        # Direct swap-averaged margin is invariant under swapping `(x14, e14)` without manual patching
+        swapped = dict(blocks, x14=blocks["e14"], e14=blocks["x14"])
+        np.testing.assert_allclose(
+            ro5.swap_averaged_margin(blocks),
+            ro5.swap_averaged_margin(swapped),
+            atol=1e-13,
+        )
+
 
 class LiveKVCacheContinuationToyTests(unittest.TestCase):
     def _build_toy_env(self):
@@ -178,10 +230,29 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
                 super().__init__()
                 self.lin = torch.nn.Linear(d, d, bias=False)
                 with torch.no_grad():
-                    self.lin.weight.copy_(torch.eye(d))
+                    self.lin.weight.copy_(0.5 * torch.eye(d))
+                self.next_pkv = None
 
-            def forward(self, h):
-                return self.lin(h)
+            def forward(self, h, layer_pkv=None, use_cache=False, attention_mask=None):
+                prev_sum = torch.zeros((h.shape[0], 1, h.shape[2]), dtype=h.dtype, device=h.device)
+                prev_len = torch.zeros((h.shape[0], 1, 1), dtype=h.dtype, device=h.device)
+                if layer_pkv is not None:
+                    prev_sum, prev_len = layer_pkv
+                if attention_mask is None:
+                    valid = torch.ones((h.shape[0], h.shape[1], 1), dtype=h.dtype, device=h.device)
+                else:
+                    valid = attention_mask[:, -h.shape[1] :].to(dtype=h.dtype).unsqueeze(-1)
+                csum = prev_sum + torch.cumsum(h * valid, dim=1)
+                counts = (prev_len + torch.cumsum(valid, dim=1)).clamp_min(1.0)
+                out = h + self.lin(csum / counts)
+                if use_cache:
+                    self.next_pkv = (
+                        csum[:, -1:, :].detach(),
+                        (prev_len + valid.sum(dim=1, keepdim=True)).detach(),
+                    )
+                else:
+                    self.next_pkv = None
+                return out
 
         class ToyCausalLM(torch.nn.Module):
             def __init__(self):
@@ -195,25 +266,18 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
                 return self.embed
 
             def forward(self, input_ids, attention_mask=None, position_ids=None, past_key_values=None, use_cache=False):
-                prev_sum = torch.zeros((input_ids.shape[0], 1, d), dtype=torch.float32)
-                prev_len = 0
-                if past_key_values is not None:
-                    prev_sum, prev_len = past_key_values
-                x = self.embed(input_ids)
-                # Causal cumulative average so KV cache continuation equals full-sequence forward!
-                csum = prev_sum + torch.cumsum(x, dim=1)
-                counts = torch.arange(
-                    prev_len + 1, prev_len + input_ids.shape[1] + 1, dtype=torch.float32
-                ).view(1, -1, 1)
-                h = csum / counts
-                for ly in self.layers:
-                    h = ly(h)
-                new_pkv = (csum[:, -1:, :].detach(), prev_len + input_ids.shape[1]) if use_cache else None
+                h = self.embed(input_ids)
+                new_pkvs = []
+                for idx_ly, ly in enumerate(self.layers):
+                    l_pkv = past_key_values[idx_ly] if past_key_values is not None else None
+                    h = ly(h, layer_pkv=l_pkv, use_cache=use_cache, attention_mask=attention_mask)
+                    if use_cache:
+                        new_pkvs.append(ly.next_pkv)
                 logits = self.head(h)
                 # Force non-stop tokens 1..14
                 logits[:, :, 0] = -1e9
                 logits[:, :, 15] = -1e9
-                return types.SimpleNamespace(logits=logits, past_key_values=new_pkv)
+                return types.SimpleNamespace(logits=logits, past_key_values=tuple(new_pkvs) if use_cache else None)
 
         class ToyTokenizer:
             pad_token_id = 0
@@ -418,6 +482,163 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
                 self.assertEqual(r_ec["chosen_arm"], "pair")
                 self.assertEqual(r_ec["reask_ec"], 1)
                 self.assertEqual(r_ec["token_ids"], ref_ec)
+
+    def test_upstream_elayer_kv_blindness_vs_downstream_resp_layer_and_teacher_forced_parity(self):
+        bundle, pd_mod, cap_fn, d = self._build_toy_env()
+        w_e = torch.ones(d, dtype=torch.float32)
+        w_c = -torch.ones(d, dtype=torch.float32)
+        e_amt = 2.0
+
+        # 1. Physical proof on identical generated tokens:
+        #    Clamping `+E` at `e_layer = 0` on prompt content tokens `[1..3]` produces ZERO difference
+        #    on generated token `[4]` at upstream `layer 0`, but a strictly non-zero causal shift at
+        #    downstream `resp_layer = 1`!
+        seq_same = torch.tensor([[2, 3, 4, 5, 7, 8]], dtype=torch.long)
+        attn_same = torch.ones_like(seq_same)
+        pmask = torch.tensor([[False, True, True, True, False, False]], dtype=torch.bool)
+        with cap_fn(bundle, [0, 1], ("resid",), position="all") as st_x:
+            _ = bundle.model(input_ids=seq_same, attention_mask=attn_same)
+        hk_e = Core.ClosedLoopAddHook(w_e, amounts=e_amt, mask=pmask, write="add")
+        with pd_mod.clamp(bundle, 0, hk_e), cap_fn(bundle, [0, 1], ("resid",), position="all") as st_e:
+            _ = bundle.model(input_ids=seq_same, attention_mask=attn_same)
+        diff_upstream_l0 = float((st_e[("resid", 0)][0, 4:] - st_x[("resid", 0)][0, 4:]).abs().max().item())
+        diff_downstream_l1 = float((st_e[("resid", 1)][0, 4:] - st_x[("resid", 1)][0, 4:]).abs().max().item())
+        self.assertEqual(diff_upstream_l0, 0.0)
+        self.assertGreater(diff_downstream_l1, 0.2)
+
+        # 2. Exact left-padded teacher-forced (`extract_window_blocks_for_frozen_tokens`) vs live KV-cache
+        #    (`run_live_trial_and_deliver`) parity across unequal prompt lengths, identical trial tokens,
+        #    diverging trial tokens, and empty (`len == 0`) fallback!
+        rng = np.random.default_rng(909)
+        ro5 = Core.TrialClosedLoopReadout(
+            "arm5_cl_das",
+            {
+                "hidden_size": d,
+                "orthogonal_basis": False,
+                "block_means": {
+                    "Q": rng.normal(scale=0.1, size=d),
+                    "x14": np.zeros(d, dtype=np.float64),
+                    "e14": np.zeros(d, dtype=np.float64),
+                },
+                "coef": rng.normal(scale=0.4, size=(4, 3 * d)),
+                "intercept": np.array([-0.1, 0.05, 0.1, -0.05], dtype=np.float64),
+            },
+        )
+        prompts_meta = [
+            {"prefix_ids": [2, 3, 4], "content_start": 1},
+            {"prefix_ids": [2, 5, 6, 7, 8], "content_start": 2},
+        ]
+        questions = [{"question": "q0"}, {"question": "q1"}]
+
+        # Run live KV-cache trial delivery on each prompt to obtain its exact greedy `toks_x` & `toks_e`
+        live_margins = []
+        tok_x_list = []
+        tok_e_list = []
+        for pm in prompts_meta:
+            res_live = Core.run_live_trial_and_deliver(
+                readout=ro5,
+                bundle=bundle,
+                pd=pd_mod,
+                capture_hooks=cap_fn,
+                e_layer=0,
+                c_layer=1,
+                q_layer=0,
+                resp_layer=1,
+                w_e=w_e,
+                e_amount=e_amt,
+                w_c=w_c,
+                c_amount=-1.0,
+                prefix_ids=pm["prefix_ids"],
+                content_start=pm["content_start"],
+                abstains_fn=lambda _: False,
+                max_new_tokens=10,
+            )
+            live_margins.append(res_live["margin"])
+            # Also collect exact greedy x and E sequences via forced readouts
+            ro_x = Core.TrialClosedLoopReadout(
+                "arm1_q",
+                {
+                    "hidden_size": d,
+                    "block_means": {"Q": np.zeros(d)},
+                    "coef": np.zeros((4, d)),
+                    "intercept": np.array([3.0, 3.0, -3.0, -3.0]),
+                },
+            )
+            ro_e = Core.TrialClosedLoopReadout(
+                "arm1_q",
+                {
+                    "hidden_size": d,
+                    "block_means": {"Q": np.zeros(d)},
+                    "coef": np.zeros((4, d)),
+                    "intercept": np.array([-3.0, -3.0, 3.0, 3.0]),
+                },
+            )
+            tx = Core.run_live_trial_and_deliver(
+                readout=ro_x,
+                bundle=bundle,
+                pd=pd_mod,
+                capture_hooks=cap_fn,
+                e_layer=0,
+                c_layer=1,
+                w_e=w_e,
+                e_amount=e_amt,
+                w_c=w_c,
+                c_amount=-1.0,
+                prefix_ids=pm["prefix_ids"],
+                content_start=pm["content_start"],
+                abstains_fn=lambda _: False,
+                max_new_tokens=10,
+            )["token_ids"]
+            te = Core.run_live_trial_and_deliver(
+                readout=ro_e,
+                bundle=bundle,
+                pd=pd_mod,
+                capture_hooks=cap_fn,
+                e_layer=0,
+                c_layer=1,
+                w_e=w_e,
+                e_amount=e_amt,
+                w_c=w_c,
+                c_amount=-1.0,
+                prefix_ids=pm["prefix_ids"],
+                content_start=pm["content_start"],
+                abstains_fn=lambda _: False,
+                max_new_tokens=10,
+            )["token_ids"]
+            tok_x_list.append(tx)
+            tok_e_list.append(te)
+
+        fake_a = types.SimpleNamespace(
+            model="qwen3.5-9b", e_layer=0, q_layer=0, resp_layer=1, num_layers=2, sE=1.0
+        )
+        fake_fd = types.SimpleNamespace(
+            forward_logits=lambda b, inp, grad=False, logits_to_keep=1: b.model(
+                input_ids=inp["input_ids"], attention_mask=inp["attention_mask"]
+            ).logits
+        )
+        fake_env = {
+            "torch": torch,
+            "fd": fake_fd,
+            "pd": pd_mod,
+            "bundle": bundle,
+            "write": Core,
+            "e": {"w": w_e, "gap": e_amt},
+        }
+        with patch.object(Eval.Prior, "prompts", return_value=prompts_meta), patch(
+            "core.model_io.capture_hooks", cap_fn
+        ):
+            tf_blocks = Eval.extract_window_blocks_for_frozen_tokens(
+                fake_a, fake_env, questions, tok_x_list, tok_e_list, batch_size=2
+            )
+            tf_margins = ro5.score_margin(tf_blocks)
+            np.testing.assert_allclose(tf_margins, np.asarray(live_margins), atol=1e-6)
+
+            # Empty-trajectory fallback (`len == 0`) must equal unsteered `Q_resp` (@ layer 1), NOT `Q` (@ layer 0)!
+            tf_empty = Eval.extract_window_blocks_for_frozen_tokens(
+                fake_a, fake_env, questions[:1], [[]], [[]], batch_size=1
+            )
+            np.testing.assert_allclose(tf_empty["x14"], tf_empty["e14"], atol=0.0)
+            self.assertGreater(float(np.max(np.abs(tf_empty["x14"] - tf_empty["Q"]))), 1e-3)
 
 
 class StatisticalAndContractAntiRegressionTests(unittest.TestCase):
@@ -823,6 +1044,9 @@ class SealedDirectoryAndLockGuardTests(unittest.TestCase):
             self.assertEqual(good.model, "qwen3.5-9b")
             self.assertEqual(good.batch_size, 8)
             self.assertEqual(good.max_new_tokens, 48)
+            self.assertEqual(good.num_layers, 32)
+            self.assertEqual(good.q_layer, 15)
+            self.assertEqual(good.resp_layer, 23)
 
     def test_compute_code_lock_covers_all_45_repo_dependencies(self):
         lock = Runtime.compute_code_lock(PROJECT_ROOT)

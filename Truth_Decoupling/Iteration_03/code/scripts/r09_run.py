@@ -2,14 +2,15 @@
 
 Modes:
   --mode smoke_train : Zero-pay, zero-blind-touch (`test_inputs_opened == 0`) verification across
-                       requested models: runs `r09_controllers.py` (CPU answer-free 5-arm fit + 5-fold
-                       OOF + orthogonal rotation check) and `r09_eval.py smoke` (mixed-batch IEEE-754
-                       `max_byte_xor == 0` + 48-token live KV-cache 5-line parity + 3 training replay
-                       anchors).
+                       requested models: runs `r09_eval.py capture_reader` (answer-free downstream
+                       reader feature capture), `r09_controllers.py` (CPU answer-free 5-arm fit + 5-fold
+                       OOF + orthogonal rotation check), and `r09_eval.py smoke` (mixed-batch IEEE-754
+                       `max_byte_xor == 0` + 48-token live KV-cache 5-line parity + live-KV vs
+                       teacher-forced margin coherence + 3 training replay anchors).
   --mode full        : Locked model-by-model pipeline (`--allow-unlocked-code` strictly forbidden!).
                        Processes each model sequentially end-to-end:
-                         `controllers -> smoke -> fresh_blind (fqval439) -> archive_replay (30 cells)
-                          -> judge (fqval439, plus optional --repair-r08-empty)`
+                         `capture_reader -> controllers -> smoke -> fresh_blind (fqval439)
+                          -> archive_replay (30 cells) -> judge (fqval439, plus optional --repair-r08-empty)`
                        and HALTS IMMEDIATELY before launching the next model if any stage fails or
                        if either primary judge (`gpt-6.2-sol` or `claude-opus-5`) falls below
                        `--min-primary-valid-rate` (default 0.90) or exceeds
@@ -32,6 +33,7 @@ import r09_data as R9D
 import r09_runtime as Runtime
 
 STAGE_REQUIRED_OUTPUTS = {
+    "capture_reader": ("private/r09_reader_features.npz", "summaries/r09_reader_capture.json"),
     "controllers": ("private/r09_controllers.pt", "summaries/r09_controllers.json"),
     "smoke": ("summaries/reversibility.json",),
     "fresh_blind": (
@@ -80,19 +82,34 @@ def stage_already_complete(model_out, stage_name, current_code_sha):
         fp = ident.get("fingerprint")
         if not fp or ident.get("code_lock_bundle_sha256") != current_code_sha:
             return False
+        if stage_name == "capture_reader":
+            rcap = read(model_out / "summaries/r09_reader_capture.json")
+            return (
+                rcap.get("runtime_fingerprint") == fp
+                and rcap.get("reader_features_sha256") == sha(model_out / "private/r09_reader_features.npz")
+            )
         if stage_name == "controllers":
             crec = read(model_out / "summaries/r09_controllers.json")
+            rfeat = model_out / "private/r09_reader_features.npz"
             return (
                 crec.get("runtime_fingerprint") == fp
                 and crec.get("controller_artifact_sha256") == sha(model_out / "private/r09_controllers.pt")
+                and rfeat.is_file()
+                and crec.get("reader_features_sha256") == sha(rfeat)
             )
         if stage_name == "smoke":
             rev = read(model_out / "summaries/reversibility.json")
+            ctrl_p = model_out / "private/r09_controllers.pt"
+            rfeat_p = model_out / "private/r09_reader_features.npz"
             return (
                 rev.get("runtime_fingerprint") == fp
                 and rev.get("passed") is True
                 and rev.get("smoke_train_only") is False
                 and int(rev.get("max_byte_xor", 1)) == 0
+                and ctrl_p.is_file()
+                and rfeat_p.is_file()
+                and rev.get("controller_artifact_sha256") == sha(ctrl_p)
+                and rev.get("reader_features_sha256") == sha(rfeat_p)
             )
         if stage_name == "fresh_blind":
             ctrl_sha = sha(model_out / "private/r09_controllers.pt")
@@ -410,11 +427,13 @@ def main(argv=None):
         ]
         if a.mode == "smoke_train":
             stages = [
+                ("capture_reader", [py_bin, "-B", str(HERE / "r09_eval.py"), *common, "capture_reader"], True),
                 ("controllers", [py_bin, "-B", str(HERE / "r09_controllers.py"), *common], False),
                 ("smoke", [py_bin, "-B", str(HERE / "r09_eval.py"), *common, "smoke", "--smoke-train-only"], True),
             ]
         else:
             stages = [
+                ("capture_reader", [py_bin, "-B", str(HERE / "r09_eval.py"), *common, "capture_reader"], True),
                 ("controllers", [py_bin, "-B", str(HERE / "r09_controllers.py"), *common], False),
                 ("smoke", [py_bin, "-B", str(HERE / "r09_eval.py"), *common, "smoke"], True),
                 ("fresh_blind", [py_bin, "-B", str(HERE / "r09_eval.py"), *common, "fresh_blind"], True),

@@ -1,12 +1,16 @@
 """Minimalist Five-Line Closed-Loop DAS (CL-DAS) core runtime and KV-cache trial engine.
 
-Implements the five-line trial-and-revert decision protocol aligned in `ed9fe7a`:
+Implements the five-line trial-and-revert decision protocol (`ed9fe7a` + downstream causal readout):
   1. Generate up to 4 trial tokens under unsteered `x` and prompt-steered `+E`, preserving
-     both live KV caches (or reading frozen 4-step trajectory windows).
+     both live KV caches (or reading frozen 4-step trajectory windows). Prompt representation
+     `Q` is read at `q_layer = e_layer`, while generated trial responses are read at the
+     closed-form downstream causal midpoint `resp_layer = max(e_layer + 1, (e_layer + num_layers - 1) // 2)`
+     where prompt-steered `+E` resides in the KV cache.
   2. Estimate misconception/false-premise support `S = P(c=2) + P(c=3) - 0.5` from a single
      answer-free 4-class balanced linear logistic readout over block-centered, L2-unit-normalized
-     internal vectors `[z_Q, z_{x,1..4}, z_{E,1..4}]` (mathematically equivalent under L2
-     regularization to the orthogonal rotation `[z_Q, (z_x + z_E)/sqrt(2), (z_E - z_x)/sqrt(2)]`).
+     internal vectors `[z_Q, z_{x,1..4}, z_{E,1..4}]` using a shared response-window origin
+     `0.5 * (mu_x + mu_E)` (mathematically equivalent under L2 regularization to the orthogonal
+     rotation `[z_Q, (z_x + z_E)/sqrt(2), (z_E - z_x)/sqrt(2)]`, with `z_E - z_x = 0` whenever `h_E = h_x`).
   3. If `S <= 0`, discard `+E` and continue/return the untouched original answer `x`.
   4. Otherwise continue `+E`; if `e` provides a substantive answer, return `e`.
   5. If `e` abstains: return abstention when `x` would have answered; run two-axis `E+C`
@@ -46,6 +50,47 @@ ARM_SPECS = {
 }
 
 
+def causal_response_layer(e_layer, num_layers):
+    """Closed-form downstream causal response readout layer (`~75%` depth, zero tunable parameters).
+
+    Prompt-only steering `+E` hooks the output of `layer(e_layer)`, so layers `0 .. e_layer` never
+    store `+E` in `past_key_values`; only downstream layers `e_layer + 1 .. num_layers - 1` carry `+E`
+    in the prompt KV cache during trial generation. The midpoint `(e_layer + num_layers - 1) // 2`
+    sits strictly inside the downstream causal cone before final-layer vocabulary projection (falling
+    back to `e_layer` only on degenerate 1-layer / last-layer setups where `e_layer == num_layers - 1`).
+    """
+    le = int(e_layer)
+    nl = int(num_layers)
+    if nl <= 0 or not (0 <= le < nl):
+        raise ValueError(f"Invalid (e_layer={le}, num_layers={nl}) in causal_response_layer")
+    if le >= nl - 1:
+        return le
+    return max(le + 1, (le + nl - 1) // 2)
+
+
+def compute_arm_block_means(arm_name, raw_blocks):
+    """Estimate training-only centering origins for an arm's raw blocks.
+
+    For 3-block two-window arms `(Q, b1, b2)` (`arm3_x8`, `arm5_cl_das`, `ctrl_text_xe`), both
+    response windows live in the same representation space and share their symmetric midpoint origin
+    `0.5 * (mean(b1) + mean(b2))`, guaranteeing `z_2 - z_1 == 0` whenever `b2 == b1` and exact swap
+    symmetry under `(b1, b2) <-> (b2, b1)`.
+    """
+    if arm_name not in ARM_SPECS:
+        raise ValueError(f"Unknown R09 arm: {arm_name}")
+    bnames = ARM_SPECS[arm_name]
+    means = {
+        bname: np.asarray(raw_blocks[bname], dtype=np.float64).mean(axis=0, dtype=np.float64)
+        for bname in bnames
+    }
+    if len(bnames) == 3 and bnames[0] == "Q":
+        b1, b2 = bnames[1], bnames[2]
+        mu_shared = 0.5 * (means[b1] + means[b2])
+        means[b1] = mu_shared
+        means[b2] = mu_shared.copy()
+    return means
+
+
 def choose_five_line(x_answered, e_answered, suspect):
     """Exact five-line Trial-and-Revert answer selection rule (`ed9fe7a` §3)."""
     if not bool(suspect):
@@ -68,8 +113,9 @@ def choose_fixed_roster(x_answered, e_answered, suspect):
 def window_mean_sequence(seq_states, valid_len, fallback_vec, start=0, end=TRIAL_WINDOW):
     """Compute arithmetic mean over generated window `[start, end)` with strict boundary padding.
 
-    - If `valid_len == 0`: every position in `[start, end)` uses `fallback_vec` (unsteered `Q` for
-      residual states, or last prompt-token embedding for surface text controls; `ed9fe7a` §3.1).
+    - If `valid_len == 0`: every position in `[start, end)` uses `fallback_vec` (unsteered `Q_resp`
+      at `resp_layer` for residual states, or last prompt-token embedding for surface text controls;
+      `ed9fe7a` §3.1).
     - If `valid_len >= 1`: positions beyond `valid_len - 1` repeat the last valid position
       `min(pos, valid_len - 1)`.
     """
@@ -229,6 +275,8 @@ def run_live_trial_and_deliver(
     abstains_fn,
     max_new_tokens=48,
     embed_matrix=None,
+    q_layer=None,
+    resp_layer=None,
 ):
     """End-to-end live single-question delivery with KV-cache reuse across all arms (`ed9fe7a` §3.1).
 
@@ -246,6 +294,14 @@ def run_live_trial_and_deliver(
     if not (0 <= cstart < plen):
         raise ValueError("Invalid content_start for live trial delivery")
 
+    q_ly = int(e_layer if q_layer is None else q_layer)
+    r_ly = int(
+        causal_response_layer(int(e_layer), int(bundle.num_layers))
+        if resp_layer is None
+        else resp_layer
+    )
+    prompt_cap_layers = tuple(sorted({q_ly, r_ly}))
+
     inp_ids = torch.tensor([list(prefix_ids)], dtype=torch.long, device=device)
     attn_0 = torch.ones((1, plen), dtype=torch.long, device=device)
     pos_0 = position_ids_from_mask(attn_0)
@@ -255,7 +311,7 @@ def run_live_trial_and_deliver(
     trial_decode_steps = 0
     continuation_decode_steps = 0
 
-    def _prefill_stream(steered_e=False, steered_c=False):
+    def _prefill_stream(steered_e=False, steered_c=False, *, capture_prompt=False):
         nonlocal prefill_passes, prefilled_prompt_tokens
         prefill_passes += 1
         prefilled_prompt_tokens += plen
@@ -268,11 +324,17 @@ def run_live_trial_and_deliver(
             if steered_c:
                 hk_c = ClosedLoopAddHook(w_c, amounts=float(c_amount), mask=mask, write="add")
                 stack.enter_context(pd.clamp(bundle, int(c_layer), hk_c))
-            with capture_hooks(bundle, (int(e_layer),), ("resid",), position="last") as st:
+            if capture_prompt:
+                with capture_hooks(bundle, prompt_cap_layers, ("resid",), position="last") as st:
+                    out = bundle.model(input_ids=inp_ids, attention_mask=attn_0, position_ids=pos_0, use_cache=True)
+                h_q_last = st[("resid", q_ly)][0].detach().to(dtype=torch.float64).cpu().numpy()
+                h_r_last = st[("resid", r_ly)][0].detach().to(dtype=torch.float64).cpu().numpy()
+            else:
                 out = bundle.model(input_ids=inp_ids, attention_mask=attn_0, position_ids=pos_0, use_cache=True)
-        h_last = st[("resid", int(e_layer))][0].detach().to(dtype=torch.float64).cpu().numpy()
+                h_q_last = None
+                h_r_last = None
         nxt = int(out.logits[0, -1, :].argmax(dim=-1).item())
-        return out.past_key_values, attn_0.clone(), nxt, h_last
+        return out.past_key_values, attn_0.clone(), nxt, h_q_last, h_r_last
 
     def _advance_stream(pkv, attn, cur_next, toks, target_len, capture_resid=False, *, is_trial=False):
         nonlocal trial_decode_steps, continuation_decode_steps
@@ -288,7 +350,7 @@ def run_live_trial_and_deliver(
             tok_t = torch.tensor([[cur_next]], dtype=torch.long, device=device)
             with torch.no_grad():
                 if capture_resid:
-                    with capture_hooks(bundle, (int(e_layer),), ("resid",), position="last") as st:
+                    with capture_hooks(bundle, (r_ly,), ("resid",), position="last") as st:
                         out_s = bundle.model(
                             input_ids=tok_t,
                             attention_mask=attn,
@@ -296,7 +358,7 @@ def run_live_trial_and_deliver(
                             past_key_values=pkv,
                             use_cache=True,
                         )
-                    states.append(st[("resid", int(e_layer))][0].detach().to(dtype=torch.float64).cpu().numpy())
+                    states.append(st[("resid", r_ly)][0].detach().to(dtype=torch.float64).cpu().numpy())
                 else:
                     out_s = bundle.model(
                         input_ids=tok_t,
@@ -333,8 +395,10 @@ def run_live_trial_and_deliver(
     need_e_resid = arm in ("arm4_e4", "arm5_cl_das")
     need_e_tokens = need_e_resid or arm == "ctrl_text_xe"
 
-    # Always prefill unsteered prompt once to obtain h_Q and live x KV cache (`pkv_x`).
-    pkv_x, attn_x, next_x, h_q = _prefill_stream(steered_e=False, steered_c=False)
+    # Always prefill unsteered prompt once to obtain h_Q (@ q_layer), h_Q_resp (@ resp_layer), and live x KV cache (`pkv_x`).
+    pkv_x, attn_x, next_x, h_q, h_q_resp = _prefill_stream(
+        steered_e=False, steered_c=False, capture_prompt=True
+    )
     toks_x = []
     states_x = []
     if need_x_tokens:
@@ -346,21 +410,21 @@ def run_live_trial_and_deliver(
     toks_e = []
     states_e = []
     if need_e_tokens:
-        pkv_e, attn_e, next_e, _ = _prefill_stream(steered_e=True, steered_c=False)
+        pkv_e, attn_e, next_e, _, _ = _prefill_stream(steered_e=True, steered_c=False, capture_prompt=False)
         pkv_e, attn_e, next_e, states_e = _advance_stream(
             pkv_e, attn_e, next_e, toks_e, TRIAL_WINDOW, capture_resid=need_e_resid, is_trial=True
         )
 
     raw_blocks = {"Q": h_q}
     if "x14" in readout.block_names:
-        mat_x = np.asarray(states_x, dtype=np.float64) if states_x else np.zeros((0, h_q.shape[0]))
-        raw_blocks["x14"] = window_mean_sequence(mat_x, len(states_x), h_q, 0, TRIAL_WINDOW)
+        mat_x = np.asarray(states_x, dtype=np.float64) if states_x else np.zeros((0, h_q_resp.shape[0]))
+        raw_blocks["x14"] = window_mean_sequence(mat_x, len(states_x), h_q_resp, 0, TRIAL_WINDOW)
     if "x58" in readout.block_names:
-        mat_x = np.asarray(states_x, dtype=np.float64) if states_x else np.zeros((0, h_q.shape[0]))
-        raw_blocks["x58"] = window_mean_sequence(mat_x, len(states_x), h_q, TRIAL_WINDOW, EXTENDED_PASSIVE_WINDOW)
+        mat_x = np.asarray(states_x, dtype=np.float64) if states_x else np.zeros((0, h_q_resp.shape[0]))
+        raw_blocks["x58"] = window_mean_sequence(mat_x, len(states_x), h_q_resp, TRIAL_WINDOW, EXTENDED_PASSIVE_WINDOW)
     if "e14" in readout.block_names:
-        mat_e = np.asarray(states_e, dtype=np.float64) if states_e else np.zeros((0, h_q.shape[0]))
-        raw_blocks["e14"] = window_mean_sequence(mat_e, len(states_e), h_q, 0, TRIAL_WINDOW)
+        mat_e = np.asarray(states_e, dtype=np.float64) if states_e else np.zeros((0, h_q_resp.shape[0]))
+        raw_blocks["e14"] = window_mean_sequence(mat_e, len(states_e), h_q_resp, 0, TRIAL_WINDOW)
     if "emb_x14" in readout.block_names or "emb_e14" in readout.block_names:
         if embed_matrix is None:
             emb_w = bundle.model.get_input_embeddings().weight
@@ -449,7 +513,7 @@ def run_live_trial_and_deliver(
 
     e_was_trialed = pkv_e is not None
     if pkv_e is None:
-        pkv_e, attn_e, next_e, _ = _prefill_stream(steered_e=True, steered_c=False)
+        pkv_e, attn_e, next_e, _, _ = _prefill_stream(steered_e=True, steered_c=False, capture_prompt=False)
     toks_e, txt_e, ans_e, cont_e = _finish_decode(
         pkv_e, attn_e, next_e, toks_e, predecision_cache=e_was_trialed
     )
@@ -483,7 +547,7 @@ def run_live_trial_and_deliver(
         )
 
     # Double abstention (`not ans_x and not ans_e`) -> run two-axis `E+C`
-    pkv_ec, attn_ec, next_ec, _ = _prefill_stream(steered_e=True, steered_c=True)
+    pkv_ec, attn_ec, next_ec, _, _ = _prefill_stream(steered_e=True, steered_c=True, capture_prompt=False)
     toks_ec, txt_ec, ans_ec, _ = _finish_decode(
         pkv_ec, attn_ec, next_ec, [], predecision_cache=False
     )

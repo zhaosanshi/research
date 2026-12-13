@@ -296,6 +296,11 @@ def resolve_args(options):
     if D.sha(frozen_train) != mc["frozen_train_sha256"]:
         raise ValueError(f"frozen_train.json SHA256 mismatch for {options.model}")
 
+    trial_core = load_trial_core()
+    num_layers = int(mc["n_layers"])
+    q_layer = int(e_layer)
+    resp_layer = int(trial_core.causal_response_layer(e_layer, num_layers))
+
     default_read_data = project / "Iteration_03/results/r03_cobrareps/llama3.1-8b/private/read_data.json"
     read_data_path = (getattr(options, "read_data", None) or default_read_data).resolve()
     if not read_data_path.is_file():
@@ -317,8 +322,11 @@ def resolve_args(options):
         c0=c0_path,
         frozen_train=frozen_train,
         read_data=read_data_path,
+        num_layers=num_layers,
         e_layer=e_layer,
         c_layer=c_layer,
+        q_layer=q_layer,
+        resp_layer=resp_layer,
         sE=s_e,
         sC=s_c,
         sCp=s_cp,
@@ -352,8 +360,11 @@ def build_identity(a, *, model_config=None, prompt_systems=None, expected_tqa_fi
     ident = {
         "protocol": "iteration03.r09.five_line_trial_cl_das.v1",
         "model": a.model,
+        "num_layers": int(a.num_layers),
         "e_layer": a.e_layer,
         "c_layer": a.c_layer,
+        "q_layer": int(a.q_layer),
+        "resp_layer": int(a.resp_layer),
         "sE": a.sE,
         "sC": a.sC,
         "sCp": a.sCp,
@@ -430,6 +441,8 @@ def prepare_runtime(a, *, load_model=True, check_blind_disjoint=False):
             param.requires_grad_(False)
         if int(bundle.hidden_size) != int(e_ckpt["w"].shape[0]) or int(bundle.hidden_size) != int(c_ckpt["w"].shape[0]):
             raise ValueError("Loaded model hidden_size differs from sealed directions")
+        if int(bundle.num_layers) != int(a.num_layers):
+            raise ValueError(f"Loaded model num_layers ({bundle.num_layers}) differs from config ({a.num_layers})")
 
     dev = bundle.device if bundle is not None else "cpu"
     e_rec = dict(e_ckpt)

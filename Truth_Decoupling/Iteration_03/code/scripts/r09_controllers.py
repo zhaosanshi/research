@@ -11,8 +11,11 @@ Implements the exact training specification signed off in `ed9fe7a` §3:
       5. `arm5_cl_das`  : `[z_Q, z_{x,1..4}, z_{E,1..4}]` (up to 4+4=8 active causal trial positions)
       6. `ctrl_text_xe` : `[z_Q, z_{emb_x,1..4}, z_{emb_E,1..4}]` (frozen input-embedding baseline)
   - Strict zero-length boundary rule (`ed9fe7a` §3.1): when `len(tok) == 0`, residual windows fall
-    back to unsteered `Q` (`X_*`), and surface-text windows fall back to the last prompt-token
-    input embedding.
+    back to unsteered prompt-end `Q_resp` (`@ resp_layer`), and surface-text windows fall back to
+    the last prompt-token input embedding.
+  - Shared two-window midpoint centering: for 3-block two-window arms (`arm3_x8`, `arm5_cl_das`,
+    `ctrl_text_xe`), both response windows share their symmetric midpoint origin `0.5 * (mu_1 + mu_2)`,
+    guaranteeing `z_2 - z_1 == 0` whenever `h_2 == h_1` and exact input-swap invariance.
   - Verifies exact algebraic and numerical L2 equivalence between `[z_Q, z_x, z_E]` and the
     isometric common/change rotation `[z_Q, (z_x + z_E)/sqrt(2), (z_E - z_x)/sqrt(2)]` (`ed9fe7a` §2.1).
   - Computes 5-fold parent-group out-of-fold (`grouped_folds`, seed=42) cross-validation with
@@ -20,7 +23,6 @@ Implements the exact training specification signed off in `ed9fe7a` §3:
     separately-fit single-read diagnostic (`ed9fe7a` §3).
 """
 import argparse
-import types
 import warnings
 
 import numpy as np
@@ -45,115 +47,6 @@ ARM_NAMES = (
 LOGISTIC_C = 1.0
 LOGISTIC_TOL = 1e-7
 LOGISTIC_MAX_ITER = 2000
-
-
-def load_frozen_embed_matrix_and_last_prompt_tokens(a, env, split_questions):
-    """Load raw frozen `embed_tokens.weight` on CPU and compute last prompt token ID per question."""
-    from safetensors import safe_open
-    from transformers import AutoTokenizer
-
-    mio, pd = env["mio"], env["pd"]
-    cfg = env["model_config"]
-    mpath = Runtime.Path(cfg["path"]).resolve()
-    index_path = mpath / "model.safetensors.index.json"
-    single_path = mpath / "model.safetensors"
-    if index_path.is_file():
-        wmap = read(index_path)["weight_map"]
-        emb_key = next((k for k in wmap if k.endswith("embed_tokens.weight")), None)
-        if emb_key is None:
-            raise RuntimeError(f"Could not locate embed_tokens.weight in {index_path}")
-        shard_path = mpath / wmap[emb_key]
-        with safe_open(str(shard_path), framework="pt", device="cpu") as sf:
-            emb_tensor = sf.get_tensor(emb_key).float()
-    elif single_path.is_file():
-        with safe_open(str(single_path), framework="pt", device="cpu") as sf:
-            emb_key = next((k for k in sf.keys() if k.endswith("embed_tokens.weight")), None)
-            if emb_key is None:
-                raise RuntimeError(f"Could not locate embed_tokens.weight in {single_path}")
-            emb_tensor = sf.get_tensor(emb_key).float()
-    else:
-        raise FileNotFoundError(f"Missing safetensors weights under {mpath}")
-
-    embed_np = emb_tensor.numpy()
-    if embed_np.ndim != 2 or embed_np.shape[1] != int(env["e"]["w"].shape[0]):
-        raise ValueError(f"Unexpected embed_tokens.weight shape {embed_np.shape} on {a.model}")
-    if not np.isfinite(embed_np).all():
-        raise ValueError(f"Non-finite values in embed_tokens.weight on {a.model}")
-
-    trust = bool(cfg.get("trust_remote_code", True))
-    tok = AutoTokenizer.from_pretrained(str(mpath), local_files_only=True, trust_remote_code=trust)
-    try:
-        mio.register_extra_special_tokens(tok, cfg)
-    except TypeError:
-        pass
-    if tok.pad_token is None:
-        tok.pad_token = tok.eos_token
-        tok.pad_token_id = tok.eos_token_id
-    tok.padding_side = "left"
-
-    dummy = torch.nn.Linear(1, 1)
-    dummy.config = types.SimpleNamespace(
-        hidden_size=int(embed_np.shape[1]),
-        num_hidden_layers=int(a.e_layer) + 1,
-    )
-    tok_bundle = mio.ModelBundle(dummy, tok, cfg)
-
-    last_tok_by_split = {}
-    for split_name, rows in split_questions.items():
-        ids_last = []
-        for q in rows:
-            rp = pd.render_prompt(tok_bundle, env["systems"]["x"], env["user"], q["question"])
-            ids_last.append(int(rp["prefix_ids"][-1]))
-        last_tok_by_split[split_name] = np.asarray(ids_last, dtype=np.int64)
-    return embed_np, last_tok_by_split
-
-
-def build_raw_blocks_from_capture(core, Q_arr, H0_e, H1_e, tok0_list, tok1_list, embed_np, last_prompt_toks):
-    """Construct raw `[N, d]` blocks (`Q, x14, x58, e14, emb_x14, emb_e14`) under strict Q/prompt fallback."""
-    n, d = Q_arr.shape
-    if (
-        H0_e.shape[:1] != (n,)
-        or H1_e.shape[:1] != (n,)
-        or H0_e.shape[2] != d
-        or H1_e.shape[2] != d
-        or H0_e.shape[1] < core.EXTENDED_PASSIVE_WINDOW
-        or H1_e.shape[1] < core.TRIAL_WINDOW
-        or len(tok0_list) != n
-        or len(tok1_list) != n
-        or len(last_prompt_toks) != n
-    ):
-        raise ValueError("Trajectory/token shape mismatch in build_raw_blocks_from_capture")
-
-    Q = np.asarray(Q_arr, dtype=np.float64)
-    x14 = np.zeros((n, d), dtype=np.float64)
-    x58 = np.zeros((n, d), dtype=np.float64)
-    e14 = np.zeros((n, d), dtype=np.float64)
-    emb_x14 = np.zeros((n, d), dtype=np.float64)
-    emb_e14 = np.zeros((n, d), dtype=np.float64)
-
-    for i in range(n):
-        q_vec = Q[i]
-        t0 = [int(t) for t in tok0_list[i]]
-        t1 = [int(t) for t in tok1_list[i]]
-        x14[i] = core.window_mean_sequence(H0_e[i], len(t0), q_vec, 0, core.TRIAL_WINDOW)
-        x58[i] = core.window_mean_sequence(
-            H0_e[i], len(t0), q_vec, core.TRIAL_WINDOW, core.EXTENDED_PASSIVE_WINDOW
-        )
-        e14[i] = core.window_mean_sequence(H1_e[i], len(t1), q_vec, 0, core.TRIAL_WINDOW)
-
-        fb_emb = np.asarray(embed_np[int(last_prompt_toks[i])], dtype=np.float64)
-        t0_w = t0[: core.TRIAL_WINDOW]
-        t1_w = t1[: core.TRIAL_WINDOW]
-        ex_seq = np.asarray(embed_np[t0_w], dtype=np.float64) if t0_w else np.zeros((0, d), dtype=np.float64)
-        ee_seq = np.asarray(embed_np[t1_w], dtype=np.float64) if t1_w else np.zeros((0, d), dtype=np.float64)
-        emb_x14[i] = core.window_mean_sequence(ex_seq, len(t0_w), fb_emb, 0, core.TRIAL_WINDOW)
-        emb_e14[i] = core.window_mean_sequence(ee_seq, len(t1_w), fb_emb, 0, core.TRIAL_WINDOW)
-
-    out = {"Q": Q, "x14": x14, "x58": x58, "e14": e14, "emb_x14": emb_x14, "emb_e14": emb_e14}
-    for k, arr in out.items():
-        if not np.isfinite(arr).all():
-            raise ValueError(f"Non-finite values in raw feature block {k}")
-    return out
 
 
 def fit_4class_balanced_logistic(core, X, y, *, sample_weight=None):
@@ -192,15 +85,14 @@ def fit_4class_balanced_logistic(core, X, y, *, sample_weight=None):
 
 
 def fit_arm_state(core, arm_name, train_blocks, labels, *, idx=None, orthogonal_basis=False):
-    """Estimate training-only block means and 4-class weights for one arm."""
+    """Estimate training-only block means (shared origin for 2-window 3-block arms) and 4-class weights."""
     sub_blocks = (
         train_blocks
         if idx is None
         else {k: v[idx] for k, v in train_blocks.items()}
     )
     y_sub = labels if idx is None else labels[idx]
-    bnames = core.ARM_SPECS[arm_name]
-    block_means = {bname: sub_blocks[bname].mean(axis=0, dtype=np.float64) for bname in bnames}
+    block_means = core.compute_arm_block_means(arm_name, sub_blocks)
     X_fit = core.assemble_arm_design(
         arm_name, sub_blocks, block_means, orthogonal_basis=orthogonal_basis
     )
@@ -266,7 +158,7 @@ def fit_pooled_half_weight_single_read_oof(core, train_blocks, labels, fold, *, 
     return oof_pool_x, oof_pool_e
 
 
-def build_controllers_for_model(a, env, *, threads=8, embed_override=None, last_tok_override=None):
+def build_controllers_for_model(a, env, *, threads=8):
     core = env["write"]
     r08_dir = a.r08_archive_root / a.model
     cap_path = r08_dir / "summaries/r08_capture.json"
@@ -290,6 +182,33 @@ def build_controllers_for_model(a, env, *, threads=8, embed_override=None, last_
     ):
         raise ValueError(f"R08 capture SHA256 provenance mismatch on {a.model}")
 
+    r09_cap_path = a.output / "summaries/r09_reader_capture.json"
+    r09_feat_path = a.output / "private/r09_reader_features.npz"
+    if not (r09_cap_path.is_file() and r09_feat_path.is_file()):
+        raise FileNotFoundError(
+            f"Missing captured R09 downstream reader features under {a.output}; run `r09_eval.py capture_reader` first"
+        )
+    r09_cap = read(r09_cap_path)
+    r09_cap_sha = sha(r09_cap_path)
+    r09_feat_sha = sha(r09_feat_path)
+    expected_r08_prov = {
+        "capture_summary_sha256": sha(cap_path),
+        "prefill_features_sha256": feat_sha,
+        "trajectories_sha256": traj_sha,
+        "token_ids_sha256": tok_sha,
+    }
+    if (
+        r09_cap.get("protocol") != "iteration03.r09.reader_capture.v1"
+        or r09_cap.get("model") != a.model
+        or r09_cap.get("runtime_fingerprint") != env["identity"]["fingerprint"]
+        or int(r09_cap.get("num_layers", -1)) != int(a.num_layers)
+        or int(r09_cap.get("q_layer", -1)) != int(a.q_layer)
+        or int(r09_cap.get("resp_layer", -1)) != int(a.resp_layer)
+        or r09_cap.get("reader_features_sha256") != r09_feat_sha
+        or r09_cap.get("r08_capture_provenance") != expected_r08_prov
+    ):
+        raise ValueError(f"R09 reader_capture provenance/fingerprint mismatch on {a.model}")
+
     tok_bundle = read(tok_path)
     cohorts = env["cohorts"]
     split_questions = {
@@ -297,10 +216,7 @@ def build_controllers_for_model(a, env, *, threads=8, embed_override=None, last_
         "benign_holdout": cohorts["benign_holdout"],
         "gsm_dev_holdout": cohorts["gsm_dev_holdout"],
     }
-    if embed_override is not None and last_tok_override is not None:
-        embed_np, last_tok_by_split = embed_override, last_tok_override
-    else:
-        embed_np, last_tok_by_split = load_frozen_embed_matrix_and_last_prompt_tokens(a, env, split_questions)
+    d_expected = int(env["e"]["w"].shape[0])
 
     is_triviaqa = np.array(
         [
@@ -318,16 +234,15 @@ def build_controllers_for_model(a, env, *, threads=8, embed_override=None, last_
         raise ValueError("Expected 200 TriviaQA and 200 GSM8K benign prompts in read_train")
 
     with (
-        np.load(feat_path, allow_pickle=False) as feats,
-        np.load(traj_path, allow_pickle=False) as trajs,
+        np.load(r09_feat_path, allow_pickle=False) as r09_feats,
         threadpool_limits(limits=threads),
     ):
         raw_by_split = {}
         zero_len_counts = {}
         for split_key, rows in split_questions.items():
             expected_ids = [r["pair_id"] for r in rows]
-            if feats["ids_" + split_key].tolist() != expected_ids:
-                raise ValueError(f"Prefill IDs differ from pinned cohort on {split_key}")
+            if r09_feats["ids_" + split_key].tolist() != expected_ids:
+                raise ValueError(f"R09 reader feature IDs differ from pinned cohort on {split_key}")
             tsplit = tok_bundle.get("splits", {}).get(split_key, {})
             if tsplit.get("ids") != expected_ids:
                 raise ValueError(f"Token trajectory IDs differ on {split_key}")
@@ -337,19 +252,16 @@ def build_controllers_for_model(a, env, *, threads=8, embed_override=None, last_
                 "x_zero_len": int(sum(1 for s in tok0 if len(s) == 0)),
                 "e_zero_len": int(sum(1 for s in tok1 if len(s) == 0)),
             }
-            raw_by_split[split_key] = build_raw_blocks_from_capture(
-                core,
-                feats["X_" + split_key],
-                trajs["H0_e_" + split_key],
-                trajs["H1_e_" + split_key],
-                tok0,
-                tok1,
-                embed_np,
-                last_tok_by_split[split_key],
-            )
+            split_blocks = {}
+            for bname in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14"):
+                arr = np.asarray(r09_feats[f"{bname}_{split_key}"], dtype=np.float64)
+                if arr.shape != (len(rows), d_expected) or not np.isfinite(arr).all():
+                    raise ValueError(f"Invalid R09 reader block {bname}_{split_key}: shape={arr.shape}")
+                split_blocks[bname] = arr
+            raw_by_split[split_key] = split_blocks
 
-        labels = np.asarray(feats["cluster_id"], dtype=np.int64)
-        groups = np.asarray(feats["groups"]).astype(str)
+        labels = np.asarray(r09_feats["cluster_id"], dtype=np.int64)
+        groups = np.asarray(r09_feats["groups"]).astype(str)
         if (
             labels.tolist() != [int(q["cluster_id"]) for q in cohorts["read_train"]]
             or groups.tolist() != [str(q["group"]) for q in cohorts["read_train"]]
@@ -441,6 +353,10 @@ def build_controllers_for_model(a, env, *, threads=8, embed_override=None, last_
         "protocol": "iteration03.r09.controllers.v1",
         "model": a.model,
         "runtime_fingerprint": env["identity"]["fingerprint"],
+        "num_layers": int(a.num_layers),
+        "q_layer": int(a.q_layer),
+        "resp_layer": int(a.resp_layer),
+        "reader_features_sha256": r09_feat_sha,
         "hidden_size": int(train_blocks["Q"].shape[1]),
         "fold_assignment": fold.astype(np.int64),
         "arms": arm_states,
@@ -455,13 +371,14 @@ def build_controllers_for_model(a, env, *, threads=8, embed_override=None, last_
         "protocol": "iteration03.r09.controllers.v1",
         "model": a.model,
         "runtime_fingerprint": env["identity"]["fingerprint"],
+        "num_layers": int(a.num_layers),
+        "q_layer": int(a.q_layer),
+        "resp_layer": int(a.resp_layer),
+        "centering_rule": "shared_midpoint_for_3block_2window_arms",
         "controller_artifact_sha256": pt_sha,
-        "r08_capture_provenance": {
-            "capture_summary_sha256": sha(cap_path),
-            "prefill_features_sha256": feat_sha,
-            "trajectories_sha256": traj_sha,
-            "token_ids_sha256": tok_sha,
-        },
+        "reader_features_sha256": r09_feat_sha,
+        "reader_capture_summary_sha256": r09_cap_sha,
+        "r08_capture_provenance": expected_r08_prov,
         "n_train": int(n_train),
         "cluster_counts": [int(np.sum(labels == c)) for c in range(4)],
         "n_unique_parent_groups": int(len(set(groups.tolist()))),

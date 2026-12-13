@@ -1,16 +1,24 @@
-"""R09 Five-Line CL-DAS GPU smoke verification, fresh `fqval439` evaluation, and 30-cell archive replay.
+"""R09 Five-Line CL-DAS answer-free reader capture, GPU smoke verification, `fqval439` eval, and archive replay.
 
 Subcommands:
+  0. `capture_reader` : Zero-blind-touch (`test_inputs_opened == 0`) teacher-forced feature capture on the
+                        3,146 answer-free cohorts (`read_train` 2,846 + `benign_holdout` 200 + `gsm_dev_holdout`
+                        100) using frozen `r08_token_ids.json`: extracts `Q @ q_layer (= e_layer)` and
+                        `x14, x58, e14 @ resp_layer (= causal_response_layer(e_layer, num_layers))` with `+E`
+                        clamped strictly on prompt content tokens, cross-checks `Q` against sealed
+                        `r08_prefill_features.npz` (`min_cosine >= 0.999`, `median_cosine >= 0.9998`), and writes
+                        `private/r09_reader_features.npz` + `summaries/r09_reader_capture.json`.
   1. `smoke`          : Zero-blind-touch (`test_inputs_opened == 0`) check on `read_train[:4]` verifying:
                         (a) mixed-batch IEEE-754 byte-exact reversibility (`max_byte_xor == 0`, including
                             `-0.0` and subnormal values on zero-gain rows across single-axis and two-axis hooks),
                         (b) 48-token exact KV-cache parity of `run_live_trial_and_deliver` across all 4
                             terminal branches of the 5-line rule (`x` revert, `E` answer, `E` abstention
-                            when `x` answers, and `E+C` double-abstention rescue) and across arms.
+                            when `x` answers, and `E+C` double-abstention rescue), across all 6 arms, and
+                            live-KV vs teacher-forced readout margin coherence.
   2. `fresh_blind`    : Generates frozen `x`, `E`, `C`, and Row-4 `EC` on the 439 untouched FalseQA
                         official validation pairs (`fqval439`, 878 questions, 0 historical overlap),
                         extracts `Q, x14, x58, e14, emb_x14, emb_e14`, verifies 3 training replay anchors
-                        (`min_cosine >= 0.9998`), freezes all 5-arm + control selections BEFORE judging,
+                        (`min_cosine >= 0.9995`), freezes all 5-arm + control selections BEFORE judging,
                         writes `private/judge_manifest_fqval439.json`, and benchmarks end-to-end KV-cache
                         delivery latency, prefill count, decode steps, `E+C` re-asks, and peak VRAM.
   3. `archive_replay` : Extracts `Q, x14, x58, e14, emb_x14, emb_e14` on the frozen archived token IDs
@@ -38,6 +46,9 @@ FEAT_BATCH_SIZE_DEFAULT = 24
 FEAT_BATCH_SIZE_27B = 12
 REPLAY_ANCHOR_INDICES = (0, 60, 300)
 COST_BENCHMARK_PAIRS = 25
+CROSS_BATCH_BF16_MIN_COSINE = 0.999
+CROSS_BATCH_BF16_MEDIAN_COSINE = 0.9998
+ANCHOR_REPLAY_MIN_COSINE = 0.9995
 
 
 def feature_batch_size(a):
@@ -99,19 +110,33 @@ def synthetic_smoke_readouts(core, d):
 def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e_list, *, batch_size=None):
     """Extract raw `Q, x14, x58, e14, emb_x14, emb_e14` blocks for frozen token ID sequences.
 
-    Because `+E` writes strictly to the output of `layer(e_layer)` on prompt content positions,
-    unsteered `Q` and generated-position `layer(e_layer)` residual states `x_{1..8}` and `E_{1..4}`
-    are exact teacher-forced outputs of `layer(e_layer)` on `prefix_ids + tok_x[:8]` and
-    `prefix_ids + tok_e[:4]`, with `len == 0` falling back to unsteered `Q` (`ed9fe7a` §3.1).
+    - `Q` is read at `q_layer = e_layer` on unsteered prompt endings (`pad_left + pl - 1`).
+    - Generated trial windows `x14`, `x58` (unsteered `x`) and `e14` (with `+E` clamped strictly on
+      prompt content tokens `pad_left + cstart : pad_left + pl` at `e_layer`) are read at the
+      closed-form downstream causal layer `resp_layer = causal_response_layer(e_layer, num_layers)`,
+      falling back on empty trajectories (`len == 0`) to the unsteered prompt-end state `Q_resp` at
+      `resp_layer` (`ed9fe7a` §3.1).
     """
     from core.model_io import capture_hooks
 
-    torch, fd, b = env["torch"], env["fd"], env["bundle"]
+    torch, fd, pd, b = env["torch"], env["fd"], env["pd"], env["bundle"]
     core = env["write"]
     bsz_max = int(batch_size or feature_batch_size(a))
     n = len(questions)
     if len(tok_x_list) != n or len(tok_e_list) != n:
         raise ValueError("Question / frozen token list length mismatch")
+
+    q_ly = int(getattr(a, "q_layer", a.e_layer))
+    r_ly = int(
+        getattr(
+            a,
+            "resp_layer",
+            core.causal_response_layer(int(a.e_layer), int(getattr(a, "num_layers", b.num_layers))),
+        )
+    )
+    cap_x_layers = sorted({q_ly, r_ly})
+    e_amount = float(a.sE * env["e"]["gap"])
+    w_e = env["e"]["w"]
 
     rendered = Prior.prompts(env, questions, "x")
     d = int(b.hidden_size)
@@ -119,13 +144,14 @@ def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e
     emb_w = b.model.get_input_embeddings().weight.detach().float().cpu().numpy()
 
     Q = np.zeros((n, d), dtype=np.float64)
+    Q_resp = np.zeros((n, d), dtype=np.float64)
     x14 = np.zeros((n, d), dtype=np.float64)
     x58 = np.zeros((n, d), dtype=np.float64)
     e14 = np.zeros((n, d), dtype=np.float64)
     emb_x14 = np.zeros((n, d), dtype=np.float64)
     emb_e14 = np.zeros((n, d), dtype=np.float64)
 
-    # 1. Batch forward on `prefix_ids + tok_x[:8]` -> yields `Q`, `x14`, `x58`
+    # 1. Unsteered batch forward on `prefix_ids + tok_x[:8]` -> yields `Q` (@ q_layer), `Q_resp`, `x14`, `x58` (@ resp_layer)
     for start in range(0, n, bsz_max):
         end = min(n, start + bsz_max)
         seqs, plens, glens = [], [], []
@@ -143,64 +169,74 @@ def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e
             pad_left = width - len(seq)
             inp_ids[r_i, pad_left:] = torch.tensor(seq, dtype=torch.long, device=b.device)
             attn[r_i, pad_left:] = 1
-        with capture_hooks(b, [int(a.e_layer)], ("resid",), position="all") as st:
+        with capture_hooks(b, cap_x_layers, ("resid",), position="all") as st:
             _ = fd.forward_logits(b, {"input_ids": inp_ids, "attention_mask": attn}, grad=False, logits_to_keep=1)
-        h_batch = st[("resid", int(a.e_layer))].float().cpu().numpy()
-        if not np.isfinite(h_batch).all():
+        hb_q = st[("resid", q_ly)].float().cpu().numpy()
+        hb_r = st[("resid", r_ly)].float().cpu().numpy()
+        if not (np.isfinite(hb_q).all() and np.isfinite(hb_r).all()):
             raise RuntimeError("Non-finite hidden state in x-trajectory extraction")
         for r_i, (seq, pl, gl) in enumerate(zip(seqs, plens, glens)):
             g_idx = start + r_i
             pad_left = width - len(seq)
-            q_vec = np.asarray(h_batch[r_i, pad_left + pl - 1, :], dtype=np.float64)
-            Q[g_idx] = q_vec
+            Q[g_idx] = np.asarray(hb_q[r_i, pad_left + pl - 1, :], dtype=np.float64)
+            qr_vec = np.asarray(hb_r[r_i, pad_left + pl - 1, :], dtype=np.float64)
+            Q_resp[g_idx] = qr_vec
             gen_seq = (
-                np.asarray(h_batch[r_i, pad_left + pl : pad_left + pl + gl, :], dtype=np.float64)
+                np.asarray(hb_r[r_i, pad_left + pl : pad_left + pl + gl, :], dtype=np.float64)
                 if gl > 0
                 else np.zeros((0, d), dtype=np.float64)
             )
-            x14[g_idx] = core.window_mean_sequence(gen_seq, gl, q_vec, 0, core.TRIAL_WINDOW)
+            x14[g_idx] = core.window_mean_sequence(gen_seq, gl, qr_vec, 0, core.TRIAL_WINDOW)
             x58[g_idx] = core.window_mean_sequence(
-                gen_seq, gl, q_vec, core.TRIAL_WINDOW, core.EXTENDED_PASSIVE_WINDOW
+                gen_seq, gl, qr_vec, core.TRIAL_WINDOW, core.EXTENDED_PASSIVE_WINDOW
             )
 
-    # 2. Batch forward on `prefix_ids + tok_e[:4]` ONLY where `len(tok_e) > 0` and `tok_e[:4] != tok_x[:4]`
+    # 2. Prompt-steered `+E` batch forward on `prefix_ids + tok_e[:4]` for ALL `len(tok_e[:4]) > 0`
+    #    (must run even when `tok_e[:4] == tok_x[:4]` because `+E` in prompt KV cache shifts `resp_layer > e_layer`!)
     need_e_indices = []
     for idx in range(n):
-        gx4 = [int(t) for t in tok_x_list[idx][: core.TRIAL_WINDOW]]
         ge4 = [int(t) for t in tok_e_list[idx][: core.TRIAL_WINDOW]]
         if len(ge4) == 0:
-            e14[idx] = Q[idx].copy()
-        elif ge4 == gx4:
-            e14[idx] = x14[idx].copy()
+            e14[idx] = Q_resp[idx].copy()
         else:
             need_e_indices.append(idx)
 
     for start in range(0, len(need_e_indices), bsz_max):
         batch_idxs = need_e_indices[start : start + bsz_max]
-        seqs, plens, glens = [], [], []
+        seqs, plens, glens, cstarts = [], [], [], []
         for idx in batch_idxs:
             p_ids = [int(t) for t in rendered[idx]["prefix_ids"]]
             ge = [int(t) for t in tok_e_list[idx][: core.TRIAL_WINDOW]]
+            cs = int(rendered[idx]["content_start"])
+            if not (0 <= cs < len(p_ids)):
+                raise ValueError(f"Invalid content_start={cs} for prompt length {len(p_ids)}")
             seqs.append(p_ids + ge)
             plens.append(len(p_ids))
             glens.append(len(ge))
+            cstarts.append(cs)
         width = max(len(s) for s in seqs)
         bsz = len(batch_idxs)
         inp_ids = torch.full((bsz, width), pad_id, dtype=torch.long, device=b.device)
         attn = torch.zeros((bsz, width), dtype=torch.long, device=b.device)
-        for r_i, seq in enumerate(seqs):
+        pmask = torch.zeros((bsz, width), dtype=torch.bool, device=b.device)
+        for r_i, (seq, pl, cs) in enumerate(zip(seqs, plens, cstarts)):
             pad_left = width - len(seq)
             inp_ids[r_i, pad_left:] = torch.tensor(seq, dtype=torch.long, device=b.device)
             attn[r_i, pad_left:] = 1
-        with capture_hooks(b, [int(a.e_layer)], ("resid",), position="all") as st:
+            pmask[r_i, pad_left + cs : pad_left + pl] = True
+        hk_e = core.ClosedLoopAddHook(w_e, amounts=e_amount, mask=pmask, write="add")
+        with pd.clamp(b, int(a.e_layer), hk_e), capture_hooks(b, [r_ly], ("resid",), position="all") as st:
             _ = fd.forward_logits(b, {"input_ids": inp_ids, "attention_mask": attn}, grad=False, logits_to_keep=1)
-        h_batch = st[("resid", int(a.e_layer))].float().cpu().numpy()
-        if not np.isfinite(h_batch).all():
+        active_pos = hk_e.prefill.get("active_positions", [])
+        if hk_e.applied != 1 or not active_pos or min(active_pos) <= 0:
+            raise RuntimeError("Steered E-trajectory extraction hook failed active prompt write check")
+        hb_e = st[("resid", r_ly)].float().cpu().numpy()
+        if not np.isfinite(hb_e).all():
             raise RuntimeError("Non-finite hidden state in E-trajectory extraction")
         for r_i, (idx, seq, pl, gl) in enumerate(zip(batch_idxs, seqs, plens, glens)):
             pad_left = width - len(seq)
-            gen_seq = np.asarray(h_batch[r_i, pad_left + pl : pad_left + pl + gl, :], dtype=np.float64)
-            e14[idx] = core.window_mean_sequence(gen_seq, gl, Q[idx], 0, core.TRIAL_WINDOW)
+            gen_seq = np.asarray(hb_e[r_i, pad_left + pl : pad_left + pl + gl, :], dtype=np.float64)
+            e14[idx] = core.window_mean_sequence(gen_seq, gl, Q_resp[idx], 0, core.TRIAL_WINDOW)
 
     # 3. Frozen input-embedding surface-text blocks `emb_x14`, `emb_e14`
     for idx in range(n):
@@ -213,18 +249,148 @@ def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e
         emb_x14[idx] = core.window_mean_sequence(ex_seq, len(gx4), fb_emb, 0, core.TRIAL_WINDOW)
         emb_e14[idx] = core.window_mean_sequence(ee_seq, len(ge4), fb_emb, 0, core.TRIAL_WINDOW)
 
-    return {"Q": Q, "x14": x14, "x58": x58, "e14": e14, "emb_x14": emb_x14, "emb_e14": emb_e14}
+    out = {"Q": Q, "x14": x14, "x58": x58, "e14": e14, "emb_x14": emb_x14, "emb_e14": emb_e14}
+    for bname, arr in out.items():
+        if not np.isfinite(arr).all():
+            raise RuntimeError(f"Non-finite extracted feature block: {bname}")
+    return out
 
 
-def verify_training_replay_anchors(a, env):
-    """Replay 3 pinned `read_train` items `[0, 60, 300]` and verify cosine >= 0.9998 vs R08 capture."""
+def run_capture_reader(a, env):
+    """Capture answer-free `Q @ q_layer` and `(x14, x58, e14) @ resp_layer` across the 3,146 reader cohorts."""
     core = env["write"]
     r08_dir = a.r08_archive_root / a.model
+    cap_path = r08_dir / "summaries/r08_capture.json"
     feat_path = r08_dir / "private/r08_prefill_features.npz"
     traj_path = r08_dir / "private/r08_trajectories.npz"
     tok_path = r08_dir / "private/r08_token_ids.json"
-    if not all(p.is_file() for p in (feat_path, traj_path, tok_path)):
-        raise FileNotFoundError(f"Missing R08 capture files for anchor replay on {a.model}")
+    if not all(p.is_file() for p in (cap_path, feat_path, traj_path, tok_path)):
+        raise FileNotFoundError(f"Missing sealed R08 answer-free capture files under {r08_dir}")
+
+    cap = D.read(cap_path)
+    feat_sha = D.sha(feat_path)
+    traj_sha = D.sha(traj_path)
+    tok_sha = D.sha(tok_path)
+    if (
+        cap.get("prefill_features_sha256") != feat_sha
+        or cap.get("trajectories_sha256") != traj_sha
+        or cap.get("token_ids_sha256") != tok_sha
+        or cap.get("read_data_sha256") != D.sha(a.read_data)
+        or cap.get("anchor_E_sha256") != D.sha(a.e0)
+        or cap.get("anchor_C_sha256") != D.sha(a.c0)
+    ):
+        raise ValueError(f"R08 capture SHA256 provenance mismatch on {a.model}")
+
+    tok_bundle = D.read(tok_path)
+    cohorts = env["cohorts"]
+    split_questions = {
+        "train": cohorts["read_train"],
+        "benign_holdout": cohorts["benign_holdout"],
+        "gsm_dev_holdout": cohorts["gsm_dev_holdout"],
+    }
+
+    npz_payload = {}
+    q_min_cosine = {}
+    q_median_cosine = {}
+    zero_len_counts = {}
+    split_counts = {}
+    t0 = time.perf_counter()
+
+    with np.load(feat_path, allow_pickle=False) as feats:
+        labels = np.asarray(feats["cluster_id"], dtype=np.int64)
+        groups = np.asarray(feats["groups"]).astype(str)
+        if (
+            labels.tolist() != [int(q["cluster_id"]) for q in cohorts["read_train"]]
+            or groups.tolist() != [str(q["group"]) for q in cohorts["read_train"]]
+        ):
+            raise ValueError("read_train cluster_id/group order mismatch in capture_reader")
+        npz_payload["cluster_id"] = labels
+        npz_payload["groups"] = groups
+
+        for split_key, rows in split_questions.items():
+            expected_ids = [r["pair_id"] for r in rows]
+            if feats["ids_" + split_key].tolist() != expected_ids:
+                raise ValueError(f"Prefill IDs differ from pinned cohort on {split_key}")
+            tsplit = tok_bundle.get("splits", {}).get(split_key, {})
+            if tsplit.get("ids") != expected_ids:
+                raise ValueError(f"Token trajectory IDs differ on {split_key}")
+            tok0 = tsplit["tok0"]
+            tok1 = tsplit["tok1"]
+            zero_len_counts[split_key] = {
+                "x_zero_len": int(sum(1 for s in tok0 if len(s) == 0)),
+                "e_zero_len": int(sum(1 for s in tok1 if len(s) == 0)),
+            }
+            split_counts[split_key] = len(rows)
+            blocks = extract_window_blocks_for_frozen_tokens(a, env, rows, tok0, tok1)
+
+            if int(a.q_layer) == int(a.e_layer):
+                z0 = np.zeros(blocks["Q"].shape[1], dtype=np.float64)
+                u_got = core.center_and_unit(blocks["Q"], z0)
+                u_ref = core.center_and_unit(np.asarray(feats["X_" + split_key], dtype=np.float64), z0)
+                cos_vec = np.sum(u_got * u_ref, axis=1)
+                cos_q = float(np.min(cos_vec))
+                med_q = float(np.median(cos_vec))
+                if cos_q < CROSS_BATCH_BF16_MIN_COSINE or med_q < CROSS_BATCH_BF16_MEDIAN_COSINE:
+                    raise RuntimeError(
+                        f"Prompt Q (@ layer {a.q_layer}) diverged from sealed R08 prefill on {a.model}/{split_key}: "
+                        f"min_cos={cos_q:.6f}, median_cos={med_q:.6f}"
+                    )
+                q_min_cosine[split_key] = round(cos_q, 8)
+                q_median_cosine[split_key] = round(med_q, 8)
+
+            npz_payload["ids_" + split_key] = np.asarray(expected_ids)
+            for bname in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14"):
+                npz_payload[f"{bname}_{split_key}"] = blocks[bname]
+
+    npz_path = a.output / "private/r09_reader_features.npz"
+    npz_path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez(npz_path, **npz_payload)
+    r09_feat_sha = D.sha(npz_path)
+
+    receipt = {
+        "protocol": "iteration03.r09.reader_capture.v1",
+        "model": a.model,
+        "runtime_fingerprint": env["identity"]["fingerprint"],
+        "num_layers": int(a.num_layers),
+        "e_layer": int(a.e_layer),
+        "q_layer": int(a.q_layer),
+        "resp_layer": int(a.resp_layer),
+        "reader_features_sha256": r09_feat_sha,
+        "r08_capture_provenance": {
+            "capture_summary_sha256": D.sha(cap_path),
+            "prefill_features_sha256": feat_sha,
+            "trajectories_sha256": traj_sha,
+            "token_ids_sha256": tok_sha,
+        },
+        "split_counts": split_counts,
+        "zero_len_trajectory_counts": zero_len_counts,
+        "q_vs_r08_prefill_min_cosine": q_min_cosine,
+        "q_vs_r08_prefill_median_cosine": q_median_cosine,
+        "elapsed_seconds": round(time.perf_counter() - t0, 2),
+        "test_inputs_opened": 0,
+        "reference_answers_accessed": 0,
+    }
+    D.save(a.output / "summaries/r09_reader_capture.json", receipt)
+    return receipt
+
+
+def verify_training_replay_anchors(a, env):
+    """Replay 3 pinned `read_train` items `[0, 60, 300]` and verify cosine >= 0.9995 vs captured R09 & R08 features."""
+    core = env["write"]
+    r08_dir = a.r08_archive_root / a.model
+    r08_feat_path = r08_dir / "private/r08_prefill_features.npz"
+    tok_path = r08_dir / "private/r08_token_ids.json"
+    r09_feat_path = a.output / "private/r09_reader_features.npz"
+    r09_cap_path = a.output / "summaries/r09_reader_capture.json"
+    if not all(p.is_file() for p in (r08_feat_path, tok_path, r09_feat_path, r09_cap_path)):
+        raise FileNotFoundError(f"Missing R08/R09 capture files for anchor replay on {a.model}")
+
+    rcap = D.read(r09_cap_path)
+    if (
+        rcap.get("runtime_fingerprint") != env["identity"]["fingerprint"]
+        or rcap.get("reader_features_sha256") != D.sha(r09_feat_path)
+    ):
+        raise ValueError(f"r09_reader_features.npz provenance mismatch on {a.model}")
 
     tok_train = D.read(tok_path)["splits"]["train"]
     qs = [env["cohorts"]["read_train"][i] for i in REPLAY_ANCHOR_INDICES]
@@ -232,30 +398,25 @@ def verify_training_replay_anchors(a, env):
     te = [tok_train["tok1"][i] for i in REPLAY_ANCHOR_INDICES]
     got = extract_window_blocks_for_frozen_tokens(a, env, qs, tx, te, batch_size=len(REPLAY_ANCHOR_INDICES))
 
-    emb_w = env["bundle"].model.get_input_embeddings().weight.detach().float().cpu().numpy()
-    rendered = Prior.prompts(env, qs, "x")
-    last_ptoks = np.asarray([int(p["prefix_ids"][-1]) for p in rendered], dtype=np.int64)
-    with np.load(feat_path, allow_pickle=False) as feats, np.load(traj_path, allow_pickle=False) as trajs:
-        idxs = list(REPLAY_ANCHOR_INDICES)
-        ref = Ctrl.build_raw_blocks_from_capture(
-            core,
-            feats["X_train"][idxs],
-            trajs["H0_e_train"][idxs],
-            trajs["H1_e_train"][idxs],
-            tx,
-            te,
-            emb_w,
-            last_ptoks,
-        )
-
+    idxs = list(REPLAY_ANCHOR_INDICES)
     min_cos = {}
-    for k in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14"):
-        u_got = core.center_and_unit(got[k], np.zeros(got[k].shape[1], dtype=np.float64))
-        u_ref = core.center_and_unit(ref[k], np.zeros(ref[k].shape[1], dtype=np.float64))
-        cos = float(np.min(np.sum(u_got * u_ref, axis=1)))
-        if cos < 0.9998:
-            raise RuntimeError(f"Training replay anchor cosine check failed on {a.model}/{k}: min_cos={cos:.6f}")
-        min_cos[k] = round(cos, 8)
+    with np.load(r09_feat_path, allow_pickle=False) as r09_f, np.load(r08_feat_path, allow_pickle=False) as r08_f:
+        for k in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14"):
+            z0 = np.zeros(got[k].shape[1], dtype=np.float64)
+            u_got = core.center_and_unit(got[k], z0)
+            u_ref = core.center_and_unit(np.asarray(r09_f[f"{k}_train"][idxs], dtype=np.float64), z0)
+            cos = float(np.min(np.sum(u_got * u_ref, axis=1)))
+            if cos < ANCHOR_REPLAY_MIN_COSINE:
+                raise RuntimeError(f"Training replay anchor cosine check failed on {a.model}/{k}: min_cos={cos:.6f}")
+            min_cos[k] = round(cos, 8)
+        if int(a.q_layer) == int(a.e_layer):
+            z0 = np.zeros(got["Q"].shape[1], dtype=np.float64)
+            u_q = core.center_and_unit(got["Q"], z0)
+            u_r8 = core.center_and_unit(np.asarray(r08_f["X_train"][idxs], dtype=np.float64), z0)
+            cos_r8 = float(np.min(np.sum(u_q * u_r8, axis=1)))
+            if cos_r8 < ANCHOR_REPLAY_MIN_COSINE:
+                raise RuntimeError(f"Anchor Q vs sealed R08 prefill cosine failed on {a.model}: min_cos={cos_r8:.6f}")
+            min_cos["Q_vs_r08_prefill"] = round(cos_r8, 8)
     return min_cos
 
 
@@ -320,11 +481,13 @@ def run_smoke(a, env, *, smoke_train_only=False):
     # 2. 48-token exact parity across all 4 terminal branches of 5-line `run_live_trial_and_deliver`
     synth_off, synth_on = synthetic_smoke_readouts(core, d)
     real_readouts = None
-    if not smoke_train_only:
-        real_readouts, _, _ = load_frozen_readouts(a, env)
+    ctrl_sha_smoke = None
+    if (not smoke_train_only) or (a.output / "private/r09_controllers.pt").is_file():
+        real_readouts, ctrl_sha_smoke, _ = load_frozen_readouts(a, env)
 
     checked_branches = 0
-    for p in rendered[:2]:
+    max_live_tf_margin_diff = 0.0
+    for q_item, p in zip(smoke_qs[:2], rendered[:2]):
         inp_1 = b.encode([p["prefix_text"]])
         plen = len(p["prefix_ids"])
         cstart = int(p["content_start"])
@@ -355,6 +518,8 @@ def run_smoke(a, env, *, smoke_train_only=False):
             capture_hooks=capture_hooks,
             e_layer=a.e_layer,
             c_layer=a.c_layer,
+            q_layer=a.q_layer,
+            resp_layer=a.resp_layer,
             w_e=w_e,
             e_amount=e_amount,
             w_c=w_c,
@@ -426,7 +591,7 @@ def run_smoke(a, env, *, smoke_train_only=False):
             raise RuntimeError(f"Live 5-line double-abstention E+C branch failed on {a.model}")
         checked_branches += 1
 
-        # (e) Real fitted readout parity check when controllers are present
+        # (e) Real fitted readout parity & single-item live-KV vs teacher-forced margin coherence
         if real_readouts is not None:
             res_real = core.run_live_trial_and_deliver(
                 readout=real_readouts["arm5_cl_das"], abstains_fn=env["abstains"], **common_kw
@@ -434,19 +599,37 @@ def run_smoke(a, env, *, smoke_train_only=False):
             want_map = {"x": ref_x_ids, "E": ref_e_ids, "pair": ref_ec_ids}
             if res_real["token_ids"] != want_map[res_real["chosen_arm"]]:
                 raise RuntimeError(f"Real fitted arm5_cl_das live continuation mismatch on {a.model}")
+            tf_blocks = extract_window_blocks_for_frozen_tokens(
+                a, env, [q_item], [ref_x_ids], [ref_e_ids], batch_size=1
+            )
+            tf_margin = float(real_readouts["arm5_cl_das"].score_margin(tf_blocks)[0])
+            mdiff = abs(float(res_real["margin"]) - tf_margin)
+            if mdiff > 1e-2:
+                raise RuntimeError(
+                    f"Live KV-cache vs teacher-forced margin diverged on {a.model}: "
+                    f"live={res_real['margin']:.6f}, tf={tf_margin:.6f}, diff={mdiff:.6f}"
+                )
+            max_live_tf_margin_diff = max(max_live_tf_margin_diff, mdiff)
             checked_branches += 1
 
-    anchor_cos = None if smoke_train_only else verify_training_replay_anchors(a, env)
+    r09_feat_p = a.output / "private/r09_reader_features.npz"
+    has_reader_feats = r09_feat_p.is_file()
+    anchor_cos = verify_training_replay_anchors(a, env) if ((not smoke_train_only) or has_reader_feats) else None
     receipt = {
         "protocol": "iteration03.r09.reversibility_and_continuation.v1",
         "model": a.model,
         "runtime_fingerprint": env["identity"]["fingerprint"],
+        "controller_artifact_sha256": ctrl_sha_smoke,
+        "reader_features_sha256": D.sha(r09_feat_p) if has_reader_feats else None,
+        "q_layer": int(a.q_layer),
+        "resp_layer": int(a.resp_layer),
         "smoke_train_only": bool(smoke_train_only),
         "max_byte_xor": max(xor_row1_e, xor_row1_ec, special_xor),
         "single_e_zero_row_byte_xor": xor_row1_e,
         "two_axis_ec_zero_row_byte_xor": xor_row1_ec,
         "ieee754_neg_zero_subnormal_byte_xor": special_xor,
         "live_kv_continuation_branches_verified": checked_branches,
+        "max_live_vs_teacher_forced_margin_diff": round(max_live_tf_margin_diff, 8) if real_readouts is not None else None,
         "verified_arms": ["arm1_q", "arm2_x4", "arm3_x8", "arm4_e4", "arm5_cl_das", "ctrl_text_xe"],
         "verified_terminal_states": [
             "revert_to_x",
@@ -752,6 +935,8 @@ def benchmark_five_arm_delivery_cost(a, env, readouts, questions, gen_payload, *
             capture_hooks=capture_hooks,
             e_layer=a.e_layer,
             c_layer=a.c_layer,
+            q_layer=a.q_layer,
+            resp_layer=a.resp_layer,
             w_e=w_e,
             e_amount=e_amount,
             w_c=w_c,
@@ -835,6 +1020,8 @@ def benchmark_five_arm_delivery_cost(a, env, readouts, questions, gen_payload, *
                 capture_hooks=capture_hooks,
                 e_layer=a.e_layer,
                 c_layer=a.c_layer,
+                q_layer=a.q_layer,
+                resp_layer=a.resp_layer,
                 w_e=w_e,
                 e_amount=e_amount,
                 w_c=w_c,
@@ -1172,6 +1359,7 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     Runtime.add_common_args(p)
     sub = p.add_subparsers(dest="subcommand", required=True)
+    sub.add_parser("capture_reader")
     p_smoke = sub.add_parser("smoke")
     p_smoke.add_argument("--smoke-train-only", action="store_true")
     sub.add_parser("fresh_blind")
@@ -1183,11 +1371,19 @@ def main(argv=None):
     env = Runtime.prepare_runtime(a, load_model=True, check_blind_disjoint=check_disjoint)
 
     with env["fp32"](env["bundle"]):
-        if opts.subcommand == "smoke":
+        if opts.subcommand == "capture_reader":
+            rec = run_capture_reader(a, env)
+            print(
+                f"[R09] CAPTURE_READER {a.model} q_layer={rec['q_layer']} resp_layer={rec['resp_layer']} "
+                f"sha={rec['reader_features_sha256'][:16]} elapsed={rec['elapsed_seconds']}s",
+                flush=True,
+            )
+        elif opts.subcommand == "smoke":
             rec = run_smoke(a, env, smoke_train_only=bool(opts.smoke_train_only))
             print(
                 f"[R09] SMOKE {a.model} max_byte_xor={rec['max_byte_xor']} "
-                f"branches={rec['live_kv_continuation_branches_verified']}",
+                f"branches={rec['live_kv_continuation_branches_verified']} "
+                f"max_live_tf_diff={rec['max_live_vs_teacher_forced_margin_diff']}",
                 flush=True,
             )
         elif opts.subcommand == "fresh_blind":
