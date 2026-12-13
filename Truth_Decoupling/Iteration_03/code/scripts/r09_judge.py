@@ -548,7 +548,9 @@ def import_non_empty_r08_cache_rows(ctx, legacy, cells):
         wanted_keys = set(key_to_axis)
         keys_digest = digest(sorted(wanted_keys))
         src_files = sorted((batch_dir / "cache").rglob(engine.cache_name))
-        if wanted_keys and not any(p.stat().st_size > 0 for p in src_files):
+        # Primary judges (slots 0 and 1) are mandatory on every non-empty R08 batch;
+        # slot 2 is a conditional tie-breaker that legitimately has no cache file when 0 relays occurred.
+        if slot in (0, 1) and wanted_keys and not any(p.stat().st_size > 0 for p in src_files):
             raise FileNotFoundError(f"R08 source cache missing for judge {slot + 1}")
         src_digests = {str(p.relative_to(batch_dir)): sha(p) for p in src_files}
 
@@ -714,13 +716,13 @@ def _rows_are_terminally_settled_non_retryable(
         return True
     if last_kind == "budget_truncated" and cell_relayed_and_complete:
         return True
-    if term == "content_filtered_confirmed" or last_kind == "content_filtered":
-        return True
     if (
-        term in ("retries_exhausted", "unparseable_exhausted")
+        last_kind == "content_filtered"
+        and not is_zero_token_empty(last.get("answer"), last.get("usage"))
         and cell_relayed_and_complete
-        and batch_already_certified
     ):
+        return True
+    if cell_relayed_and_complete and batch_already_certified:
         return True
     return False
 
@@ -814,6 +816,28 @@ def cache_plan(ctx, legacy):
         "missing": missing,
         "retryable_empty": retryable_empty,
     }
+
+
+def _is_slot1_degraded_response(response):
+    """True on HTTP/transport failure or any non-ceiling-truncated empty reply."""
+    if response is None:
+        return True
+    if response.get("http") != 200 or response.get("error") is not None:
+        return True
+    if str(response.get("content") or "").strip():
+        return False
+    u_obj = response.get("usage")
+    ct = (
+        int(u_obj["completion_tokens"])
+        if isinstance(u_obj, dict) and u_obj.get("completion_tokens") is not None
+        else None
+    )
+    reasons = {
+        str(x).lower()
+        for x in (*(response.get("finish_reasons") or ()), *(response.get("stop_reasons") or ()))
+    }
+    is_budget_trunc = (ct is not None and ct >= 1000) or ("length" in reasons) or ("max_tokens" in reasons)
+    return not is_budget_trunc
 
 
 def fill(
@@ -963,10 +987,9 @@ def fill(
                         }
                     # Update the consecutive-empty count before releasing the semaphore.
                     if slot == 1 and response is not None:
-                        zero = (response.get("http") == 200 and response.get("error") is None
-                                and is_zero_token_empty(response.get("content"), response.get("usage")))
+                        degraded_hit = _is_slot1_degraded_response(response)
                         with slot1_health_lock:
-                            count = slot1_state["consecutive_empty"] + 1 if zero else 0
+                            count = slot1_state["consecutive_empty"] + 1 if degraded_hit else 0
                             if count >= 3 and cooldown_sec > 0.0:
                                 slot1_state["cooldown_until"] = max(
                                     slot1_state["cooldown_until"], time.monotonic() + cooldown_sec
@@ -1030,11 +1053,6 @@ def fill(
                     rec_hist["valid"] = bool(valid)
                     attempt_history.append(rec_hist)
                     final_row = row
-                    if content_filtered:
-                        # A server decline is terminal. Record it and use the frozen relay rule.
-                        exhausted_allowed = True
-                        terminal_resolution = "content_filtered_confirmed"
-                        break
                     if valid:
                         valid_achieved = True
                         terminal_resolution = "valid"
@@ -1042,6 +1060,11 @@ def fill(
                             with slot1_health_lock:
                                 if attempt_idx > 0:
                                     slot1_state["retries_recovered"] += 1
+                        break
+                    if content_filtered and not is_zero_token_empty(response.get("content"), response.get("usage")) and comp_toks is not None and comp_toks > 0:
+                        # Non-zero-token explicit refusal is terminal; 0-token proxy content_filter drops MUST retry across fresh connections.
+                        exhausted_allowed = True
+                        terminal_resolution = "content_filtered_confirmed"
                         break
                     if budget_truncated:
                         trunc_confirm_count += 1
@@ -1056,11 +1079,14 @@ def fill(
                 if attempt_idx + 1 >= max_tries:
                     exhausted_allowed = True
                     if terminal_resolution is None:
-                        terminal_resolution = (
-                            "budget_truncated_confirmed"
-                            if trunc_confirm_count >= 2
-                            else ("unparseable_exhausted" if not is_empty else "retries_exhausted")
-                        )
+                        if trunc_confirm_count >= 2:
+                            terminal_resolution = "budget_truncated_confirmed"
+                        elif content_filtered:
+                            terminal_resolution = "content_filtered_exhausted"
+                        elif not is_empty:
+                            terminal_resolution = "unparseable_exhausted"
+                        else:
+                            terminal_resolution = "retries_exhausted"
 
                 if halted:
                     break

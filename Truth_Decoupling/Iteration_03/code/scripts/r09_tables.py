@@ -966,6 +966,18 @@ def render_markdown_report(fq_table, archive_table, cost_health):
     return "\n".join(lines)
 
 
+def _model_has_completed_r08_repair(m_root):
+    """Skip optional R08 repair cohorts only when absent or in cache-only `incomplete_judgments` state;
+    any completed repair run (including degraded health) enters `load_archive30_rows` and is strictly verified."""
+    sum_p = m_root / "summaries/r08_repaired_judging.json"
+    if not sum_p.is_file():
+        return False
+    s_obj = read(sum_p)
+    if s_obj.get("status") == "incomplete_judgments" and s_obj.get("judging_complete") is False:
+        return False
+    return all((m_root / f"private/r08_repaired_scores/{b}_3judge.json").is_file() for b in Runtime.R08_REPAIR_SETS)
+
+
 def build_all_tables(
     project_root,
     *,
@@ -1067,11 +1079,7 @@ def build_all_tables(
                 include_resampled_k=False,
             ),
         }
-        has_repaired_r08 = all(
-            (r09_root / m / f"private/r08_repaired_scores/{b}_3judge.json").is_file()
-            for m in target_models
-            for b in Runtime.R08_REPAIR_SETS
-        )
+        has_repaired_r08 = all(_model_has_completed_r08_repair(r09_root / m) for m in target_models)
         if has_repaired_r08:
             rep_rows = load_archive30_rows(project, r09_root, r08_root, target_models, use_repaired_r08=True)
             cohorts_out["english_symmetric_4sets_repaired_claude"] = summarize_cohort_block(

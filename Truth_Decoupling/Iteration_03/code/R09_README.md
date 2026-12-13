@@ -35,7 +35,7 @@ The English primary comparison on 439 held-out pairs remains unchanged. The hist
 
 The optional R08 repair may consume only `nqopen523`, `xling_fr` and `xling_de`. Validate the complete original R08 manifest and check overlap against all historical sources. Other translations never enter R09 scoring, repair plans, decision files or results. Use the `archive30` outputs under the [current code lock](r09_code_lock.json). See the [independent verification](../discussion/work_queue/2026-12-13_r09_gpt_reaudit_fr_de.md).
 
-The health check counts explicitly reported zero-token empty responses even when a separate reason such as a filter is present. Missing usage is unknown. Explicit filtering ends the attempt and invokes the existing voting rule. The thresholds remain 90% valid votes and at most 2% zero-token empty axes for each primary judge.
+The health check counts explicitly reported zero-token empty responses even when a separate reason such as a filter is present. Missing usage is unknown. Zero-token empty streams carrying upstream proxy `content_filter` tags are retried across fresh connections (`Connection: close`) up to the slot attempt limit before falling back to the frozen relay rule, and remain retryable on restart until the batch passes the health gate (after certification, restart emits zero duplicate wire calls). The thresholds remain 90% valid votes and at most 2% zero-token empty axes for each primary judge.
 
 ## 3. Code Modules & Entrypoints
 
@@ -53,3 +53,4 @@ The health check counts explicitly reported zero-token empty responses even when
 | 日期（北京时间） | 修改内容 | 修改人 |
 |---|---|---|
 | 2026-12-13 | 限定法德跨语种回放与补判范围，补充依赖锁和健康统计口径 | 赵磊（GPT 代笔） |
+| 2026-12-13 | 闭合 `6acbbf8` 审计抓出的零词元 `content_filter` 首试中断与未认证重启死锁、502 冷却清零、零接力第三裁判缓存导入及未完成补判合表边界 | 赵磊（Gemini 代笔） |

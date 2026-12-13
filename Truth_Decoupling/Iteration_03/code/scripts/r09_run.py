@@ -319,6 +319,13 @@ def main(argv=None):
     caller_no_pay = os.environ.get("SEL_NO_PAY") == "1"
     if caller_no_pay and a.judge_paid:
         raise RuntimeError("SEL_NO_PAY=1 is explicitly set in environment; refusing --judge-paid before execution")
+    if a.judge_paid:
+        if not a.key_file:
+            raise ValueError("--judge-paid requires --key-file before starting execution")
+        kp = Path(a.key_file)
+        kp_resolved = kp.resolve() if kp.is_absolute() else (a.project_root.resolve() / kp).resolve()
+        if not kp_resolved.is_file():
+            raise FileNotFoundError(f"--key-file does not exist: {a.key_file}")
     if len(set(a.models)) != len(a.models):
         raise ValueError(f"Duplicate models supplied to --models: {a.models}")
     if not (math.isfinite(a.judge_reserve_credit_per_wire) and a.judge_reserve_credit_per_wire > 0.0):

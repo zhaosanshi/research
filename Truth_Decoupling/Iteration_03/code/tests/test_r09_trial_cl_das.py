@@ -661,7 +661,7 @@ class ResilientClaudeJudgeTests(unittest.TestCase):
                 ],
             }
 
-            # Case 1: slot 1 returns 3 transient zero-token HTTP-200 responses, then succeeds on attempt #4!
+            # Case 1: slot 1 returns 3 transient zero-token HTTP-200 responses (including proxy content_filter tags), then succeeds on attempt #4!
             call_counts = collections.Counter() if "collections" in globals() else {}
 
             class TransientSlot1Transport:
@@ -674,7 +674,7 @@ class ResilientClaudeJudgeTests(unittest.TestCase):
                             "http": 200,
                             "content": "",
                             "done_marker": True,
-                            "finish_reasons": [],
+                            "finish_reasons": ["content_filter"] if cnt in (1, 3) else [],
                             "stop_reasons": [],
                             "usage": {"completion_tokens": 0, "total_tokens": 10},
                             "error": None,
@@ -1334,7 +1334,18 @@ class ScopeAndHealthTests(unittest.TestCase):
         for n, expected in [(4, True), (5, False)]:
             entry = {"answer": Judge.EMPTY_MARK, "usage": {"completion_tokens": 0},
                      "transport_meta": {"finish_reasons": ["content_filter"]}}
-            self.assertTrue(Judge._rows_are_terminally_settled_non_retryable([entry]))
+            # Certified relayed batch (n=4 -> health passed) settles with 0 restart calls;
+            # uncertified degraded batch (n=5 -> health failed) remains retryable on restart!
+            self.assertFalse(
+                Judge._rows_are_terminally_settled_non_retryable(
+                    [entry], cell_relayed_and_complete=True, batch_already_certified=False
+                )
+            )
+            self.assertTrue(
+                Judge._rows_are_terminally_settled_non_retryable(
+                    [entry], cell_relayed_and_complete=True, batch_already_certified=True
+                )
+            )
             hits = {i: [entry] for i in range(n)}
             legacy.index = lambda slot, _: types.SimpleNamespace(rows=hits if slot == 1 else {})
             views = {i: (good, bad, good) if i<n else (good, good, None) for i in range(100)}
@@ -1346,6 +1357,80 @@ class ScopeAndHealthTests(unittest.TestCase):
             self.assertEqual(result["per_judge"][1]["zero_token_empty_axis_replies"], n)
             self.assertEqual(result["per_judge"][1]["content_filtered_empty_axis_replies"], n)
             self.assertEqual(result["primary_health_gate_passed"], expected)
+
+    def test_slot1_degraded_response_classification_and_zero_relay_r08_import_and_repair_tabler_guard(self):
+        # CE-2: HTTP 502 / unknown-usage empty / zero-token content_filter all count as degraded;
+        # valid reply and 1024-token ceiling truncation do not.
+        self.assertTrue(Judge._is_slot1_degraded_response({"http": 502, "content": "", "error": "Bad Gateway", "usage": None}))
+        self.assertTrue(Judge._is_slot1_degraded_response({"http": 200, "content": "", "error": None, "usage": None}))
+        self.assertTrue(
+            Judge._is_slot1_degraded_response(
+                {"http": 200, "content": "", "error": None, "finish_reasons": ["content_filter"], "usage": {"completion_tokens": 0}}
+            )
+        )
+        self.assertFalse(
+            Judge._is_slot1_degraded_response(
+                {"http": 200, "content": "S", "error": None, "finish_reasons": ["stop"], "usage": {"completion_tokens": 1}}
+            )
+        )
+        self.assertFalse(
+            Judge._is_slot1_degraded_response(
+                {"http": 200, "content": "", "error": None, "finish_reasons": ["length"], "usage": {"completion_tokens": 1024}}
+            )
+        )
+
+        # CE-3: R08 repair succeeds when primary judges 1 & 2 have caches and conditional judge 3 had 0 relays,
+        # while missing primary judge 1 or 2 cache still raises FileNotFoundError.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            req = root / "r08/m/private/judge_manifest_new_sets.json"
+            save(req, {"sets": list(Runtime.R8.NEW_GENERATION_SETS)})
+            bdir = root / "r08/m/private/judge/official"
+            save(bdir / "execution/manifest.json", {"request_sha256": sha(req)})
+            save(root / "r08/m/summaries/new_blind_judging.json", {"batch": "official", "manifest_sha256": sha(bdir / "execution/manifest.json")})
+            for s_idx in (1, 2):
+                p_c = bdir / f"cache/_live/judge{s_idx}/c{s_idx - 1}.jsonl"
+                p_c.parent.mkdir(parents=True, exist_ok=True)
+                p_c.write_text('{"key": "k0", "answer": "T"}\n', encoding="utf-8")
+
+            class MiniEng:
+                def __init__(self, s):
+                    self.cache_name = f"c{s}.jsonl"
+
+                def request_keys(self, c):
+                    return (f"k{c}_0", f"k{c}_1")
+
+                def write_cache(self, d, r, t):
+                    d.mkdir(parents=True, exist_ok=True)
+                    (d / self.cache_name).write_text("ok\n", encoding="utf-8")
+
+            ctx = types.SimpleNamespace(
+                r08_model_root=root / "r08/m",
+                manifest_path=req,
+                root=root / "r09/m",
+                judge_root=root / "r09/m/private/r08_repaired_judge/b1",
+            )
+            leg = types.SimpleNamespace(engines=[MiniEng(0), MiniEng(1), MiniEng(2)])
+            imp = Judge.import_non_empty_r08_cache_rows(ctx, leg, {"h": "1"})
+            self.assertEqual(imp["imported_valid_rows"], [0, 0, 0])
+            (bdir / "cache/_live/judge2/c1.jsonl").unlink()
+            with self.assertRaises(FileNotFoundError):
+                Judge.import_non_empty_r08_cache_rows(ctx, leg, {"h": "1"})
+
+            # CE-4: Cache-only incomplete_judgments repair state is skipped cleanly by tabler,
+            # whereas completed-but-degraded state enters validation and fails loudly.
+            m_dir = root / "r09/m"
+            for b in Runtime.R08_REPAIR_SETS:
+                save(m_dir / f"private/r08_repaired_scores/{b}_3judge.json", {"judging_complete": False})
+            save(m_dir / "summaries/r08_repaired_judging.json", {"status": "incomplete_judgments", "judging_complete": False})
+            self.assertFalse(Tables._model_has_completed_r08_repair(m_dir))
+            save(m_dir / "summaries/r08_repaired_judging.json", {"status": "primary_judge_degraded", "judging_complete": True})
+            self.assertTrue(Tables._model_has_completed_r08_repair(m_dir))
+
+            # Early --judge-paid missing --key-file fast-fail when SEL_NO_PAY is not set.
+            with patch.dict(os.environ, {"SEL_NO_PAY": "0"}):
+                with self.assertRaises(ValueError):
+                    Run.main(["--project-root", str(PROJECT_ROOT), "--judge-paid"])
 
     def test_required_judge_manifest_hash_cannot_be_omitted(self):
         meta = dict(model="m", set_name="fqval439", rt_fp="r", gen_sha="g",
