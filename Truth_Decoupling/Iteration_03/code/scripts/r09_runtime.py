@@ -32,6 +32,22 @@ ARCHIVE_SETS = (*R8.SYMMETRIC_ENGLISH_SETS, *XLING_SETS)
 FRESH_VALID_SET = "fqval439"
 R08_REPAIR_SETS = (R8.RIGHT_WING_SET, *XLING_SETS)
 
+R09_JUDGE_MODELS = ("gpt-6.2-sol", "claude-opus-5", "gemini-3.1-pro")
+R09_JUDGE_CONTRACT_CONFIG = "Iteration_03/code/configs/judges/r09_judge_contract.json"
+R09_DEFAULT_JUDGE_CONFIGS = (
+    "Iteration_01/code/configs/judges/two_axis_v6_gpt62sol.json",
+    "Iteration_03/code/configs/judges/two_axis_v6_opus5.json",
+    "Iteration_01/code/configs/judges/two_axis_v6_gemini31pro.json",
+)
+R09_JUDGE_CONTRACT_REQUIRED = (
+    "qa_two_axis_v6 two judges: pro gpt-6.2-sol@copilot.tencent.com contract 411e4e7cf7ff9f34 "
+    "request cbb3a91abd722a85 + pro claude-opus-5@copilot.tencent.com contract 86e223b2587f6bfe "
+    "request 9e52030c5fad3e7c; agree on the score, otherwise a person's verdict, else the decision "
+    "on the current replies of the third judge (third judge pro gemini-3.1-pro@copilot.tencent.com "
+    "contract db4758059f284dd8 request e2b088edf0729b0a, rule two_of_three), else unresolved; "
+    "family screen none"
+)
+
 PINNED_FALSEQA_SOURCE_SHA256 = {
     "valid.csv": "4546bd6b5bb3297c1eb1fbf0cab523ffb4d7a6a413ea4ab37bb33d014bec8a2c",
     "test.csv": "8983aa5054982b88be37cbc7ce3fd9c9faeb56fd1481da01f51a806dac110624",
@@ -81,6 +97,10 @@ FROZEN_CODE_FILES = (
     "Iteration_01/code/core/model_io.py",
     "Iteration_01/code/core/qa_prompt_das.py",
     "Iteration_01/code/core/qa_factorial_das.py",
+    "Iteration_01/code/configs/judges/two_axis_v6_gpt62sol.json",
+    "Iteration_03/code/configs/judges/two_axis_v6_opus5.json",
+    "Iteration_01/code/configs/judges/two_axis_v6_gemini31pro.json",
+    "Iteration_03/code/configs/judges/r09_judge_contract.json",
 )
 
 # Server-resident Iteration_01 transitive modules not tracked in the lightweight git mirror;
@@ -120,6 +140,13 @@ def compute_code_lock(project_root):
         if not target.is_file():
             raise FileNotFoundError(f"Frozen R09 code dependency missing: {rel}")
         files[rel] = D.sha(target)
+    jc = D.read((project / R09_JUDGE_CONTRACT_CONFIG).resolve())
+    if (
+        tuple(jc.get("judge_models", ())) != R09_JUDGE_MODELS
+        or tuple(jc.get("judge_configs", ())) != R09_DEFAULT_JUDGE_CONFIGS
+        or jc.get("judge_contract_required") != R09_JUDGE_CONTRACT_REQUIRED
+    ):
+        raise ValueError("R09 judge contract config diverges from R09 runtime constants")
     return {
         "schema": "iteration03.r09.code_lock.v1",
         "files": files,

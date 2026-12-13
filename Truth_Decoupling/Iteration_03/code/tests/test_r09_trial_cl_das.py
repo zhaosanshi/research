@@ -467,9 +467,10 @@ class StatisticalAndContractAntiRegressionTests(unittest.TestCase):
         self.assertGreater(pos_res["ci95"][0], 0)
 
     def test_477_char_3judge_contract_handshake_and_tamper_rejection(self):
-        cfg = Runtime.D.read(PROJECT_ROOT / "Iteration_01/code/configs/newsets/sel1203_models.json")
+        cfg = Runtime.D.read(PROJECT_ROOT / "Iteration_03/code/configs/judges/r09_judge_contract.json")
         full_contract = cfg["judge_contract_required"]
-        self.assertGreater(len(full_contract), 400)
+        self.assertEqual(full_contract, Runtime.R09_JUDGE_CONTRACT_REQUIRED)
+        self.assertEqual(len(full_contract), 475)
         valid_receipt = {
             "model": "qwen3.5-9b",
             "set": "fqval439",
@@ -823,10 +824,10 @@ class SealedDirectoryAndLockGuardTests(unittest.TestCase):
             self.assertEqual(good.batch_size, 8)
             self.assertEqual(good.max_new_tokens, 48)
 
-    def test_compute_code_lock_covers_all_41_repo_dependencies(self):
+    def test_compute_code_lock_covers_all_45_repo_dependencies(self):
         lock = Runtime.compute_code_lock(PROJECT_ROOT)
         self.assertEqual(len(lock["files"]), len(Runtime.FROZEN_CODE_FILES))
-        self.assertEqual(len(Runtime.FROZEN_CODE_FILES), 41)
+        self.assertEqual(len(Runtime.FROZEN_CODE_FILES), 45)
         self.assertEqual(len(lock["bundle_sha256"]), 64)
 
 
@@ -919,9 +920,7 @@ class AuditBoundaryRegressionTests(unittest.TestCase):
         )
 
     def test_b1_post_judging_decision_mutation_is_rejected_by_tabler(self):
-        contract = read(PROJECT_ROOT / "Iteration_01/code/configs/newsets/sel1203_models.json")[
-            "judge_contract_required"
-        ]
+        contract = Runtime.R09_JUDGE_CONTRACT_REQUIRED
         ids = ["a", "b"]
         questions = [
             {"pair_id": q, "record_id": q, "question": f"question-{i}", "source_pair_id": "p", "premise": side}
@@ -1449,6 +1448,109 @@ class ScopeAndHealthTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Tables.verify_3judge_score_receipt(receipt, **meta)
         Tables.verify_3judge_score_receipt(dict(receipt, judge_manifest_sha256="expected"), **meta)
+
+    def test_r09_opus5_contract_identity_and_uniform_r08_upgrade_and_unknown_usage_restart(self):
+        # 1. Verify exact canonical contract string built by real Iteration_01 sel_judge.Run.judge_identity()
+        sel_dir = str(PROJECT_ROOT / "Iteration_01/code/select")
+        if sel_dir not in sys.path:
+            sys.path.insert(0, sel_dir)
+        with tempfile.TemporaryDirectory() as tmp:
+            troot = Path(tmp).resolve()
+            with patch.dict(os.environ, {"SEL_JUDGE_DIR": str(troot / "jd")}):
+                import importlib
+                S = importlib.import_module("sel_judge")
+                probe = object.__new__(S.Run)
+                probe.a = types.SimpleNamespace(
+                    config=str(PROJECT_ROOT / Runtime.R09_DEFAULT_JUDGE_CONFIGS[0]),
+                    second_config=str(PROJECT_ROOT / Runtime.R09_DEFAULT_JUDGE_CONFIGS[1]),
+                    third_config=str(PROJECT_ROOT / Runtime.R09_DEFAULT_JUDGE_CONFIGS[2]),
+                    new_contract=True,
+                    screen="none",
+                    cache_only=True,
+                    model=None,
+                    base_url=None,
+                    key_file=None,
+                    cap_cny=None,
+                    offpeak=False,
+                )
+                probe.batch = "test_contract"
+                probe.logf = troot / "jd/logs/test.log"
+                probe.meter_dir = troot / "jd/billing/test"
+                built_contract = probe.judge_identity()
+                self.assertEqual(built_contract, Runtime.R09_JUDGE_CONTRACT_REQUIRED)
+                self.assertEqual(
+                    [probe.E.cache_name, probe.E2.cache_name, probe.E3.cache_name],
+                    [
+                        "judge2_cache_gpt-6.2-sol.jsonl",
+                        "judge2_cache_claude-opus-5.jsonl",
+                        "judge2_cache_gemini-3.1-pro.jsonl",
+                    ],
+                )
+
+            # 2. Verify --repair-r08-empty imports valid R08 gpt-6.2-sol rows (slot 0) while keeping slot 1
+            # (`claude-opus-5`) at 0 imported rows (zero version splicing with R08 `claude-opus-5.5`)
+            req = troot / "r08/m/private/judge_manifest_new_sets.json"
+            save(req, {"sets": list(Runtime.R8.NEW_GENERATION_SETS)})
+            bdir = troot / "r08/m/private/judge/official"
+            save(bdir / "execution/manifest.json", {"request_sha256": sha(req)})
+            save(troot / "r08/m/summaries/new_blind_judging.json", {"batch": "official", "manifest_sha256": sha(bdir / "execution/manifest.json")})
+            g1 = bdir / "cache/_live/judge1/judge2_cache_gpt-6.2-sol.jsonl"
+            g2_old = bdir / "cache/_live/judge2/judge2_cache_claude-opus-5.5.jsonl"
+            g1.parent.mkdir(parents=True, exist_ok=True)
+            g2_old.parent.mkdir(parents=True, exist_ok=True)
+            g1.write_text('{"key": "k1_0", "answer": "T"}\n{"key": "k1_1", "answer": "S"}\n', encoding="utf-8")
+            g2_old.write_text('{"key": "old_op55_0", "answer": "T"}\n', encoding="utf-8")
+
+            class NamedEng:
+                def __init__(self, cname, pfx):
+                    self.cache_name = cname
+                    self.pfx = pfx
+
+                def request_keys(self, c):
+                    return (f"{self.pfx}{c}_0", f"{self.pfx}{c}_1")
+
+                def write_cache(self, d, rows, tags):
+                    d.mkdir(parents=True, exist_ok=True)
+                    (d / self.cache_name).write_text(f"{len(rows)}\n", encoding="utf-8")
+
+            ctx = types.SimpleNamespace(
+                r08_model_root=troot / "r08/m",
+                manifest_path=req,
+                root=troot / "r09/m",
+                judge_root=troot / "r09/m/private/r08_repaired_judge/b_up",
+            )
+            leg = types.SimpleNamespace(
+                engines=[
+                    NamedEng("judge2_cache_gpt-6.2-sol.jsonl", "k"),
+                    NamedEng("judge2_cache_claude-opus-5.jsonl", "op5_"),
+                    NamedEng("judge2_cache_gemini-3.1-pro.jsonl", "gem_"),
+                ]
+            )
+            imp = Judge.import_non_empty_r08_cache_rows(ctx, leg, {"h": "1"})
+            self.assertEqual(imp["imported_valid_rows"], [2, 0, 0])
+
+            # 3. Unknown-usage content_filter row remains retryable until batch is certified
+            unk_cf = {"answer": Judge.EMPTY_MARK, "usage": None, "transport_meta": {"finish_reasons": ["content_filter"]}}
+            self.assertFalse(
+                Judge._rows_are_terminally_settled_non_retryable(
+                    [unk_cf], cell_relayed_and_complete=True, batch_already_certified=False
+                )
+            )
+            self.assertTrue(
+                Judge._rows_are_terminally_settled_non_retryable(
+                    [unk_cf], cell_relayed_and_complete=True, batch_already_certified=True
+                )
+            )
+            pos_cf = {
+                "answer": Judge.EMPTY_MARK,
+                "usage": {"completion_tokens": 6},
+                "transport_meta": {"finish_reasons": ["content_filter"]},
+            }
+            self.assertTrue(
+                Judge._rows_are_terminally_settled_non_retryable(
+                    [pos_cf], cell_relayed_and_complete=True, batch_already_certified=False
+                )
+            )
 
 
 if __name__ == "__main__":

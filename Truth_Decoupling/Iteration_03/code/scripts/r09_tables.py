@@ -719,7 +719,7 @@ def load_fqval439_rows(project, r09_root, models, *, verify_disjoint=True, expec
             rt_fp=fp,
             gen_sha=gen_sha,
             order=order_ids,
-            required_contract=settings["judge_contract"],
+            required_contract=Runtime.R09_JUDGE_CONTRACT_REQUIRED,
             require_health_gate=True,
             expected_protocol="iteration03.r09.new_blind_3judge_scores.v1",
             expected_decisions_sha256=dec_sha,
@@ -785,8 +785,10 @@ def load_archive30_rows(project, r09_root, r08_root, models, *, use_repaired_r08
             raise ValueError(f"Unexpected archive set list on {m}")
         if use_repaired_r08:
             repair_summary = read(m9_dir / "summaries/r08_repaired_judging.json")
+            expected_jc_sha = hashlib.sha256(Runtime.R09_JUDGE_CONTRACT_REQUIRED.encode()).hexdigest()
             if (repair_summary.get("sets") != list(Runtime.R08_REPAIR_SETS)
                     or repair_summary.get("runtime_fingerprint") != fp8
+                    or repair_summary.get("judge_contract_text_sha256") != expected_jc_sha
                     or repair_summary.get("primary_health_gate_passed") is not True
                     or repair_summary.get("judging_complete") is not True):
                 raise ValueError(f"R08 repair scope or certification differs on {m}")
@@ -862,7 +864,9 @@ def load_archive30_rows(project, r09_root, r08_root, models, *, use_repaired_r08
                     rt_fp=fp8,
                     gen_sha=sha(gen_path),
                     order=order_ids,
-                    required_contract=settings["judge_contract"],
+                    required_contract=(
+                        Runtime.R09_JUDGE_CONTRACT_REQUIRED if use_repaired_r08 else settings["judge_contract"]
+                    ),
                     require_health_gate=bool(use_repaired_r08),
                     expected_judge_manifest_sha256=(
                         sha(m8_dir / "private/judge_manifest_new_sets.json") if use_repaired_r08 else None

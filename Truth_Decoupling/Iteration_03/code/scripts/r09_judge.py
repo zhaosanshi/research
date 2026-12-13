@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""R09 resilient unified three-judge scoring (`qa_two_axis_v6`) for `fqval439` and optional R08 empty-vote repair.
+"""R09 resilient unified three-judge scoring (`qa_two_axis_v6`) for `fqval439` and uniform R08 second-judge repair.
 
-Fixes the R08 `claude-opus-5.5` (`slot == 1`) HTTP-200 empty-stream (`content_filter` / transient
-upstream node drop) failure mode without changing the frozen `Iteration_01` two-axis three-judge
-contract (`gpt-6.2-sol` + `claude-opus-5.5`, plus `gemini-3.1-pro` two-of-three arbitration):
+Uses `claude-opus-5` (`Iteration_03/code/configs/judges/two_axis_v6_opus5.json`) as the second primary
+judge alongside `gpt-6.2-sol` and `gemini-3.1-pro` two-of-three arbitration (`R09_JUDGE_CONTRACT_REQUIRED`),
+avoiding the `5.5`-series (`claude-opus-5.5` / `claude-sonnet-5.5`) upstream rubric `content_filter` blocks
+while keeping sealed `Iteration_01` historical scores untouched:
   1. `send_sse_resilient`: sends `Connection: close` on every HTTP request to rotate across
      load-balanced upstream nodes, and records full SSE `finish_reasons`, `stop_reasons`,
      `chunk_count`, `done_marker`, `http`, `usage`, and `error` metadata.
@@ -60,11 +61,9 @@ ARMS = ("x", "E", "C", "EC")
 EXIT_INCOMPLETE = 3
 EXIT_PRIMARY_DEGRADED = 4
 
-DEFAULT_JUDGE_CONFIGS = (
-    "Iteration_01/code/configs/judges/two_axis_v6_gpt62sol.json",
-    "Iteration_01/code/configs/judges/two_axis_v6_opus55.json",
-    "Iteration_01/code/configs/judges/two_axis_v6_gemini31pro.json",
-)
+JUDGE_MODELS = Runtime.R09_JUDGE_MODELS
+DEFAULT_JUDGE_CONFIGS = Runtime.R09_DEFAULT_JUDGE_CONFIGS
+DEFAULT_CONTRACT_CONFIG = Runtime.R09_JUDGE_CONTRACT_CONFIG
 require, inside, resolve, write_once = J.require, J.inside, J.resolve, J.write_once
 
 
@@ -258,7 +257,7 @@ class Context:
         self.required_contract = read(self.contract_config)["judge_contract_required"]
         self.configs = [resolve(self.project, p) for p in a.judge_configs]
         require(
-            len(self.configs) == 3 and tuple(read(p)["pro"]["model"] for p in self.configs) == J.MODELS,
+            len(self.configs) == 3 and tuple(read(p)["pro"]["model"] for p in self.configs) == JUDGE_MODELS,
             "three-judge panel configuration differs",
         )
         self.config_sha256 = [sha(p) for p in self.configs]
@@ -533,6 +532,15 @@ def import_non_empty_r08_cache_rows(ctx, legacy, cells):
 
     parsers = (parse_truth, parse_info)
     batch_dir, batch_name = _resolve_verified_r08_batch_dir(ctx)
+    # R08 used `claude-opus-5.5` on slot 1; when R09 replaces slot 1 uniformly with `claude-opus-5`,
+    # verify that R08's original slot-0 (`gpt-6.2-sol`) and slot-1 (`claude-opus-5.5`) cache files exist
+    # so missing source directories can never masquerade as valid R08 archives, while importing only
+    # cache files matching R09's active engines (`gpt-6.2-sol` on slot 0 and conditional `gemini-3.1-pro` on slot 2).
+    if cells:
+        r08_slot1_files = sorted((batch_dir / "cache").rglob("judge2_cache_claude-opus-5.5.jsonl"))
+        r08_cur_slot1_files = sorted((batch_dir / "cache").rglob(legacy.engines[1].cache_name))
+        if not any(p.stat().st_size > 0 for p in [*r08_slot1_files, *r08_cur_slot1_files]):
+            raise FileNotFoundError("R08 source cache missing for judge 2")
     imported_counts = [0, 0, 0]
     dropped_empty_counts = [0, 0, 0]
     conflict_skipped_counts = [0, 0, 0]
@@ -548,10 +556,10 @@ def import_non_empty_r08_cache_rows(ctx, legacy, cells):
         wanted_keys = set(key_to_axis)
         keys_digest = digest(sorted(wanted_keys))
         src_files = sorted((batch_dir / "cache").rglob(engine.cache_name))
-        # Primary judges (slots 0 and 1) are mandatory on every non-empty R08 batch;
-        # slot 2 is a conditional tie-breaker that legitimately has no cache file when 0 relays occurred.
-        if slot in (0, 1) and wanted_keys and not any(p.stat().st_size > 0 for p in src_files):
-            raise FileNotFoundError(f"R08 source cache missing for judge {slot + 1}")
+        # Slot 0 (`gpt-6.2-sol`) is mandatory in R08; slot 1 is freshly scored when upgraded to `claude-opus-5`
+        # (original R08 slot-1 presence already checked above); slot 2 is conditional on relays.
+        if slot == 0 and wanted_keys and not any(p.stat().st_size > 0 for p in src_files):
+            raise FileNotFoundError("R08 source cache missing for judge 1")
         src_digests = {str(p.relative_to(batch_dir)): sha(p) for p in src_files}
 
         if receipt_path.is_file():
@@ -712,15 +720,17 @@ def _rows_are_terminally_settled_non_retryable(
     trunc_hits = sum(1 for h in hist if isinstance(h, dict) and h.get("budget_truncated"))
     last_kind = classify_judge_reply_row(last, parser_fn)
 
+    u_last = last.get("usage")
+    ct_last = (
+        int(u_last["completion_tokens"])
+        if isinstance(u_last, dict) and u_last.get("completion_tokens") is not None
+        else None
+    )
     if term == "budget_truncated_confirmed" or trunc_hits >= 2:
         return True
     if last_kind == "budget_truncated" and cell_relayed_and_complete:
         return True
-    if (
-        last_kind == "content_filtered"
-        and not is_zero_token_empty(last.get("answer"), last.get("usage"))
-        and cell_relayed_and_complete
-    ):
+    if last_kind == "content_filtered" and (ct_last is not None and ct_last > 0) and cell_relayed_and_complete:
         return True
     if cell_relayed_and_complete and batch_already_certified:
         return True
@@ -743,6 +753,7 @@ def _is_batch_already_certified(ctx, manifest_sha):
         and prev.get("sets") == list(ctx.sets)
         and prev.get("manifest_sha256") == manifest_sha
         and prev.get("runtime_fingerprint") == ctx.identity.get("fingerprint")
+        and prev.get("judge_contract_text_sha256") == hashlib.sha256(ctx.required_contract.encode()).hexdigest()
     )
 
 
@@ -961,7 +972,7 @@ def fill(
                     while not stopped.is_set():
                         ticket, reason = budget.reserve(
                             track=track_name,
-                            model=J.MODELS[slot],
+                            model=JUDGE_MODELS[slot],
                             key=key,
                             batch=ctx.batch,
                             credit_bound=args.reserve_credit_per_wire,
@@ -1171,7 +1182,7 @@ def compute_judge_health(
     n_inputs = len(planned["cells"])
     slot_stats = [
         {
-            "judge_model": J.MODELS[s],
+            "judge_model": JUDGE_MODELS[s],
             "evaluated_inputs": 0,
             "valid_votes": 0,
             "unreadable_or_empty_votes": 0,
@@ -1430,7 +1441,7 @@ def build_parser():
     p.add_argument("--repair-r08-empty", action="store_true")
     p.add_argument("--allow-unlocked-code", action="store_true")
     p.add_argument("--selection-code", default="Iteration_01/code/select")
-    p.add_argument("--contract-config", default="Iteration_01/code/configs/newsets/sel1203_models.json")
+    p.add_argument("--contract-config", default=DEFAULT_CONTRACT_CONFIG)
     p.add_argument("--judge-configs", nargs=3, default=list(DEFAULT_JUDGE_CONFIGS))
     p.add_argument("--read-cache-roots", nargs="*", default=())
     p.add_argument("--permit-paid", action="store_true")

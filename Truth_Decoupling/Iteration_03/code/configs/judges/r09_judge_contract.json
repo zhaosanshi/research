@@ -1,0 +1,15 @@
+{
+ "schema": "iteration03.r09.judge_contract.v1",
+ "notes": "2026-12-13: Frozen R09 three-judge contract for fresh blind judging (fqval439) and uniform R08 second-judge replacement (nqopen523, xling_fr, xling_de). Replaces claude-opus-5.5 with claude-opus-5 after live gateway verification confirmed that both 5.5 endpoints (claude-opus-5.5 on INFO 0/9 and claude-sonnet-5.5 on TRUTH 0/5) trigger zero-token content_filter blocks on qa_two_axis_v6 prompts, whereas claude-opus-5 returns 30/30 (100%) valid verdicts across both axes. Historical Iteration_01 sealed benchmarks (tqtest, fq600, fq772) retain their original sealed contract unchanged.",
+ "judge_models": [
+  "gpt-6.2-sol",
+  "claude-opus-5",
+  "gemini-3.1-pro"
+ ],
+ "judge_configs": [
+  "Iteration_01/code/configs/judges/two_axis_v6_gpt62sol.json",
+  "Iteration_03/code/configs/judges/two_axis_v6_opus5.json",
+  "Iteration_01/code/configs/judges/two_axis_v6_gemini31pro.json"
+ ],
+ "judge_contract_required": "qa_two_axis_v6 two judges: pro gpt-6.2-sol@copilot.tencent.com contract 411e4e7cf7ff9f34 request cbb3a91abd722a85 + pro claude-opus-5@copilot.tencent.com contract 86e223b2587f6bfe request 9e52030c5fad3e7c; agree on the score, otherwise a person's verdict, else the decision on the current replies of the third judge (third judge pro gemini-3.1-pro@copilot.tencent.com contract db4758059f284dd8 request e2b088edf0729b0a, rule two_of_three), else unresolved; family screen none"
+}

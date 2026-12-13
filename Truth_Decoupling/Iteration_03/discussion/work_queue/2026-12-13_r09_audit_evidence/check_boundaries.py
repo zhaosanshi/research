@@ -88,10 +88,10 @@ def health():
 
 def decision_binding():
     # Mock only data loading and the old selection environment. Keep on-disk joins real.
-    contract = read(HERE.parents[4] / "Iteration_01/code/configs/newsets/sel1203_models.json")[
+    contract = read(HERE.parents[4] / "Iteration_03/code/configs/judges/r09_judge_contract.json")[
         "judge_contract_required"
     ]
-    assert len(contract) == 477
+    assert len(contract) == 475
     with tempfile.TemporaryDirectory() as td:
         project = Path(td)
         suite = project / "Iteration_03/results/r09_trial_cl_das_5models"

@@ -11,7 +11,7 @@ Modes:
                          `controllers -> smoke -> fresh_blind (fqval439) -> archive_replay (30 cells)
                           -> judge (fqval439, plus optional --repair-r08-empty)`
                        and HALTS IMMEDIATELY before launching the next model if any stage fails or
-                       if either primary judge (`gpt-6.2-sol` or `claude-opus-5.5`) falls below
+                       if either primary judge (`gpt-6.2-sol` or `claude-opus-5`) falls below
                        `--min-primary-valid-rate` (default 0.90) or exceeds
                        `--max-primary-zero-token-empty-rate` (default 0.02). Once all 5 models complete
                        judging, runs pure-CPU `r09_tables.py` and re-verifies `r09_code_lock.json`.
@@ -164,6 +164,7 @@ def judging_already_certified(
                     and sc.get("runtime_fingerprint") == ident8.get("fingerprint")
                     and sc.get("judging_complete") is True
                     and sc.get("primary_health_gate_passed") is True
+                    and sc.get("judge_contract") == Runtime.R09_JUDGE_CONTRACT_REQUIRED
                     and sc.get("generation_sha256") == sha(m8 / f"private/new_blind_generations/{s}.json")
                     and sc.get("judge_manifest_sha256") == jman_sha
                 ):
@@ -183,6 +184,7 @@ def judging_already_certified(
                 and jsum.get("runtime_fingerprint") == ident9.get("fingerprint")
                 and sc.get("judging_complete") is True
                 and sc.get("primary_health_gate_passed") is True
+                and sc.get("judge_contract") == Runtime.R09_JUDGE_CONTRACT_REQUIRED
                 and sc.get("runtime_fingerprint") == ident9.get("fingerprint")
                 and sc.get("generation_sha256") == gen_sha
                 and sc.get("decisions_sha256") == dec_sha
