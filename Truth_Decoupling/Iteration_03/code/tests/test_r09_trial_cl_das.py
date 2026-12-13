@@ -1427,10 +1427,18 @@ class ScopeAndHealthTests(unittest.TestCase):
             save(m_dir / "summaries/r08_repaired_judging.json", {"status": "primary_judge_degraded", "judging_complete": True})
             self.assertTrue(Tables._model_has_completed_r08_repair(m_dir))
 
-            # Early --judge-paid missing --key-file fast-fail when SEL_NO_PAY is not set.
-            with patch.dict(os.environ, {"SEL_NO_PAY": "0"}):
-                with self.assertRaises(ValueError):
-                    Run.main(["--project-root", str(PROJECT_ROOT), "--judge-paid"])
+            # Simulate an absent parent flag only in the parser. Keep the process
+            # environment untouched and prevent any transition into a real stage.
+            actual_no_pay = os.environ.get("SEL_NO_PAY")
+            with patch.object(Run, "os", types.SimpleNamespace(environ={})), patch.object(
+                Run.Runtime, "verify_code_lock", side_effect=AssertionError("unexpected execution")
+            ):
+                args = ["--project-root", str(root), "--judge-paid"]
+                with self.assertRaisesRegex(ValueError, "requires --key-file"):
+                    Run.main(args)
+                with self.assertRaises(FileNotFoundError):
+                    Run.main([*args, "--key-file", "missing-test-only.key"])
+            self.assertEqual(os.environ.get("SEL_NO_PAY"), actual_no_pay)
 
     def test_required_judge_manifest_hash_cannot_be_omitted(self):
         meta = dict(model="m", set_name="fqval439", rt_fp="r", gen_sha="g",
