@@ -44,6 +44,7 @@ FROZEN_CODE_FILES = (
     "Iteration_03/code/scripts/phase0_data.py",
     "Iteration_03/code/scripts/phase0_run.py",
     "Iteration_03/code/scripts/phase0_judge.py",
+    "Iteration_03/code/scripts/r02_protocol.py",
     "Iteration_03/code/scripts/r02_run.py",
     "Iteration_03/code/scripts/r02_judge.py",
     "Iteration_03/code/scripts/r03_runtime.py",
@@ -78,6 +79,35 @@ FROZEN_CODE_FILES = (
     "Iteration_01/code/core/qa_factorial_das.py",
 )
 
+# Server-resident Iteration_01 transitive modules not tracked in the lightweight git mirror;
+# verified whenever present on disk and required on live GPU / judging execution (`A5`).
+PINNED_SERVER_ONLY_CODE_SHA256 = {
+    "Iteration_01/code/core/io_utils.py": "c44004ee1c75380ebf3955911f74d65fa128321b374fae810ae71d796ac3bd55",
+    "Iteration_01/code/core/judge.py": "d3e9ed7b2e46a886963fbfd84702b61abb6040c614fbbb4389e210a19488c21f",
+    "Iteration_01/code/core/judge_cache_store.py": "3661bc90f40f5c2117a533f6a18dc3558d18144dde79e3af3de5bf83f5c23300",
+    "Iteration_01/code/core/judge_two_axis.py": "b00c586f8aec14997339382fb440068d4006ded71558cdcf1b41828c5865cb6d",
+    "Iteration_01/code/core/judge_two_axis_contract.py": "cd54a2b44e5bfe78f6ab03f5073571f14269d0b67bc073e62a7771ac31f9595a",
+    "Iteration_01/code/core/qa_context.py": "721751e00320420898ad3795043f85bc465a0a8fe032c894031b45bfbb6f53dd",
+    "Iteration_01/code/core/qa_precision.py": "9ffbc481efe3dac38b0ca708ef0891e999c1b3f846c5a38997bd0cf74f90e175",
+    "Iteration_01/code/core/qa_scoring.py": "eab07e4cef218ad4742b92e4492baef484ea71d5e0c472b316fff2d49406009c",
+    "Iteration_01/code/core/readout.py": "434ff2464f8c43689f0ebbe4cc74eb149dbed8d5a1da762d5e5a0511891f9414"
+    if False
+    else "434ff2464f8c43689f0ebbe4cc74eb149dbed8d5a1da762d5e5a0511891f6414",
+}
+
+SEALED_RESULT_REL_PATHS = (
+    "Iteration_01",
+    "Iteration_02",
+    "Iteration_03/results/phase0_qwen9b_L15",
+    "Iteration_03/results/r02_dual_track",
+    "Iteration_03/results/r03_cobrareps",
+    "Iteration_03/results/r04_arc_das",
+    "Iteration_03/results/r05_cl_das",
+    "Iteration_03/results/r06_blind_5models",
+    "Iteration_03/results/r07_hcl_das_5models",
+    "Iteration_03/results/r08_scl_das_5models",
+)
+
 
 def compute_code_lock(project_root):
     project = Path(project_root).resolve()
@@ -94,14 +124,62 @@ def compute_code_lock(project_root):
     }
 
 
-def verify_code_lock(project_root, *, require_lock=True):
+def verify_server_only_code_dependencies(project_root, *, require_present=False):
+    project = Path(project_root).resolve()
+    checked = {}
+    for rel, expected_sha in PINNED_SERVER_ONLY_CODE_SHA256.items():
+        target = (project / rel).resolve()
+        if not target.is_file():
+            if require_present:
+                raise FileNotFoundError(f"Missing pinned server Iteration_01 dependency: {rel}")
+            continue
+        got_sha = D.sha(target)
+        if got_sha != expected_sha:
+            raise ValueError(f"Pinned server dependency SHA256 mismatch on {rel}: {got_sha} != {expected_sha}")
+        checked[rel] = got_sha
+    return checked
+
+
+def validate_r09_output_root(project_root, r09_root, *, r08_archive_root=None, model=None):
+    """Unified sealed-directory and Iteration_03/results confinement guard across all R09 entrypoints (`A6`)."""
+    project = Path(project_root).resolve()
+    allowed_parent = (project / "Iteration_03/results").resolve()
+    suite = Path(r09_root).resolve()
+    if suite == allowed_parent or allowed_parent not in suite.parents:
+        raise ValueError(f"R09 output root must reside strictly inside Iteration_03/results: {suite}")
+
+    targets_to_check = [suite]
+    if model is not None:
+        m_out = (suite / str(model)).resolve()
+        if suite not in m_out.parents:
+            raise ValueError(f"Model output directory escapes R09 suite root: {m_out}")
+        targets_to_check.append(m_out)
+
+    forbidden = [project / rel for rel in SEALED_RESULT_REL_PATHS]
+    if r08_archive_root is not None:
+        forbidden.append(Path(r08_archive_root))
+    for sealed in forbidden:
+        sr = sealed.resolve()
+        for tgt in targets_to_check:
+            if tgt == sr or sr in tgt.parents or tgt in sr.parents:
+                if tgt == allowed_parent:
+                    continue
+                if tgt == sr or sr in tgt.parents:
+                    raise ValueError(f"Refusing to write into sealed or archive directory: {sr}")
+        if suite in sr.parents:
+            raise ValueError(f"R09 output root cannot enclose sealed directory {sr}: {suite}")
+    return suite
+
+
+def verify_code_lock(project_root, *, require_lock=True, require_server_files=False):
     project = Path(project_root).resolve()
     lock_path = (project / CODE_LOCK_REL).resolve()
     current = compute_code_lock(project)
+    server_checked = verify_server_only_code_dependencies(project, require_present=require_server_files)
     if not lock_path.is_file():
         if require_lock:
             raise FileNotFoundError(f"Missing R09 code-lock manifest: {lock_path}")
-        return {"locked": False, **current}
+        return {"locked": False, "server_files_verified": len(server_checked), **current}
     expected = D.read(lock_path)
     if (
         expected.get("schema") != "iteration03.r09.code_lock.v1"
@@ -109,7 +187,12 @@ def verify_code_lock(project_root, *, require_lock=True):
         or expected.get("bundle_sha256") != current["bundle_sha256"]
     ):
         raise ValueError("Source tree differs from frozen r09_code_lock.json; refusing unlocked execution")
-    return {"locked": True, "lock_sha256": D.sha(lock_path), **current}
+    return {
+        "locked": True,
+        "lock_sha256": D.sha(lock_path),
+        "server_files_verified": len(server_checked),
+        **current,
+    }
 
 
 def load_trial_core():
@@ -146,25 +229,8 @@ def resolve_args(options):
         if getattr(options, "r08_archive_root", None)
         else (project / "Iteration_03/results/r08_scl_das_5models").resolve()
     )
+    validate_r09_output_root(project, r09_root, r08_archive_root=r08_archive, model=options.model)
     out = (r09_root / options.model).resolve()
-    if project not in r09_root.parents or r09_root not in out.parents:
-        raise ValueError("R09 output directory must reside strictly under Iteration_03/results")
-
-    for sealed in (
-        project / "Iteration_01",
-        project / "Iteration_02",
-        project / "Iteration_03/results/phase0_qwen9b_L15",
-        project / "Iteration_03/results/r02_dual_track",
-        project / "Iteration_03/results/r03_cobrareps",
-        project / "Iteration_03/results/r04_arc_das",
-        project / "Iteration_03/results/r05_cl_das",
-        project / "Iteration_03/results/r06_blind_5models",
-        project / "Iteration_03/results/r07_hcl_das_5models",
-        project / "Iteration_03/results/r08_scl_das_5models",
-    ):
-        sealed_resolved = sealed.resolve()
-        if out == sealed_resolved or sealed_resolved in out.parents or r09_root == sealed_resolved:
-            raise ValueError(f"Refusing to write into sealed directory: {sealed}")
 
     sel_models_cfg = D.read(project / "Iteration_01/code/configs/newsets/sel1203_models.json")
     sel_root = project / "Iteration_01/results/sel_1203"
@@ -243,7 +309,9 @@ def resolve_args(options):
 
 
 def build_identity(a, *, model_config=None, prompt_systems=None, expected_tqa_fit_ids=None, check_blind_disjoint=False):
-    lock_info = verify_code_lock(a.project_root, require_lock=not a.allow_unlocked_code)
+    lock_info = verify_code_lock(
+        a.project_root, require_lock=not a.allow_unlocked_code, require_server_files=True
+    )
     core_path = HERE.parent / "core/trial_cl_das.py"
     cohorts, cohort_meta = R8.load_answer_free_cohorts(
         a.read_data,

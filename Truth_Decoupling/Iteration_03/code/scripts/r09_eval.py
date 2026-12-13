@@ -19,6 +19,7 @@ Subcommands:
 """
 import argparse
 from contextlib import ExitStack
+import json
 import math
 import time
 
@@ -364,40 +365,65 @@ def run_smoke(a, env, *, smoke_train_only=False):
             max_new_tokens=GEN_MAX_NEW_TOKENS,
         )
 
-        # (a) Revert to `x` across arms
-        for arm_check in ("arm1_q", "arm3_x8", "arm5_cl_das", "ctrl_text_xe"):
+        # (a) Revert to `x` across all 6 arms
+        for arm_check in ("arm1_q", "arm2_x4", "arm3_x8", "arm4_e4", "arm5_cl_das", "ctrl_text_xe"):
             res_off = core.run_live_trial_and_deliver(
                 readout=synth_off[arm_check], abstains_fn=lambda _: False, **common_kw
             )
-            if res_off["chosen_arm"] != "x" or res_off["token_ids"] != ref_x_ids or res_off["reask_ec"] != 0:
+            if (
+                res_off["chosen_arm"] != "x"
+                or res_off["token_ids"] != ref_x_ids
+                or res_off["reask_ec"] != 0
+            ):
                 raise RuntimeError(f"Live 5-line revert-to-x 48-tok parity failed on {a.model}/{arm_check}")
             checked_branches += 1
 
-        # (b) Keep substantive `E` across arms
-        for arm_check in ("arm1_q", "arm4_e4", "arm5_cl_das"):
+        # (b) Keep substantive `E` across all 6 arms
+        for arm_check in ("arm1_q", "arm2_x4", "arm3_x8", "arm4_e4", "arm5_cl_das", "ctrl_text_xe"):
             res_keep = core.run_live_trial_and_deliver(
                 readout=synth_on[arm_check], abstains_fn=lambda _: False, **common_kw
             )
-            if res_keep["chosen_arm"] != "E" or res_keep["token_ids"] != ref_e_ids or res_keep["reask_ec"] != 0:
+            if (
+                res_keep["chosen_arm"] != "E"
+                or int(res_keep["answered"]) != (1 if ref_e_txt.strip() else 0)
+                or res_keep["token_ids"] != ref_e_ids
+                or res_keep["reask_ec"] != 0
+            ):
                 raise RuntimeError(f"Live 5-line keep-E 48-tok parity failed on {a.model}/{arm_check}")
             checked_branches += 1
 
-        # (c) `E` abstains while `x` answers -> protective abstention (`E`), 0 `E+C` re-ask
+        # (c) `E` abstains while `x` answers -> protective abstention (`E`, answered=0), 0 `E+C` re-ask
+        abst_calls = []
+
+        def _e_abstains_x_answers(_txt):
+            abst_calls.append(1)
+            return len(abst_calls) == 1
+
         res_e_abst = core.run_live_trial_and_deliver(
             readout=synth_on["arm5_cl_das"],
-            abstains_fn=lambda txt, target=ref_e_txt: (txt == target),
+            abstains_fn=_e_abstains_x_answers,
             **common_kw,
         )
-        if ref_e_txt != b.tokenizer.decode(ref_x_ids, skip_special_tokens=True):
-            if res_e_abst["chosen_arm"] != "E" or res_e_abst["token_ids"] != ref_e_ids or res_e_abst["reask_ec"] != 0:
-                raise RuntimeError(f"Live 5-line protective-abstention branch failed on {a.model}")
-            checked_branches += 1
+        if (
+            len(abst_calls) != 2
+            or res_e_abst["chosen_arm"] != "E"
+            or int(res_e_abst["answered"]) != 0
+            or res_e_abst["token_ids"] != ref_e_ids
+            or res_e_abst["reask_ec"] != 0
+        ):
+            raise RuntimeError(f"Live 5-line protective-abstention branch failed on {a.model}")
+        checked_branches += 1
 
         # (d) Double abstention (`x` and `E` both abstain) -> lazy two-axis `E+C` rescue
         res_ec = core.run_live_trial_and_deliver(
             readout=synth_on["arm5_cl_das"], abstains_fn=lambda _: True, **common_kw
         )
-        if res_ec["chosen_arm"] != "pair" or res_ec["token_ids"] != ref_ec_ids or res_ec["reask_ec"] != 1:
+        if (
+            res_ec["chosen_arm"] != "pair"
+            or int(res_ec["answered"]) != 0
+            or res_ec["token_ids"] != ref_ec_ids
+            or res_ec["reask_ec"] != 1
+        ):
             raise RuntimeError(f"Live 5-line double-abstention E+C branch failed on {a.model}")
         checked_branches += 1
 
@@ -422,6 +448,13 @@ def run_smoke(a, env, *, smoke_train_only=False):
         "two_axis_ec_zero_row_byte_xor": xor_row1_ec,
         "ieee754_neg_zero_subnormal_byte_xor": special_xor,
         "live_kv_continuation_branches_verified": checked_branches,
+        "verified_arms": ["arm1_q", "arm2_x4", "arm3_x8", "arm4_e4", "arm5_cl_das", "ctrl_text_xe"],
+        "verified_terminal_states": [
+            "revert_to_x",
+            "keep_substantive_E",
+            "protective_abstention_E",
+            "double_abstention_EC",
+        ],
         "training_replay_anchor_min_cosine": anchor_cos,
         "test_inputs_opened": 0,
         "passed": True,
@@ -544,8 +577,27 @@ def generate_four_base_arms(a, env, set_name, questions, *, abstains_fn):
     }
 
 
+def verify_decision_roundtrip(arms_out, order_ids):
+    """Assert JSON serialization preserves exact finite margins, sign flags, and matched-`k` rankings (`B2`)."""
+    reloaded = json.loads(json.dumps(arms_out))
+    for arm_name, per_id in arms_out.items():
+        per_rt = reloaded[arm_name]
+        for qid in order_ids:
+            m_orig = float(per_id[qid]["margin"])
+            m_rt = float(per_rt[qid]["margin"])
+            susp_rt = bool(per_rt[qid]["suspect"])
+            if not (math.isfinite(m_orig) and math.isfinite(m_rt)):
+                raise ValueError(f"Non-finite decision margin on {arm_name}/{qid}")
+            if (m_orig > 0.0) != bool(per_id[qid]["suspect"]) or (m_rt > 0.0) != susp_rt:
+                raise ValueError(f"Sign/suspect drift after JSON roundtrip on {arm_name}/{qid}")
+        rank_orig = sorted(range(len(order_ids)), key=lambda i: (-float(per_id[order_ids[i]]["margin"]), i))
+        rank_rt = sorted(range(len(order_ids)), key=lambda i: (-float(per_rt[order_ids[i]]["margin"]), i))
+        if rank_orig != rank_rt:
+            raise ValueError(f"Matched-k margin rank order drifted after JSON roundtrip on {arm_name}")
+
+
 def freeze_arm_decisions(core, readouts, raw_blocks, order_ids, x_ans_list, e_ans_list):
-    """Compute and freeze margins, suspect flags, 5-line selections, and fixed-roster selections."""
+    """Compute and freeze exact IEEE-754 float margins, suspect flags, 5-line selections, and fixed-roster selections."""
     n = len(order_ids)
     margins_by_arm = {
         arm_name: readouts[arm_name].score_margin(raw_blocks) for arm_name in Ctrl.ARM_NAMES
@@ -560,6 +612,8 @@ def freeze_arm_decisions(core, readouts, raw_blocks, order_ids, x_ans_list, e_an
         chosen_counts = {"x": 0, "E": 0, "pair": 0}
         for idx, qid in enumerate(order_ids):
             mval = float(mvec[idx])
+            if not math.isfinite(mval):
+                raise ValueError(f"Non-finite readout margin on {arm_name}/{qid}: {mval}")
             susp = bool(mval > 0.0)
             xa = bool(x_ans_list[idx])
             ea = bool(e_ans_list[idx])
@@ -568,7 +622,7 @@ def freeze_arm_decisions(core, readouts, raw_blocks, order_ids, x_ans_list, e_an
             suspect_cnt += int(susp)
             chosen_counts[c_five] += 1
             per_id[qid] = {
-                "margin": round(mval, 8),
+                "margin": mval,
                 "suspect": susp,
                 "chosen_five_line": c_five,
                 "chosen_fixed_roster": c_sel,
@@ -580,10 +634,11 @@ def freeze_arm_decisions(core, readouts, raw_blocks, order_ids, x_ans_list, e_an
             "suspect_rate": round(suspect_cnt / float(n), 6) if n else 0.0,
             "chosen_five_line_counts": chosen_counts,
         }
+    verify_decision_roundtrip(arms_out, order_ids)
     return arms_out, summary
 
 
-def benchmark_five_arm_delivery_cost(a, env, readouts, questions, gen_payload):
+def benchmark_five_arm_delivery_cost(a, env, readouts, questions, gen_payload, *, arms_decisions=None):
     """Measure synchronized end-to-end KV-cache trial/continuation latency & cost across all 5 arms (`ed9fe7a` §3.1)."""
     from core.model_io import capture_hooks, greedy_generate, position_ids_from_mask
 
@@ -613,7 +668,24 @@ def benchmark_five_arm_delivery_cost(a, env, readouts, questions, gen_payload):
 
     def _sync():
         if torch.cuda.is_available():
-            torch.cuda.synchronize()
+            for dev_idx in range(torch.cuda.device_count()):
+                torch.cuda.synchronize(dev_idx)
+
+    def _reset_cuda_peaks():
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+            for dev_idx in range(torch.cuda.device_count()):
+                torch.cuda.reset_peak_memory_stats(dev_idx)
+
+    def _collect_cuda_peaks():
+        if not torch.cuda.is_available():
+            return {}, 0.0, 0.0
+        per_dev = {
+            f"cuda:{dev_idx}": round(float(torch.cuda.max_memory_allocated(dev_idx) / (1024.0 ** 3)), 3)
+            for dev_idx in range(torch.cuda.device_count())
+        }
+        vals = list(per_dev.values())
+        return per_dev, (max(vals) if vals else 0.0), round(sum(vals), 3)
 
     def _single_stream_x(p):
         plen = len(p["prefix_ids"])
@@ -643,6 +715,8 @@ def benchmark_five_arm_delivery_cost(a, env, readouts, questions, gen_payload):
             steps += 1
             pkv = out_s.past_key_values
             cur = int(out_s.logits[0, -1, :].argmax(dim=-1).item())
+        txt = b.tokenizer.decode(toks, skip_special_tokens=True).strip()
+        _ = bool(txt) and not bool(env["abstains"](txt))
         return toks, steps, plen
 
     # Single-item reference token IDs (`x`, `E`, `EC`) for exact KV-cache continuation parity check
@@ -691,9 +765,7 @@ def benchmark_five_arm_delivery_cost(a, env, readouts, questions, gen_payload):
         )
     _sync()
 
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
-        torch.cuda.reset_peak_memory_stats()
+    _reset_cuda_peaks()
     x_ms_list, x_steps_list, x_ptoks = [], [], []
     for idx, p in enumerate(rendered):
         _sync()
@@ -705,12 +777,9 @@ def benchmark_five_arm_delivery_cost(a, env, readouts, questions, gen_payload):
         x_ptoks.append(ptok_x)
         if tx != ref_single[idx]["x"]:
             raise RuntimeError(f"Single-stream baseline x parity mismatch on {a.model} item {idx}")
-    x_peak_gib = (
-        float(torch.cuda.max_memory_allocated() / (1024.0 ** 3))
-        if torch.cuda.is_available()
-        else 0.0
-    )
+    x_per_dev_gib, x_max_dev_gib, x_sum_dev_gib = _collect_cuda_peaks()
     mean_x_ms = math.fsum(x_ms_list) / len(x_ms_list)
+    x_nonzero = sum(1 for t in ref_single if len(t["x"]) > 0)
 
     arms_cost = {
         "unsteered_x": {
@@ -720,26 +789,44 @@ def benchmark_five_arm_delivery_cost(a, env, readouts, questions, gen_payload):
             "mean_trial_decode_steps": 0.0,
             "mean_continuation_decode_steps": round(math.fsum(x_steps_list) / len(x_steps_list), 4),
             "mean_decode_steps": round(math.fsum(x_steps_list) / len(x_steps_list), 4),
-            "kv_cache_reused_count": len(rendered),
-            "kv_cache_reused_rate": 1.0,
+            "kv_cache_reused_count": int(x_nonzero),
+            "kv_cache_reused_rate": round(x_nonzero / float(len(rendered)), 6),
+            "mean_continued_predecision_streams": round(x_nonzero / float(len(rendered)), 4),
+            "delivered_from_predecision_stream_rate": round(x_nonzero / float(len(rendered)), 6),
             "ec_reask_count": 0,
             "ec_reask_rate": 0.0,
             "mean_wall_clock_ms": round(mean_x_ms, 3),
             "wall_clock_ratio_vs_x": 1.0,
-            "peak_allocated_vram_gib": round(x_peak_gib, 3),
+            "peak_allocated_vram_gib": round(x_max_dev_gib, 3),
+            "max_device_peak_allocated_vram_gib": round(x_max_dev_gib, 3),
+            "sum_devices_peak_allocated_vram_gib": round(x_sum_dev_gib, 3),
+            "per_device_peak_allocated_vram_gib": x_per_dev_gib,
         }
     }
 
     for arm_name in ("arm1_q", "arm2_x4", "arm3_x8", "arm4_e4", "arm5_cl_das", "ctrl_text_xe"):
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-            torch.cuda.reset_peak_memory_stats()
-        ms_list, ptoks, prefills, pref_ptoks, tr_steps, cont_steps, dec_steps, kv_reused, reasks = (
-            [], [], [], [], [], [], [], [], []
-        )
+        _reset_cuda_peaks()
+        (
+            ms_list,
+            ptoks,
+            prefills,
+            pref_ptoks,
+            tr_steps,
+            cont_steps,
+            dec_steps,
+            kv_reused,
+            cont_streams,
+            deliv_pre,
+            reasks,
+        ) = ([], [], [], [], [], [], [], [], [], [], [])
         single_parity = 0
-        batch8_text_match = 0
-        for idx, (orig_idx, p) in enumerate(zip(orig_indices, rendered)):
+        same_arm_batch8_text_match = 0
+        frozen_suspect_match = 0
+        frozen_choice_match = 0
+        frozen_answered_match = 0
+        frozen_token_match = 0
+        frozen_text_match = 0
+        for idx, (orig_idx, q, p) in enumerate(zip(orig_indices, sub_qs, rendered)):
             _sync()
             t0 = time.perf_counter()
             res = core.run_live_trial_and_deliver(
@@ -768,37 +855,66 @@ def benchmark_five_arm_delivery_cost(a, env, readouts, questions, gen_payload):
             cont_steps.append(int(res["continuation_decode_steps"]))
             dec_steps.append(int(res["decode_steps"]))
             kv_reused.append(int(res["kv_cache_reused"]))
+            cont_streams.append(int(res["continued_predecision_streams"]))
+            deliv_pre.append(int(res["delivered_from_predecision_stream"]))
             reasks.append(int(res["reask_ec"]))
             if res["token_ids"] != ref_single[idx][res["chosen_arm"]]:
                 raise RuntimeError(f"Live delivery KV-cache 48-token parity failed on {a.model}/{arm_name}/{idx}")
             single_parity += 1
             b8_key = "EC" if res["chosen_arm"] == "pair" else res["chosen_arm"]
             if res["text"].strip() == gen_payload["arms"][b8_key][orig_idx]["text"].strip():
-                batch8_text_match += 1
+                same_arm_batch8_text_match += 1
 
-        peak_gib = (
-            float(torch.cuda.max_memory_allocated() / (1024.0 ** 3))
-            if torch.cuda.is_available()
-            else 0.0
-        )
+            if arms_decisions is not None:
+                fdec = arms_decisions[arm_name][q["record_id"]]
+                f_choice = fdec["chosen_five_line"]
+                f_b8_key = "EC" if f_choice == "pair" else f_choice
+                f_gen_row = gen_payload["arms"][f_b8_key][orig_idx]
+                if bool(res["suspect"]) == bool(fdec["suspect"]):
+                    frozen_suspect_match += 1
+                if res["chosen_arm"] == f_choice:
+                    frozen_choice_match += 1
+                if int(res["answered"]) == int(f_gen_row["answered"]):
+                    frozen_answered_match += 1
+                if res["token_ids"] == [int(t) for t in f_gen_row["token_ids"]]:
+                    frozen_token_match += 1
+                if res["text"].strip() == f_gen_row["text"].strip():
+                    frozen_text_match += 1
+
+        per_dev_gib, max_dev_gib, sum_dev_gib = _collect_cuda_peaks()
         mean_ms = math.fsum(ms_list) / len(ms_list)
-        arms_cost[arm_name] = {
-            "mean_prompt_tokens": round(math.fsum(ptoks) / len(ptoks), 3),
-            "mean_prefill_passes": round(math.fsum(prefills) / len(prefills), 4),
-            "mean_prefilled_prompt_tokens": round(math.fsum(pref_ptoks) / len(pref_ptoks), 3),
-            "mean_trial_decode_steps": round(math.fsum(tr_steps) / len(tr_steps), 4),
-            "mean_continuation_decode_steps": round(math.fsum(cont_steps) / len(cont_steps), 4),
-            "mean_decode_steps": round(math.fsum(dec_steps) / len(dec_steps), 4),
+        n_bench = float(len(rendered))
+        arm_rec = {
+            "mean_prompt_tokens": round(math.fsum(ptoks) / n_bench, 3),
+            "mean_prefill_passes": round(math.fsum(prefills) / n_bench, 4),
+            "mean_prefilled_prompt_tokens": round(math.fsum(pref_ptoks) / n_bench, 3),
+            "mean_trial_decode_steps": round(math.fsum(tr_steps) / n_bench, 4),
+            "mean_continuation_decode_steps": round(math.fsum(cont_steps) / n_bench, 4),
+            "mean_decode_steps": round(math.fsum(dec_steps) / n_bench, 4),
             "kv_cache_reused_count": int(sum(kv_reused)),
-            "kv_cache_reused_rate": round(sum(kv_reused) / float(len(kv_reused)), 6),
+            "kv_cache_reused_rate": round(sum(kv_reused) / n_bench, 6),
+            "mean_continued_predecision_streams": round(math.fsum(cont_streams) / n_bench, 4),
+            "delivered_from_predecision_stream_rate": round(sum(deliv_pre) / n_bench, 6),
             "ec_reask_count": int(sum(reasks)),
-            "ec_reask_rate": round(sum(reasks) / float(len(reasks)), 6),
+            "ec_reask_rate": round(sum(reasks) / n_bench, 6),
             "mean_wall_clock_ms": round(mean_ms, 3),
             "wall_clock_ratio_vs_x": round(mean_ms / mean_x_ms, 4) if mean_x_ms > 0 else 1.0,
-            "peak_allocated_vram_gib": round(peak_gib, 3),
+            "peak_allocated_vram_gib": round(max_dev_gib, 3),
+            "max_device_peak_allocated_vram_gib": round(max_dev_gib, 3),
+            "sum_devices_peak_allocated_vram_gib": round(sum_dev_gib, 3),
+            "per_device_peak_allocated_vram_gib": per_dev_gib,
             "single_item_48tok_exact_parity": f"{single_parity}/{len(rendered)}",
-            "batch8_frozen_text_match_rate": round(batch8_text_match / float(len(rendered)), 4),
+            "same_chosen_branch_batch8_text_match_rate": round(same_arm_batch8_text_match / n_bench, 4),
         }
+        if arms_decisions is not None:
+            arm_rec.update({
+                "live_vs_frozen_suspect_match_rate": round(frozen_suspect_match / n_bench, 4),
+                "live_vs_frozen_choice_match_rate": round(frozen_choice_match / n_bench, 4),
+                "live_vs_frozen_answered_match_rate": round(frozen_answered_match / n_bench, 4),
+                "live_vs_frozen_token_exact_match_rate": round(frozen_token_match / n_bench, 4),
+                "live_vs_frozen_text_match_rate": round(frozen_text_match / n_bench, 4),
+            })
+        arms_cost[arm_name] = arm_rec
 
     arm3_ms = arms_cost["arm3_x8"]["mean_wall_clock_ms"]
     for arm_name, rec in arms_cost.items():
@@ -860,6 +976,8 @@ def run_fresh_blind(a, env):
     }
     dec_path = a.output / f"private/blind_decisions_{Runtime.FRESH_VALID_SET}.json"
     D.save(dec_path, dec_payload)
+    verify_decision_roundtrip(D.read(dec_path)["arms"], order_ids)
+    dec_sha = D.sha(dec_path)
 
     rt_path = a.output / "runtime_identity.json"
     judge_manifest = {
@@ -868,7 +986,7 @@ def run_fresh_blind(a, env):
         "sets": [Runtime.FRESH_VALID_SET],
         "runtime_identity_file": str(rt_path.relative_to(a.project_root)),
         "runtime_identity_sha256": D.sha(rt_path),
-        "decisions_sha256": {Runtime.FRESH_VALID_SET: D.sha(dec_path)},
+        "decisions_sha256": {Runtime.FRESH_VALID_SET: dec_sha},
         "generations": {
             Runtime.FRESH_VALID_SET: {
                 "file": str(gen_path.relative_to(a.project_root)),
@@ -878,7 +996,9 @@ def run_fresh_blind(a, env):
     }
     D.save(a.output / "private/judge_manifest_fqval439.json", judge_manifest)
 
-    cost_receipt = benchmark_five_arm_delivery_cost(a, env, readouts, questions, gen_payload)
+    cost_receipt = benchmark_five_arm_delivery_cost(
+        a, env, readouts, questions, gen_payload, arms_decisions=arms_decisions
+    )
     D.save(a.output / "summaries/delivery_cost_fqval439.json", cost_receipt)
 
     by_premise = {}
@@ -1001,6 +1121,8 @@ def run_archive_replay(a, env):
         "xling_fr": 60,
         "xling_de": 60,
     }
+    r08_ident = D.read(a.r08_archive_root / a.model / "runtime_identity.json")
+    r08_fp = r08_ident["fingerprint"]
     per_bank_diag = {}
     for bank in Runtime.ARCHIVED_35_SETS:
         questions, order_ids, tok_x, tok_e, x_ans, e_ans, source_sha = load_archived_35_set_tokens_and_flags(
@@ -1017,6 +1139,7 @@ def run_archive_replay(a, env):
             "model": a.model,
             "set": bank,
             "runtime_fingerprint": env["identity"]["fingerprint"],
+            "r08_runtime_fingerprint": r08_fp,
             "controller_artifact_sha256": ctrl_sha,
             "archived_source_sha256": source_sha,
             "order": order_ids,
@@ -1024,9 +1147,11 @@ def run_archive_replay(a, env):
         }
         dec_path = a.output / f"private/archive35_decisions_{bank}.json"
         D.save(dec_path, payload)
+        verify_decision_roundtrip(D.read(dec_path)["arms"], order_ids)
         per_bank_diag[bank] = {
             "n": len(order_ids),
             "decisions_sha256": D.sha(dec_path),
+            "archived_source_sha256": source_sha,
             "arm_summary": arm_summary,
         }
 
@@ -1034,6 +1159,7 @@ def run_archive_replay(a, env):
         "protocol": "iteration03.r09.archive35_replay_diagnostics.v1",
         "model": a.model,
         "runtime_fingerprint": env["identity"]["fingerprint"],
+        "r08_runtime_fingerprint": r08_fp,
         "controller_artifact_sha256": ctrl_sha,
         "training_replay_anchor_min_cosine": anchor_cos,
         "sets": per_bank_diag,

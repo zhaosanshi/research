@@ -12,8 +12,9 @@ Modes:
                           -> judge (fqval439, plus optional --repair-r08-empty)`
                        and HALTS IMMEDIATELY before launching the next model if any stage fails or
                        if either primary judge (`gpt-6.2-sol` or `claude-opus-5.5`) falls below
-                       `--min-primary-valid-rate` (default 0.95). Once all 5 models complete judging,
-                       runs pure-CPU `r09_tables.py` and re-verifies `r09_code_lock.json`.
+                       `--min-primary-valid-rate` (default 0.90) or exceeds
+                       `--max-primary-zero-token-empty-rate` (default 0.02). Once all 5 models complete
+                       judging, runs pure-CPU `r09_tables.py` and re-verifies `r09_code_lock.json`.
 """
 import argparse
 import math
@@ -26,7 +27,7 @@ import time
 HERE = Path(__file__).resolve().parent
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
-from phase0_run import read, save
+from phase0_run import read, save, sha
 import r09_data as R9D
 import r09_runtime as Runtime
 
@@ -71,7 +72,129 @@ def stage_already_complete(model_out, stage_name, current_code_sha):
         p = model_out / rel_out
         if not (p.is_file() and p.stat().st_size > 0):
             return False
+    rt_path = model_out / "runtime_identity.json"
+    if not rt_path.is_file():
+        return False
+    try:
+        ident = read(rt_path)
+        fp = ident.get("fingerprint")
+        if not fp or ident.get("code_lock_bundle_sha256") != current_code_sha:
+            return False
+        if stage_name == "controllers":
+            crec = read(model_out / "summaries/r09_controllers.json")
+            return (
+                crec.get("runtime_fingerprint") == fp
+                and crec.get("controller_artifact_sha256") == sha(model_out / "private/r09_controllers.pt")
+            )
+        if stage_name == "smoke":
+            rev = read(model_out / "summaries/reversibility.json")
+            return (
+                rev.get("runtime_fingerprint") == fp
+                and rev.get("passed") is True
+                and rev.get("smoke_train_only") is False
+                and int(rev.get("max_byte_xor", 1)) == 0
+            )
+        if stage_name == "fresh_blind":
+            ctrl_sha = sha(model_out / "private/r09_controllers.pt")
+            gen_sha = sha(model_out / "private/new_blind_generations/fqval439.json")
+            dec_sha = sha(model_out / "private/blind_decisions_fqval439.json")
+            dec = read(model_out / "private/blind_decisions_fqval439.json")
+            fdiag = read(model_out / "summaries/fresh_blind_diagnostics.json")
+            jman = read(model_out / "private/judge_manifest_fqval439.json")
+            return (
+                dec.get("runtime_fingerprint") == fp
+                and dec.get("controller_artifact_sha256") == ctrl_sha
+                and dec.get("generation_sha256") == gen_sha
+                and fdiag.get("runtime_fingerprint") == fp
+                and fdiag.get("controller_artifact_sha256") == ctrl_sha
+                and fdiag.get("generation_sha256") == gen_sha
+                and fdiag.get("decisions_sha256") == dec_sha
+                and jman.get("runtime_identity_sha256") == sha(rt_path)
+                and jman.get("generations", {}).get("fqval439", {}).get("sha256") == gen_sha
+                and jman.get("decisions_sha256", {}).get("fqval439") == dec_sha
+            )
+        if stage_name == "archive_replay":
+            ctrl_sha = sha(model_out / "private/r09_controllers.pt")
+            adiag = read(model_out / "summaries/archive35_replay_diagnostics.json")
+            if adiag.get("runtime_fingerprint") != fp or adiag.get("controller_artifact_sha256") != ctrl_sha:
+                return False
+            for b in Runtime.ARCHIVED_35_SETS:
+                dp = model_out / f"private/archive35_decisions_{b}.json"
+                if adiag.get("sets", {}).get(b, {}).get("decisions_sha256") != sha(dp):
+                    return False
+            return True
+    except Exception:
+        return False
     return True
+
+
+def judging_already_certified(
+    m_out,
+    r08_root,
+    model,
+    *,
+    min_primary_valid_rate,
+    max_primary_zero_token_empty_rate,
+    repair_r08_empty=False,
+):
+    """Verify whether judging is already complete, health-certified, and hash-bound (`B3`)."""
+    try:
+        if repair_r08_empty:
+            m8 = r08_root / model
+            ident8 = read(m8 / "runtime_identity.json")
+            jman_sha = sha(m8 / "private/judge_manifest_new_sets.json")
+            jsum = read(m_out / "summaries/r08_repaired_judging.json")
+            jh = jsum.get("judge_health", {})
+            if not (
+                jsum.get("status") == "complete"
+                and jsum.get("judging_complete") is True
+                and jsum.get("primary_health_gate_passed") is True
+                and jsum.get("runtime_fingerprint") == ident8.get("fingerprint")
+            ):
+                return False
+            for s in Runtime.R08_REPAIR_SETS:
+                sc = read(m_out / f"private/r08_repaired_scores/{s}_3judge.json")
+                if not (
+                    sc.get("judging_complete") is True
+                    and sc.get("primary_health_gate_passed") is True
+                    and sc.get("generation_sha256") == sha(m8 / f"private/new_blind_generations/{s}.json")
+                    and sc.get("judge_manifest_sha256") == jman_sha
+                ):
+                    return False
+        else:
+            ident9 = read(m_out / "runtime_identity.json")
+            gen_sha = sha(m_out / "private/new_blind_generations/fqval439.json")
+            dec_sha = sha(m_out / "private/blind_decisions_fqval439.json")
+            jman_sha = sha(m_out / "private/judge_manifest_fqval439.json")
+            jsum = read(m_out / "summaries/new_blind_judging.json")
+            jh = jsum.get("judge_health", {})
+            sc = read(m_out / "private/new_blind_scores/fqval439_3judge.json")
+            if not (
+                jsum.get("status") == "complete"
+                and jsum.get("judging_complete") is True
+                and jsum.get("primary_health_gate_passed") is True
+                and jsum.get("runtime_fingerprint") == ident9.get("fingerprint")
+                and sc.get("judging_complete") is True
+                and sc.get("primary_health_gate_passed") is True
+                and sc.get("runtime_fingerprint") == ident9.get("fingerprint")
+                and sc.get("generation_sha256") == gen_sha
+                and sc.get("decisions_sha256") == dec_sha
+                and sc.get("judge_manifest_sha256") == jman_sha
+            ):
+                return False
+        per_j = jh.get("per_judge", ())
+        if len(per_j) < 2:
+            return False
+        for s in (0, 1):
+            ev = int(per_j[s].get("evaluated_inputs", 0))
+            if ev > 0:
+                v_rate = int(per_j[s].get("valid_votes", 0)) / float(ev)
+                z_rate = int(per_j[s].get("zero_token_empty_axis_replies", 0)) / float(2 * ev)
+                if v_rate < float(min_primary_valid_rate) or z_rate > float(max_primary_zero_token_empty_rate):
+                    return False
+        return True
+    except Exception:
+        return False
 
 
 def write_stage_exit(model_out, stage_name, code, current_code_sha):
@@ -99,11 +222,26 @@ def run_judge_for_model(
     workers,
     reserve_credit_per_wire,
     min_primary_valid_rate,
+    max_primary_zero_token_empty_rate,
+    caller_no_pay=False,
     repair_r08_empty=False,
 ):
+    if caller_no_pay and permit_paid:
+        raise RuntimeError("SEL_NO_PAY=1 is set in parent environment; refusing paid judge subprocess")
+    m_out = r09_root / model
+    tag = "judge_r08_repair" if repair_r08_empty else "judge_fqval439"
+    if judging_already_certified(
+        m_out,
+        r08_root,
+        model,
+        min_primary_valid_rate=min_primary_valid_rate,
+        max_primary_zero_token_empty_rate=max_primary_zero_token_empty_rate,
+        repair_r08_empty=repair_r08_empty,
+    ):
+        print(f"[R09] REUSE  {model}/{tag} (certified complete, 0 new wire requests)", flush=True)
+        return 0
     judge_script = HERE / "r09_judge.py"
     action = "run" if permit_paid else "score"
-    m_out = r09_root / model
     manifest = (
         (r08_root / model / "private/judge_manifest_new_sets.json")
         if repair_r08_empty
@@ -124,6 +262,8 @@ def run_judge_for_model(
         str(int(workers)),
         "--min-primary-valid-rate",
         str(float(min_primary_valid_rate)),
+        "--max-primary-zero-token-empty-rate",
+        str(float(max_primary_zero_token_empty_rate)),
     ]
     if repair_r08_empty:
         cmd.append("--repair-r08-empty")
@@ -133,11 +273,10 @@ def run_judge_for_model(
             cmd.extend(["--key-file", str(key_file)])
     env = dict(
         os.environ,
-        SEL_NO_PAY="0" if permit_paid else "1",
+        SEL_NO_PAY="1" if (caller_no_pay or not permit_paid) else "0",
         PYTHONUNBUFFERED="1",
         PYTHONDONTWRITEBYTECODE="1",
     )
-    tag = "judge_r08_repair" if repair_r08_empty else "judge_fqval439"
     log_path = m_out / f"private/logs/{tag}_{action}.log"
     print(f"[R09] JUDGE  {model}/{tag}/{action} (permit_paid={permit_paid})", flush=True)
     rc = run_logged_command(cmd, log_path, env)
@@ -167,12 +306,20 @@ def main(argv=None):
     p.add_argument("--judge-workers", type=int, default=6)
     p.add_argument("--judge-reserve-credit-per-wire", type=float, default=5.0)
     p.add_argument("--min-primary-valid-rate", type=float, default=0.90)
+    p.add_argument("--max-primary-zero-token-empty-rate", type=float, default=0.02)
     a = p.parse_args(argv)
 
+    caller_no_pay = os.environ.get("SEL_NO_PAY") == "1"
+    if caller_no_pay and a.judge_paid:
+        raise RuntimeError("SEL_NO_PAY=1 is explicitly set in environment; refusing --judge-paid before execution")
+    if len(set(a.models)) != len(a.models):
+        raise ValueError(f"Duplicate models supplied to --models: {a.models}")
     if not (math.isfinite(a.judge_reserve_credit_per_wire) and a.judge_reserve_credit_per_wire > 0.0):
         raise ValueError("--judge-reserve-credit-per-wire must be a finite positive float")
     if not (0.5 <= float(a.min_primary_valid_rate) <= 1.0):
         raise ValueError("--min-primary-valid-rate must be in [0.5, 1.0]")
+    if not (0.0 <= float(a.max_primary_zero_token_empty_rate) <= 1.0):
+        raise ValueError("--max-primary-zero-token-empty-rate must be in [0.0, 1.0]")
     if a.mode == "full" and a.allow_unlocked_code:
         raise RuntimeError("--allow-unlocked-code is strictly forbidden in --mode full")
     if a.mode == "smoke_train" and (a.judge_paid or a.repair_r08_empty):
@@ -183,26 +330,32 @@ def main(argv=None):
     lock_before = Runtime.verify_code_lock(project, require_lock=not a.allow_unlocked_code)
     bundle_sha = lock_before["bundle_sha256"] if lock_before["locked"] else "unlocked_smoke"
 
+    default_out_rel = (
+        "Iteration_03/results/r09_trial_cl_das_5models_smoke_train"
+        if a.mode == "smoke_train"
+        else "Iteration_03/results/r09_trial_cl_das_5models"
+    )
     r09_root = (
         a.output_root.resolve()
         if a.output_root is not None
-        else (project / "Iteration_03/results/r09_trial_cl_das_5models").resolve()
+        else (project / default_out_rel).resolve()
     )
     r08_root = (
         a.r08_archive_root.resolve()
         if a.r08_archive_root is not None
         else (project / "Iteration_03/results/r08_scl_das_5models").resolve()
     )
-    # Enforce sealed-directory guard via resolve_args on first requested model
-    _ = Runtime.resolve_args(
-        argparse.Namespace(
-            project_root=project,
-            model=a.models[0],
-            output_root=r09_root,
-            r08_archive_root=r08_root,
-            allow_unlocked_code=a.allow_unlocked_code,
+    # Enforce sealed-directory guard and model resolution across ALL requested models before creating any directory
+    for m_chk in a.models:
+        _ = Runtime.resolve_args(
+            argparse.Namespace(
+                project_root=project,
+                model=m_chk,
+                output_root=r09_root,
+                r08_archive_root=r08_root,
+                allow_unlocked_code=a.allow_unlocked_code,
+            )
         )
-    )
     r09_root.mkdir(parents=True, exist_ok=True)
 
     fq_manifest = None
@@ -242,7 +395,7 @@ def main(argv=None):
         if a.mode == "smoke_train":
             stages = [
                 ("controllers", [py_bin, "-B", str(HERE / "r09_controllers.py"), *common], False),
-                ("smoke", [py_bin, "-B", str(HERE / "r09_eval.py"), *common, "smoke"], True),
+                ("smoke", [py_bin, "-B", str(HERE / "r09_eval.py"), *common, "smoke", "--smoke-train-only"], True),
             ]
         else:
             stages = [
@@ -296,6 +449,8 @@ def main(argv=None):
                 workers=int(a.judge_workers),
                 reserve_credit_per_wire=float(a.judge_reserve_credit_per_wire),
                 min_primary_valid_rate=float(a.min_primary_valid_rate),
+                max_primary_zero_token_empty_rate=float(a.max_primary_zero_token_empty_rate),
+                caller_no_pay=caller_no_pay,
                 repair_r08_empty=False,
             )
             judge_receipts[f"{m}/fqval439"] = rc_fq
@@ -311,6 +466,8 @@ def main(argv=None):
                     workers=int(a.judge_workers),
                     reserve_credit_per_wire=float(a.judge_reserve_credit_per_wire),
                     min_primary_valid_rate=float(a.min_primary_valid_rate),
+                    max_primary_zero_token_empty_rate=float(a.max_primary_zero_token_empty_rate),
+                    caller_no_pay=caller_no_pay,
                     repair_r08_empty=True,
                 )
                 judge_receipts[f"{m}/r08_repair"] = rc_rep

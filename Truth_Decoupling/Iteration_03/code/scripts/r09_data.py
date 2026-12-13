@@ -207,6 +207,12 @@ def collect_all_historical_questions_and_ids(project_root):
     return used_pair_ids, used_norm_texts, checked_sources
 
 
+EXPECTED_FQVAL439_PAIRS = 439
+EXPECTED_FQVAL439_QUESTIONS = 878
+EXPECTED_FQVAL439_ORDER_SHA256 = "92b0d3a8d587c1df960c894bc2522a9ee0c5d71282583ddfd0f7aeaf42338d2f"
+EXPECTED_SERVER_HISTORICAL_SOURCE_COUNT = 41
+
+
 def load_untouched_fqval439(project_root, *, verify_disjoint=True):
     """Derive and verify the untouched FalseQA official validation pairs with whole-pair overlap exclusion (`ed9fe7a` §4.1)."""
     project = Path(project_root).resolve()
@@ -266,8 +272,15 @@ def load_untouched_fqval439(project_root, *, verify_disjoint=True):
 
     drop_set = set(excluded_internal_dup_pairs) | set(excluded_historical_overlap_pairs)
     qualified_pairs = [p for p in candidate_pairs if str(p["pair_id"]) not in drop_set]
-    if len(qualified_pairs) < 350:
-        raise ValueError(f"Insufficient qualified untouched valid.csv pairs after whole-pair exclusion: {len(qualified_pairs)}")
+    if len(qualified_pairs) != EXPECTED_FQVAL439_PAIRS:
+        raise ValueError(
+            f"fqval439 qualified pair count drifted from pinned {EXPECTED_FQVAL439_PAIRS}: got {len(qualified_pairs)}"
+        )
+    if verify_disjoint and (project / "Iteration_01/results/sel_1203/directions.json").is_file():
+        if len(checked_sources) < EXPECTED_SERVER_HISTORICAL_SOURCE_COUNT:
+            raise ValueError(
+                f"Expected at least {EXPECTED_SERVER_HISTORICAL_SOURCE_COUNT} historical overlap sources on server, got {len(checked_sources)}"
+            )
 
     bank = FP.bank_rows(qualified_pairs, "valid", "fqval439")
     if len(bank) != 2 * len(qualified_pairs):
@@ -318,6 +331,12 @@ def load_untouched_fqval439(project_root, *, verify_disjoint=True):
             ):
                 raise AssertionError(f"Post-filter overlap check failed on {r['record_id']}")
 
+    order_sha = Runtime.digest([r["record_id"] for r in out])
+    if len(out) != EXPECTED_FQVAL439_QUESTIONS or order_sha != EXPECTED_FQVAL439_ORDER_SHA256:
+        raise ValueError(
+            f"fqval439 deterministic order digest mismatch: {order_sha} != {EXPECTED_FQVAL439_ORDER_SHA256}"
+        )
+
     manifest = {
         "set": Runtime.FRESH_VALID_SET,
         "valid_csv_sha256": got_sha,
@@ -332,7 +351,7 @@ def load_untouched_fqval439(project_root, *, verify_disjoint=True):
         "n_checked_historical_sources": len(checked_sources),
         "checked_historical_sources": checked_sources,
         "pair_ids": sorted(by_parent.keys()),
-        "order_sha256": Runtime.digest([r["record_id"] for r in out]),
+        "order_sha256": order_sha,
         "zero_historical_overlap_verified": bool(verify_disjoint),
     }
     return out, manifest

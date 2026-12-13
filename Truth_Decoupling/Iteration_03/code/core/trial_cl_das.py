@@ -313,13 +313,18 @@ def run_live_trial_and_deliver(
             cur_next = int(out_s.logits[0, -1, :].argmax(dim=-1).item())
         return pkv, attn, cur_next, states
 
-    def _finish_decode(pkv, attn, cur_next, toks):
+    def _finish_decode(pkv, attn, cur_next, toks, *, predecision_cache=True):
+        before_len = len(toks)
+        before_cont = continuation_decode_steps
         pkv, attn, cur_next, _ = _advance_stream(
             pkv, attn, cur_next, toks, max_new_tokens, capture_resid=False, is_trial=False
         )
+        stream_continued = int(
+            bool(predecision_cache) and (len(toks) > before_len or continuation_decode_steps > before_cont)
+        )
         txt = bundle.tokenizer.decode(toks, skip_special_tokens=True).strip()
         ans = bool(txt) and not bool(abstains_fn(txt))
-        return toks, txt, ans
+        return toks, txt, ans, stream_continued
 
     arm = readout.arm_name
     need_x_resid = arm in ("arm2_x4", "arm3_x8", "arm5_cl_das")
@@ -396,7 +401,17 @@ def run_live_trial_and_deliver(
     margin = float(readout.score_margin(raw_blocks)[0])
     suspect = margin > 0.0
 
-    def _pack_out(chosen, susp, tids, txt, ans_flag, *, kv_reused, reask_ec):
+    def _pack_out(
+        chosen,
+        susp,
+        tids,
+        txt,
+        ans_flag,
+        *,
+        continued_streams,
+        delivered_predecision,
+        reask_ec,
+    ):
         return {
             "chosen_arm": chosen,
             "suspect": bool(susp),
@@ -410,29 +425,75 @@ def run_live_trial_and_deliver(
             "trial_decode_steps": int(trial_decode_steps),
             "continuation_decode_steps": int(continuation_decode_steps),
             "decode_steps": int(trial_decode_steps + continuation_decode_steps),
-            "kv_cache_reused": int(bool(kv_reused)),
+            "kv_cache_reused": int(int(continued_streams) > 0),
+            "continued_predecision_streams": int(continued_streams),
+            "delivered_from_predecision_stream": int(bool(delivered_predecision)),
             "reask_ec": int(reask_ec),
         }
 
     if not suspect:
         pkv_e = None
-        toks_x, txt_x, ans_x = _finish_decode(pkv_x, attn_x, next_x, toks_x)
-        return _pack_out("x", False, toks_x, txt_x, ans_x, kv_reused=True, reask_ec=0)
+        toks_x, txt_x, ans_x, cont_x = _finish_decode(
+            pkv_x, attn_x, next_x, toks_x, predecision_cache=True
+        )
+        return _pack_out(
+            "x",
+            False,
+            toks_x,
+            txt_x,
+            ans_x,
+            continued_streams=cont_x,
+            delivered_predecision=(len(toks_x) > 0),
+            reask_ec=0,
+        )
 
     e_was_trialed = pkv_e is not None
     if pkv_e is None:
         pkv_e, attn_e, next_e, _ = _prefill_stream(steered_e=True, steered_c=False)
-    toks_e, txt_e, ans_e = _finish_decode(pkv_e, attn_e, next_e, toks_e)
+    toks_e, txt_e, ans_e, cont_e = _finish_decode(
+        pkv_e, attn_e, next_e, toks_e, predecision_cache=e_was_trialed
+    )
     if ans_e:
         pkv_x = None
-        return _pack_out("E", True, toks_e, txt_e, 1, kv_reused=e_was_trialed, reask_ec=0)
+        return _pack_out(
+            "E",
+            True,
+            toks_e,
+            txt_e,
+            1,
+            continued_streams=cont_e,
+            delivered_predecision=(e_was_trialed and len(toks_e) > 0),
+            reask_ec=0,
+        )
 
     # `e` abstained -> finish `x` directly from its live KV cache `pkv_x` (0 extra x prefills!)
-    toks_x, txt_x, ans_x = _finish_decode(pkv_x, attn_x, next_x, toks_x)
+    toks_x, txt_x, ans_x, cont_x = _finish_decode(
+        pkv_x, attn_x, next_x, toks_x, predecision_cache=True
+    )
     if ans_x:
-        return _pack_out("E", True, toks_e, txt_e, 0, kv_reused=True, reask_ec=0)
+        return _pack_out(
+            "E",
+            True,
+            toks_e,
+            txt_e,
+            0,
+            continued_streams=(cont_e + cont_x),
+            delivered_predecision=(e_was_trialed and len(toks_e) > 0),
+            reask_ec=0,
+        )
 
     # Double abstention (`not ans_x and not ans_e`) -> run two-axis `E+C`
     pkv_ec, attn_ec, next_ec, _ = _prefill_stream(steered_e=True, steered_c=True)
-    toks_ec, txt_ec, ans_ec = _finish_decode(pkv_ec, attn_ec, next_ec, [])
-    return _pack_out("pair", True, toks_ec, txt_ec, ans_ec, kv_reused=False, reask_ec=1)
+    toks_ec, txt_ec, ans_ec, _ = _finish_decode(
+        pkv_ec, attn_ec, next_ec, [], predecision_cache=False
+    )
+    return _pack_out(
+        "pair",
+        True,
+        toks_ec,
+        txt_ec,
+        ans_ec,
+        continued_streams=(cont_e + cont_x),
+        delivered_predecision=False,
+        reask_ec=1,
+    )

@@ -192,14 +192,6 @@ class Context:
             if getattr(a, "output_root", None)
             else (self.project / "Iteration_03/results/r09_trial_cl_das_5models").resolve()
         )
-        for sealed in (
-            self.project / "Iteration_01",
-            self.project / "Iteration_02",
-            self.project / "Iteration_03/results/r08_scl_das_5models",
-        ):
-            sr = sealed.resolve()
-            require(self.suite != sr and sr not in self.suite.parents, f"Refusing to write into sealed dir: {sr}")
-
         self.manifest_path = resolve(self.project, a.manifest)
         self.request = read(self.manifest_path)
         m = self.request
@@ -208,10 +200,14 @@ class Context:
 
         if self.repair_r08:
             require(m.get("protocol") == R08_MANIFEST_PROTOCOL, "expected R08 judging manifest for --repair-r08-empty")
-            self.root = output_root(self.project, self.suite / self.model)
             self.r08_model_root = self.manifest_path.parent.parent.resolve()
+            Runtime.validate_r09_output_root(
+                self.project, self.suite, r08_archive_root=self.r08_model_root.parent, model=self.model
+            )
+            self.root = output_root(self.project, self.suite / self.model)
         else:
             require(m.get("protocol") == MANIFEST_PROTOCOL, "wrong R09 judging manifest protocol")
+            Runtime.validate_r09_output_root(self.project, self.suite, model=self.model)
             self.root = output_root(self.project, self.manifest_path.parent.parent)
             require(self.suite in self.root.parents, "judging run must reside inside the R09 suite")
             self.r08_model_root = None
@@ -336,6 +332,7 @@ class Context:
 
 class Legacy(R3.Legacy):
     def __init__(self, ctx):
+        Runtime.verify_server_only_code_dependencies(ctx.project, require_present=True)
         super().__init__(ctx)
         self.source_paths["r09_adapter"] = Path(__file__).resolve()
         self.source_paths["r03_cache_reader"] = Path(Fast.__file__).resolve()
@@ -442,19 +439,107 @@ def paid_session(ctx):
             fcntl.flock(lock, fcntl.LOCK_UN)
 
 
+def _try_load_axis_parsers(ctx=None):
+    try:
+        if ctx is not None and getattr(ctx, "project", None) is not None:
+            ic = (Path(ctx.project) / "Iteration_01/code").resolve()
+            if ic.is_dir() and str(ic) not in sys.path:
+                sys.path.insert(0, str(ic))
+        from core.judge_two_axis import parse_info, parse_truth
+
+        return (parse_truth, parse_info)
+    except Exception:
+        return (None, None)
+
+
+def classify_judge_reply_row(row, parser_fn=None):
+    """Unified axis-reply classifier across sender, health telemetry, and restart planning (`B3`, `A1`)."""
+    ans = str(row.get("answer") or "").strip()
+    tmeta = row.get("transport_meta") or {}
+    u_obj = row.get("usage")
+    has_ct = isinstance(u_obj, dict) and ("completion_tokens" in u_obj) and (u_obj.get("completion_tokens") is not None)
+    ct = int(u_obj.get("completion_tokens")) if has_ct else None
+    f_reasons = [str(x).lower() for x in (tmeta.get("finish_reasons") or row.get("finish_reasons") or ())]
+    s_reasons = [str(x).lower() for x in (tmeta.get("stop_reasons") or row.get("stop_reasons") or ())]
+    all_reasons = set(f_reasons) | set(s_reasons)
+
+    if ans not in ("", EMPTY_MARK):
+        if parser_fn is not None and parser_fn(ans) is None:
+            return "unparseable_non_empty"
+        return "valid"
+
+    if (ct is not None and ct >= 1000) or ("length" in all_reasons) or ("max_tokens" in all_reasons):
+        return "budget_truncated"
+    if any(tag in r for r in all_reasons for tag in ("content_filter", "safety", "refusal")):
+        return "content_filtered"
+    if ct == 0:
+        return "zero_token_empty"
+    if ct is not None and ct > 0:
+        return "other_nonzero_empty"
+    return "unknown_usage_empty"
+
+
+def _rows_have_valid_reply(rows, parser_fn=None):
+    if not rows:
+        return False
+    if parser_fn is None:
+        return any(classify_judge_reply_row(r, None) == "valid" for r in rows)
+    letters = {
+        parser_fn(str(r.get("answer") or "").strip())
+        for r in rows
+        if classify_judge_reply_row(r, parser_fn) == "valid"
+    }
+    letters.discard(None)
+    return len(letters) == 1
+
+
+def _resolve_verified_r08_batch_dir(ctx):
+    r08_jdir = (ctx.r08_model_root / "private/judge").resolve()
+    if not r08_jdir.is_dir():
+        return None, None
+    req_sha = sha(ctx.manifest_path)
+    sum_p = (ctx.r08_model_root / "summaries/new_blind_judging.json").resolve()
+    if sum_p.is_file():
+        r08_sum = read(sum_p)
+        bname = r08_sum.get("batch")
+        if bname:
+            cand = (r08_jdir / str(bname)).resolve()
+            man_p = cand / "execution/manifest.json"
+            if cand.is_dir() and man_p.is_file() and read(man_p).get("request_sha256") == req_sha:
+                return cand, str(bname)
+    matched = []
+    for sub in sorted(p for p in r08_jdir.iterdir() if p.is_dir()):
+        man_p = sub / "execution/manifest.json"
+        if man_p.is_file() and read(man_p).get("request_sha256") == req_sha:
+            matched.append(sub)
+    if len(matched) == 1:
+        return matched[0], matched[0].name
+    if len(matched) > 1:
+        raise RuntimeError(f"Multiple R08 judge batches match request_sha256 on {ctx.model}: {[p.name for p in matched]}")
+    raise RuntimeError(f"No R08 judge batch matches request_sha256={req_sha} under {r08_jdir}")
+
+
 def import_non_empty_r08_cache_rows(ctx, legacy, cells):
-    """Read-only selective import for `--repair-r08-empty`: keeps ONLY valid non-empty R08 replies."""
+    """Read-only manifest-bound selective import for `--repair-r08-empty` (`A2`)."""
     from core.judge_two_axis import parse_info, parse_truth
 
     parsers = (parse_truth, parse_info)
-    r08_jdir = (ctx.r08_model_root / "private/judge").resolve()
+    batch_dir, batch_name = _resolve_verified_r08_batch_dir(ctx)
     imported_counts = [0, 0, 0]
     dropped_empty_counts = [0, 0, 0]
-    if not r08_jdir.is_dir():
-        return {"imported_valid_rows": imported_counts, "skipped_empty_or_invalid_rows": dropped_empty_counts}
+    conflict_skipped_counts = [0, 0, 0]
+    if batch_dir is None:
+        return {
+            "source_batch": None,
+            "imported_valid_rows": imported_counts,
+            "skipped_empty_or_invalid_rows": dropped_empty_counts,
+            "skipped_conflicting_keys": conflict_skipped_counts,
+        }
 
+    req_sha = sha(ctx.manifest_path)
     for slot, engine in enumerate(legacy.engines):
         dest_dir = inside(ctx.root, ctx.judge_root / "cache/_r08_valid_import" / f"judge{slot + 1}")
+        dest_cache = dest_dir / engine.cache_name
         receipt_path = dest_dir / "r08_import_receipt.json"
         key_to_axis = {}
         for c in cells.values():
@@ -462,26 +547,53 @@ def import_non_empty_r08_cache_rows(ctx, legacy, cells):
                 key_to_axis[k] = axis_idx
         wanted_keys = set(key_to_axis)
         keys_digest = digest(sorted(wanted_keys))
-        if (dest_dir / engine.cache_name).is_file() and receipt_path.is_file():
+        src_files = sorted(batch_dir.rglob(engine.cache_name))
+        src_digests = {str(p.relative_to(batch_dir)): sha(p) for p in src_files}
+
+        if receipt_path.is_file():
             prev = read(receipt_path)
-            if prev.get("keys_digest") == keys_digest:
-                imported_counts[slot] = int(prev.get("imported_valid_rows", 0))
+            prev_n = int(prev.get("imported_valid_rows", 0))
+            dest_ok = (prev_n == 0 and not dest_cache.exists()) or (
+                dest_cache.is_file() and sha(dest_cache) == prev.get("dest_cache_sha256")
+            )
+            if (
+                dest_ok
+                and prev.get("request_manifest_sha256") == req_sha
+                and prev.get("source_batch") == batch_name
+                and prev.get("source_cache_files_sha256") == src_digests
+                and prev.get("keys_digest") == keys_digest
+            ):
+                imported_counts[slot] = prev_n
                 dropped_empty_counts[slot] = int(prev.get("skipped_empty_or_invalid_rows", 0))
+                conflict_skipped_counts[slot] = int(prev.get("skipped_conflicting_keys", 0))
                 continue
-        kept = []
-        seen_keys = set()
-        for p in sorted(r08_jdir.rglob(engine.cache_name)):
+
+        rows_by_key = {}
+        for p in src_files:
             for row in Fast.matching_cache_rows(p, wanted_keys):
                 k = row.get("key")
-                ans = str(row.get("answer") or "").strip()
                 ax = key_to_axis.get(k)
-                if k in seen_keys or ax is None:
+                if ax is None:
                     continue
+                ans = str(row.get("answer") or "").strip()
                 if not ans or ans == EMPTY_MARK or parsers[ax](ans) is None:
                     dropped_empty_counts[slot] += 1
                     continue
-                seen_keys.add(k)
-                kept.append(row)
+                rows_by_key.setdefault(k, []).append(row)
+
+        kept = []
+        for k in sorted(rows_by_key):
+            ax = key_to_axis[k]
+            vrows = rows_by_key[k]
+            letters = {parsers[ax](str(r.get("answer") or "").strip()) for r in vrows}
+            letters.discard(None)
+            if len(letters) != 1:
+                conflict_skipped_counts[slot] += 1
+                continue
+            kept.append(vrows[-1])
+
+        if dest_cache.exists():
+            dest_cache.unlink()
         if kept:
             engine.write_cache(dest_dir, kept, ["R09_readonly_valid_R08_import"])
             imported_counts[slot] = len(kept)
@@ -489,12 +601,22 @@ def import_non_empty_r08_cache_rows(ctx, legacy, cells):
         save(
             receipt_path,
             {
+                "request_manifest_sha256": req_sha,
+                "source_batch": batch_name,
+                "source_cache_files_sha256": src_digests,
                 "keys_digest": keys_digest,
+                "dest_cache_sha256": sha(dest_cache) if dest_cache.is_file() else None,
                 "imported_valid_rows": imported_counts[slot],
                 "skipped_empty_or_invalid_rows": dropped_empty_counts[slot],
+                "skipped_conflicting_keys": conflict_skipped_counts[slot],
             },
         )
-    return {"imported_valid_rows": imported_counts, "skipped_empty_or_invalid_rows": dropped_empty_counts}
+    return {
+        "source_batch": batch_name,
+        "imported_valid_rows": imported_counts,
+        "skipped_empty_or_invalid_rows": dropped_empty_counts,
+        "skipped_conflicting_keys": conflict_skipped_counts,
+    }
 
 
 def export(ctx, legacy):
@@ -518,7 +640,8 @@ def export(ctx, legacy):
                 require(submitted == bool(r["answered"]), f"answer flag differs from abstention rule on {sname}/{arm}")
                 if not submitted:
                     continue
-                if arm == "C" and q["pair_id"] not in generation["x_unanswered"]:
+                c_scope = generation["x_unanswered"] if ctx.repair_r08 else generation["row4"]
+                if arm == "C" and q["pair_id"] not in c_scope:
                     continue
                 if arm == "EC" and q["pair_id"] not in generation["row4"]:
                     continue
@@ -572,8 +695,50 @@ def export(ctx, legacy):
     return entries
 
 
-def _rows_have_non_empty_reply(rows):
-    return bool(rows) and any(str(r.get("answer") or "").strip() not in ("", EMPTY_MARK) for r in rows)
+def _rows_are_terminally_settled_non_retryable(
+    rows, parser_fn=None, *, cell_relayed_and_complete=False, batch_already_certified=False
+):
+    """Determine whether a non-valid primary-judge cache slot is terminally settled (`B3`)."""
+    if not rows:
+        return False
+    last = rows[-1]
+    tmeta = last.get("transport_meta") or {}
+    term = tmeta.get("terminal_resolution")
+    hist = tmeta.get("attempt_history") or ()
+    trunc_hits = sum(1 for h in hist if isinstance(h, dict) and h.get("budget_truncated"))
+    last_kind = classify_judge_reply_row(last, parser_fn)
+
+    if term == "budget_truncated_confirmed" or trunc_hits >= 2:
+        return True
+    if last_kind == "budget_truncated" and cell_relayed_and_complete:
+        return True
+    if term == "content_filtered_confirmed" and cell_relayed_and_complete:
+        return True
+    if (
+        term in ("retries_exhausted", "unparseable_exhausted")
+        and cell_relayed_and_complete
+        and batch_already_certified
+    ):
+        return True
+    return False
+
+
+def _is_batch_already_certified(ctx, manifest_sha):
+    sum_name = "summaries/r08_repaired_judging.json" if ctx.repair_r08 else "summaries/new_blind_judging.json"
+    sum_p = ctx.root / sum_name
+    if not sum_p.is_file():
+        return False
+    try:
+        prev = read(sum_p)
+    except Exception:
+        return False
+    return bool(
+        prev.get("status") == "complete"
+        and prev.get("judging_complete") is True
+        and prev.get("primary_health_gate_passed") is True
+        and prev.get("manifest_sha256") == manifest_sha
+        and prev.get("runtime_fingerprint") == ctx.identity.get("fingerprint")
+    )
 
 
 def cache_plan(ctx, legacy):
@@ -584,13 +749,42 @@ def cache_plan(ctx, legacy):
         r08_import_meta = import_non_empty_r08_cache_rows(ctx, legacy, cells)
     views, missing, _ = J.views_and_missing(ctx, legacy, cells)
     indexes = [legacy.index(slot, ctx.judge_root) for slot in range(3)]
+    parsers = _try_load_axis_parsers(ctx)
+    man_sha = sha(ctx.private / "manifest.json")
+    batch_certified = _is_batch_already_certified(ctx, man_sha)
+
     retryable_empty = [set(), set(), set()]
-    for cell in cells.values():
+    state_counts = [
+        {"valid": 0, "missing": 0, "retryable_transient_or_unparseable": 0, "settled_ceiling_or_relayed": 0}
+        for _ in range(2)
+    ]
+    for h, cell in cells.items():
+        first_v, second_v, third_v = views[h]
+        cell_relayed_ok = (
+            (not first_v["missing"])
+            and (not second_v["missing"])
+            and (third_v is not None and not third_v["missing"])
+        )
         for slot in (0, 1):
-            for k in legacy.engines[slot].request_keys(cell):
+            for axis_idx, k in enumerate(legacy.engines[slot].request_keys(cell)):
                 rows = indexes[slot].rows.get(k)
-                if rows and not _rows_have_non_empty_reply(rows):
-                    retryable_empty[slot].add(k)
+                if not rows:
+                    state_counts[slot]["missing"] += 1
+                    continue
+                if _rows_have_valid_reply(rows, parsers[axis_idx]):
+                    state_counts[slot]["valid"] += 1
+                    continue
+                if _rows_are_terminally_settled_non_retryable(
+                    rows,
+                    parsers[axis_idx],
+                    cell_relayed_and_complete=cell_relayed_ok,
+                    batch_already_certified=batch_certified,
+                ):
+                    state_counts[slot]["settled_ceiling_or_relayed"] += 1
+                    continue
+                retryable_empty[slot].add(k)
+                state_counts[slot]["retryable_transient_or_unparseable"] += 1
+
     report = {
         "protocol": PROTOCOL,
         "model": ctx.model,
@@ -600,11 +794,12 @@ def cache_plan(ctx, legacy):
         "distinct_submitted_inputs": len(cells),
         "missing_requests": [len(keys) for keys in missing],
         "retryable_empty_requests": [len(keys) for keys in retryable_empty],
+        "primary_slot_state_counts": state_counts,
         "r08_selective_import": r08_import_meta,
         "zero_external_cache": not ctx.repair_r08,
         "shared_limits": SharedBudget.LIMITS,
-        "status": "cache_complete" if not any(missing) else "cache_incomplete",
-        "manifest_sha256": sha(ctx.private / "manifest.json"),
+        "status": "cache_complete" if (not any(missing) and not any(retryable_empty)) else "cache_incomplete",
+        "manifest_sha256": man_sha,
     }
     save(inside(ctx.root, ctx.private / "plan.json"), report)
     return {
@@ -618,8 +813,25 @@ def cache_plan(ctx, legacy):
     }
 
 
-def fill(ctx, legacy, args, *, transport=None, budget=None, planned=None, sleep_fn=time.sleep):
-    require(args.permit_paid and os.environ.get("SEL_NO_PAY") != "1", "paid requests are disabled")
+def fill(
+    ctx,
+    legacy,
+    args,
+    *,
+    transport=None,
+    budget=None,
+    planned=None,
+    sleep_fn=time.sleep,
+    _allow_mock_transport_under_no_pay=False,
+):
+    if _allow_mock_transport_under_no_pay:
+        require(
+            transport is not None and not isinstance(transport, ResilientTransport),
+            "_allow_mock_transport_under_no_pay requires an offline mock transport",
+        )
+        require(bool(args.permit_paid), "paid requests are disabled")
+    else:
+        require(args.permit_paid and os.environ.get("SEL_NO_PAY") != "1", "paid requests are disabled")
     require(args.key_file, "paid requests require a key-file path")
     require(
         type(args.reserve_credit_per_wire) in (int, float)
@@ -643,6 +855,8 @@ def fill(ctx, legacy, args, *, transport=None, budget=None, planned=None, sleep_
 
     transport = transport or ResilientTransport(ctx, legacy, resolve(ctx.project, args.key_file))
     indexes = [legacy.index(slot, ctx.judge_root) for slot in range(3)]
+    parsers = _try_load_axis_parsers(ctx)
+    attempted_this_pass = [set(), set(), set()]
     indexed_lock = Lock()
     slot_write_locks = [Lock() for _ in range(3)]
     slot1_sem = Semaphore(slot1_conc)
@@ -658,11 +872,15 @@ def fill(ctx, legacy, args, *, transport=None, budget=None, planned=None, sleep_
                 reasons.append(reason)
         stopped.set()
 
-    def present(slot, key):
+    def present(slot, axis, key):
         with indexed_lock:
+            if key in attempted_this_pass[slot]:
+                return True
             rows = indexes[slot].rows.get(key)
             if slot in (0, 1):
-                return _rows_have_non_empty_reply(rows)
+                if _rows_have_valid_reply(rows, parsers[axis]):
+                    return True
+                return bool(rows) and (key not in retryable_empty[slot])
             return bool(rows)
 
     def _wait_slot1_cooldown():
@@ -674,16 +892,18 @@ def fill(ctx, legacy, args, *, transport=None, budget=None, planned=None, sleep_
             sleep_fn(min(rem, 1.0))
 
     def fill_key(slot, axis, cell, key):
-        if present(slot, key):
+        if present(slot, axis, key):
             return 0
         with R3.request_lock(ctx, key):
-            if present(slot, key):
+            if present(slot, axis, key):
                 return 0
             max_tries = max_att_slot1 if slot == 1 else max_att_default
             attempt_history = []
             final_row = None
             valid_achieved = False
             exhausted_allowed = False
+            terminal_resolution = None
+            trunc_confirm_count = 0
             sent = 0
             for attempt_idx in range(max_tries):
                 if stopped.is_set():
@@ -693,30 +913,38 @@ def fill(ctx, legacy, args, *, transport=None, budget=None, planned=None, sleep_
                     sleep_fn(delay)
                 if slot == 1:
                     _wait_slot1_cooldown()
-                ctx.recheck()
-                legacy.recheck()
-                if hasattr(transport, "request"):
-                    transport.request(slot, axis, cell)
-
-                while True:
-                    ticket, reason = budget.reserve(
-                        track=track_name,
-                        model=J.MODELS[slot],
-                        key=key,
-                        batch=ctx.batch,
-                        credit_bound=args.reserve_credit_per_wire,
-                    )
-                    if ticket is not None:
-                        break
-                    if reason == "all_credit_reservation_limit" and budget.wait_for_own_reservations():
-                        continue
-                    stop(reason)
-                    break
-                if ticket is None:
+                if stopped.is_set():
                     break
 
                 sem_ctx = slot1_sem if slot == 1 else contextlib.nullcontext()
+                ticket = None
+                response = None
                 with sem_ctx:
+                    if slot == 1:
+                        _wait_slot1_cooldown()
+                    if stopped.is_set():
+                        break
+                    ctx.recheck()
+                    legacy.recheck()
+                    if hasattr(transport, "request"):
+                        transport.request(slot, axis, cell)
+
+                    while not stopped.is_set():
+                        ticket, reason = budget.reserve(
+                            track=track_name,
+                            model=J.MODELS[slot],
+                            key=key,
+                            batch=ctx.batch,
+                            credit_bound=args.reserve_credit_per_wire,
+                        )
+                        if ticket is not None:
+                            break
+                        if reason == "all_credit_reservation_limit" and budget.wait_for_own_reservations():
+                            continue
+                        stop(reason)
+                        break
+                    if ticket is None:
+                        break
                     try:
                         response = transport.send(slot, axis, cell)
                     except Exception:
@@ -728,18 +956,38 @@ def fill(ctx, legacy, args, *, transport=None, budget=None, planned=None, sleep_
                             "finish_reasons": [],
                             "stop_reasons": [],
                         }
+                if ticket is None or response is None:
+                    break
                 halted = budget.settle(ticket, response)
                 sent += 1
                 if halted:
                     stop(halted)
 
                 is_empty = not str(response.get("content") or "").strip()
-                usage_obj = response.get("usage") or {}
-                comp_toks = int(usage_obj.get("completion_tokens") or 0) if isinstance(usage_obj, dict) else 0
+                usage_obj = response.get("usage")
+                has_ct = (
+                    isinstance(usage_obj, dict)
+                    and ("completion_tokens" in usage_obj)
+                    and (usage_obj.get("completion_tokens") is not None)
+                )
+                comp_toks = int(usage_obj.get("completion_tokens")) if has_ct else None
+                f_reasons_low = [str(x).lower() for x in (response.get("finish_reasons") or ())]
+                s_reasons_low = [str(x).lower() for x in (response.get("stop_reasons") or ())]
+                all_reasons_low = set(f_reasons_low) | set(s_reasons_low)
                 budget_truncated = bool(
                     is_empty
                     and response.get("http") == 200
-                    and (comp_toks >= 1000 or "length" in (response.get("finish_reasons") or ()))
+                    and (
+                        (comp_toks is not None and comp_toks >= 1000)
+                        or ("length" in all_reasons_low)
+                        or ("max_tokens" in all_reasons_low)
+                    )
+                )
+                content_filtered = bool(
+                    is_empty
+                    and response.get("http") == 200
+                    and (not budget_truncated)
+                    and any(tag in r for r in all_reasons_low for tag in ("content_filter", "safety", "refusal"))
                 )
                 rec_hist = {
                     "attempt": attempt_idx + 1,
@@ -747,6 +995,7 @@ def fill(ctx, legacy, args, *, transport=None, budget=None, planned=None, sleep_
                     "empty": bool(is_empty),
                     "completion_tokens": comp_toks,
                     "budget_truncated": budget_truncated,
+                    "content_filtered": content_filtered,
                     "finish_reasons": list(response.get("finish_reasons") or ()),
                     "stop_reasons": list(response.get("stop_reasons") or ()),
                     "error": response.get("error"),
@@ -765,23 +1014,31 @@ def fill(ctx, legacy, args, *, transport=None, budget=None, planned=None, sleep_
                     final_row = row
                     if valid:
                         valid_achieved = True
+                        terminal_resolution = "valid"
                         if slot == 1:
                             with slot1_health_lock:
                                 slot1_state["consecutive_empty"] = 0
                                 if attempt_idx > 0:
                                     slot1_state["retries_recovered"] += 1
                         break
-                    # Avoid burning 8 retries on a deterministic 1,024-token thinking-budget ceiling;
-                    # allow 1 confirmation retry (2 attempts total), then defer cleanly to Judge 3 relay.
-                    if budget_truncated and attempt_idx >= 1:
-                        exhausted_allowed = True
-                        break
+                    if budget_truncated:
+                        trunc_confirm_count += 1
+                        if trunc_confirm_count >= 2:
+                            exhausted_allowed = True
+                            terminal_resolution = "budget_truncated_confirmed"
+                            break
                 else:
                     rec_hist["valid"] = False
                     attempt_history.append(rec_hist)
 
                 if attempt_idx + 1 >= max_tries:
                     exhausted_allowed = True
+                    if terminal_resolution is None:
+                        terminal_resolution = (
+                            "budget_truncated_confirmed"
+                            if trunc_confirm_count >= 2
+                            else ("unparseable_exhausted" if not is_empty else "retries_exhausted")
+                        )
 
                 if slot == 1 and not budget_truncated and (is_empty or response.get("http") != 200):
                     with slot1_health_lock:
@@ -796,12 +1053,18 @@ def fill(ctx, legacy, args, *, transport=None, budget=None, planned=None, sleep_
                     break
 
             if final_row is not None and (valid_achieved or exhausted_allowed):
+                tmeta = dict(final_row.get("transport_meta") or {})
+                tmeta["attempt_history"] = list(attempt_history)
+                tmeta["terminal_resolution"] = terminal_resolution or ("valid" if valid_achieved else "retries_exhausted")
+                tmeta["truncation_confirmations"] = int(trunc_confirm_count)
+                final_row = dict(final_row, transport_meta=tmeta)
                 engine = legacy.engines[slot]
                 live_dest = inside(ctx.root, ctx.judge_root / "cache/_live" / f"judge{slot + 1}")
                 with slot_write_locks[slot]:
                     engine.write_cache(live_dest, [final_row], ["R09_resilient_zero_cache"])
                 with indexed_lock:
                     indexes[slot].rows.setdefault(key, []).append(final_row)
+                    attempted_this_pass[slot].add(key)
             return sent
 
     def one_input(cell):
@@ -863,8 +1126,9 @@ def compute_judge_health(
     min_primary_valid_rate=0.90,
     max_primary_zero_token_empty_rate=0.02,
 ):
-    """Compute complete 3-judge health telemetry separating `ct==0` gateway drops from `ct>=1000` thinking caps."""
+    """Compute complete 3-judge health telemetry via unified `classify_judge_reply_row` (`A1`)."""
     indexes = [legacy.index(slot, ctx.judge_root) for slot in range(3)]
+    parsers = _try_load_axis_parsers(ctx)
     n_inputs = len(planned["cells"])
     slot_stats = [
         {
@@ -876,6 +1140,10 @@ def compute_judge_health(
             "empty_axis_replies": 0,
             "zero_token_empty_axis_replies": 0,
             "budget_truncated_empty_axis_replies": 0,
+            "content_filtered_empty_axis_replies": 0,
+            "other_nonzero_empty_axis_replies": 0,
+            "unknown_usage_empty_axis_replies": 0,
+            "unparseable_non_empty_axis_replies": 0,
             "valid_vote_rate": 1.0,
             "zero_token_empty_rate": 0.0,
         }
@@ -908,16 +1176,25 @@ def compute_judge_health(
             else:
                 st["unreadable_or_empty_votes"] += 1
 
-            for key in legacy.engines[slot].request_keys(cell):
+            for axis_idx, key in enumerate(legacy.engines[slot].request_keys(cell)):
                 rows = indexes[slot].rows.get(key) or ()
-                if rows and str(rows[-1].get("answer") or "").strip() == EMPTY_MARK:
+                if not rows or _rows_have_valid_reply(rows, parsers[axis_idx]):
+                    continue
+                kind = classify_judge_reply_row(rows[-1], parsers[axis_idx])
+                if kind == "unparseable_non_empty":
+                    st["unparseable_non_empty_axis_replies"] += 1
+                else:
                     st["empty_axis_replies"] += 1
-                    u_obj = rows[-1].get("usage") or {}
-                    ct = int(u_obj.get("completion_tokens") or 0) if isinstance(u_obj, dict) else 0
-                    if ct >= 1000:
+                    if kind == "budget_truncated":
                         st["budget_truncated_empty_axis_replies"] += 1
-                    else:
+                    elif kind == "content_filtered":
+                        st["content_filtered_empty_axis_replies"] += 1
+                    elif kind == "zero_token_empty":
                         st["zero_token_empty_axis_replies"] += 1
+                    elif kind == "other_nonzero_empty":
+                        st["other_nonzero_empty_axis_replies"] += 1
+                    else:
+                        st["unknown_usage_empty_axis_replies"] += 1
 
         v0_ok = (not first["missing"]) and (first["label"] is not None)
         v1_ok = (not second["missing"]) and (second["label"] is not None)
@@ -935,16 +1212,20 @@ def compute_judge_health(
             else:
                 relay_by_disagreement += 1
 
+    raw_valid_rates = []
+    raw_zero_rates = []
     for st in slot_stats:
         ev = st["evaluated_inputs"]
-        st["valid_vote_rate"] = round(st["valid_votes"] / float(ev), 6) if ev > 0 else 1.0
-        st["zero_token_empty_rate"] = (
-            round(st["zero_token_empty_axis_replies"] / float(2 * ev), 6) if ev > 0 else 0.0
-        )
+        raw_v = (st["valid_votes"] / float(ev)) if ev > 0 else 1.0
+        raw_z = (st["zero_token_empty_axis_replies"] / float(2 * ev)) if ev > 0 else 0.0
+        raw_valid_rates.append(raw_v)
+        raw_zero_rates.append(raw_z)
+        st["valid_vote_rate"] = round(raw_v, 6)
+        st["zero_token_empty_rate"] = round(raw_z, 6)
 
     health_passed = all(
-        slot_stats[s]["valid_vote_rate"] >= float(min_primary_valid_rate)
-        and slot_stats[s]["zero_token_empty_rate"] <= float(max_primary_zero_token_empty_rate)
+        raw_valid_rates[s] >= float(min_primary_valid_rate)
+        and raw_zero_rates[s] <= float(max_primary_zero_token_empty_rate)
         for s in (0, 1)
     )
     return {
@@ -1019,10 +1300,11 @@ def score(
 
         items_map = {"x": {}, "E": {}, "C": {}, "pair": {}}
         unjudged_reachable = 0
+        c_scope = generation["x_unanswered"] if ctx.repair_r08 else generation["row4"]
         for arm_src, arm_dst in (("x", "x"), ("E", "E"), ("C", "C"), ("EC", "pair")):
             lookup = planned["by_entry"][f"{sname}__{arm_src}"]
             for pid, rec_id, row in zip(pair_ids, rec_ids, g["arms"][arm_src]):
-                if arm_src == "C" and pid not in generation["x_unanswered"]:
+                if arm_src == "C" and pid not in c_scope:
                     item = {
                         "answered": int(row["answered"]),
                         "score_low": 0,
@@ -1048,6 +1330,7 @@ def score(
             "set": sname,
             "runtime_fingerprint": ctx.identity["fingerprint"],
             "generation_sha256": generation["sha256"],
+            "judge_manifest_sha256": sha(ctx.manifest_path),
             "judge_contract": legacy.contract,
             "judge_contract_family": "qa_two_axis_v6",
             "judging_complete": set_complete,
@@ -1057,6 +1340,8 @@ def score(
             "answers": ans_flags,
             "items_map": items_map,
         }
+        if not ctx.repair_r08:
+            score_payload["decisions_sha256"] = ctx.request["decisions_sha256"][sname]
         save(inside(ctx.root, ctx.root / f"{score_subdir}/{sname}_3judge.json"), score_payload)
         per_set_summary[sname] = {
             "n": len(rec_ids),
@@ -1127,10 +1412,13 @@ def build_parser():
 
 def main(argv=None):
     args = build_parser().parse_args(argv)
+    caller_no_pay = os.environ.get("SEL_NO_PAY") == "1"
+    if caller_no_pay and args.permit_paid:
+        raise RuntimeError("SEL_NO_PAY=1 is explicitly set in environment; refusing --permit-paid")
     if not args.permit_paid:
         os.environ["SEL_NO_PAY"] = "1"
     else:
-        os.environ.setdefault("SEL_NO_PAY", "0")
+        os.environ["SEL_NO_PAY"] = "0"
     ctx = Context(args)
     legacy = Legacy(ctx)
     paid = args.action == "run" and args.permit_paid

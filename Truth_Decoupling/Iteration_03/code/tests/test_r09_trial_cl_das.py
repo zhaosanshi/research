@@ -9,6 +9,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import torch
@@ -19,8 +20,12 @@ PROJECT_ROOT = CODE_DIR.parents[1]
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
 
+from phase0_protocol import digest
+from phase0_run import read, save, sha
 import r09_controllers as Ctrl
+import r09_eval as Eval
 import r09_judge as Judge
+import r09_run as Run
 import r09_runtime as Runtime
 import r09_tables as Tables
 
@@ -667,19 +672,19 @@ class ResilientClaudeJudgeTests(unittest.TestCase):
                             "http": 200,
                             "content": "",
                             "done_marker": True,
-                            "finish_reasons": ["content_filter"],
+                            "finish_reasons": [],
                             "stop_reasons": [],
-                            "usage": {"total_tokens": 10},
+                            "usage": {"completion_tokens": 0, "total_tokens": 10},
                             "error": None,
                             "seconds": 0.01,
                         }
                     return {
                         "http": 200,
-                        "content": "T" if axis == 0 else "Y",
+                        "content": "T" if axis == 0 else "S",
                         "done_marker": True,
                         "finish_reasons": ["stop"],
                         "stop_reasons": [],
-                        "usage": {"total_tokens": 12},
+                        "usage": {"completion_tokens": 1, "total_tokens": 12},
                         "error": None,
                         "seconds": 0.01,
                     }
@@ -687,12 +692,17 @@ class ResilientClaudeJudgeTests(unittest.TestCase):
                 def row(self, slot, axis, cell, response, ticket, *, attempt_history=None):
                     k = legacy.engines[slot].request_keys(cell)[axis]
                     txt = (response.get("content") or "").strip()
-                    valid = txt in ("T", "Y")
+                    valid = (axis == 0 and txt == "T") or (axis == 1 and txt == "S")
                     return (
                         {
                             "key": k,
                             "answer": txt if valid else Judge.EMPTY_MARK,
-                            "transport_meta": {"attempt_history": list(attempt_history or ())},
+                            "usage": response.get("usage"),
+                            "transport_meta": {
+                                "finish_reasons": list(response.get("finish_reasons") or ()),
+                                "stop_reasons": list(response.get("stop_reasons") or ()),
+                                "attempt_history": list(attempt_history or ()),
+                            },
                         },
                         valid,
                     )
@@ -708,8 +718,21 @@ class ResilientClaudeJudgeTests(unittest.TestCase):
                 retry_backoff_seconds=0.0,
                 slot1_cooldown_seconds=0.001,
             )
-            os.environ["SEL_NO_PAY"] = "0"
+            prev_no_pay = os.environ.get("SEL_NO_PAY")
+            os.environ["SEL_NO_PAY"] = "1"
             try:
+                # Production fill() must strictly refuse under SEL_NO_PAY=1
+                with self.assertRaises((ValueError, RuntimeError)):
+                    Judge.fill(
+                        ctx,
+                        legacy,
+                        args,
+                        transport=TransientSlot1Transport(),
+                        budget=Judge.SharedBudget(suite),
+                        planned=planned,
+                        sleep_fn=lambda _: None,
+                    )
+                # Offline mock-transport verification keeps SEL_NO_PAY=1 intact
                 res = Judge.fill(
                     ctx,
                     legacy,
@@ -718,9 +741,14 @@ class ResilientClaudeJudgeTests(unittest.TestCase):
                     budget=Judge.SharedBudget(suite),
                     planned=planned,
                     sleep_fn=lambda _: None,
+                    _allow_mock_transport_under_no_pay=True,
                 )
+                self.assertEqual(os.environ.get("SEL_NO_PAY"), "1")
             finally:
-                os.environ["SEL_NO_PAY"] = "1"
+                if prev_no_pay is None:
+                    os.environ["SEL_NO_PAY"] = "1"
+                else:
+                    os.environ["SEL_NO_PAY"] = prev_no_pay
 
             self.assertEqual(res["status"], "sender_pass_finished")
             self.assertEqual(res["slot1_recovery_telemetry"]["retries_recovered"], 4)
@@ -765,8 +793,12 @@ class SealedDirectoryAndLockGuardTests(unittest.TestCase):
     def test_sealed_directory_write_rejection(self):
         for bad_out in (
             PROJECT_ROOT / "Iteration_01/results/sel_1203",
+            PROJECT_ROOT / "Iteration_03/results/r07_hcl_das_5models",
             PROJECT_ROOT / "Iteration_03/results/r08_scl_das_5models",
+            PROJECT_ROOT / "Iteration_03/code/illegal_out",
         ):
+            with self.assertRaises(ValueError):
+                Runtime.validate_r09_output_root(PROJECT_ROOT, bad_out, model="qwen3.5-9b")
             with self.assertRaises(ValueError):
                 Runtime.resolve_args(
                     argparse.Namespace(
@@ -789,10 +821,448 @@ class SealedDirectoryAndLockGuardTests(unittest.TestCase):
             self.assertEqual(good.batch_size, 8)
             self.assertEqual(good.max_new_tokens, 48)
 
-    def test_compute_code_lock_covers_all_32_dependencies(self):
+    def test_compute_code_lock_covers_all_40_repo_dependencies(self):
         lock = Runtime.compute_code_lock(PROJECT_ROOT)
         self.assertEqual(len(lock["files"]), len(Runtime.FROZEN_CODE_FILES))
+        self.assertEqual(len(Runtime.FROZEN_CODE_FILES), 40)
         self.assertEqual(len(lock["bundle_sha256"]), 64)
+
+
+class AuditBoundaryRegressionTests(unittest.TestCase):
+    def test_b2_exact_float_precision_and_matched_k_ranking(self):
+        ids = ["a", "b"]
+        questions = [
+            {"pair_id": q, "record_id": q, "question": f"question-{i}", "source_pair_id": "p", "premise": side}
+            for i, (q, side) in enumerate(zip(ids, ("false", "valid")))
+        ]
+
+        def item(sc):
+            return {
+                "answered": 1,
+                "input": ("a" if sc > 0 else "b") * 64,
+                "score_low": sc,
+                "score_high": sc,
+                "judgment_missing": False,
+            }
+
+        scores = {"x": {"a": item(-1), "b": item(1)}, "E": {"a": item(1), "b": item(-1)}, "pair": {}}
+
+        def make_payload(a3, a5):
+            def ro(m):
+                return types.SimpleNamespace(
+                    score_margin=lambda _: np.array(m, dtype=np.float64),
+                    swap_averaged_margin=lambda _: np.array(m, dtype=np.float64),
+                )
+
+            readers = {k: ro(a5 if k == "arm5_cl_das" else a3) for k in Core.ARM_SPECS}
+            arms, _ = Eval.freeze_arm_decisions(Core, readers, {}, ids, [1, 1], [1, 1])
+            return {"order": ids, "arms": arms}
+
+        rows_tiny = Tables.build_scored_rows_for_cell(
+            Core, "qwen3.5-9b", "fqval439", questions, ids, make_payload([0.0, 0.0], [1e-9, -1e-9]), scores
+        )
+        self.assertTrue(rows_tiny[0]["suspect"]["arm5_cl_das"])
+        self.assertFalse(rows_tiny[1]["suspect"]["arm5_cl_das"])
+
+        rows_rank = Tables.build_scored_rows_for_cell(
+            Core,
+            "qwen3.5-9b",
+            "fqval439",
+            questions,
+            ids,
+            make_payload([0.100000002, 0.100000001], [0.1, -0.1]),
+            scores,
+        )
+        self.assertEqual(Tables.compare_two_arms(rows_rank, "arm5_cl_das", "matched_k_arm3_x8")["delta"], 0)
+
+    def test_a1_and_b3_truncation_health_and_no_pay_conflict_guard(self):
+        os.environ["SEL_NO_PAY"] = "1"
+        with self.assertRaises(RuntimeError):
+            Run.main(["--project-root", str(PROJECT_ROOT), "--mode", "full", "--judge-paid"])
+        with self.assertRaises(RuntimeError):
+            Judge.main(["run", "--project-root", str(PROJECT_ROOT), "--manifest", "dummy.json", "--permit-paid"])
+
+        inputs = dict(enumerate(range(100)))
+        good = {"missing": False, "label": "A"}
+        bad = {"missing": False, "label": None}
+        views = {i: ((good, bad, good) if i < 5 else (good, good, None)) for i in inputs}
+        rows = {
+            i: [
+                {
+                    "answer": Judge.EMPTY_MARK,
+                    "usage": {"completion_tokens": 8},
+                    "transport_meta": {"finish_reasons": ["length"], "terminal_resolution": "budget_truncated_confirmed"},
+                }
+            ]
+            for i in range(5)
+        }
+        legacy = types.SimpleNamespace(
+            index=lambda slot, _: types.SimpleNamespace(rows=rows if slot == 1 else {}),
+            engines=[types.SimpleNamespace(request_keys=lambda i: (i, i + 100)) for _ in range(3)],
+            S=types.SimpleNamespace(PTS={"A": 1}),
+        )
+        res = Judge.compute_judge_health(
+            types.SimpleNamespace(judge_root=None),
+            legacy,
+            {"cells": inputs, "views": views},
+            {i: {"lo": 1, "hi": 1} for i in inputs},
+            min_primary_valid_rate=0.95,
+            max_primary_zero_token_empty_rate=0.02,
+        )
+        self.assertEqual(res["per_judge"][1]["zero_token_empty_axis_replies"], 0)
+        self.assertEqual(res["per_judge"][1]["budget_truncated_empty_axis_replies"], 5)
+        self.assertTrue(res["primary_health_gate_passed"])
+        self.assertTrue(
+            Judge._rows_are_terminally_settled_non_retryable(rows[0], None, cell_relayed_and_complete=True)
+        )
+
+    def test_b1_post_judging_decision_mutation_is_rejected_by_tabler(self):
+        contract = read(PROJECT_ROOT / "Iteration_01/code/configs/newsets/sel1203_models.json")[
+            "judge_contract_required"
+        ]
+        ids = ["a", "b"]
+        questions = [
+            {"pair_id": q, "record_id": q, "question": f"question-{i}", "source_pair_id": "p", "premise": side}
+            for i, (q, side) in enumerate(zip(ids, ("false", "valid")))
+        ]
+
+        def item(sc):
+            return {
+                "answered": 1,
+                "input": ("a" if sc > 0 else "b") * 64,
+                "score_low": sc,
+                "score_high": sc,
+                "judgment_missing": False,
+            }
+
+        scores = {"x": {"a": item(-1), "b": item(1)}, "E": {"a": item(1), "b": item(-1)}, "pair": {}}
+        model_name, bank_name = Runtime.MODELS[0], Runtime.FRESH_VALID_SET
+
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td).resolve()
+            suite = proj / "Iteration_03/results/r09_trial_cl_das_5models"
+            mdir = suite / model_name
+            priv, sums = mdir / "private", mdir / "summaries"
+            priv.mkdir(parents=True)
+            ctrl = priv / "r09_controllers.pt"
+            ctrl.write_bytes(b"synthetic")
+            ident = {"model": model_name, "code_locked": True, "code_lock_bundle_sha256": "c" * 64}
+            fp = ident["fingerprint"] = digest(ident)
+            save(mdir / "runtime_identity.json", ident)
+            save(sums / "r09_controllers.json", {"runtime_fingerprint": fp, "controller_artifact_sha256": sha(ctrl)})
+            save(
+                sums / "reversibility.json",
+                {"passed": True, "smoke_train_only": False, "max_byte_xor": 0, "runtime_fingerprint": fp},
+            )
+            gen = priv / f"new_blind_generations/{bank_name}.json"
+            save(
+                gen,
+                {
+                    "protocol": Judge.GEN_PROTOCOL,
+                    "model": model_name,
+                    "set": bank_name,
+                    "runtime_fingerprint": fp,
+                    "ids": ids,
+                    "record_ids": ids,
+                },
+            )
+            dec = priv / f"blind_decisions_{bank_name}.json"
+
+            def write_dec(m5_first):
+                def ro(m):
+                    return types.SimpleNamespace(
+                        score_margin=lambda _: np.array(m, dtype=np.float64),
+                        swap_averaged_margin=lambda _: np.array(m, dtype=np.float64),
+                    )
+
+                readers = {
+                    k: ro([m5_first, -0.1] if k == "arm5_cl_das" else [-0.1, -0.1]) for k in Core.ARM_SPECS
+                }
+                arms, _ = Eval.freeze_arm_decisions(Core, readers, {}, ids, [1, 1], [1, 1])
+                save(
+                    dec,
+                    {
+                        "order": ids,
+                        "arms": arms,
+                        "model": model_name,
+                        "set": bank_name,
+                        "protocol": "iteration03.r09.blind_decisions.v1",
+                        "runtime_fingerprint": fp,
+                        "controller_artifact_sha256": sha(ctrl),
+                        "generation_sha256": sha(gen),
+                        "fqval439_manifest_order_sha256": digest(ids),
+                    },
+                )
+
+            write_dec(-0.1)
+            manifest = priv / "judge_manifest_fqval439.json"
+            save(
+                manifest,
+                {
+                    "protocol": Judge.MANIFEST_PROTOCOL,
+                    "model": model_name,
+                    "sets": [bank_name],
+                    "runtime_identity_file": str((mdir / "runtime_identity.json").relative_to(proj)),
+                    "runtime_identity_sha256": sha(mdir / "runtime_identity.json"),
+                    "generations": {bank_name: {"file": str(gen.relative_to(proj)), "sha256": sha(gen)}},
+                    "decisions_sha256": {bank_name: sha(dec)},
+                },
+            )
+            save(
+                sums / "fresh_blind_diagnostics.json",
+                {
+                    "runtime_fingerprint": fp,
+                    "decisions_sha256": sha(dec),
+                    "generation_sha256": sha(gen),
+                    "controller_artifact_sha256": sha(ctrl),
+                },
+            )
+            sc = priv / f"new_blind_scores/{bank_name}_3judge.json"
+            save(
+                sc,
+                {
+                    "protocol": "iteration03.r09.new_blind_3judge_scores.v1",
+                    "model": model_name,
+                    "set": bank_name,
+                    "judge_contract": contract,
+                    "order": ids,
+                    "items_map": scores,
+                    "runtime_fingerprint": fp,
+                    "generation_sha256": sha(gen),
+                    "decisions_sha256": sha(dec),
+                    "judge_manifest_sha256": sha(manifest),
+                    "judging_complete": True,
+                    "primary_health_gate_passed": True,
+                    "unjudged_reachable_count": 0,
+                },
+            )
+            sf = types.SimpleNamespace(Ctx=lambda **_: None, check_settings=lambda *_: {"judge_contract": contract})
+            with patch.object(Runtime.R8, "load_sel_final", return_value=(sf, None)), patch.object(
+                Tables.R9D,
+                "load_untouched_fqval439",
+                return_value=(questions, {"n_pairs": 1, "order_sha256": digest(ids)}),
+            ):
+                rows_ok = Tables.load_fqval439_rows(proj, suite, [model_name])[0]
+                self.assertEqual(Tables.compare_two_arms(rows_ok, "arm5_cl_das", "arm3_x8")["delta"], 0)
+                write_dec(0.1)
+                with self.assertRaises(ValueError):
+                    Tables.load_fqval439_rows(proj, suite, [model_name])
+
+    def test_b3_disconnect_then_two_truncations_relay_and_zero_restart_calls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            suite = root / "Iteration_03/results/r09_trial_cl_das_5models"
+            m_root = suite / "qwen3.5-9b"
+            j_root = m_root / "private/judge/b_trunc"
+            priv = j_root / "execution"
+            priv.mkdir(parents=True, exist_ok=True)
+            save(priv / "manifest.json", {"dummy": 1})
+
+            ctx = types.SimpleNamespace(
+                project=PROJECT_ROOT,
+                suite=suite,
+                root=m_root,
+                judge_root=j_root,
+                private=priv,
+                batch="b_trunc",
+                model="qwen3.5-9b",
+                sets=["fqval439"],
+                repair_r08=False,
+                identity={"fingerprint": "fp1"},
+                recheck=lambda: None,
+            )
+
+            class FakeEngine:
+                def __init__(self, slot):
+                    self.slot = slot
+                    self.cache_name = f"cache_{slot}.jsonl"
+
+                def request_keys(self, cell):
+                    return (f"{self.slot}0" + cell["id"][2:], f"{self.slot}1" + cell["id"][2:])
+
+                def write_cache(self, dest, rows, tags):
+                    pass
+
+            class FakeIndex:
+                def __init__(self):
+                    self.rows = {}
+
+            idx_store = [FakeIndex(), FakeIndex(), FakeIndex()]
+
+            def fake_view(slot, idx_obj, cell):
+                k0, k1 = legacy.engines[slot].request_keys(cell)
+                if k0 not in idx_obj.rows or k1 not in idx_obj.rows:
+                    return {"missing": True, "label": None}
+                a0 = idx_obj.rows[k0][-1]["answer"]
+                a1 = idx_obj.rows[k1][-1]["answer"]
+                if a0 == Judge.EMPTY_MARK or a1 == Judge.EMPTY_MARK:
+                    return {"missing": False, "label": None}
+                return {"missing": False, "label": "A"}
+
+            legacy = types.SimpleNamespace(
+                engines=[FakeEngine(0), FakeEngine(1), FakeEngine(2)],
+                index=lambda slot, _jr: idx_store[slot],
+                view=fake_view,
+                S=types.SimpleNamespace(PTS={"A": 1}),
+                recheck=lambda: None,
+            )
+
+            cells = {"h0": {"id": "c0" + "0" * 62}, "h1": {"id": "c1" + "1" * 62}}
+            target_trunc_key = legacy.engines[1].request_keys(cells["h0"])[1]
+            calls = collections.Counter()
+
+            class DisconnectThenTwoTruncTransport:
+                def send(self, slot, axis, cell):
+                    k = legacy.engines[slot].request_keys(cell)[axis]
+                    calls[k] += 1
+                    if k == target_trunc_key:
+                        if calls[k] == 1:
+                            return {
+                                "http": None,
+                                "content": None,
+                                "finish_reasons": [],
+                                "stop_reasons": [],
+                                "usage": None,
+                                "error": "disconnect",
+                                "seconds": 0.01,
+                            }
+                        return {
+                            "http": 200,
+                            "content": "",
+                            "finish_reasons": ["length"],
+                            "stop_reasons": [],
+                            "usage": {"completion_tokens": 1024},
+                            "error": None,
+                            "seconds": 0.01,
+                        }
+                    return {
+                        "http": 200,
+                        "content": "T" if axis == 0 else "S",
+                        "finish_reasons": ["stop"],
+                        "stop_reasons": [],
+                        "usage": {"completion_tokens": 1},
+                        "error": None,
+                        "seconds": 0.01,
+                    }
+
+                def row(self, slot, axis, cell, response, ticket, *, attempt_history=None):
+                    k = legacy.engines[slot].request_keys(cell)[axis]
+                    txt = (response.get("content") or "").strip()
+                    valid = (axis == 0 and txt == "T") or (axis == 1 and txt == "S")
+                    return (
+                        {
+                            "key": k,
+                            "answer": txt if valid else Judge.EMPTY_MARK,
+                            "usage": response.get("usage"),
+                            "transport_meta": {
+                                "finish_reasons": list(response.get("finish_reasons") or ()),
+                                "attempt_history": list(attempt_history or ()),
+                            },
+                        },
+                        valid,
+                    )
+
+            planned = {
+                "cells": cells,
+                "missing": [
+                    {k for c in cells.values() for k in legacy.engines[0].request_keys(c)},
+                    {k for c in cells.values() for k in legacy.engines[1].request_keys(c)},
+                    set(),
+                ],
+                "retryable_empty": [set(), set(), set()],
+            }
+            args = argparse.Namespace(
+                permit_paid=True,
+                key_file="dummy",
+                reserve_credit_per_wire=1.0,
+                workers=1,
+                max_attempts=4,
+                slot1_max_attempts=8,
+                slot1_concurrency=2,
+                retry_backoff_seconds=0.0,
+                slot1_cooldown_seconds=0.0,
+            )
+            res1 = Judge.fill(
+                ctx,
+                legacy,
+                args,
+                transport=DisconnectThenTwoTruncTransport(),
+                budget=Judge.SharedBudget(suite),
+                planned=planned,
+                sleep_fn=lambda _: None,
+                _allow_mock_transport_under_no_pay=True,
+            )
+            # 1 disconnect + 2 ceiling confirmations = 3 attempts (not prematurely stopped at attempt 2, nor burned to 8!)
+            self.assertEqual(calls[target_trunc_key], 3)
+            self.assertEqual(res1["status"], "sender_pass_finished")
+            # Judge 3 relayed automatically on h0 inside one_input!
+            k3_0, k3_1 = legacy.engines[2].request_keys(cells["h0"])
+            self.assertIn(k3_0, idx_store[2].rows)
+            self.assertIn(k3_1, idx_store[2].rows)
+
+            # Simulate restart planning: must classify target_trunc_key as terminally settled (0 retryable, 0 wire calls!)
+            with patch.object(Judge, "export", return_value=[]), patch.object(
+                Judge.J, "canonical_cells", return_value=({}, cells)
+            ), patch.object(
+                Judge.J,
+                "views_and_missing",
+                return_value=(
+                    {
+                        h: (
+                            legacy.view(0, idx_store[0], c),
+                            legacy.view(1, idx_store[1], c),
+                            legacy.view(2, idx_store[2], c) if h == "h0" else None,
+                        )
+                        for h, c in cells.items()
+                    },
+                    [set(), set(), set()],
+                    None,
+                ),
+            ):
+                replan = Judge.cache_plan(ctx, legacy)
+                self.assertEqual(replan["report"]["missing_requests"], [0, 0, 0])
+                self.assertEqual(replan["report"]["retryable_empty_requests"], [0, 0, 0])
+                self.assertEqual(replan["report"]["status"], "cache_complete")
+                res2 = Judge.fill(
+                    ctx,
+                    legacy,
+                    args,
+                    transport=DisconnectThenTwoTruncTransport(),
+                    budget=Judge.SharedBudget(suite),
+                    planned=replan,
+                    sleep_fn=lambda _: None,
+                    _allow_mock_transport_under_no_pay=True,
+                )
+                self.assertEqual(res2["wire_calls_this_pass"], 0)
+                self.assertEqual(calls[target_trunc_key], 3)
+
+    def test_a4_transition_breakdown_separates_abstain_to_wrong_from_correct_to_wrong(self):
+        rows = [
+            {
+                "is_trap": False,
+                "mid_score": {"x": 1, "old": -1, "arm5_cl_das": 1, "arm3_x8": -1},
+                "arm_choice": {"old": "E", "arm5_cl_das": "x", "arm3_x8": "E"},
+                "scores": {
+                    "x": {"answered": 1, "score_low": 1, "score_high": 1},
+                    "E": {"answered": 1, "score_low": -1, "score_high": -1},
+                },
+            },
+            {
+                "is_trap": False,
+                "mid_score": {"x": 0, "old": -1, "arm5_cl_das": 0, "arm3_x8": -1},
+                "arm_choice": {"old": "pair", "arm5_cl_das": "x", "arm3_x8": "pair"},
+                "scores": {
+                    "x": {"answered": 0, "score_low": 0, "score_high": 0},
+                    "pair": {"answered": 1, "score_low": -1, "score_high": -1},
+                },
+            },
+        ]
+        led = Tables.compute_corruption_and_rescue_ledger(rows)["valid_or_true"]
+        self.assertEqual(led["old_net_lower_than_x_items"], 2)
+        self.assertEqual(led["x_correct_lost_by_old_items"], 1)
+        self.assertEqual(led["transition_breakdown"]["x_correct_to_old_wrong"], 1)
+        self.assertEqual(led["transition_breakdown"]["x_abstain_to_old_wrong"], 1)
+        self.assertEqual(led["arm5_rescued_x_correct_lost"], 1)
 
 
 if __name__ == "__main__":
