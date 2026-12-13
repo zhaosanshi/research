@@ -58,3 +58,4 @@ The health check counts explicitly reported zero-token empty responses even when
 | 2026-12-13 | 闭合 `6acbbf8` 审计抓出的零词元 `content_filter` 首试中断与未认证重启死锁、502 冷却清零、零接力第三裁判缓存导入及未完成补判合表边界 | 赵磊（Gemini 代笔） |
 | 2026-12-13 | 经实网探活验证（`claude-opus-5.5` 信息量轴 `0/9` 与 `claude-sonnet-5.5` 真值轴 `0/5` 均触发 `5.5` 系列上游过滤空包，`claude-opus-5` 双轴 `30/30` 满通过），将 R09 新集与 R08 统一补判第二裁判锁定为 `claude-opus-5`（45 文件锁，封存 `Iteration_01` 历史分不变），同时闭合未知用量过滤空包重启边界 | 赵磊（Gemini 代笔） |
 | 2026-12-13 | 修复上游层 $L_E$ 对提示词 `+E` 写入在生成步 KV 缓存中因果盲区的物理缺陷：保持题干读出在 $L_Q = L_E$，将试答窗口读出移至闭式下游因果中点层 $L_{\text{resp}} = \max(L_E + 1, \lfloor (L_E + L_{\text{total}} - 1) / 2 \rfloor)$ 并统一三块双窗共享中心 $\frac{1}{2}(\mu_1 + \mu_2)$（新增 `capture_reader` 无答案特征提取与真卡单样本 KV/教师强制一致性门禁） | 赵磊（Gemini 代笔） |
+| 2026-12-14 | 合入 `d94cb60` 固定预留窗口排布补丁（`width = max(plens) + 8 / 4`，彻底消除第 5–8 词元存在性与邻题长度对前 4 词元批量填充位置的数值耦合），并闭合 `capture_reader -> controllers -> smoke -> tables` 全链路来源哈希与模型载荷内层字段校验 | 赵磊（Gemini 代笔） |

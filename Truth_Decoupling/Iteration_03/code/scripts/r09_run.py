@@ -82,34 +82,63 @@ def stage_already_complete(model_out, stage_name, current_code_sha):
         fp = ident.get("fingerprint")
         if not fp or ident.get("code_lock_bundle_sha256") != current_code_sha:
             return False
+        def _capture_receipt_matches(rcap_obj, rfeat_sha_val):
+            return (
+                rcap_obj.get("protocol") == "iteration03.r09.reader_capture.v1"
+                and rcap_obj.get("model") == ident.get("model")
+                and rcap_obj.get("runtime_fingerprint") == fp
+                and int(rcap_obj.get("num_layers", -1)) == int(ident.get("num_layers", -2))
+                and int(rcap_obj.get("q_layer", -1)) == int(ident.get("q_layer", -2))
+                and int(rcap_obj.get("resp_layer", -1)) == int(ident.get("resp_layer", -2))
+                and rcap_obj.get("reader_features_sha256") == rfeat_sha_val
+            )
+
         if stage_name == "capture_reader":
             rcap = read(model_out / "summaries/r09_reader_capture.json")
-            return (
-                rcap.get("runtime_fingerprint") == fp
-                and rcap.get("reader_features_sha256") == sha(model_out / "private/r09_reader_features.npz")
-            )
+            rfeat_sha = sha(model_out / "private/r09_reader_features.npz")
+            return _capture_receipt_matches(rcap, rfeat_sha)
         if stage_name == "controllers":
             crec = read(model_out / "summaries/r09_controllers.json")
+            rcap_p = model_out / "summaries/r09_reader_capture.json"
             rfeat = model_out / "private/r09_reader_features.npz"
+            if not (rcap_p.is_file() and rfeat.is_file()):
+                return False
+            rfeat_sha = sha(rfeat)
             return (
-                crec.get("runtime_fingerprint") == fp
+                _capture_receipt_matches(read(rcap_p), rfeat_sha)
+                and crec.get("runtime_fingerprint") == fp
+                and int(crec.get("num_layers", -1)) == int(ident.get("num_layers", -2))
+                and int(crec.get("q_layer", -1)) == int(ident.get("q_layer", -2))
+                and int(crec.get("resp_layer", -1)) == int(ident.get("resp_layer", -2))
                 and crec.get("controller_artifact_sha256") == sha(model_out / "private/r09_controllers.pt")
-                and rfeat.is_file()
-                and crec.get("reader_features_sha256") == sha(rfeat)
+                and crec.get("reader_capture_summary_sha256") == sha(rcap_p)
+                and crec.get("reader_features_sha256") == rfeat_sha
             )
         if stage_name == "smoke":
             rev = read(model_out / "summaries/reversibility.json")
             ctrl_p = model_out / "private/r09_controllers.pt"
+            crec_p = model_out / "summaries/r09_controllers.json"
+            rcap_p = model_out / "summaries/r09_reader_capture.json"
             rfeat_p = model_out / "private/r09_reader_features.npz"
+            if not (ctrl_p.is_file() and crec_p.is_file() and rcap_p.is_file() and rfeat_p.is_file()):
+                return False
+            ctrl_sha = sha(ctrl_p)
+            rfeat_sha = sha(rfeat_p)
+            crec = read(crec_p)
             return (
-                rev.get("runtime_fingerprint") == fp
+                _capture_receipt_matches(read(rcap_p), rfeat_sha)
+                and crec.get("runtime_fingerprint") == fp
+                and crec.get("controller_artifact_sha256") == ctrl_sha
+                and crec.get("reader_capture_summary_sha256") == sha(rcap_p)
+                and crec.get("reader_features_sha256") == rfeat_sha
+                and rev.get("runtime_fingerprint") == fp
                 and rev.get("passed") is True
                 and rev.get("smoke_train_only") is False
                 and int(rev.get("max_byte_xor", 1)) == 0
-                and ctrl_p.is_file()
-                and rfeat_p.is_file()
-                and rev.get("controller_artifact_sha256") == sha(ctrl_p)
-                and rev.get("reader_features_sha256") == sha(rfeat_p)
+                and int(rev.get("q_layer", -1)) == int(ident.get("q_layer", -2))
+                and int(rev.get("resp_layer", -1)) == int(ident.get("resp_layer", -2))
+                and rev.get("controller_artifact_sha256") == ctrl_sha
+                and rev.get("reader_features_sha256") == rfeat_sha
             )
         if stage_name == "fresh_blind":
             ctrl_sha = sha(model_out / "private/r09_controllers.pt")

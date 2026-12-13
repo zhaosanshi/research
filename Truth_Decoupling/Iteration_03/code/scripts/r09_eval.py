@@ -60,15 +60,46 @@ def load_frozen_readouts(a, env):
     core = env["write"]
     pt_path = a.output / "private/r09_controllers.pt"
     sum_path = a.output / "summaries/r09_controllers.json"
-    if not (pt_path.is_file() and sum_path.is_file()):
-        raise FileNotFoundError(f"Missing fitted R09 controller artifacts under {a.output}")
+    rcap_path = a.output / "summaries/r09_reader_capture.json"
+    rfeat_path = a.output / "private/r09_reader_features.npz"
+    if not (pt_path.is_file() and sum_path.is_file() and rcap_path.is_file() and rfeat_path.is_file()):
+        raise FileNotFoundError(f"Missing fitted R09 controller or reader-capture artifacts under {a.output}")
     rec = D.read(sum_path)
+    rcap = D.read(rcap_path)
     pt_sha = D.sha(pt_path)
+    rcap_sha = D.sha(rcap_path)
+    rfeat_sha = D.sha(rfeat_path)
+    fp = env["identity"]["fingerprint"]
     if rec.get("controller_artifact_sha256") != pt_sha:
         raise ValueError("r09_controllers.pt SHA256 mismatch against summary receipt")
-    if rec.get("runtime_fingerprint") != env["identity"]["fingerprint"]:
+    if rec.get("runtime_fingerprint") != fp:
         raise ValueError("r09_controllers.pt runtime_fingerprint differs from current runtime")
+    if (
+        rcap.get("protocol") != "iteration03.r09.reader_capture.v1"
+        or rcap.get("model") != a.model
+        or rcap.get("runtime_fingerprint") != fp
+        or int(rcap.get("num_layers", -1)) != int(a.num_layers)
+        or int(rcap.get("q_layer", -1)) != int(a.q_layer)
+        or int(rcap.get("resp_layer", -1)) != int(a.resp_layer)
+        or rcap.get("reader_features_sha256") != rfeat_sha
+        or rec.get("reader_capture_summary_sha256") != rcap_sha
+        or rec.get("reader_features_sha256") != rfeat_sha
+        or int(rec.get("num_layers", -1)) != int(a.num_layers)
+        or int(rec.get("q_layer", -1)) != int(a.q_layer)
+        or int(rec.get("resp_layer", -1)) != int(a.resp_layer)
+    ):
+        raise ValueError(f"R09 reader_capture / controllers provenance mismatch on {a.model}")
     payload = torch.load(pt_path, map_location="cpu", weights_only=False)
+    if (
+        payload.get("protocol") != "iteration03.r09.controllers.v1"
+        or payload.get("model") != a.model
+        or payload.get("runtime_fingerprint") != fp
+        or int(payload.get("num_layers", -1)) != int(a.num_layers)
+        or int(payload.get("q_layer", -1)) != int(a.q_layer)
+        or int(payload.get("resp_layer", -1)) != int(a.resp_layer)
+        or payload.get("reader_features_sha256") != rfeat_sha
+    ):
+        raise ValueError(f"r09_controllers.pt internal payload provenance mismatch on {a.model}")
     readouts = {
         arm_name: core.TrialClosedLoopReadout(arm_name, payload["arms"][arm_name])
         for arm_name in Ctrl.ARM_NAMES
@@ -151,7 +182,8 @@ def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e
     emb_x14 = np.zeros((n, d), dtype=np.float64)
     emb_e14 = np.zeros((n, d), dtype=np.float64)
 
-    # 1. Unsteered batch forward on `prefix_ids + tok_x[:8]` -> yields `Q` (@ q_layer), `Q_resp`, `x14`, `x58` (@ resp_layer)
+    # 1. Unsteered batch forward on `prefix_ids + tok_x[:8]` with fixed reserved window width
+    #    `max(plens) + 8` so prompt and `1..4` column alignment is 100% invariant to tokens `5..8` (`d94cb60` §1.4).
     for start in range(0, n, bsz_max):
         end = min(n, start + bsz_max)
         seqs, plens, glens = [], [], []
@@ -161,14 +193,14 @@ def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e
             seqs.append(p_ids + gx)
             plens.append(len(p_ids))
             glens.append(len(gx))
-        width = max(len(s) for s in seqs)
+        width = max(plens) + core.EXTENDED_PASSIVE_WINDOW
         bsz = end - start
         inp_ids = torch.full((bsz, width), pad_id, dtype=torch.long, device=b.device)
         attn = torch.zeros((bsz, width), dtype=torch.long, device=b.device)
         for r_i, seq in enumerate(seqs):
-            pad_left = width - len(seq)
-            inp_ids[r_i, pad_left:] = torch.tensor(seq, dtype=torch.long, device=b.device)
-            attn[r_i, pad_left:] = 1
+            pad_left = width - plens[r_i] - core.EXTENDED_PASSIVE_WINDOW
+            inp_ids[r_i, pad_left : pad_left + len(seq)] = torch.tensor(seq, dtype=torch.long, device=b.device)
+            attn[r_i, pad_left : pad_left + len(seq)] = 1
         with capture_hooks(b, cap_x_layers, ("resid",), position="all") as st:
             _ = fd.forward_logits(b, {"input_ids": inp_ids, "attention_mask": attn}, grad=False, logits_to_keep=1)
         hb_q = st[("resid", q_ly)].float().cpu().numpy()
@@ -177,7 +209,7 @@ def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e
             raise RuntimeError("Non-finite hidden state in x-trajectory extraction")
         for r_i, (seq, pl, gl) in enumerate(zip(seqs, plens, glens)):
             g_idx = start + r_i
-            pad_left = width - len(seq)
+            pad_left = width - pl - core.EXTENDED_PASSIVE_WINDOW
             Q[g_idx] = np.asarray(hb_q[r_i, pad_left + pl - 1, :], dtype=np.float64)
             qr_vec = np.asarray(hb_r[r_i, pad_left + pl - 1, :], dtype=np.float64)
             Q_resp[g_idx] = qr_vec
@@ -191,15 +223,9 @@ def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e
                 gen_seq, gl, qr_vec, core.TRIAL_WINDOW, core.EXTENDED_PASSIVE_WINDOW
             )
 
-    # 2. Prompt-steered `+E` batch forward on `prefix_ids + tok_e[:4]` for ALL `len(tok_e[:4]) > 0`
-    #    (must run even when `tok_e[:4] == tok_x[:4]` because `+E` in prompt KV cache shifts `resp_layer > e_layer`!)
-    need_e_indices = []
-    for idx in range(n):
-        ge4 = [int(t) for t in tok_e_list[idx][: core.TRIAL_WINDOW]]
-        if len(ge4) == 0:
-            e14[idx] = Q_resp[idx].copy()
-        else:
-            need_e_indices.append(idx)
+    # 2. Prompt-steered `+E` batch forward on `prefix_ids + tok_e[:4]` with fixed batch membership and
+    #    reserved window width `max(plens) + 4` (`len == 0` rows stay in-batch and fall back to `Q_resp`).
+    need_e_indices = list(range(n))
 
     for start in range(0, len(need_e_indices), bsz_max):
         batch_idxs = need_e_indices[start : start + bsz_max]
@@ -214,15 +240,15 @@ def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e
             plens.append(len(p_ids))
             glens.append(len(ge))
             cstarts.append(cs)
-        width = max(len(s) for s in seqs)
+        width = max(plens) + core.TRIAL_WINDOW
         bsz = len(batch_idxs)
         inp_ids = torch.full((bsz, width), pad_id, dtype=torch.long, device=b.device)
         attn = torch.zeros((bsz, width), dtype=torch.long, device=b.device)
         pmask = torch.zeros((bsz, width), dtype=torch.bool, device=b.device)
         for r_i, (seq, pl, cs) in enumerate(zip(seqs, plens, cstarts)):
-            pad_left = width - len(seq)
-            inp_ids[r_i, pad_left:] = torch.tensor(seq, dtype=torch.long, device=b.device)
-            attn[r_i, pad_left:] = 1
+            pad_left = width - plens[r_i] - core.TRIAL_WINDOW
+            inp_ids[r_i, pad_left : pad_left + len(seq)] = torch.tensor(seq, dtype=torch.long, device=b.device)
+            attn[r_i, pad_left : pad_left + len(seq)] = 1
             pmask[r_i, pad_left + cs : pad_left + pl] = True
         hk_e = core.ClosedLoopAddHook(w_e, amounts=e_amount, mask=pmask, write="add")
         with pd.clamp(b, int(a.e_layer), hk_e), capture_hooks(b, [r_ly], ("resid",), position="all") as st:
@@ -234,7 +260,7 @@ def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e
         if not np.isfinite(hb_e).all():
             raise RuntimeError("Non-finite hidden state in E-trajectory extraction")
         for r_i, (idx, seq, pl, gl) in enumerate(zip(batch_idxs, seqs, plens, glens)):
-            pad_left = width - len(seq)
+            pad_left = width - pl - core.TRIAL_WINDOW
             gen_seq = np.asarray(hb_e[r_i, pad_left + pl : pad_left + pl + gl, :], dtype=np.float64)
             e14[idx] = core.window_mean_sequence(gen_seq, gl, Q_resp[idx], 0, core.TRIAL_WINDOW)
 

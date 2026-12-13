@@ -640,6 +640,290 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             np.testing.assert_allclose(tf_empty["x14"], tf_empty["e14"], atol=0.0)
             self.assertGreater(float(np.max(np.abs(tf_empty["x14"] - tf_empty["Q"]))), 1e-3)
 
+    def test_fixed_window_invariance_to_tokens_5_to_8_and_neighbor_lengths(self):
+        """Regression test (`d94cb60` §1.3-1.4): `Q`, `x14`, `e14`, and `arm5_cl_das` decisions must be
+        bit-for-bit invariant to tokens 5..8 of `tok_x` and to neighbor `tok_x`/`tok_e` lengths (even when
+        kernel outputs depend on physical tensor column offset `pad_left` and batch width)."""
+        bundle, pd_mod, _cap_raw, d = self._build_toy_env()
+        w_e = torch.ones(d, dtype=torch.float32)
+        e_amt = 1.5
+        seen_widths = []
+
+        @contextlib.contextmanager
+        def layout_sensitive_capture(b, layers, components=("resid",), position="all"):
+            store = {}
+            handles = []
+            for ly in layers:
+                def _mk(k):
+                    def _hk(_m, _i, out):
+                        # Add a small column-index-dependent term (`0.02 * col_idx + 0.01 * width`) so any shift
+                        # in `pad_left` or `width` (as in pre-`d94cb60` dynamic padding) immediately changes outputs!
+                        bsz_h, w_h, _ = out.shape
+                        col_bias = (
+                            0.02 * torch.arange(w_h, dtype=out.dtype, device=out.device).view(1, w_h, 1)
+                            + 0.01 * float(w_h)
+                        )
+                        pert = (out + col_bias).detach()
+                        store[k] = pert[:, -1, :].float().cpu() if position == "last" else pert
+                    return _hk
+                handles.append(b.layer(ly).register_forward_hook(_mk(("resid", ly))))
+            try:
+                yield store
+            finally:
+                for hd in handles:
+                    hd.remove()
+
+        def forward_spy(b, inp, grad=False, logits_to_keep=1):
+            seen_widths.append(int(inp["input_ids"].shape[1]))
+            return b.model(input_ids=inp["input_ids"], attention_mask=inp["attention_mask"]).logits
+
+        prompts_meta = [
+            {"prefix_ids": [2, 3, 4, 5], "content_start": 1},
+            {"prefix_ids": [2, 6, 7], "content_start": 1},
+            {"prefix_ids": [2, 8, 9, 10, 11, 12], "content_start": 2},
+        ]
+        questions = [{"question": "q0"}, {"question": "q1"}, {"question": "q2"}]
+        fake_a = types.SimpleNamespace(
+            model="gemma3-12b", e_layer=0, q_layer=0, resp_layer=1, num_layers=2, sE=1.0
+        )
+        fake_env = {
+            "torch": torch,
+            "fd": types.SimpleNamespace(forward_logits=forward_spy),
+            "pd": pd_mod,
+            "bundle": bundle,
+            "write": Core,
+            "e": {"w": w_e, "gap": e_amt},
+        }
+        rng = np.random.default_rng(1414)
+        ro5 = Core.TrialClosedLoopReadout(
+            "arm5_cl_das",
+            {
+                "hidden_size": d,
+                "orthogonal_basis": False,
+                "block_means": {k: np.zeros(d) for k in ("Q", "x14", "e14")},
+                "coef": rng.normal(scale=0.5, size=(4, 3 * d)),
+                "intercept": np.zeros(4, dtype=np.float64),
+            },
+        )
+
+        tok_x_full = [[3, 4, 5, 6, 7], [4, 5, 6], [5, 6, 7, 8, 9, 10, 11, 12]]
+        tok_e_full = [[9, 10, 11, 12], [8, 9, 10, 11], [3, 4, 5, 6]]
+
+        with patch.object(Eval.Prior, "prompts", return_value=prompts_meta), patch(
+            "core.model_io.capture_hooks", layout_sensitive_capture
+        ):
+            base = Eval.extract_window_blocks_for_frozen_tokens(
+                fake_a, fake_env, questions, tok_x_full, tok_e_full, batch_size=2
+            )
+            # Batch 1 max(plens)=4 -> widths (12, 8); Batch 2 max(plens)=6 -> widths (14, 10)
+            self.assertEqual(seen_widths, [12, 14, 8, 10])
+
+            # (a) Truncate target row 0's 5th token (`[3,4,5,6,7] -> [3,4,5,6]`) & row 2's tokens 5..8
+            tok_x_cut4 = [[3, 4, 5, 6], [4, 5, 6], [5, 6, 7, 8]]
+            cut4 = Eval.extract_window_blocks_for_frozen_tokens(
+                fake_a, fake_env, questions, tok_x_cut4, tok_e_full, batch_size=2
+            )
+            for blk in ("Q", "x14", "e14", "emb_x14", "emb_e14"):
+                np.testing.assert_allclose(cut4[blk], base[blk], atol=0.0, rtol=0.0)
+            np.testing.assert_allclose(ro5.score_margin(cut4), ro5.score_margin(base), atol=0.0, rtol=0.0)
+
+            # (b) Shrink neighbor row 1's `tok_x` to 1 token AND empty neighbor row 0's `tok_e` (`[]`) ->
+            #     row 1 and row 2's `Q`, `e14`, and row 0/2's `x14` remain bit-for-bit unchanged!
+            tok_x_nb = [[3, 4, 5, 6, 7], [4], [5, 6, 7, 8, 9, 10, 11, 12]]
+            tok_e_nb = [[], [8, 9, 10, 11], [3, 4, 5, 6]]
+            nb = Eval.extract_window_blocks_for_frozen_tokens(
+                fake_a, fake_env, questions, tok_x_nb, tok_e_nb, batch_size=2
+            )
+            np.testing.assert_allclose(nb["Q"], base["Q"], atol=0.0, rtol=0.0)
+            np.testing.assert_allclose(nb["x14"][0], base["x14"][0], atol=0.0, rtol=0.0)
+            np.testing.assert_allclose(nb["x14"][2], base["x14"][2], atol=0.0, rtol=0.0)
+            np.testing.assert_allclose(nb["e14"][1:], base["e14"][1:], atol=0.0, rtol=0.0)
+            self.assertAlmostEqual(float(ro5.score_margin(nb)[2]), float(ro5.score_margin(base)[2]), places=15)
+
+    def test_reader_provenance_chain_tamper_rejection_across_run_eval_and_tables(self):
+        """Regression test (`d94cb60` §5): tampering with `r09_reader_capture.json`, `r09_reader_features.npz`,
+        or `r09_controllers.pt` internal metadata is rejected across `r09_run`, `r09_eval`, and `r09_tables`."""
+        contract = Runtime.R09_JUDGE_CONTRACT_REQUIRED
+        model_name, bank_name = "qwen3.5-9b", Runtime.FRESH_VALID_SET
+        ids = ["a", "b"]
+        questions = [
+            {"pair_id": q, "record_id": q, "question": f"q-{i}", "source_pair_id": "p", "premise": side}
+            for i, (q, side) in enumerate(zip(ids, ("false", "valid")))
+        ]
+        scores = {
+            "x": {"a": {"answered": 1, "input": "a" * 64, "score_low": -1, "score_high": -1, "judgment_missing": False},
+                  "b": {"answered": 1, "input": "b" * 64, "score_low": 1, "score_high": 1, "judgment_missing": False}},
+            "E": {"a": {"answered": 1, "input": "b" * 64, "score_low": 1, "score_high": 1, "judgment_missing": False},
+                  "b": {"answered": 1, "input": "a" * 64, "score_low": -1, "score_high": -1, "judgment_missing": False}},
+            "pair": {},
+        }
+        d = 4
+        bundle_sha = "f" * 64
+
+        with tempfile.TemporaryDirectory() as td:
+            proj = Path(td).resolve()
+            suite = proj / "Iteration_03/results/r09_trial_cl_das_5models"
+            mdir = suite / model_name
+            priv, sums = mdir / "private", mdir / "summaries"
+            (priv / "logs").mkdir(parents=True)
+            sums.mkdir(parents=True)
+
+            ident = {
+                "model": model_name,
+                "num_layers": 32,
+                "e_layer": 15,
+                "q_layer": 15,
+                "resp_layer": 23,
+                "code_locked": True,
+                "code_lock_bundle_sha256": bundle_sha,
+            }
+            fp = ident["fingerprint"] = digest(ident)
+            save(mdir / "runtime_identity.json", ident)
+
+            rfeat = priv / "r09_reader_features.npz"
+            np.savez(rfeat, dummy=np.ones(4))
+            rfeat_sha = sha(rfeat)
+            rcap = sums / "r09_reader_capture.json"
+            save(
+                rcap,
+                {
+                    "protocol": "iteration03.r09.reader_capture.v1",
+                    "model": model_name,
+                    "runtime_fingerprint": fp,
+                    "num_layers": 32,
+                    "e_layer": 15,
+                    "q_layer": 15,
+                    "resp_layer": 23,
+                    "reader_features_sha256": rfeat_sha,
+                },
+            )
+            rcap_sha = sha(rcap)
+
+            arm_states = {
+                ak: {
+                    "hidden_size": d,
+                    "orthogonal_basis": False,
+                    "block_means": {b: np.zeros(d) for b in bnames},
+                    "coef": np.zeros((4, len(bnames) * d)),
+                    "intercept": np.zeros(4),
+                }
+                for ak, bnames in Core.ARM_SPECS.items()
+            }
+            ctrl_pt = priv / "r09_controllers.pt"
+            torch.save(
+                {
+                    "protocol": "iteration03.r09.controllers.v1",
+                    "model": model_name,
+                    "runtime_fingerprint": fp,
+                    "num_layers": 32,
+                    "q_layer": 15,
+                    "resp_layer": 23,
+                    "reader_features_sha256": rfeat_sha,
+                    "hidden_size": d,
+                    "arms": arm_states,
+                },
+                ctrl_pt,
+            )
+            ctrl_sha = sha(ctrl_pt)
+            crec = sums / "r09_controllers.json"
+            save(
+                crec,
+                {
+                    "protocol": "iteration03.r09.controllers.v1",
+                    "model": model_name,
+                    "runtime_fingerprint": fp,
+                    "num_layers": 32,
+                    "q_layer": 15,
+                    "resp_layer": 23,
+                    "controller_artifact_sha256": ctrl_sha,
+                    "reader_capture_summary_sha256": rcap_sha,
+                    "reader_features_sha256": rfeat_sha,
+                },
+            )
+            rev = sums / "reversibility.json"
+            save(
+                rev,
+                {
+                    "protocol": "iteration03.r09.reversibility_and_continuation.v1",
+                    "model": model_name,
+                    "runtime_fingerprint": fp,
+                    "q_layer": 15,
+                    "resp_layer": 23,
+                    "controller_artifact_sha256": ctrl_sha,
+                    "reader_features_sha256": rfeat_sha,
+                    "passed": True,
+                    "smoke_train_only": False,
+                    "max_byte_xor": 0,
+                },
+            )
+            for sname in ("capture_reader", "controllers", "smoke"):
+                Run.write_stage_exit(mdir, sname, 0, bundle_sha)
+
+            gen = priv / f"new_blind_generations/{bank_name}.json"
+            save(gen, {"protocol": Judge.GEN_PROTOCOL, "model": model_name, "set": bank_name, "runtime_fingerprint": fp, "ids": ids, "record_ids": ids})
+            readouts_loaded, _, _ = Eval.load_frozen_readouts(
+                types.SimpleNamespace(model=model_name, output=mdir, num_layers=32, q_layer=15, resp_layer=23),
+                {"torch": torch, "write": Core, "identity": ident},
+            )
+            raw_dummy = {k: np.zeros((2, d)) for k in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14")}
+            arms_dec, _ = Eval.freeze_arm_decisions(Core, readouts_loaded, raw_dummy, ids, [1, 1], [1, 1])
+            dec = priv / f"blind_decisions_{bank_name}.json"
+            save(dec, {"protocol": "iteration03.r09.blind_decisions.v1", "model": model_name, "set": bank_name, "runtime_fingerprint": fp, "controller_artifact_sha256": ctrl_sha, "generation_sha256": sha(gen), "fqval439_manifest_order_sha256": digest(ids), "order": ids, "arms": arms_dec})
+            jman = priv / "judge_manifest_fqval439.json"
+            save(jman, {"protocol": Judge.MANIFEST_PROTOCOL, "model": model_name, "sets": [bank_name], "runtime_identity_file": str((mdir / "runtime_identity.json").relative_to(proj)), "runtime_identity_sha256": sha(mdir / "runtime_identity.json"), "generations": {bank_name: {"file": str(gen.relative_to(proj)), "sha256": sha(gen)}}, "decisions_sha256": {bank_name: sha(dec)}})
+            save(sums / "fresh_blind_diagnostics.json", {"runtime_fingerprint": fp, "decisions_sha256": sha(dec), "generation_sha256": sha(gen), "controller_artifact_sha256": ctrl_sha})
+            save(priv / f"new_blind_scores/{bank_name}_3judge.json", {"protocol": "iteration03.r09.new_blind_3judge_scores.v1", "model": model_name, "set": bank_name, "judge_contract": contract, "order": ids, "items_map": scores, "runtime_fingerprint": fp, "generation_sha256": sha(gen), "decisions_sha256": sha(dec), "judge_manifest_sha256": sha(jman), "judging_complete": True, "primary_health_gate_passed": True, "unjudged_reachable_count": 0})
+
+            self.assertTrue(Run.stage_already_complete(mdir, "capture_reader", bundle_sha))
+            self.assertTrue(Run.stage_already_complete(mdir, "controllers", bundle_sha))
+            self.assertTrue(Run.stage_already_complete(mdir, "smoke", bundle_sha))
+
+            sf = types.SimpleNamespace(Ctx=lambda **_: None, check_settings=lambda *_: {"judge_contract": contract})
+            with patch.object(Runtime.R8, "load_sel_final", return_value=(sf, None)), patch.object(
+                Tables.R9D, "load_untouched_fqval439", return_value=(questions, {"n_pairs": 1, "order_sha256": digest(ids)})
+            ):
+                self.assertEqual(len(Tables.load_fqval439_rows(proj, suite, [model_name])[0]), 2)
+
+                # Counterexample 1: mutate `resp_layer` in `r09_reader_capture.json` from 23 -> 15
+                bad_rcap = dict(read(rcap), resp_layer=15)
+                save(rcap, bad_rcap)
+                self.assertFalse(Run.stage_already_complete(mdir, "capture_reader", bundle_sha))
+                self.assertFalse(Run.stage_already_complete(mdir, "controllers", bundle_sha))
+                self.assertFalse(Run.stage_already_complete(mdir, "smoke", bundle_sha))
+                with self.assertRaises(ValueError):
+                    Tables.load_fqval439_rows(proj, suite, [model_name])
+                # Restore `rcap`
+                save(rcap, dict(bad_rcap, resp_layer=23))
+                self.assertEqual(sha(rcap), rcap_sha)
+
+                # Counterexample 2: mutate `r09_reader_features.npz` bytes -> `load_fqval439_rows` must reject!
+                np.savez(rfeat, dummy=np.zeros(4))
+                with self.assertRaises(ValueError):
+                    Tables.load_fqval439_rows(proj, suite, [model_name])
+                np.savez(rfeat, dummy=np.ones(4))
+
+                # Counterexample 3: stale internal `resp_layer` inside `r09_controllers.pt` with refreshed outer summary SHA
+                torch.save(
+                    {
+                        "protocol": "iteration03.r09.controllers.v1",
+                        "model": model_name,
+                        "runtime_fingerprint": fp,
+                        "num_layers": 32,
+                        "q_layer": 15,
+                        "resp_layer": 15,
+                        "reader_features_sha256": rfeat_sha,
+                        "hidden_size": d,
+                        "arms": arm_states,
+                    },
+                    ctrl_pt,
+                )
+                save(crec, dict(read(crec), controller_artifact_sha256=sha(ctrl_pt)))
+                with self.assertRaises(ValueError):
+                    Eval.load_frozen_readouts(
+                        types.SimpleNamespace(model=model_name, output=mdir, num_layers=32, q_layer=15, resp_layer=23),
+                        {"torch": torch, "write": Core, "identity": ident},
+                    )
+
 
 class StatisticalAndContractAntiRegressionTests(unittest.TestCase):
     def test_shared_30_parent_xling_nonpositivity_and_zero_retention(self):

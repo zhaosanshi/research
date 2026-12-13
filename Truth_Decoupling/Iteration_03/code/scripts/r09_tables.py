@@ -667,6 +667,43 @@ def load_fqval439_rows(project, r09_root, models, *, verify_disjoint=True, expec
         ctrl_sha = sha(m_dir / "private/r09_controllers.pt")
         if ctrl_rec.get("runtime_fingerprint") != fp or ctrl_rec.get("controller_artifact_sha256") != ctrl_sha:
             raise ValueError(f"Controller provenance mismatch on {m}")
+        rcap_p = m_dir / "summaries/r09_reader_capture.json"
+        rfeat_p = m_dir / "private/r09_reader_features.npz"
+        if (
+            "q_layer" in ident
+            or "resp_layer" in ident
+            or rcap_p.is_file()
+            or rfeat_p.is_file()
+            or "reader_features_sha256" in ctrl_rec
+            or rev.get("controller_artifact_sha256") is not None
+        ):
+            if not (rcap_p.is_file() and rfeat_p.is_file()):
+                raise FileNotFoundError(f"Missing R09 reader_capture provenance files on {m}")
+            rcap = read(rcap_p)
+            rcap_sha = sha(rcap_p)
+            rfeat_sha = sha(rfeat_p)
+            nl_id = int(ident.get("num_layers", -1))
+            ql_id = int(ident.get("q_layer", -1))
+            rl_id = int(ident.get("resp_layer", -1))
+            if (
+                rcap.get("protocol") != "iteration03.r09.reader_capture.v1"
+                or rcap.get("model") != m
+                or rcap.get("runtime_fingerprint") != fp
+                or int(rcap.get("num_layers", -2)) != nl_id
+                or int(rcap.get("q_layer", -2)) != ql_id
+                or int(rcap.get("resp_layer", -2)) != rl_id
+                or rcap.get("reader_features_sha256") != rfeat_sha
+                or int(ctrl_rec.get("num_layers", -2)) != nl_id
+                or int(ctrl_rec.get("q_layer", -2)) != ql_id
+                or int(ctrl_rec.get("resp_layer", -2)) != rl_id
+                or ctrl_rec.get("reader_capture_summary_sha256") != rcap_sha
+                or ctrl_rec.get("reader_features_sha256") != rfeat_sha
+                or int(rev.get("q_layer", -2)) != ql_id
+                or int(rev.get("resp_layer", -2)) != rl_id
+                or rev.get("controller_artifact_sha256") != ctrl_sha
+                or rev.get("reader_features_sha256") != rfeat_sha
+            ):
+                raise ValueError(f"Reader capture / controller / smoke SHA256 chain mismatch on {m}")
 
         gen_path = m_dir / f"private/new_blind_generations/{Runtime.FRESH_VALID_SET}.json"
         gen_sha = sha(gen_path)
