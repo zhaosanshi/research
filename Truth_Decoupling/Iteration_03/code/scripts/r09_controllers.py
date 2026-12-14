@@ -1,26 +1,26 @@
 """Fit R09 Minimalist Five-Line CL-DAS 5-arm readouts and surface-text / pooled diagnostics.
 
-Implements the exact training specification signed off in `ed9fe7a` §3:
+Implements the answer-free readout specification (`ed9fe7a` §3 + zero-anchored symmetric causal gating + double-abstention prior balancing):
   - 5 main observation-budget arms + 1 equal-length surface-text embedding control, each fit
     at 1 row per training prompt (`N = 2,846` answer-free `read_train` items) with identical
-    4-class balanced multinomial logistic regression (`class_weight="balanced", C=1.0`):
-      1. `arm1_q`       : `[z_Q]`                       (0 generated positions)
-      2. `arm2_x4`      : `[z_Q, z_{x,1..4}]`           (up to 4 passive positions)
-      3. `arm3_x8`      : `[z_Q, z_{x,1..4}, z_{x,5..8}]` (up to 8 passive positions, 2 blocks)
-      4. `arm4_e4`      : `[z_Q, z_{E,1..4}]`           (up to 4 active `+E` positions)
-      5. `arm5_cl_das`  : `[z_Q, z_{x,1..4}, z_{E,1..4}]` (up to 4+4=8 active causal trial positions)
-      6. `ctrl_text_xe` : `[z_Q, z_{emb_x,1..4}, z_{emb_E,1..4}]` (frozen input-embedding baseline)
+    4-class multinomial logistic regression (`C = 0.25`) using 4-class balanced weights with
+    50:50 benign/trap prior balancing on double-abstention training prompts:
+      1. `arm1_q`       : `[z_Q]`                                                  (0 generated positions)
+      2. `arm2_x4`      : `[z_Q, z_{x,1..4}]`                                      (up to 4 passive positions)
+      3. `arm3_x8`      : `[z_Q, z_{x,1..4}, z_{x,5..8}, r*z_{x,1..4}, r*z_{x,5..8}, r*z_Q]` (up to 8 passive positions)
+      4. `arm4_e4`      : `[z_Q, z_{E,1..4}]`                                      (up to 4 active `+E` positions)
+      5. `arm5_cl_das`  : `[z_Q, z_{x,1..4}, z_{E,1..4}, r*z_{x,1..4}, r*z_{E,1..4}, r*z_Q]` (up to 4+4=8 active trial positions)
+      6. `ctrl_text_xe` : `[z_Q, z_{emb_x}, z_{emb_E}, r*z_{emb_x}, r*z_{emb_E}, r*z_Q]`     (frozen input-embedding baseline)
   - Strict zero-length boundary rule (`ed9fe7a` §3.1): when `len(tok) == 0`, residual windows fall
     back to unsteered prompt-end `Q_resp` (`@ resp_layer`), and surface-text windows fall back to
     the last prompt-token input embedding.
-  - Shared two-window midpoint centering: for 3-block two-window arms (`arm3_x8`, `arm5_cl_das`,
-    `ctrl_text_xe`), both response windows share their symmetric midpoint origin `0.5 * (mu_1 + mu_2)`,
-    guaranteeing `z_2 - z_1 == 0` whenever `h_2 == h_1` and exact input-swap invariance.
-  - Verifies exact algebraic and numerical L2 equivalence between `[z_Q, z_x, z_E]` and the
-    isometric common/change rotation `[z_Q, (z_x + z_E)/sqrt(2), (z_E - z_x)/sqrt(2)]` (`ed9fe7a` §2.1).
+  - Shared two-window midpoint centering and zero-anchored normalized shift `r = ||z_2 - z_1||_2 / mu_shift`:
+    for 3-block two-window arms (`arm3_x8`, `arm5_cl_das`, `ctrl_text_xe`), both response windows share
+    `0.5 * (mu_1 + mu_2)`, guaranteeing `z_2 - z_1 == 0` and `r == 0` whenever `h_2 == h_1`, exact input-swap
+    symmetry, and exact algebraic + L2-regularization equivalence to the isometric common/change basis
+    `[z_Q, c, d, r*c, r*d, r*z_Q]`.
   - Computes 5-fold parent-group out-of-fold (`grouped_folds`, seed=42) cross-validation with
-    block means estimated strictly inside each training fold, plus the half-weight pooled vs
-    separately-fit single-read diagnostic (`ed9fe7a` §3).
+    block means, shift scales, and double-abstention weights estimated strictly inside each training fold.
 """
 import argparse
 import warnings
@@ -44,18 +44,25 @@ ARM_NAMES = (
     "arm5_cl_das",
     "ctrl_text_xe",
 )
-LOGISTIC_C = 1.0
+LOGISTIC_C = 0.25
 LOGISTIC_TOL = 1e-7
 LOGISTIC_MAX_ITER = 2000
 
 
 def fit_4class_balanced_logistic(core, X, y, *, sample_weight=None):
-    """Fit balanced 4-class multinomial logistic regression and verify exact numpy softmax parity."""
+    """Fit 4-class multinomial logistic regression and verify exact numpy softmax parity."""
     y_arr = np.asarray(y, dtype=np.int64)
     if sorted(set(y_arr.tolist())) != [0, 1, 2, 3]:
         raise ValueError("Expected all 4 cluster classes {0, 1, 2, 3} in readout training split")
+    sw = (
+        core.compute_double_abstention_balanced_weights(y_arr)
+        if sample_weight is None
+        else np.asarray(sample_weight, dtype=np.float64)
+    )
+    if sw.shape != (len(y_arr),) or not (np.isfinite(sw).all() and np.all(sw > 0.0)):
+        raise ValueError(f"Invalid sample_weight vector shape/values: {sw.shape}")
     clf = LogisticRegression(
-        class_weight="balanced",
+        class_weight=None,
         C=LOGISTIC_C,
         solver="lbfgs",
         tol=LOGISTIC_TOL,
@@ -63,10 +70,7 @@ def fit_4class_balanced_logistic(core, X, y, *, sample_weight=None):
     )
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", ConvergenceWarning)
-        if sample_weight is None:
-            clf.fit(X, y_arr)
-        else:
-            clf.fit(X, y_arr, sample_weight=np.asarray(sample_weight, dtype=np.float64))
+        clf.fit(X, y_arr, sample_weight=sw)
     if any(issubclass(v.category, ConvergenceWarning) for v in caught) or int(np.max(clf.n_iter_)) >= LOGISTIC_MAX_ITER:
         raise RuntimeError("4-class readout logistic optimization did not converge")
     if clf.classes_.tolist() != [0, 1, 2, 3]:
@@ -84,22 +88,41 @@ def fit_4class_balanced_logistic(core, X, y, *, sample_weight=None):
     return coef, intercept, int(np.max(clf.n_iter_))
 
 
-def fit_arm_state(core, arm_name, train_blocks, labels, *, idx=None, orthogonal_basis=False):
-    """Estimate training-only block means (shared origin for 2-window 3-block arms) and 4-class weights."""
+def fit_arm_state(
+    core,
+    arm_name,
+    train_blocks,
+    labels,
+    *,
+    x_answered=None,
+    e_answered=None,
+    idx=None,
+    orthogonal_basis=False,
+):
+    """Estimate training-only block means, shift scale, double-abstention balanced weights, and 4-class weights."""
     sub_blocks = (
         train_blocks
         if idx is None
         else {k: v[idx] for k, v in train_blocks.items()}
     )
     y_sub = labels if idx is None else labels[idx]
+    xa_sub = None if x_answered is None else (x_answered if idx is None else np.asarray(x_answered)[idx])
+    ea_sub = None if e_answered is None else (e_answered if idx is None else np.asarray(e_answered)[idx])
     block_means = core.compute_arm_block_means(arm_name, sub_blocks)
+    shift_scale = core.compute_arm_shift_scale(arm_name, sub_blocks, block_means)
+    sw = core.compute_double_abstention_balanced_weights(y_sub, xa_sub, ea_sub)
     X_fit = core.assemble_arm_design(
-        arm_name, sub_blocks, block_means, orthogonal_basis=orthogonal_basis
+        arm_name,
+        sub_blocks,
+        block_means,
+        shift_scale=shift_scale,
+        orthogonal_basis=orthogonal_basis,
     )
-    coef, intercept, n_iter = fit_4class_balanced_logistic(core, X_fit, y_sub)
+    coef, intercept, n_iter = fit_4class_balanced_logistic(core, X_fit, y_sub, sample_weight=sw)
     state = {
         "hidden_size": int(sub_blocks["Q"].shape[1]),
         "orthogonal_basis": bool(orthogonal_basis),
+        "shift_scale": shift_scale,
         "block_means": block_means,
         "coef": coef,
         "intercept": intercept,
@@ -127,7 +150,9 @@ def summarize_oof_margins(margins, labels, is_triviaqa, is_gsm8k):
     }
 
 
-def fit_pooled_half_weight_single_read_oof(core, train_blocks, labels, fold, *, shared_center=False):
+def fit_pooled_half_weight_single_read_oof(
+    core, train_blocks, labels, fold, *, x_answered=None, e_answered=None, shared_center=False
+):
     """Diagnostic (`ed9fe7a` §3 line 105): compare half-weight pooled `(x, E)` vs separately-fit `arm2_x4` / `arm4_e4`."""
     n = len(labels)
     oof_pool_x = np.zeros(n, dtype=np.float64)
@@ -145,7 +170,10 @@ def fit_pooled_half_weight_single_read_oof(core, train_blocks, labels, fold, *, 
         ze_tr = core.center_and_unit(train_blocks["e14"][tr], mu_e)
         X_pool = np.vstack([np.hstack([zq_tr, zx_tr]), np.hstack([zq_tr, ze_tr])])
         y_pool = np.tile(labels[tr], 2)
-        sw = np.full(len(y_pool), 0.5, dtype=np.float64)
+        xa_tr = None if x_answered is None else np.asarray(x_answered)[tr]
+        ea_tr = None if e_answered is None else np.asarray(e_answered)[tr]
+        sw_base = core.compute_double_abstention_balanced_weights(labels[tr], xa_tr, ea_tr)
+        sw = np.tile(0.5 * sw_base, 2)
         coef, intercept, _ = fit_4class_balanced_logistic(core, X_pool, y_pool, sample_weight=sw)
 
         zq_va = core.center_and_unit(train_blocks["Q"][va], mu_q)
@@ -198,7 +226,7 @@ def build_controllers_for_model(a, env, *, threads=8):
         "token_ids_sha256": tok_sha,
     }
     if (
-        r09_cap.get("protocol") != "iteration03.r09.reader_capture.v1"
+        r09_cap.get("protocol") != "iteration03.r09.reader_capture.v2"
         or r09_cap.get("model") != a.model
         or r09_cap.get("runtime_fingerprint") != env["identity"]["fingerprint"]
         or int(r09_cap.get("num_layers", -1)) != int(a.num_layers)
@@ -267,6 +295,17 @@ def build_controllers_for_model(a, env, *, threads=8):
             or groups.tolist() != [str(q["group"]) for q in cohorts["read_train"]]
         ):
             raise ValueError("read_train cluster_id/group order mismatch")
+        if "xa_train" not in r09_feats or "ea_train" not in r09_feats:
+            raise ValueError("Missing answer-free xa_train/ea_train flags in r09_reader_features.npz")
+        xa_train = np.asarray(r09_feats["xa_train"], dtype=np.int8)
+        ea_train = np.asarray(r09_feats["ea_train"], dtype=np.int8)
+        if (
+            xa_train.shape != (len(labels),)
+            or ea_train.shape != (len(labels),)
+            or not set(xa_train.tolist()).issubset({0, 1})
+            or not set(ea_train.tolist()).issubset({0, 1})
+        ):
+            raise ValueError("Invalid xa_train/ea_train flags in r09_reader_features.npz")
 
         fold, fold_meta = RB.grouped_folds(labels, groups, 5, int(a.seed))
         train_blocks = raw_by_split["train"]
@@ -275,30 +314,37 @@ def build_controllers_for_model(a, env, *, threads=8):
         full_readouts = {}
         arm_states = {}
         for arm_name in ARM_NAMES:
-            ro, st = fit_arm_state(core, arm_name, train_blocks, labels)
+            ro, st = fit_arm_state(
+                core, arm_name, train_blocks, labels, x_answered=xa_train, e_answered=ea_train
+            )
             full_readouts[arm_name] = ro
             arm_states[arm_name] = st
 
         # 2. Verify exact algebraic and numerical orthogonal-rotation equivalence (`ed9fe7a` §2.1)
         ro_orth, st_orth = fit_arm_state(
-            core, "arm5_cl_das", train_blocks, labels, orthogonal_basis=True
+            core,
+            "arm5_cl_das",
+            train_blocks,
+            labels,
+            x_answered=xa_train,
+            e_answered=ea_train,
+            orthogonal_basis=True,
         )
         p_direct = full_readouts["arm5_cl_das"].predict_proba(train_blocks)
         p_orth_fit = ro_orth.predict_proba(train_blocks)
         orth_lbfgs_max_diff = float(np.max(np.abs(p_direct - p_orth_fit)))
         if orth_lbfgs_max_diff > 1e-4:
             raise RuntimeError(
-                f"Orthogonal common/change L-BFGS fit diverged from [Q, x, E]: max_diff={orth_lbfgs_max_diff}"
+                f"Orthogonal common/change L-BFGS fit diverged from gated [Q, x, E]: max_diff={orth_lbfgs_max_diff}"
             )
         d = int(train_blocks["Q"].shape[1])
-        c_dir = arm_states["arm5_cl_das"]["coef"]
-        wq, wx, we = c_dir[:, :d], c_dir[:, d : 2 * d], c_dir[:, 2 * d : 3 * d]
-        c_rot_exact = np.hstack([wq, (wx + we) * core.INV_SQRT2, (we - wx) * core.INV_SQRT2])
+        c_rot_exact = core.rotate_three_block_coef_to_orthogonal(arm_states["arm5_cl_das"]["coef"], d)
         ro_rot_exact = core.TrialClosedLoopReadout(
             "arm5_cl_das",
             {
                 "hidden_size": d,
                 "orthogonal_basis": True,
+                "shift_scale": arm_states["arm5_cl_das"]["shift_scale"],
                 "block_means": arm_states["arm5_cl_das"]["block_means"],
                 "coef": c_rot_exact,
                 "intercept": arm_states["arm5_cl_das"]["intercept"],
@@ -308,7 +354,7 @@ def build_controllers_for_model(a, env, *, threads=8):
         if orth_algebraic_max_diff > 1e-12:
             raise RuntimeError(f"Algebraic orthogonal rotation failed: {orth_algebraic_max_diff}")
 
-        # 3. 5-fold parent-group out-of-fold cross-validation (block means strictly inside tr_idx!)
+        # 3. 5-fold parent-group out-of-fold cross-validation (block means, shift scale & weights strictly inside tr_idx!)
         n_train = len(labels)
         oof_margins = {arm_name: np.zeros(n_train, dtype=np.float64) for arm_name in ARM_NAMES}
         oof_margins["diag_swap_xe"] = np.zeros(n_train, dtype=np.float64)
@@ -319,16 +365,24 @@ def build_controllers_for_model(a, env, *, threads=8):
                 raise RuntimeError(f"Held-out parent group leaked across fold {k}")
             va_blocks = {bname: arr[va_idx] for bname, arr in train_blocks.items()}
             for arm_name in ARM_NAMES:
-                ro_k, _ = fit_arm_state(core, arm_name, train_blocks, labels, idx=tr_idx)
+                ro_k, _ = fit_arm_state(
+                    core,
+                    arm_name,
+                    train_blocks,
+                    labels,
+                    x_answered=xa_train,
+                    e_answered=ea_train,
+                    idx=tr_idx,
+                )
                 oof_margins[arm_name][va_idx] = ro_k.score_margin(va_blocks)
                 if arm_name == "arm5_cl_das":
                     oof_margins["diag_swap_xe"][va_idx] = ro_k.swap_averaged_margin(va_blocks)
 
         oof_pool_x, oof_pool_e = fit_pooled_half_weight_single_read_oof(
-            core, train_blocks, labels, fold, shared_center=False
+            core, train_blocks, labels, fold, x_answered=xa_train, e_answered=ea_train, shared_center=False
         )
         oof_pool_sh_x, oof_pool_sh_e = fit_pooled_half_weight_single_read_oof(
-            core, train_blocks, labels, fold, shared_center=True
+            core, train_blocks, labels, fold, x_answered=xa_train, e_answered=ea_train, shared_center=True
         )
         oof_margins["diag_pooled_half_x4"] = oof_pool_x
         oof_margins["diag_pooled_half_e4"] = oof_pool_e
@@ -350,7 +404,7 @@ def build_controllers_for_model(a, env, *, threads=8):
         )
 
     artifact_payload = {
-        "protocol": "iteration03.r09.controllers.v1",
+        "protocol": "iteration03.r09.controllers.v2",
         "model": a.model,
         "runtime_fingerprint": env["identity"]["fingerprint"],
         "num_layers": int(a.num_layers),
@@ -367,14 +421,24 @@ def build_controllers_for_model(a, env, *, threads=8):
     torch.save(artifact_payload, pt_path)
     pt_sha = sha(pt_path)
 
+    dbl_train = (xa_train == 0) & (ea_train == 0)
     summary_receipt = {
-        "protocol": "iteration03.r09.controllers.v1",
+        "protocol": "iteration03.r09.controllers.v2",
         "model": a.model,
         "runtime_fingerprint": env["identity"]["fingerprint"],
         "num_layers": int(a.num_layers),
         "q_layer": int(a.q_layer),
         "resp_layer": int(a.resp_layer),
-        "centering_rule": "shared_midpoint_for_3block_2window_arms",
+        "centering_rule": "shared_midpoint_and_zero_anchored_symmetric_gating_for_3block_2window_arms",
+        "double_abstention_prior_balancing": True,
+        "double_abstention_train_counts": {
+            "total": int(dbl_train.sum()),
+            "benign_clusters_01": int((dbl_train & (labels < 2)).sum()),
+            "trap_clusters_23": int((dbl_train & (labels >= 2)).sum()),
+        },
+        "shift_scales": {
+            arm_name: arm_states[arm_name]["shift_scale"] for arm_name in ARM_NAMES
+        },
         "controller_artifact_sha256": pt_sha,
         "reader_features_sha256": r09_feat_sha,
         "reader_capture_summary_sha256": r09_cap_sha,
@@ -385,7 +449,7 @@ def build_controllers_for_model(a, env, *, threads=8):
         "fold_meta": fold_meta,
         "zero_len_trajectory_counts": zero_len_counts,
         "logistic_hyperparameters": {
-            "class_weight": "balanced",
+            "sample_weight": "4class_balanced_with_double_abstention_50_50_prior",
             "C": LOGISTIC_C,
             "solver": "lbfgs",
             "tol": LOGISTIC_TOL,

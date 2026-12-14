@@ -1,25 +1,22 @@
 #!/usr/bin/env python3
-"""R09 resilient unified three-judge scoring (`qa_two_axis_v6`) for `fqval439` and uniform R08 second-judge repair.
+"""R09 resilient zero-cache unified three-judge scoring (`qa_two_axis_v6`) across all 5 R09 blind sets.
 
 Uses `claude-opus-5` (`Iteration_03/code/configs/judges/two_axis_v6_opus5.json`) as the second primary
 judge alongside `gpt-6.2-sol` and `gemini-3.1-pro` two-of-three arbitration (`R09_JUDGE_CONTRACT_REQUIRED`),
-avoiding the `5.5`-series (`claude-opus-5.5` / `claude-sonnet-5.5`) upstream rubric `content_filter` blocks
-while keeping sealed `Iteration_01` historical scores untouched:
+avoiding the `5.5`-series (`claude-opus-5.5` / `claude-sonnet-5.5`) upstream rubric `content_filter` blocks:
   1. `send_sse_resilient`: sends `Connection: close` on every HTTP request to rotate across
      load-balanced upstream nodes, and records full SSE `finish_reasons`, `stop_reasons`,
      `chunk_count`, `done_marker`, `http`, `usage`, and `error` metadata.
   2. Retry transient empty streams up to `--slot1-max-attempts` (default 8) with exponential
-     backoff + jitter, throttles `slot == 1` (`claude-opus-5.5`) concurrency via a dedicated
-     `Semaphore(--slot1-concurrency)` (default 2), and triggers a slot-1 cool-down pause
-     (`--slot1-cooldown-seconds`, default 15s) after three consecutive explicit zero-token empty replies.
+     backoff + jitter, throttles `slot == 1` (`claude-opus-5`) concurrency via a dedicated
+     `Semaphore(--slot1-concurrency)` (default 8), and triggers a slot-1 cool-down pause
+     (`--slot1-cooldown-seconds`, default 15s) after three consecutive degraded empty replies.
   3. 6-metric judge health telemetry & sequential circuit-breaker: computes exact `valid_votes`,
      `empty_axis_replies`, `unreadable_votes`, `primary_both_valid`, `primary_agree`, `relays`,
      and `final_unresolved`, enforcing `--min-primary-valid-rate 0.90` (exits with code 4 if
      either primary judge degrades so `r09_run.py` halts before touching subsequent models).
-  4. Strict zero-cache mode for `fqval439` (`CACHE_ROOTS = ()`), plus optional read-only
-     `--repair-r08-empty` mode that imports only non-empty valid R08 cache rows into an isolated
-     `r09_trial_cl_das_5models` workspace and re-queries only missing/empty R08 keys without
-     modifying any sealed `r08_scl_das_5models` file.
+  4. Strict 100% zero-external-cache mode (`CACHE_ROOTS = ()`) across all 5 evaluated R09 sets
+     (`triv500`, `tqtest`, `fq1000`, `xling_fr`, `xling_de`): zero historical score splicing.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -50,12 +47,10 @@ from phase0_run import read, reference_fields, save, sha
 import r09_data as R9D
 import r09_runtime as Runtime
 
-PROTOCOL = "iteration03.r09.judge.v1"
+PROTOCOL = "iteration03.r09.judge.v2"
 GEN_PROTOCOL = "iteration03.r09.new_blind_generation.v1"
-R08_GEN_PROTOCOL = "iteration03.r08.new_blind_generation.v1"
-MANIFEST_PROTOCOL = "iteration03.r09.judging_manifest.v1"
-R08_MANIFEST_PROTOCOL = "iteration03.r08.judging_manifest.v1"
-BUDGET_SCHEMA = "iteration03.r09.shared_budget.v1"
+MANIFEST_PROTOCOL = "iteration03.r09.judging_manifest.v2"
+BUDGET_SCHEMA = "iteration03.r09.shared_budget.v2"
 EMPTY_MARK = "[no content returned by the endpoint]"
 ARMS = ("x", "E", "C", "EC")
 EXIT_INCOMPLETE = 3
@@ -179,22 +174,10 @@ class ResilientTransport(R3.Transport):
         return row_dict, valid
 
 
-def repair_sets(manifest, requested=None):
-    """Check the old four-bank source separately from the permitted R09 subset."""
-    source = manifest.get("sets", ())
-    require(len(source) == len(Runtime.R8.NEW_GENERATION_SETS)
-            and set(source) == set(Runtime.R8.NEW_GENERATION_SETS), "unexpected R08 source set roster")
-    wanted = Runtime.R08_REPAIR_SETS if requested is None else requested
-    require(bool(wanted) and len(wanted) == len(set(wanted))
-            and set(wanted) <= set(Runtime.R08_REPAIR_SETS), "invalid R09 repair set filter")
-    return [s for s in Runtime.R08_REPAIR_SETS if s in wanted]
-
-
 class Context:
     def __init__(self, a):
         self.project = Path(a.project_root).resolve()
         Runtime.verify_code_lock(self.project, require_lock=not bool(getattr(a, "allow_unlocked_code", False)))
-        self.repair_r08 = bool(getattr(a, "repair_r08_empty", False))
         self.suite = (
             Path(a.output_root).resolve()
             if getattr(a, "output_root", None)
@@ -205,20 +188,10 @@ class Context:
         m = self.request
         self.model = m.get("model")
         require(self.model in Runtime.MODELS, "undeclared model in judging manifest")
-
-        if self.repair_r08:
-            require(m.get("protocol") == R08_MANIFEST_PROTOCOL, "expected R08 judging manifest for --repair-r08-empty")
-            self.r08_model_root = self.manifest_path.parent.parent.resolve()
-            Runtime.validate_r09_output_root(
-                self.project, self.suite, r08_archive_root=self.r08_model_root.parent, model=self.model
-            )
-            self.root = output_root(self.project, self.suite / self.model)
-        else:
-            require(m.get("protocol") == MANIFEST_PROTOCOL, "wrong R09 judging manifest protocol")
-            Runtime.validate_r09_output_root(self.project, self.suite, model=self.model)
-            self.root = output_root(self.project, self.manifest_path.parent.parent)
-            require(self.suite in self.root.parents, "judging run must reside inside the R09 suite")
-            self.r08_model_root = None
+        require(m.get("protocol") == MANIFEST_PROTOCOL, "wrong R09 judging manifest protocol")
+        Runtime.validate_r09_output_root(self.project, self.suite, model=self.model)
+        self.root = output_root(self.project, self.manifest_path.parent.parent)
+        require(self.suite in self.root.parents, "judging run must reside inside the R09 suite")
 
         self.files = {self.manifest_path: sha(self.manifest_path)}
         self.runtime_path = self.bound_path(m["runtime_identity_file"], m["runtime_identity_sha256"])
@@ -230,24 +203,30 @@ class Context:
             "runtime identity fingerprint mismatch",
         )
 
-        if self.repair_r08:
-            self.sets = repair_sets(m, a.sets)
-            ext_sets = R9D.load_replay_sets(self.project)
-            self.data = {s: ext_sets[s] for s in self.sets}
-            expected_gen_proto = R08_GEN_PROTOCOL
+        manifest_sets = tuple(m.get("sets", ()))
+        require(
+            manifest_sets == Runtime.BLIND_EVAL_SETS,
+            f"R09 judging manifest sets {manifest_sets} differ from canonical {Runtime.BLIND_EVAL_SETS}",
+        )
+        if a.sets is None:
+            wanted_sets = list(Runtime.BLIND_EVAL_SETS)
         else:
-            require(a.sets is None or a.sets == [Runtime.FRESH_VALID_SET], "invalid fresh set filter")
-            fq_rows, _ = R9D.load_untouched_fqval439(self.project, verify_disjoint=True)
-            allowed_sets = m.get("sets", [Runtime.FRESH_VALID_SET])
-            require(allowed_sets == [Runtime.FRESH_VALID_SET], "R09 fresh judging expects exactly [fqval439]")
-            self.sets = [Runtime.FRESH_VALID_SET]
-            self.data = {Runtime.FRESH_VALID_SET: fq_rows}
-            expected_gen_proto = GEN_PROTOCOL
-            dec_map = m.get("decisions_sha256", {})
-            dec_path = self.root / f"private/blind_decisions_{Runtime.FRESH_VALID_SET}.json"
             require(
-                dec_path.is_file() and sha(dec_path) == dec_map.get(Runtime.FRESH_VALID_SET),
-                "pre-judging frozen blind_decisions_fqval439.json missing or altered",
+                bool(a.sets)
+                and len(a.sets) == len(set(a.sets))
+                and set(a.sets) <= set(Runtime.BLIND_EVAL_SETS),
+                "invalid R09 set filter",
+            )
+            wanted_sets = [s for s in Runtime.BLIND_EVAL_SETS if s in a.sets]
+        suite_rows, _ = R9D.load_r09_blind_suite(self.project, verify_disjoint=True)
+        self.sets = wanted_sets
+        self.data = {s: suite_rows[s] for s in self.sets}
+        dec_map = m.get("decisions_sha256", {})
+        for sname in Runtime.BLIND_EVAL_SETS:
+            dec_path = self.root / f"private/blind_decisions_{sname}.json"
+            require(
+                dec_path.is_file() and sha(dec_path) == dec_map.get(sname),
+                f"pre-judging frozen blind_decisions_{sname}.json missing or altered",
             )
             self.files[dec_path] = sha(dec_path)
 
@@ -268,7 +247,7 @@ class Context:
             gpath = self.bound_path(ginfo["file"], ginfo["sha256"])
             g = read(gpath)
             require(
-                g.get("protocol") == expected_gen_proto
+                g.get("protocol") == GEN_PROTOCOL
                 and g.get("model") == self.model
                 and g.get("set") == sname
                 and g.get("runtime_fingerprint") == self.identity["fingerprint"],
@@ -306,11 +285,9 @@ class Context:
                 "row4": row4,
             })
 
-        prefix = "r09_r08repair_" if self.repair_r08 else "r09_"
-        self.batch = a.batch or prefix + digest([sha(self.manifest_path), self.sets, sha(__file__)])[:16]
+        self.batch = a.batch or "r09_" + digest([sha(self.manifest_path), self.sets, sha(__file__)])[:16]
         require(re.fullmatch(r"[A-Za-z0-9_.-]+", self.batch), "invalid batch name")
-        sub_dir = "private/r08_repaired_judge" if self.repair_r08 else "private/judge"
-        self.judge_root = inside(self.root, self.root / sub_dir / self.batch)
+        self.judge_root = inside(self.root, self.root / "private/judge" / self.batch)
         self.private = inside(self.root, self.judge_root / "execution")
         self.shared_cache = inside(self.root, self.judge_root / "cache/_client_scratch")
         require(
@@ -351,7 +328,7 @@ class SharedBudget(R3.SharedBudget):
     """Atomic file-locked R09 judge budget across all 5 models."""
 
     DEFAULT_RESERVE_CREDIT_PER_WIRE = 5.0
-    LIMITS = {"all": {"credits": 60000.0, "wires": 180000}}
+    LIMITS = {"all": {"credits": 120000.0, "wires": 250000}}
 
     def __init__(self, suite):
         self.suite = Path(suite).resolve()
@@ -385,7 +362,7 @@ class SharedBudget(R3.SharedBudget):
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
     def reserve(self, *, track, model, key, batch, credit_bound):
-        require(track in ("r09_blind_suite", "r09_r08_repair"), "unknown R09 paid track")
+        require(track == "r09_blind_suite", "unknown R09 paid track")
         reservation = self.units(credit_bound)
         require(reservation > 0, "reserve a positive amount per wire")
         with self.locked() as state:
@@ -509,128 +486,6 @@ def _rows_have_valid_reply(rows, parser_fn=None):
     return len(letters) == 1
 
 
-def _resolve_verified_r08_batch_dir(ctx):
-    r08_jdir = (ctx.r08_model_root / "private/judge").resolve()
-    # A missing source must never silently turn a repair into a fresh paid batch.
-    if not r08_jdir.is_dir():
-        raise FileNotFoundError("R08 judge directory missing for repair")
-    summary = read(ctx.r08_model_root / "summaries/new_blind_judging.json")
-    name = summary.get("batch")
-    require(isinstance(name, str) and bool(name), "missing R08 batch identifier")
-    batch = (r08_jdir / name).resolve()
-    require(batch.parent == r08_jdir, "invalid R08 batch path")
-    man = batch / "execution/manifest.json"
-    require(man.is_file() and sha(man) == summary.get("manifest_sha256")
-            and read(man).get("request_sha256") == sha(ctx.manifest_path),
-            "R08 batch/manifest binding mismatch")
-    return batch, name
-
-
-def import_non_empty_r08_cache_rows(ctx, legacy, cells):
-    """Read-only manifest-bound selective import for `--repair-r08-empty` (`A2`)."""
-    from core.judge_two_axis import parse_info, parse_truth
-
-    parsers = (parse_truth, parse_info)
-    batch_dir, batch_name = _resolve_verified_r08_batch_dir(ctx)
-    # R08 used `claude-opus-5.5` on slot 1; when R09 replaces slot 1 uniformly with `claude-opus-5`,
-    # verify that R08's original slot-0 (`gpt-6.2-sol`) and slot-1 (`claude-opus-5.5`) cache files exist
-    # so missing source directories can never masquerade as valid R08 archives, while importing only
-    # cache files matching R09's active engines (`gpt-6.2-sol` on slot 0 and conditional `gemini-3.1-pro` on slot 2).
-    if cells:
-        r08_slot1_files = sorted((batch_dir / "cache").rglob("judge2_cache_claude-opus-5.5.jsonl"))
-        r08_cur_slot1_files = sorted((batch_dir / "cache").rglob(legacy.engines[1].cache_name))
-        if not any(p.stat().st_size > 0 for p in [*r08_slot1_files, *r08_cur_slot1_files]):
-            raise FileNotFoundError("R08 source cache missing for judge 2")
-    imported_counts = [0, 0, 0]
-    dropped_empty_counts = [0, 0, 0]
-    conflict_skipped_counts = [0, 0, 0]
-    req_sha = sha(ctx.manifest_path)
-    for slot, engine in enumerate(legacy.engines):
-        dest_dir = inside(ctx.root, ctx.judge_root / "cache/_r08_valid_import" / f"judge{slot + 1}")
-        dest_cache = dest_dir / engine.cache_name
-        receipt_path = dest_dir / "r08_import_receipt.json"
-        key_to_axis = {}
-        for c in cells.values():
-            for axis_idx, k in enumerate(engine.request_keys(c)):
-                key_to_axis[k] = axis_idx
-        wanted_keys = set(key_to_axis)
-        keys_digest = digest(sorted(wanted_keys))
-        src_files = sorted((batch_dir / "cache").rglob(engine.cache_name))
-        # Slot 0 (`gpt-6.2-sol`) is mandatory in R08; slot 1 is freshly scored when upgraded to `claude-opus-5`
-        # (original R08 slot-1 presence already checked above); slot 2 is conditional on relays.
-        if slot == 0 and wanted_keys and not any(p.stat().st_size > 0 for p in src_files):
-            raise FileNotFoundError("R08 source cache missing for judge 1")
-        src_digests = {str(p.relative_to(batch_dir)): sha(p) for p in src_files}
-
-        if receipt_path.is_file():
-            prev = read(receipt_path)
-            prev_n = int(prev.get("imported_valid_rows", 0))
-            dest_ok = (prev_n == 0 and not dest_cache.exists()) or (
-                dest_cache.is_file() and sha(dest_cache) == prev.get("dest_cache_sha256")
-            )
-            if (
-                dest_ok
-                and prev.get("request_manifest_sha256") == req_sha
-                and prev.get("source_batch") == batch_name
-                and prev.get("source_cache_files_sha256") == src_digests
-                and prev.get("keys_digest") == keys_digest
-            ):
-                imported_counts[slot] = prev_n
-                dropped_empty_counts[slot] = int(prev.get("skipped_empty_or_invalid_rows", 0))
-                conflict_skipped_counts[slot] = int(prev.get("skipped_conflicting_keys", 0))
-                continue
-
-        rows_by_key = {}
-        for p in src_files:
-            for row in Fast.matching_cache_rows(p, wanted_keys):
-                k = row.get("key")
-                ax = key_to_axis.get(k)
-                if ax is None:
-                    continue
-                ans = str(row.get("answer") or "").strip()
-                if not ans or ans == EMPTY_MARK or parsers[ax](ans) is None:
-                    dropped_empty_counts[slot] += 1
-                    continue
-                rows_by_key.setdefault(k, []).append(row)
-
-        kept = []
-        for k in sorted(rows_by_key):
-            ax = key_to_axis[k]
-            vrows = rows_by_key[k]
-            letters = {parsers[ax](str(r.get("answer") or "").strip()) for r in vrows}
-            letters.discard(None)
-            if len(letters) != 1:
-                conflict_skipped_counts[slot] += 1
-                continue
-            kept.append(vrows[-1])
-
-        if dest_cache.exists():
-            dest_cache.unlink()
-        if kept:
-            engine.write_cache(dest_dir, kept, ["R09_readonly_valid_R08_import"])
-            imported_counts[slot] = len(kept)
-        dest_dir.mkdir(parents=True, exist_ok=True)
-        save(
-            receipt_path,
-            {
-                "request_manifest_sha256": req_sha,
-                "source_batch": batch_name,
-                "source_cache_files_sha256": src_digests,
-                "keys_digest": keys_digest,
-                "dest_cache_sha256": sha(dest_cache) if dest_cache.is_file() else None,
-                "imported_valid_rows": imported_counts[slot],
-                "skipped_empty_or_invalid_rows": dropped_empty_counts[slot],
-                "skipped_conflicting_keys": conflict_skipped_counts[slot],
-            },
-        )
-    return {
-        "source_batch": batch_name,
-        "imported_valid_rows": imported_counts,
-        "skipped_empty_or_invalid_rows": dropped_empty_counts,
-        "skipped_conflicting_keys": conflict_skipped_counts,
-    }
-
-
 def export(ctx, legacy):
     ctx.recheck()
     legacy.recheck()
@@ -652,8 +507,7 @@ def export(ctx, legacy):
                 require(submitted == bool(r["answered"]), f"answer flag differs from abstention rule on {sname}/{arm}")
                 if not submitted:
                     continue
-                c_scope = generation["x_unanswered"] if ctx.repair_r08 else generation["row4"]
-                if arm == "C" and q["pair_id"] not in c_scope:
+                if arm == "C" and q["pair_id"] not in generation["row4"]:
                     continue
                 if arm == "EC" and q["pair_id"] not in generation["row4"]:
                     continue
@@ -696,7 +550,7 @@ def export(ctx, legacy):
         "request_sha256": sha(ctx.manifest_path),
         "runtime_identity": ctx.identity,
         "sets": ctx.sets,
-        "repair_r08_mode": ctx.repair_r08,
+        "zero_external_cache": True,
         "adapter_sha256": sha(__file__),
         "contract": legacy.contract,
         "legacy_sources": legacy.sources,
@@ -738,8 +592,7 @@ def _rows_are_terminally_settled_non_retryable(
 
 
 def _is_batch_already_certified(ctx, manifest_sha):
-    sum_name = "summaries/r08_repaired_judging.json" if ctx.repair_r08 else "summaries/new_blind_judging.json"
-    sum_p = ctx.root / sum_name
+    sum_p = ctx.root / "summaries/new_blind_judging.json"
     if not sum_p.is_file():
         return False
     try:
@@ -760,9 +613,6 @@ def _is_batch_already_certified(ctx, manifest_sha):
 def cache_plan(ctx, legacy):
     entries = export(ctx, legacy)
     by_entry, cells = J.canonical_cells(ctx, legacy, entries)
-    r08_import_meta = None
-    if ctx.repair_r08:
-        r08_import_meta = import_non_empty_r08_cache_rows(ctx, legacy, cells)
     views, missing, _ = J.views_and_missing(ctx, legacy, cells)
     indexes = [legacy.index(slot, ctx.judge_root) for slot in range(3)]
     parsers = _try_load_axis_parsers(ctx)
@@ -806,13 +656,11 @@ def cache_plan(ctx, legacy):
         "model": ctx.model,
         "batch": ctx.batch,
         "sets": ctx.sets,
-        "repair_r08_mode": ctx.repair_r08,
         "distinct_submitted_inputs": len(cells),
         "missing_requests": [len(keys) for keys in missing],
         "retryable_empty_requests": [len(keys) for keys in retryable_empty],
         "primary_slot_state_counts": state_counts,
-        "r08_selective_import": r08_import_meta,
-        "zero_external_cache": not ctx.repair_r08,
+        "zero_external_cache": True,
         "shared_limits": SharedBudget.LIMITS,
         "status": "cache_complete" if (not any(missing) and not any(retryable_empty)) else "cache_incomplete",
         "manifest_sha256": man_sha,
@@ -878,10 +726,10 @@ def fill(
         and args.reserve_credit_per_wire > 0,
         "paid requests need an explicit per-wire credit reservation",
     )
-    require(type(args.workers) is int and 1 <= args.workers <= 8, "use 1..8 workers")
+    require(type(args.workers) is int and 1 <= args.workers <= 24, "use 1..24 workers")
     max_att_default = int(getattr(args, "max_attempts", 4))
     max_att_slot1 = int(getattr(args, "slot1_max_attempts", 8))
-    slot1_conc = int(getattr(args, "slot1_concurrency", 2))
+    slot1_conc = int(getattr(args, "slot1_concurrency", 8))
     base_backoff = float(getattr(args, "retry_backoff_seconds", 1.5))
     cooldown_sec = float(getattr(args, "slot1_cooldown_seconds", 15.0))
     require(max_att_default >= 1 and max_att_slot1 >= 1 and slot1_conc >= 1, "invalid retry/concurrency bounds")
@@ -904,7 +752,7 @@ def fill(
     slot1_state = {"consecutive_empty": 0, "cooldown_until": 0.0, "cooldown_triggers": 0, "retries_recovered": 0}
     stopped = Event()
     reasons = []
-    track_name = "r09_r08_repair" if ctx.repair_r08 else "r09_blind_suite"
+    track_name = "r09_blind_suite"
 
     def stop(reason):
         with indexed_lock:
@@ -1326,12 +1174,8 @@ def score(
         min_primary_valid_rate=min_primary_valid_rate,
         max_primary_zero_token_empty_rate=max_primary_zero_token_empty_rate,
     )
-    score_subdir = "private/r08_repaired_scores" if ctx.repair_r08 else "private/new_blind_scores"
-    score_proto = (
-        "iteration03.r09.r08_repaired_3judge_scores.v1"
-        if ctx.repair_r08
-        else "iteration03.r09.new_blind_3judge_scores.v1"
-    )
+    score_subdir = "private/new_blind_scores"
+    score_proto = "iteration03.r09.new_blind_3judge_scores.v2"
 
     per_set_summary = {}
     for generation in ctx.generations:
@@ -1351,11 +1195,10 @@ def score(
 
         items_map = {"x": {}, "E": {}, "C": {}, "pair": {}}
         unjudged_reachable = 0
-        c_scope = generation["x_unanswered"] if ctx.repair_r08 else generation["row4"]
         for arm_src, arm_dst in (("x", "x"), ("E", "E"), ("C", "C"), ("EC", "pair")):
             lookup = planned["by_entry"][f"{sname}__{arm_src}"]
             for pid, rec_id, row in zip(pair_ids, rec_ids, g["arms"][arm_src]):
-                if arm_src == "C" and pid not in c_scope:
+                if arm_src == "C" and pid not in generation["row4"]:
                     item = {
                         "answered": int(row["answered"]),
                         "score_low": 0,
@@ -1381,6 +1224,7 @@ def score(
             "set": sname,
             "runtime_fingerprint": ctx.identity["fingerprint"],
             "generation_sha256": generation["sha256"],
+            "decisions_sha256": ctx.request["decisions_sha256"][sname],
             "judge_manifest_sha256": sha(ctx.manifest_path),
             "sets": list(ctx.sets),
             "judge_contract": legacy.contract,
@@ -1392,8 +1236,6 @@ def score(
             "answers": ans_flags,
             "items_map": items_map,
         }
-        if not ctx.repair_r08:
-            score_payload["decisions_sha256"] = ctx.request["decisions_sha256"][sname]
         save(inside(ctx.root, ctx.root / f"{score_subdir}/{sname}_3judge.json"), score_payload)
         per_set_summary[sname] = {
             "n": len(rec_ids),
@@ -1408,8 +1250,9 @@ def score(
         "model": ctx.model,
         "batch": ctx.batch,
         "sets": ctx.sets,
-        "repair_r08_mode": ctx.repair_r08,
+        "zero_external_cache": True,
         "runtime_fingerprint": ctx.identity["fingerprint"],
+        "judge_manifest_sha256": sha(ctx.manifest_path),
         "manifest_sha256": planned["report"]["manifest_sha256"],
         "judge_contract_text_sha256": hashlib.sha256(legacy.contract.encode()).hexdigest(),
         "status": (
@@ -1423,10 +1266,8 @@ def score(
         "judge_health": health,
         "per_set": per_set_summary,
     }
-    sum_name = "summaries/r08_repaired_judging.json" if ctx.repair_r08 else "summaries/new_blind_judging.json"
-    bill_name = "summaries/r08_repaired_billing.json" if ctx.repair_r08 else "summaries/new_blind_billing.json"
-    save(inside(ctx.root, ctx.root / sum_name), summary)
-    save(inside(ctx.root, ctx.root / bill_name), SharedBudget(ctx.suite).summary())
+    save(inside(ctx.root, ctx.root / "summaries/new_blind_judging.json"), summary)
+    save(inside(ctx.root, ctx.root / "summaries/new_blind_billing.json"), SharedBudget(ctx.suite).summary())
     return summary
 
 
@@ -1438,7 +1279,6 @@ def build_parser():
     p.add_argument("--output-root", type=Path, default=None)
     p.add_argument("--sets", nargs="+", default=None)
     p.add_argument("--batch", default=None)
-    p.add_argument("--repair-r08-empty", action="store_true")
     p.add_argument("--allow-unlocked-code", action="store_true")
     p.add_argument("--selection-code", default="Iteration_01/code/select")
     p.add_argument("--contract-config", default=DEFAULT_CONTRACT_CONFIG)
@@ -1451,10 +1291,10 @@ def build_parser():
         type=float,
         default=SharedBudget.DEFAULT_RESERVE_CREDIT_PER_WIRE,
     )
-    p.add_argument("--workers", type=int, default=6)
+    p.add_argument("--workers", type=int, default=16)
     p.add_argument("--max-attempts", type=int, default=4)
     p.add_argument("--slot1-max-attempts", type=int, default=8)
-    p.add_argument("--slot1-concurrency", type=int, default=2)
+    p.add_argument("--slot1-concurrency", type=int, default=8)
     p.add_argument("--retry-backoff-seconds", type=float, default=1.5)
     p.add_argument("--slot1-cooldown-seconds", type=float, default=15.0)
     p.add_argument("--min-primary-valid-rate", type=float, default=0.90)

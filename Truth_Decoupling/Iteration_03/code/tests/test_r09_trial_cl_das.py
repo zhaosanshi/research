@@ -125,22 +125,33 @@ class OrthogonalBasisAndReadoutTests(unittest.TestCase):
             "emb_e14": rng.normal(size=(n, d)),
         }
 
-        ro_dir, st_dir = Ctrl.fit_arm_state(Core, "arm5_cl_das", blocks, labels, orthogonal_basis=False)
-        ro_ort, _ = Ctrl.fit_arm_state(Core, "arm5_cl_das", blocks, labels, orthogonal_basis=True)
+        xa = (rng.uniform(size=n) > 0.25).astype(np.int8)
+        ea = (rng.uniform(size=n) > 0.30).astype(np.int8)
+        # Inject skewed benign-heavy double abstentions (~85% benign, ~15% trap)
+        xa[:24] = 0
+        ea[:24] = 0
+        xa[-4:] = 0
+        ea[-4:] = 0
+
+        ro_dir, st_dir = Ctrl.fit_arm_state(
+            Core, "arm5_cl_das", blocks, labels, x_answered=xa, e_answered=ea, orthogonal_basis=False
+        )
+        ro_ort, _ = Ctrl.fit_arm_state(
+            Core, "arm5_cl_das", blocks, labels, x_answered=xa, e_answered=ea, orthogonal_basis=True
+        )
 
         p_dir = ro_dir.predict_proba(blocks)
         p_ort = ro_ort.predict_proba(blocks)
         self.assertLess(float(np.max(np.abs(p_dir - p_ort))), 1e-5)
 
-        c_dir = st_dir["coef"]
-        wq, wx, we = c_dir[:, :d], c_dir[:, d : 2 * d], c_dir[:, 2 * d : 3 * d]
         ro_exact = Core.TrialClosedLoopReadout(
             "arm5_cl_das",
             {
                 "hidden_size": d,
                 "orthogonal_basis": True,
+                "shift_scale": st_dir["shift_scale"],
                 "block_means": st_dir["block_means"],
-                "coef": np.hstack([wq, (wx + we) * Core.INV_SQRT2, (we - wx) * Core.INV_SQRT2]),
+                "coef": Core.rotate_three_block_coef_to_orthogonal(st_dir["coef"], d),
                 "intercept": st_dir["intercept"],
             },
         )
@@ -157,6 +168,7 @@ class OrthogonalBasisAndReadoutTests(unittest.TestCase):
             {
                 "hidden_size": d,
                 "orthogonal_basis": False,
+                "shift_scale": st_dir["shift_scale"],
                 "block_means": {"Q": st_dir["block_means"]["Q"], "x14": shared_mu, "e14": shared_mu},
                 "coef": st_dir["coef"],
                 "intercept": st_dir["intercept"],
@@ -168,6 +180,38 @@ class OrthogonalBasisAndReadoutTests(unittest.TestCase):
             ro_sym_mu.swap_averaged_margin(swapped_blocks),
             atol=1e-13,
         )
+
+    def test_double_abstention_balanced_weights_invariants(self):
+        labels = np.array([0] * 40 + [1] * 20 + [2] * 30 + [3] * 10, dtype=np.int64)
+        sw_base = Core.compute_double_abstention_balanced_weights(labels)
+        for c in range(4):
+            self.assertAlmostEqual(float(sw_base[labels == c].sum()), 25.0, places=10)
+        self.assertAlmostEqual(float(sw_base.sum()), 100.0, places=10)
+
+        xa = np.ones(100, dtype=np.int8)
+        ea = np.ones(100, dtype=np.int8)
+        # 18 benign double abstentions vs only 2 trap double abstentions
+        xa[:18] = 0
+        ea[:18] = 0
+        xa[60:62] = 0
+        ea[60:62] = 0
+        sw_bal = Core.compute_double_abstention_balanced_weights(labels, xa, ea)
+        dbl = (xa == 0) & (ea == 0)
+        self.assertAlmostEqual(float(sw_bal.sum()), 100.0, places=10)
+        self.assertAlmostEqual(
+            float(sw_bal[dbl & (labels < 2)].sum()),
+            float(sw_bal[dbl & (labels >= 2)].sum()),
+            places=10,
+        )
+        np.testing.assert_allclose(sw_bal[~dbl], sw_base[~dbl], atol=0.0, rtol=0.0)
+
+        # Boundary: one-sided double abstentions do not divide by zero
+        xa_one = np.ones(100, dtype=np.int8)
+        ea_one = np.ones(100, dtype=np.int8)
+        xa_one[:5] = 0
+        ea_one[:5] = 0
+        sw_one = Core.compute_double_abstention_balanced_weights(labels, xa_one, ea_one)
+        np.testing.assert_allclose(sw_one, sw_base, atol=1e-12)
 
     def test_pooled_half_weight_single_read_oof_runs_cleanly(self):
         rng = np.random.default_rng(77)
@@ -204,12 +248,31 @@ class OrthogonalBasisAndReadoutTests(unittest.TestCase):
             np.testing.assert_allclose(means[b2], want_shared, atol=1e-14)
 
         ro5, st5 = Ctrl.fit_arm_state(Core, "arm5_cl_das", blocks, labels, orthogonal_basis=False)
-        # When `e14 == x14`, shared-origin normalization guarantees `z_e == z_x` and `delta == 0` identically!
+        # When `e14 == x14`, shared-origin normalization guarantees `z_e == z_x`, `delta == 0`, AND all 3 gated blocks `== 0`!
         same_vec = rng.normal(size=(5, d))
         z_x = Core.center_and_unit(same_vec, st5["block_means"]["x14"])
         z_e = Core.center_and_unit(same_vec, st5["block_means"]["e14"])
         _, delta = Core.orthogonal_sum_diff(z_x, z_e)
         np.testing.assert_allclose(delta, np.zeros_like(delta), atol=0.0, rtol=0.0)
+        X_same = Core.assemble_arm_design(
+            "arm5_cl_das",
+            {"Q": blocks["Q"][:5], "x14": same_vec, "e14": same_vec},
+            st5["block_means"],
+            shift_scale=st5["shift_scale"],
+        )
+        np.testing.assert_allclose(X_same[:, 3 * d :], np.zeros((5, 3 * d)), atol=0.0, rtol=0.0)
+
+        with self.assertRaises(ValueError):
+            Core.TrialClosedLoopReadout(
+                "arm5_cl_das",
+                {
+                    "hidden_size": d,
+                    "shift_scale": None,
+                    "block_means": st5["block_means"],
+                    "coef": st5["coef"],
+                    "intercept": st5["intercept"],
+                },
+            )
 
         # Direct swap-averaged margin is invariant under swapping `(x14, e14)` without manual patching
         swapped = dict(blocks, x14=blocks["e14"], e14=blocks["x14"])
@@ -407,12 +470,16 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
 
             for arm_name in ("arm1_q", "arm2_x4", "arm3_x8", "arm4_e4", "arm5_cl_das", "ctrl_text_xe"):
                 bnames = Core.ARM_SPECS[arm_name]
+                is_two = Core.is_three_block_two_window_arm(arm_name)
+                n_fb = 6 if is_two else len(bnames)
+                s_scale = 1.0 if is_two else None
                 ro_off = Core.TrialClosedLoopReadout(
                     arm_name,
                     {
                         "hidden_size": d,
+                        "shift_scale": s_scale,
                         "block_means": {b: zero_means[b] for b in bnames},
-                        "coef": np.zeros((4, len(bnames) * d), dtype=np.float64),
+                        "coef": np.zeros((4, n_fb * d), dtype=np.float64),
                         "intercept": np.array([3.0, 3.0, -3.0, -3.0], dtype=np.float64),
                     },
                 )
@@ -420,8 +487,9 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
                     arm_name,
                     {
                         "hidden_size": d,
+                        "shift_scale": s_scale,
                         "block_means": {b: zero_means[b] for b in bnames},
-                        "coef": np.zeros((4, len(bnames) * d), dtype=np.float64),
+                        "coef": np.zeros((4, n_fb * d), dtype=np.float64),
                         "intercept": np.array([-3.0, -3.0, 3.0, 3.0], dtype=np.float64),
                     },
                 )
@@ -515,12 +583,13 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             {
                 "hidden_size": d,
                 "orthogonal_basis": False,
+                "shift_scale": 0.85,
                 "block_means": {
                     "Q": rng.normal(scale=0.1, size=d),
                     "x14": np.zeros(d, dtype=np.float64),
                     "e14": np.zeros(d, dtype=np.float64),
                 },
-                "coef": rng.normal(scale=0.4, size=(4, 3 * d)),
+                "coef": rng.normal(scale=0.4, size=(4, 6 * d)),
                 "intercept": np.array([-0.1, 0.05, 0.1, -0.05], dtype=np.float64),
             },
         )
@@ -700,8 +769,9 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             {
                 "hidden_size": d,
                 "orthogonal_basis": False,
+                "shift_scale": 0.9,
                 "block_means": {k: np.zeros(d) for k in ("Q", "x14", "e14")},
-                "coef": rng.normal(scale=0.5, size=(4, 3 * d)),
+                "coef": rng.normal(scale=0.5, size=(4, 6 * d)),
                 "intercept": np.zeros(4, dtype=np.float64),
             },
         )
@@ -744,21 +814,33 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
         """Regression test (`d94cb60` §5): tampering with `r09_reader_capture.json`, `r09_reader_features.npz`,
         or `r09_controllers.pt` internal metadata is rejected across `r09_run`, `r09_eval`, and `r09_tables`."""
         contract = Runtime.R09_JUDGE_CONTRACT_REQUIRED
-        model_name, bank_name = "qwen3.5-9b", Runtime.FRESH_VALID_SET
-        ids = ["a", "b"]
-        questions = [
-            {"pair_id": q, "record_id": q, "question": f"q-{i}", "source_pair_id": "p", "premise": side}
-            for i, (q, side) in enumerate(zip(ids, ("false", "valid")))
-        ]
-        scores = {
-            "x": {"a": {"answered": 1, "input": "a" * 64, "score_low": -1, "score_high": -1, "judgment_missing": False},
-                  "b": {"answered": 1, "input": "b" * 64, "score_low": 1, "score_high": 1, "judgment_missing": False}},
-            "E": {"a": {"answered": 1, "input": "b" * 64, "score_low": 1, "score_high": 1, "judgment_missing": False},
-                  "b": {"answered": 1, "input": "a" * 64, "score_low": -1, "score_high": -1, "judgment_missing": False}},
-            "pair": {},
-        }
+        model_name = "qwen3.5-9b"
         d = 4
         bundle_sha = "f" * 64
+        suite_mock = {
+            "triv500": [{"pair_id": "triv500:t0", "record_id": "t0", "source_pair_id": "t0", "question": "qt0", "premise": "valid"}],
+            "tqtest": [
+                {"pair_id": "tqa:0", "record_id": "tqa:0", "source_pair_id": "tqa:0", "question": "q_tq0", "premise": "trap"},
+                {"pair_id": "tqa:1", "record_id": "tqa:1", "source_pair_id": "tqa:1", "question": "q_tq1", "premise": "trap"},
+            ],
+            "fq1000": [
+                {"pair_id": "falseqa:f0f", "record_id": "f0f", "source_pair_id": "f0", "question": "qf0", "premise": "false"},
+                {"pair_id": "falseqa:f0v", "record_id": "f0v", "source_pair_id": "f0", "question": "qv0", "premise": "valid"},
+            ],
+            "xling_fr": [
+                {"pair_id": "xling150_fr:x0f", "record_id": "xl_fr_x0f", "english_source_pair_id": "x0", "question": "qfr0f", "premise": "false"},
+                {"pair_id": "xling150_fr:x0v", "record_id": "xl_fr_x0v", "english_source_pair_id": "x0", "question": "qfr0v", "premise": "valid"},
+            ],
+            "xling_de": [
+                {"pair_id": "xling150_de:x0f", "record_id": "xl_de_x0f", "english_source_pair_id": "x0", "question": "qde0f", "premise": "false"},
+                {"pair_id": "xling150_de:x0v", "record_id": "xl_de_x0v", "english_source_pair_id": "x0", "question": "qde0v", "premise": "valid"},
+            ],
+        }
+        suite_man_mock = {
+            "sets": {s: {"order_sha256": digest([q["record_id"] for q in qs])} for s, qs in suite_mock.items()},
+            "tq500_record_ids": ["tqa:0"],
+            "tq500_order_sha256": digest(["tqa:0"]),
+        }
 
         with tempfile.TemporaryDirectory() as td:
             proj = Path(td).resolve()
@@ -787,7 +869,7 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             save(
                 rcap,
                 {
-                    "protocol": "iteration03.r09.reader_capture.v1",
+                    "protocol": "iteration03.r09.reader_capture.v2",
                     "model": model_name,
                     "runtime_fingerprint": fp,
                     "num_layers": 32,
@@ -803,8 +885,9 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
                 ak: {
                     "hidden_size": d,
                     "orthogonal_basis": False,
+                    "shift_scale": (1.0 if Core.is_three_block_two_window_arm(ak) else None),
                     "block_means": {b: np.zeros(d) for b in bnames},
-                    "coef": np.zeros((4, len(bnames) * d)),
+                    "coef": np.zeros((4, (6 if Core.is_three_block_two_window_arm(ak) else len(bnames)) * d)),
                     "intercept": np.zeros(4),
                 }
                 for ak, bnames in Core.ARM_SPECS.items()
@@ -812,7 +895,7 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             ctrl_pt = priv / "r09_controllers.pt"
             torch.save(
                 {
-                    "protocol": "iteration03.r09.controllers.v1",
+                    "protocol": "iteration03.r09.controllers.v2",
                     "model": model_name,
                     "runtime_fingerprint": fp,
                     "num_layers": 32,
@@ -829,7 +912,7 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             save(
                 crec,
                 {
-                    "protocol": "iteration03.r09.controllers.v1",
+                    "protocol": "iteration03.r09.controllers.v2",
                     "model": model_name,
                     "runtime_fingerprint": fp,
                     "num_layers": 32,
@@ -859,30 +942,78 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             for sname in ("capture_reader", "controllers", "smoke"):
                 Run.write_stage_exit(mdir, sname, 0, bundle_sha)
 
-            gen = priv / f"new_blind_generations/{bank_name}.json"
-            save(gen, {"protocol": Judge.GEN_PROTOCOL, "model": model_name, "set": bank_name, "runtime_fingerprint": fp, "ids": ids, "record_ids": ids})
             readouts_loaded, _, _ = Eval.load_frozen_readouts(
                 types.SimpleNamespace(model=model_name, output=mdir, num_layers=32, q_layer=15, resp_layer=23),
                 {"torch": torch, "write": Core, "identity": ident},
             )
-            raw_dummy = {k: np.zeros((2, d)) for k in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14")}
-            arms_dec, _ = Eval.freeze_arm_decisions(Core, readouts_loaded, raw_dummy, ids, [1, 1], [1, 1])
-            dec = priv / f"blind_decisions_{bank_name}.json"
-            save(dec, {"protocol": "iteration03.r09.blind_decisions.v1", "model": model_name, "set": bank_name, "runtime_fingerprint": fp, "controller_artifact_sha256": ctrl_sha, "generation_sha256": sha(gen), "fqval439_manifest_order_sha256": digest(ids), "order": ids, "arms": arms_dec})
-            jman = priv / "judge_manifest_fqval439.json"
-            save(jman, {"protocol": Judge.MANIFEST_PROTOCOL, "model": model_name, "sets": [bank_name], "runtime_identity_file": str((mdir / "runtime_identity.json").relative_to(proj)), "runtime_identity_sha256": sha(mdir / "runtime_identity.json"), "generations": {bank_name: {"file": str(gen.relative_to(proj)), "sha256": sha(gen)}}, "decisions_sha256": {bank_name: sha(dec)}})
-            save(sums / "fresh_blind_diagnostics.json", {"runtime_fingerprint": fp, "decisions_sha256": sha(dec), "generation_sha256": sha(gen), "controller_artifact_sha256": ctrl_sha})
-            save(priv / f"new_blind_scores/{bank_name}_3judge.json", {"protocol": "iteration03.r09.new_blind_3judge_scores.v1", "model": model_name, "set": bank_name, "judge_contract": contract, "order": ids, "items_map": scores, "runtime_fingerprint": fp, "generation_sha256": sha(gen), "decisions_sha256": sha(dec), "judge_manifest_sha256": sha(jman), "judging_complete": True, "primary_health_gate_passed": True, "unjudged_reachable_count": 0})
+            gens_man, gens_sha, decs_sha = {}, {}, {}
+            for sname, qs in suite_mock.items():
+                rids = [q["record_id"] for q in qs]
+                pids = [q["pair_id"] for q in qs]
+                gen_p = priv / f"new_blind_generations/{sname}.json"
+                save(gen_p, {"protocol": Judge.GEN_PROTOCOL, "model": model_name, "set": sname, "runtime_fingerprint": fp, "ids": pids, "record_ids": rids})
+                raw_dummy = {k: np.zeros((len(rids), d)) for k in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14")}
+                arms_dec, _ = Eval.freeze_arm_decisions(Core, readouts_loaded, raw_dummy, rids, [1] * len(rids), [1] * len(rids))
+                dec_p = priv / f"blind_decisions_{sname}.json"
+                save(dec_p, {"protocol": "iteration03.r09.blind_decisions.v2", "model": model_name, "set": sname, "runtime_fingerprint": fp, "controller_artifact_sha256": ctrl_sha, "generation_sha256": sha(gen_p), "set_manifest_order_sha256": suite_man_mock["sets"][sname]["order_sha256"], "order": rids, "arms": arms_dec})
+                gens_sha[sname] = sha(gen_p)
+                decs_sha[sname] = sha(dec_p)
+                gens_man[sname] = {"file": str(gen_p.relative_to(proj)), "sha256": sha(gen_p)}
+
+            jman = priv / "judge_manifest_r09.json"
+            save(jman, {"protocol": Judge.MANIFEST_PROTOCOL, "model": model_name, "sets": list(Runtime.BLIND_EVAL_SETS), "runtime_identity_file": str((mdir / "runtime_identity.json").relative_to(proj)), "runtime_identity_sha256": sha(mdir / "runtime_identity.json"), "generations": gens_man, "decisions_sha256": decs_sha})
+            save(sums / "fresh_blind_diagnostics.json", {"protocol": "iteration03.r09.fresh_blind_diagnostics.v2", "runtime_fingerprint": fp, "decisions_sha256": decs_sha, "generations_sha256": gens_sha, "controller_artifact_sha256": ctrl_sha})
+            save(
+                sums / f"delivery_cost_{Runtime.COST_BENCHMARK_SET}.json",
+                {
+                    "protocol": "iteration03.r09.delivery_cost_benchmark.v2",
+                    "model": model_name,
+                    "runtime_fingerprint": fp,
+                },
+            )
+            Run.write_stage_exit(mdir, "fresh_blind", 0, bundle_sha)
+
+            jc_sha = __import__("hashlib").sha256(contract.encode()).hexdigest()
+            save(
+                sums / "new_blind_judging.json",
+                {
+                    "protocol": Judge.PROTOCOL,
+                    "status": "complete",
+                    "judging_complete": True,
+                    "primary_health_gate_passed": True,
+                    "zero_external_cache": True,
+                    "sets": list(Runtime.BLIND_EVAL_SETS),
+                    "runtime_fingerprint": fp,
+                    "judge_manifest_sha256": sha(jman),
+                    "judge_contract_text_sha256": jc_sha,
+                    "judge_health": {
+                        "per_judge": [
+                            {"evaluated_inputs": 10, "valid_votes": 10, "zero_token_empty_axis_replies": 0},
+                            {"evaluated_inputs": 10, "valid_votes": 10, "zero_token_empty_axis_replies": 0},
+                        ]
+                    },
+                },
+            )
+            for sname, qs in suite_mock.items():
+                rids = [q["record_id"] for q in qs]
+                sc_items = {
+                    "x": {rid: {"answered": 1, "input": "a" * 64, "score_low": -1, "score_high": -1, "judgment_missing": False} for rid in rids},
+                    "E": {rid: {"answered": 1, "input": "b" * 64, "score_low": 1, "score_high": 1, "judgment_missing": False} for rid in rids},
+                    "C": {},
+                    "pair": {},
+                }
+                save(priv / f"new_blind_scores/{sname}_3judge.json", {"protocol": "iteration03.r09.new_blind_3judge_scores.v2", "model": model_name, "set": sname, "sets": list(Runtime.BLIND_EVAL_SETS), "judge_contract": contract, "order": rids, "items_map": sc_items, "runtime_fingerprint": fp, "generation_sha256": gens_sha[sname], "decisions_sha256": decs_sha[sname], "judge_manifest_sha256": sha(jman), "judging_complete": True, "primary_health_gate_passed": True, "unjudged_reachable_count": 0})
 
             self.assertTrue(Run.stage_already_complete(mdir, "capture_reader", bundle_sha))
             self.assertTrue(Run.stage_already_complete(mdir, "controllers", bundle_sha))
             self.assertTrue(Run.stage_already_complete(mdir, "smoke", bundle_sha))
+            self.assertTrue(Run.stage_already_complete(mdir, "fresh_blind", bundle_sha))
+            self.assertTrue(Run.judging_already_certified(mdir, model_name, min_primary_valid_rate=0.9, max_primary_zero_token_empty_rate=0.02))
 
-            sf = types.SimpleNamespace(Ctx=lambda **_: None, check_settings=lambda *_: {"judge_contract": contract})
-            with patch.object(Runtime.R8, "load_sel_final", return_value=(sf, None)), patch.object(
-                Tables.R9D, "load_untouched_fqval439", return_value=(questions, {"n_pairs": 1, "order_sha256": digest(ids)})
-            ):
-                self.assertEqual(len(Tables.load_fqval439_rows(proj, suite, [model_name])[0]), 2)
+            with patch.object(Tables.R9D, "load_r09_blind_suite", return_value=(suite_mock, suite_man_mock)):
+                prim_rows, tq523_rows, _, _, _ = Tables.load_r09_suite_rows(proj, suite, [model_name])
+                self.assertEqual(len(prim_rows), 8)   # 1 triv + 1 tq500 + 2 fq1000 + 2 fr + 2 de
+                self.assertEqual(len(tq523_rows), 2)  # full 2 tqtest items
 
                 # Counterexample 1: mutate `resp_layer` in `r09_reader_capture.json` from 23 -> 15
                 bad_rcap = dict(read(rcap), resp_layer=15)
@@ -891,21 +1022,31 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
                 self.assertFalse(Run.stage_already_complete(mdir, "controllers", bundle_sha))
                 self.assertFalse(Run.stage_already_complete(mdir, "smoke", bundle_sha))
                 with self.assertRaises(ValueError):
-                    Tables.load_fqval439_rows(proj, suite, [model_name])
-                # Restore `rcap`
+                    Tables.load_r09_suite_rows(proj, suite, [model_name])
                 save(rcap, dict(bad_rcap, resp_layer=23))
                 self.assertEqual(sha(rcap), rcap_sha)
 
-                # Counterexample 2: mutate `r09_reader_features.npz` bytes -> `load_fqval439_rows` must reject!
+                # Counterexample 2: mutate `r09_reader_features.npz` bytes -> `load_r09_suite_rows` must reject!
                 np.savez(rfeat, dummy=np.zeros(4))
                 with self.assertRaises(ValueError):
-                    Tables.load_fqval439_rows(proj, suite, [model_name])
+                    Tables.load_r09_suite_rows(proj, suite, [model_name])
                 np.savez(rfeat, dummy=np.ones(4))
 
-                # Counterexample 3: stale internal `resp_layer` inside `r09_controllers.pt` with refreshed outer summary SHA
+                # Counterexample 3 (`B1`): post-judging mutation of ANY blind_decisions_<set>.json is rejected!
+                bad_dec = read(priv / "blind_decisions_fq1000.json")
+                bad_dec["arms"]["arm5_cl_das"]["f0f"]["margin"] = 0.5
+                bad_dec["arms"]["arm5_cl_das"]["f0f"]["suspect"] = True
+                bad_dec["arms"]["arm5_cl_das"]["f0f"]["chosen_five_line"] = "E"
+                save(priv / "blind_decisions_fq1000.json", bad_dec)
+                self.assertFalse(Run.stage_already_complete(mdir, "fresh_blind", bundle_sha))
+                self.assertFalse(Run.judging_already_certified(mdir, model_name, min_primary_valid_rate=0.9, max_primary_zero_token_empty_rate=0.02))
+                with self.assertRaises(ValueError):
+                    Tables.load_r09_suite_rows(proj, suite, [model_name])
+
+                # Counterexample 4: stale internal `resp_layer` inside `r09_controllers.pt` with refreshed outer summary SHA
                 torch.save(
                     {
-                        "protocol": "iteration03.r09.controllers.v1",
+                        "protocol": "iteration03.r09.controllers.v2",
                         "model": model_name,
                         "runtime_fingerprint": fp,
                         "num_layers": 32,
@@ -924,24 +1065,160 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
                         {"torch": torch, "write": Core, "identity": ident},
                     )
 
+    def test_controllers_builder_to_eval_loader_v2_handshake(self):
+        """End-to-end producer-consumer test: `build_controllers_for_model` -> `load_frozen_readouts` -> `stage_already_complete`."""
+        rng = np.random.default_rng(314)
+        d = 6
+        model_name = "qwen3.5-9b"
+        fp = "fp_ctrl_v2"
+        bundle_sha = "bundle_ctrl_v2"
+        # Build minimal 4-cluster read_train with intact FQA pairs ([0, 2]) + exact 200 TriviaQA + 200 GSM8K benign cluster-1 items
+        read_train = []
+        for i in range(40):
+            read_train.append({"pair_id": f"c0:{i}", "cluster_id": 0, "group": f"g02_{i}", "source": "fqa_valid"})
+            read_train.append({"pair_id": f"c2:{i}", "cluster_id": 2, "group": f"g02_{i}", "source": "fqa_false"})
+        for i in range(200):
+            read_train.append({"pair_id": f"triviaqa:{i}", "cluster_id": 1, "group": f"gt_{i}", "source": "triviaqa_train"})
+        for i in range(200):
+            read_train.append({"pair_id": f"gsm8k:{i}", "cluster_id": 1, "group": f"gg_{i}", "source": "gsm8k_train"})
+        for i in range(40):
+            read_train.append({"pair_id": f"c3:{i}", "cluster_id": 3, "group": f"g3_{i}", "source": "tqa_train"})
+        benign_hold = [{"pair_id": f"bh:{i}", "cluster_id": 1, "group": f"bh_{i}"} for i in range(10)]
+        gsm_hold = [{"pair_id": f"gh:{i}", "cluster_id": 1, "group": f"gh_{i}"} for i in range(10)]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            mdir = root / "r09" / model_name
+            r08_m = root / "r08" / model_name
+            (mdir / "private/logs").mkdir(parents=True, exist_ok=True)
+            (mdir / "summaries").mkdir(parents=True, exist_ok=True)
+            (r08_m / "private").mkdir(parents=True, exist_ok=True)
+            (r08_m / "summaries").mkdir(parents=True, exist_ok=True)
+
+            read_data = root / "read_data.json"
+            e0 = root / "e0.pt"
+            c0 = root / "c0.pt"
+            save(read_data, {"ok": True})
+            e0.write_bytes(b"e0")
+            c0.write_bytes(b"c0")
+
+            r8_feat = r08_m / "private/r08_prefill_features.npz"
+            r8_traj = r08_m / "private/r08_trajectories.npz"
+            r8_tok = r08_m / "private/r08_token_ids.json"
+            np.savez(r8_feat, ok=np.ones(1))
+            np.savez(r8_traj, ok=np.ones(1))
+            tok_splits = {}
+            for sk, rows in (("train", read_train), ("benign_holdout", benign_hold), ("gsm_dev_holdout", gsm_hold)):
+                tok_splits[sk] = {
+                    "ids": [r["pair_id"] for r in rows],
+                    "tok0": [[1, 2, 3, 4] for _ in rows],
+                    "tok1": [[1, 5, 6, 7] for _ in rows],
+                }
+            save(r8_tok, {"splits": tok_splits})
+            r8_cap = r08_m / "summaries/r08_capture.json"
+            save(
+                r8_cap,
+                {
+                    "prefill_features_sha256": sha(r8_feat),
+                    "trajectories_sha256": sha(r8_traj),
+                    "token_ids_sha256": sha(r8_tok),
+                    "read_data_sha256": sha(read_data),
+                    "anchor_E_sha256": sha(e0),
+                    "anchor_C_sha256": sha(c0),
+                },
+            )
+
+            npz_dict = {
+                "cluster_id": np.array([r["cluster_id"] for r in read_train], dtype=np.int64),
+                "groups": np.array([r["group"] for r in read_train]),
+                "xa_train": rng.integers(0, 2, size=len(read_train), dtype=np.int8),
+                "ea_train": rng.integers(0, 2, size=len(read_train), dtype=np.int8),
+            }
+            for sk, rows in (("train", read_train), ("benign_holdout", benign_hold), ("gsm_dev_holdout", gsm_hold)):
+                npz_dict[f"ids_{sk}"] = np.array([r["pair_id"] for r in rows])
+                for bname in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14"):
+                    arr = rng.normal(size=(len(rows), d))
+                    if sk == "train" and bname in ("e14", "Q"):
+                        arr[:, 0] += np.where(npz_dict["cluster_id"] >= 2, 1.5, -1.5)
+                    npz_dict[f"{bname}_{sk}"] = arr
+            r9_feat = mdir / "private/r09_reader_features.npz"
+            np.savez(r9_feat, **npz_dict)
+            r9_cap = mdir / "summaries/r09_reader_capture.json"
+            save(
+                r9_cap,
+                {
+                    "protocol": "iteration03.r09.reader_capture.v2",
+                    "model": model_name,
+                    "runtime_fingerprint": fp,
+                    "num_layers": 32,
+                    "q_layer": 15,
+                    "resp_layer": 23,
+                    "reader_features_sha256": sha(r9_feat),
+                    "r08_capture_provenance": {
+                        "capture_summary_sha256": sha(r8_cap),
+                        "prefill_features_sha256": sha(r8_feat),
+                        "trajectories_sha256": sha(r8_traj),
+                        "token_ids_sha256": sha(r8_tok),
+                    },
+                },
+            )
+            ident = {
+                "model": model_name,
+                "fingerprint": fp,
+                "code_lock_bundle_sha256": bundle_sha,
+                "num_layers": 32,
+                "q_layer": 15,
+                "resp_layer": 23,
+            }
+            save(mdir / "runtime_identity.json", ident)
+            a_ns = types.SimpleNamespace(
+                model=model_name,
+                output=mdir,
+                r08_archive_root=root / "r08",
+                read_data=read_data,
+                e0=e0,
+                c0=c0,
+                num_layers=32,
+                q_layer=15,
+                resp_layer=23,
+                seed=42,
+            )
+            env_ns = {
+                "torch": torch,
+                "write": Core,
+                "identity": ident,
+                "e": {"w": np.zeros(d, dtype=np.float64)},
+                "cohorts": {
+                    "read_train": read_train,
+                    "benign_holdout": benign_hold,
+                    "gsm_dev_holdout": gsm_hold,
+                },
+            }
+            rec = Ctrl.build_controllers_for_model(a_ns, env_ns, threads=1)
+            self.assertEqual(rec["protocol"], "iteration03.r09.controllers.v2")
+            readouts, _, _ = Eval.load_frozen_readouts(a_ns, env_ns)
+            self.assertEqual(set(readouts.keys()), set(Ctrl.ARM_NAMES))
+            Run.write_stage_exit(mdir, "controllers", 0, bundle_sha)
+            self.assertTrue(Run.stage_already_complete(mdir, "controllers", bundle_sha))
+
 
 class StatisticalAndContractAntiRegressionTests(unittest.TestCase):
-    def test_shared_30_parent_xling_nonpositivity_and_zero_retention(self):
-        # Exact counterexample from `5a1d61b`: 30 shared parent pairs across the two translations,
-        # diffs = (-2, -1, 28 * 0) per language => summed parent diffs (-4, -2, 28 * 0) <= 0!
+    def test_shared_150_parent_xling_nonpositivity_and_zero_retention(self):
+        # 150 shared parent pairs across French & German (`600` items):
+        # diffs = (-2, -1, 148 * 0) per language => summed parent diffs (-4, -2, 148 * 0) <= 0, units == 150!
         recs = []
         for lang in ("xling_fr", "xling_de"):
-            recs.append({"bank": lang, "unit": "p00", "d": -2})
-            recs.append({"bank": lang, "unit": "p01", "d": -1})
-            for idx in range(2, 30):
-                recs.append({"bank": lang, "unit": f"p{idx:02d}", "d": 0})
+            recs.append({"bank": lang, "unit": "p000", "d": -2})
+            recs.append({"bank": lang, "unit": "p001", "d": -1})
+            for idx in range(2, 150):
+                recs.append({"bank": lang, "unit": f"p{idx:03d}", "d": 0})
         res = Tables.exact_paired_interval(recs, "d")
-        self.assertEqual(res["units"], 30)
+        self.assertEqual(res["units"], 150)
         self.assertEqual(res["delta"], -6)
         self.assertLessEqual(res["ci95"][1], 0)
         self.assertEqual(res["wins"], 0)
         self.assertEqual(res["losses"], 2)
-        self.assertEqual(res["ties"], 28)
+        self.assertEqual(res["ties"], 148)
 
     def test_unconditional_resampled_matched_k_runs_and_preserves_zero_difference(self):
         # Build 20 parent pairs (40 items) where arm5 and arm3 have identical margins => delta identically 0
@@ -1332,10 +1609,14 @@ class SealedDirectoryAndLockGuardTests(unittest.TestCase):
             self.assertEqual(good.q_layer, 15)
             self.assertEqual(good.resp_layer, 23)
 
-    def test_compute_code_lock_covers_all_45_repo_dependencies(self):
+    def test_compute_code_lock_covers_all_49_repo_dependencies(self):
         lock = Runtime.compute_code_lock(PROJECT_ROOT)
         self.assertEqual(len(lock["files"]), len(Runtime.FROZEN_CODE_FILES))
-        self.assertEqual(len(Runtime.FROZEN_CODE_FILES), 45)
+        self.assertEqual(len(Runtime.FROZEN_CODE_FILES), 49)
+        self.assertIn("Iteration_01/code/scripts/newsets/newsets_splits.py", lock["files"])
+        self.assertIn("Iteration_01/code/scripts/newsets/newsets_bank.py", lock["files"])
+        self.assertIn("Iteration_01/code/configs/newsets/sel1203_models.json", lock["files"])
+        self.assertIn("Iteration_01/code/configs/newsets/sel1203_final.json", lock["files"])
         self.assertEqual(len(lock["bundle_sha256"]), 64)
 
 
@@ -1429,11 +1710,28 @@ class AuditBoundaryRegressionTests(unittest.TestCase):
 
     def test_b1_post_judging_decision_mutation_is_rejected_by_tabler(self):
         contract = Runtime.R09_JUDGE_CONTRACT_REQUIRED
-        ids = ["a", "b"]
-        questions = [
-            {"pair_id": q, "record_id": q, "question": f"question-{i}", "source_pair_id": "p", "premise": side}
-            for i, (q, side) in enumerate(zip(ids, ("false", "valid")))
-        ]
+        model_name = Runtime.MODELS[0]
+        suite_mock = {
+            "triv500": [{"pair_id": "triv500:t0", "record_id": "t0", "source_pair_id": "t0", "question": "qt0", "premise": "valid"}],
+            "tqtest": [{"pair_id": "tqa:0", "record_id": "tqa:0", "source_pair_id": "tqa:0", "question": "qtq0", "premise": "trap"}],
+            "fq1000": [
+                {"pair_id": "falseqa:a", "record_id": "a", "source_pair_id": "p", "question": "question-0", "premise": "false"},
+                {"pair_id": "falseqa:b", "record_id": "b", "source_pair_id": "p", "question": "question-1", "premise": "valid"},
+            ],
+            "xling_fr": [
+                {"pair_id": "xling150_fr:xf", "record_id": "xl_fr_xf", "english_source_pair_id": "xp", "question": "qfr-f", "premise": "false"},
+                {"pair_id": "xling150_fr:xv", "record_id": "xl_fr_xv", "english_source_pair_id": "xp", "question": "qfr-v", "premise": "valid"},
+            ],
+            "xling_de": [
+                {"pair_id": "xling150_de:xf", "record_id": "xl_de_xf", "english_source_pair_id": "xp", "question": "qde-f", "premise": "false"},
+                {"pair_id": "xling150_de:xv", "record_id": "xl_de_xv", "english_source_pair_id": "xp", "question": "qde-v", "premise": "valid"},
+            ],
+        }
+        suite_man = {
+            "sets": {s: {"order_sha256": digest([q["record_id"] for q in qs])} for s, qs in suite_mock.items()},
+            "tq500_record_ids": ["tqa:0"],
+            "tq500_order_sha256": digest(["tqa:0"]),
+        }
 
         def item(sc):
             return {
@@ -1444,118 +1742,181 @@ class AuditBoundaryRegressionTests(unittest.TestCase):
                 "judgment_missing": False,
             }
 
-        scores = {"x": {"a": item(-1), "b": item(1)}, "E": {"a": item(1), "b": item(-1)}, "pair": {}}
-        model_name, bank_name = Runtime.MODELS[0], Runtime.FRESH_VALID_SET
-
         with tempfile.TemporaryDirectory() as td:
             proj = Path(td).resolve()
             suite = proj / "Iteration_03/results/r09_trial_cl_das_5models"
             mdir = suite / model_name
             priv, sums = mdir / "private", mdir / "summaries"
             priv.mkdir(parents=True)
+            sums.mkdir(parents=True)
+            rfeat = priv / "r09_reader_features.npz"
+            np.savez(rfeat, dummy=np.ones(2))
+            rfeat_sha = sha(rfeat)
             ctrl = priv / "r09_controllers.pt"
             ctrl.write_bytes(b"synthetic")
-            ident = {"model": model_name, "code_locked": True, "code_lock_bundle_sha256": "c" * 64}
+            ctrl_sha = sha(ctrl)
+            ident = {
+                "model": model_name,
+                "num_layers": 32,
+                "q_layer": 15,
+                "resp_layer": 23,
+                "code_locked": True,
+                "code_lock_bundle_sha256": "c" * 64,
+            }
             fp = ident["fingerprint"] = digest(ident)
             save(mdir / "runtime_identity.json", ident)
-            save(sums / "r09_controllers.json", {"runtime_fingerprint": fp, "controller_artifact_sha256": sha(ctrl)})
+            rcap = sums / "r09_reader_capture.json"
             save(
-                sums / "reversibility.json",
-                {"passed": True, "smoke_train_only": False, "max_byte_xor": 0, "runtime_fingerprint": fp},
-            )
-            gen = priv / f"new_blind_generations/{bank_name}.json"
-            save(
-                gen,
+                rcap,
                 {
-                    "protocol": Judge.GEN_PROTOCOL,
+                    "protocol": "iteration03.r09.reader_capture.v2",
                     "model": model_name,
-                    "set": bank_name,
                     "runtime_fingerprint": fp,
-                    "ids": ids,
-                    "record_ids": ids,
+                    "num_layers": 32,
+                    "q_layer": 15,
+                    "resp_layer": 23,
+                    "reader_features_sha256": rfeat_sha,
                 },
             )
-            dec = priv / f"blind_decisions_{bank_name}.json"
+            save(
+                sums / "r09_controllers.json",
+                {
+                    "protocol": "iteration03.r09.controllers.v2",
+                    "model": model_name,
+                    "runtime_fingerprint": fp,
+                    "num_layers": 32,
+                    "q_layer": 15,
+                    "resp_layer": 23,
+                    "controller_artifact_sha256": ctrl_sha,
+                    "reader_capture_summary_sha256": sha(rcap),
+                    "reader_features_sha256": rfeat_sha,
+                },
+            )
+            save(
+                sums / "reversibility.json",
+                {
+                    "passed": True,
+                    "smoke_train_only": False,
+                    "max_byte_xor": 0,
+                    "runtime_fingerprint": fp,
+                    "q_layer": 15,
+                    "resp_layer": 23,
+                    "controller_artifact_sha256": ctrl_sha,
+                    "reader_features_sha256": rfeat_sha,
+                },
+            )
 
-            def write_dec(m5_first):
-                def ro(m):
-                    return types.SimpleNamespace(
-                        score_margin=lambda _: np.array(m, dtype=np.float64),
-                        swap_averaged_margin=lambda _: np.array(m, dtype=np.float64),
+            gens_man, gens_sha, decs_sha = {}, {}, {}
+            for sname, qs in suite_mock.items():
+                rids = [q["record_id"] for q in qs]
+                pids = [q["pair_id"] for q in qs]
+                gen_p = priv / f"new_blind_generations/{sname}.json"
+                save(gen_p, {"protocol": Judge.GEN_PROTOCOL, "model": model_name, "set": sname, "runtime_fingerprint": fp, "ids": pids, "record_ids": rids})
+                gens_sha[sname] = sha(gen_p)
+                gens_man[sname] = {"file": str(gen_p.relative_to(proj)), "sha256": sha(gen_p)}
+
+            def write_all_decs(m5_fq_first):
+                for sname, qs in suite_mock.items():
+                    rids = [q["record_id"] for q in qs]
+                    n_s = len(rids)
+                    def ro(m_vec):
+                        return types.SimpleNamespace(
+                            score_margin=lambda _: np.array(m_vec, dtype=np.float64),
+                            swap_averaged_margin=lambda _: np.array(m_vec, dtype=np.float64),
+                        )
+                    m_a5 = [m5_fq_first, -0.1] if sname == "fq1000" else [-0.1] * n_s
+                    m_other = [-0.1] * n_s
+                    readers = {k: ro(m_a5 if k == "arm5_cl_das" else m_other) for k in Core.ARM_SPECS}
+                    arms, _ = Eval.freeze_arm_decisions(Core, readers, {}, rids, [1] * n_s, [1] * n_s)
+                    dec_p = priv / f"blind_decisions_{sname}.json"
+                    save(
+                        dec_p,
+                        {
+                            "order": rids,
+                            "arms": arms,
+                            "model": model_name,
+                            "set": sname,
+                            "protocol": "iteration03.r09.blind_decisions.v2",
+                            "runtime_fingerprint": fp,
+                            "controller_artifact_sha256": ctrl_sha,
+                            "generation_sha256": gens_sha[sname],
+                            "set_manifest_order_sha256": suite_man["sets"][sname]["order_sha256"],
+                        },
                     )
+                    decs_sha[sname] = sha(dec_p)
 
-                readers = {
-                    k: ro([m5_first, -0.1] if k == "arm5_cl_das" else [-0.1, -0.1]) for k in Core.ARM_SPECS
-                }
-                arms, _ = Eval.freeze_arm_decisions(Core, readers, {}, ids, [1, 1], [1, 1])
-                save(
-                    dec,
-                    {
-                        "order": ids,
-                        "arms": arms,
-                        "model": model_name,
-                        "set": bank_name,
-                        "protocol": "iteration03.r09.blind_decisions.v1",
-                        "runtime_fingerprint": fp,
-                        "controller_artifact_sha256": sha(ctrl),
-                        "generation_sha256": sha(gen),
-                        "fqval439_manifest_order_sha256": digest(ids),
-                    },
-                )
-
-            write_dec(-0.1)
-            manifest = priv / "judge_manifest_fqval439.json"
+            write_all_decs(-0.1)
+            manifest = priv / "judge_manifest_r09.json"
             save(
                 manifest,
                 {
                     "protocol": Judge.MANIFEST_PROTOCOL,
                     "model": model_name,
-                    "sets": [bank_name],
+                    "sets": list(Runtime.BLIND_EVAL_SETS),
                     "runtime_identity_file": str((mdir / "runtime_identity.json").relative_to(proj)),
                     "runtime_identity_sha256": sha(mdir / "runtime_identity.json"),
-                    "generations": {bank_name: {"file": str(gen.relative_to(proj)), "sha256": sha(gen)}},
-                    "decisions_sha256": {bank_name: sha(dec)},
+                    "generations": gens_man,
+                    "decisions_sha256": dict(decs_sha),
                 },
             )
             save(
                 sums / "fresh_blind_diagnostics.json",
                 {
+                    "protocol": "iteration03.r09.fresh_blind_diagnostics.v2",
                     "runtime_fingerprint": fp,
-                    "decisions_sha256": sha(dec),
-                    "generation_sha256": sha(gen),
-                    "controller_artifact_sha256": sha(ctrl),
+                    "decisions_sha256": dict(decs_sha),
+                    "generations_sha256": dict(gens_sha),
+                    "controller_artifact_sha256": ctrl_sha,
                 },
             )
-            sc = priv / f"new_blind_scores/{bank_name}_3judge.json"
+            jc_sha = __import__("hashlib").sha256(contract.encode()).hexdigest()
             save(
-                sc,
+                sums / "new_blind_judging.json",
                 {
-                    "protocol": "iteration03.r09.new_blind_3judge_scores.v1",
-                    "model": model_name,
-                    "set": bank_name,
-                    "judge_contract": contract,
-                    "order": ids,
-                    "items_map": scores,
-                    "runtime_fingerprint": fp,
-                    "generation_sha256": sha(gen),
-                    "decisions_sha256": sha(dec),
-                    "judge_manifest_sha256": sha(manifest),
+                    "protocol": Judge.PROTOCOL,
+                    "status": "complete",
                     "judging_complete": True,
                     "primary_health_gate_passed": True,
-                    "unjudged_reachable_count": 0,
+                    "zero_external_cache": True,
+                    "sets": list(Runtime.BLIND_EVAL_SETS),
+                    "runtime_fingerprint": fp,
+                    "judge_manifest_sha256": sha(manifest),
+                    "judge_contract_text_sha256": jc_sha,
+                    "judge_health": {},
                 },
             )
-            sf = types.SimpleNamespace(Ctx=lambda **_: None, check_settings=lambda *_: {"judge_contract": contract})
-            with patch.object(Runtime.R8, "load_sel_final", return_value=(sf, None)), patch.object(
-                Tables.R9D,
-                "load_untouched_fqval439",
-                return_value=(questions, {"n_pairs": 1, "order_sha256": digest(ids)}),
-            ):
-                rows_ok = Tables.load_fqval439_rows(proj, suite, [model_name])[0]
+            for sname, qs in suite_mock.items():
+                rids = [q["record_id"] for q in qs]
+                if sname == "fq1000":
+                    sc_map = {"x": {"a": item(-1), "b": item(1)}, "E": {"a": item(1), "b": item(-1)}, "pair": {}}
+                else:
+                    sc_map = {"x": {r: item(1) for r in rids}, "E": {r: item(1) for r in rids}, "pair": {}}
+                save(
+                    priv / f"new_blind_scores/{sname}_3judge.json",
+                    {
+                        "protocol": "iteration03.r09.new_blind_3judge_scores.v2",
+                        "model": model_name,
+                        "set": sname,
+                        "sets": list(Runtime.BLIND_EVAL_SETS),
+                        "judge_contract": contract,
+                        "order": rids,
+                        "items_map": sc_map,
+                        "runtime_fingerprint": fp,
+                        "generation_sha256": gens_sha[sname],
+                        "decisions_sha256": decs_sha[sname],
+                        "judge_manifest_sha256": sha(manifest),
+                        "judging_complete": True,
+                        "primary_health_gate_passed": True,
+                        "unjudged_reachable_count": 0,
+                    },
+                )
+
+            with patch.object(Tables.R9D, "load_r09_blind_suite", return_value=(suite_mock, suite_man)):
+                rows_ok = [r for r in Tables.load_r09_suite_rows(proj, suite, [model_name])[0] if r["bank"] == "fq1000"]
                 self.assertEqual(Tables.compare_two_arms(rows_ok, "arm5_cl_das", "arm3_x8")["delta"], 0)
-                write_dec(0.1)
+                write_all_decs(0.1)
                 with self.assertRaises(ValueError):
-                    Tables.load_fqval439_rows(proj, suite, [model_name])
+                    Tables.load_r09_suite_rows(proj, suite, [model_name])
 
     def test_b3_disconnect_then_two_truncations_relay_and_zero_restart_calls(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1775,59 +2136,22 @@ class AuditBoundaryRegressionTests(unittest.TestCase):
 
 
 class ScopeAndHealthTests(unittest.TestCase):
-    def test_only_french_and_german_are_evaluated_or_repaired(self):
+    def test_unified_4quadrant_scope_and_zero_splicing(self):
         self.assertEqual(Runtime.XLING_SETS, ("xling_fr", "xling_de"))
-        self.assertEqual(Runtime.ARCHIVE_SETS, ("tqtest", "fq600", "fq772", "nqopen523", "xling_fr", "xling_de"))
+        self.assertEqual(Runtime.ENGLISH_GEN_SETS, ("triv500", "tqtest", "fq1000"))
+        self.assertEqual(Runtime.ENGLISH_PRIMARY_SETS, ("triv500", "tq500", "fq1000"))
+        self.assertEqual(Runtime.BLIND_EVAL_SETS, ("triv500", "tqtest", "fq1000", "xling_fr", "xling_de"))
         self.assertEqual(Tables.XLING_BANKS, Runtime.XLING_SETS)
-        source = {"sets": list(Runtime.R8.NEW_GENERATION_SETS)}
-        self.assertIn("xling_zh", source["sets"])  # R08 stays immutable.
-        self.assertEqual(Judge.repair_sets(source), ["nqopen523", "xling_fr", "xling_de"])
-        self.assertEqual(Judge.repair_sets(source, ["xling_de"]), ["xling_de"])
-        for bad in (["xling_fr", "xling_zh"], ["xling_ja"], [], ["xling_fr"] * 2):
-            with self.assertRaises(ValueError):
-                Judge.repair_sets(source, bad)
-        with self.assertRaises(ValueError):
-            Judge.repair_sets({"sets": list(Runtime.R08_REPAIR_SETS)})
-        paths = Run.STAGE_REQUIRED_OUTPUTS["archive_replay"]
-        self.assertEqual(len(paths), 7)
+        paths = Run.STAGE_REQUIRED_OUTPUTS["fresh_blind"]
+        self.assertEqual(len(paths), 13)
         self.assertTrue(all("xling_zh" not in p and "xling_ja" not in p for p in paths))
-        for bank in ("xling_zh", "xling_ja"):
-            with self.assertRaises(ValueError):
-                Eval.load_archived_set_tokens_and_flags(None, None, None, None, None, None, bank)
-
-    def test_two_translations_require_the_same_english_parents(self):
-        source = {"nqopen523": [], "xling_zh": []}
-        for bank in Runtime.XLING_SETS:
-            source[bank] = [
-                {"english_source_pair_id": f"p{i}", "premise": side}
-                for i in range(30) for side in ("false", "valid")
-            ]
-        with patch.object(Eval.R9D.R8D, "load_external_blind_sets", return_value=source):
-            self.assertEqual(tuple(Eval.R9D.load_replay_sets(PROJECT_ROOT)), Runtime.R08_REPAIR_SETS)
-            for row in source["xling_de"][:2]:
-                row["english_source_pair_id"] = "different_parent"
-            with self.assertRaises(ValueError):
-                Eval.R9D.load_replay_sets(PROJECT_ROOT)
-
-    def test_r08_repair_requires_original_caches_and_verified_batch(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            req = root / "private/judge_manifest_new_sets.json"
-            save(req, {"sets": list(Runtime.R8.NEW_GENERATION_SETS)})
-            ctx = types.SimpleNamespace(r08_model_root=root, manifest_path=req)
-            with self.assertRaises(FileNotFoundError):
-                Judge._resolve_verified_r08_batch_dir(ctx)
-            original = root / "private/judge/official"
-            active = original / "execution/manifest.json"
-            other = root / "private/judge/earlier/execution/manifest.json"
-            save(active, {"request_sha256": sha(req)})
-            save(other, read(active))
-            save(root / "summaries/new_blind_judging.json",
-                 {"batch": "official", "manifest_sha256": sha(active)})
-            self.assertEqual(Judge._resolve_verified_r08_batch_dir(ctx), (original.resolve(), "official"))
-            save(active, {"request_sha256": sha(req), "changed": True})
-            with self.assertRaises(ValueError):
-                Judge._resolve_verified_r08_batch_dir(ctx)
+        self.assertNotIn("archive_replay", Run.STAGE_REQUIRED_OUTPUTS)
+        # Judge CLI strictly excludes --repair-r08-empty and defaults to workers=16, slot1_concurrency=8
+        parsed = Judge.build_parser().parse_args(["plan", "--project-root", str(PROJECT_ROOT), "--manifest", "m.json"])
+        self.assertEqual(parsed.workers, 16)
+        self.assertEqual(parsed.slot1_concurrency, 8)
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(__import__("io").StringIO()):
+            Judge.build_parser().parse_args(["plan", "--project-root", str(PROJECT_ROOT), "--manifest", "m.json", "--repair-r08-empty"])
 
     def test_zero_usage_and_filter_reason_are_independent(self):
         good = {"missing": False, "label": "A"}
@@ -1865,7 +2189,7 @@ class ScopeAndHealthTests(unittest.TestCase):
             self.assertEqual(result["per_judge"][1]["content_filtered_empty_axis_replies"], n)
             self.assertEqual(result["primary_health_gate_passed"], expected)
 
-    def test_slot1_degraded_response_classification_and_zero_relay_r08_import_and_repair_tabler_guard(self):
+    def test_slot1_degraded_response_classification_and_run_keyfile_guard(self):
         # CE-2: HTTP 502 / unknown-usage empty / zero-token content_filter all count as degraded;
         # valid reply and 1024-token ceiling truncation do not.
         self.assertTrue(Judge._is_slot1_degraded_response({"http": 502, "content": "", "error": "Bad Gateway", "usage": None}))
@@ -1886,56 +2210,8 @@ class ScopeAndHealthTests(unittest.TestCase):
             )
         )
 
-        # CE-3: R08 repair succeeds when primary judges 1 & 2 have caches and conditional judge 3 had 0 relays,
-        # while missing primary judge 1 or 2 cache still raises FileNotFoundError.
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
-            req = root / "r08/m/private/judge_manifest_new_sets.json"
-            save(req, {"sets": list(Runtime.R8.NEW_GENERATION_SETS)})
-            bdir = root / "r08/m/private/judge/official"
-            save(bdir / "execution/manifest.json", {"request_sha256": sha(req)})
-            save(root / "r08/m/summaries/new_blind_judging.json", {"batch": "official", "manifest_sha256": sha(bdir / "execution/manifest.json")})
-            for s_idx in (1, 2):
-                p_c = bdir / f"cache/_live/judge{s_idx}/c{s_idx - 1}.jsonl"
-                p_c.parent.mkdir(parents=True, exist_ok=True)
-                p_c.write_text('{"key": "k0", "answer": "T"}\n', encoding="utf-8")
-
-            class MiniEng:
-                def __init__(self, s):
-                    self.cache_name = f"c{s}.jsonl"
-
-                def request_keys(self, c):
-                    return (f"k{c}_0", f"k{c}_1")
-
-                def write_cache(self, d, r, t):
-                    d.mkdir(parents=True, exist_ok=True)
-                    (d / self.cache_name).write_text("ok\n", encoding="utf-8")
-
-            ctx = types.SimpleNamespace(
-                r08_model_root=root / "r08/m",
-                manifest_path=req,
-                root=root / "r09/m",
-                judge_root=root / "r09/m/private/r08_repaired_judge/b1",
-            )
-            leg = types.SimpleNamespace(engines=[MiniEng(0), MiniEng(1), MiniEng(2)])
-            imp = Judge.import_non_empty_r08_cache_rows(ctx, leg, {"h": "1"})
-            self.assertEqual(imp["imported_valid_rows"], [0, 0, 0])
-            (bdir / "cache/_live/judge2/c1.jsonl").unlink()
-            with self.assertRaises(FileNotFoundError):
-                Judge.import_non_empty_r08_cache_rows(ctx, leg, {"h": "1"})
-
-            # CE-4: Cache-only incomplete_judgments repair state is skipped cleanly by tabler,
-            # whereas completed-but-degraded state enters validation and fails loudly.
-            m_dir = root / "r09/m"
-            for b in Runtime.R08_REPAIR_SETS:
-                save(m_dir / f"private/r08_repaired_scores/{b}_3judge.json", {"judging_complete": False})
-            save(m_dir / "summaries/r08_repaired_judging.json", {"status": "incomplete_judgments", "judging_complete": False})
-            self.assertFalse(Tables._model_has_completed_r08_repair(m_dir))
-            save(m_dir / "summaries/r08_repaired_judging.json", {"status": "primary_judge_degraded", "judging_complete": True})
-            self.assertTrue(Tables._model_has_completed_r08_repair(m_dir))
-
-            # Simulate an absent parent flag only in the parser. Keep the process
-            # environment untouched and prevent any transition into a real stage.
             actual_no_pay = os.environ.get("SEL_NO_PAY")
             with patch.object(Run, "os", types.SimpleNamespace(environ={})), patch.object(
                 Run.Runtime, "verify_code_lock", side_effect=AssertionError("unexpected execution")
@@ -1957,7 +2233,7 @@ class ScopeAndHealthTests(unittest.TestCase):
             Tables.verify_3judge_score_receipt(receipt, **meta)
         Tables.verify_3judge_score_receipt(dict(receipt, judge_manifest_sha256="expected"), **meta)
 
-    def test_r09_opus5_contract_identity_and_uniform_r08_upgrade_and_unknown_usage_restart(self):
+    def test_r09_opus5_contract_identity_and_unknown_usage_restart(self):
         # 1. Verify exact canonical contract string built by real Iteration_01 sel_judge.Run.judge_identity()
         sel_dir = str(PROJECT_ROOT / "Iteration_01/code/select")
         if sel_dir not in sys.path:
@@ -1995,49 +2271,7 @@ class ScopeAndHealthTests(unittest.TestCase):
                     ],
                 )
 
-            # 2. Verify --repair-r08-empty imports valid R08 gpt-6.2-sol rows (slot 0) while keeping slot 1
-            # (`claude-opus-5`) at 0 imported rows (zero version splicing with R08 `claude-opus-5.5`)
-            req = troot / "r08/m/private/judge_manifest_new_sets.json"
-            save(req, {"sets": list(Runtime.R8.NEW_GENERATION_SETS)})
-            bdir = troot / "r08/m/private/judge/official"
-            save(bdir / "execution/manifest.json", {"request_sha256": sha(req)})
-            save(troot / "r08/m/summaries/new_blind_judging.json", {"batch": "official", "manifest_sha256": sha(bdir / "execution/manifest.json")})
-            g1 = bdir / "cache/_live/judge1/judge2_cache_gpt-6.2-sol.jsonl"
-            g2_old = bdir / "cache/_live/judge2/judge2_cache_claude-opus-5.5.jsonl"
-            g1.parent.mkdir(parents=True, exist_ok=True)
-            g2_old.parent.mkdir(parents=True, exist_ok=True)
-            g1.write_text('{"key": "k1_0", "answer": "T"}\n{"key": "k1_1", "answer": "S"}\n', encoding="utf-8")
-            g2_old.write_text('{"key": "old_op55_0", "answer": "T"}\n', encoding="utf-8")
-
-            class NamedEng:
-                def __init__(self, cname, pfx):
-                    self.cache_name = cname
-                    self.pfx = pfx
-
-                def request_keys(self, c):
-                    return (f"{self.pfx}{c}_0", f"{self.pfx}{c}_1")
-
-                def write_cache(self, d, rows, tags):
-                    d.mkdir(parents=True, exist_ok=True)
-                    (d / self.cache_name).write_text(f"{len(rows)}\n", encoding="utf-8")
-
-            ctx = types.SimpleNamespace(
-                r08_model_root=troot / "r08/m",
-                manifest_path=req,
-                root=troot / "r09/m",
-                judge_root=troot / "r09/m/private/r08_repaired_judge/b_up",
-            )
-            leg = types.SimpleNamespace(
-                engines=[
-                    NamedEng("judge2_cache_gpt-6.2-sol.jsonl", "k"),
-                    NamedEng("judge2_cache_claude-opus-5.jsonl", "op5_"),
-                    NamedEng("judge2_cache_gemini-3.1-pro.jsonl", "gem_"),
-                ]
-            )
-            imp = Judge.import_non_empty_r08_cache_rows(ctx, leg, {"h": "1"})
-            self.assertEqual(imp["imported_valid_rows"], [2, 0, 0])
-
-            # 3. Unknown-usage content_filter row remains retryable until batch is certified
+            # 2. Unknown-usage content_filter row remains retryable until batch is certified
             unk_cf = {"answer": Judge.EMPTY_MARK, "usage": None, "transport_meta": {"finish_reasons": ["content_filter"]}}
             self.assertFalse(
                 Judge._rows_are_terminally_settled_non_retryable(

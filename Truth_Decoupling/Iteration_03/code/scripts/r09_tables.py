@@ -1,20 +1,17 @@
-"""Pure-CPU R09 Five-Line CL-DAS statistical tabler for `fqval439` and the 30-cell archived suite.
+"""Pure-CPU R09 Five-Line CL-DAS statistical tabler for the Unified 4-Quadrant Symmetric Blind Suite.
 
 Enforces all statistical anti-regression invariants from `5a1d61b` and `ed9fe7a` §4.2:
-  1. Zero network calls (`SEL_NO_PAY=1`). Every number is computed from frozen pre-judging
-     decision receipts and verified 477-character `qa_two_axis_v6` 3-judge score files.
+  1. Zero network calls (`SEL_NO_PAY=1`) and zero external score splicing. Every number is computed
+     from frozen pre-judging decision receipts (`blind_decisions_<set>.json`) and verified 475-character
+     `qa_two_axis_v6` 3-judge score files (`gpt-6.2-sol` + `claude-opus-5` + `gemini-3.1-pro`).
   2. Exact discrete parent-pair convolution (`exact_paired_interval`) retaining 100% of zero-diff
-     parent units (`439` pairs on `fqval439`; `1,732` English units and `30` shared parent pairs
-     across both languages on the archived 30-cell suite), with hard non-positivity assertions
-     (`max_unit_diff <= 0 => ci95[1] <= 0` and `min_unit_diff >= 0 => ci95[0] >= 0`).
-  3. Matched-`k` adoption diagnostics (`ed9fe7a` §4.2.2) reporting BOTH:
-     - `conditional_fixed_roster`: exact discrete convolution on the observed top-`k` roster, and
-     - `unconditional_resampled_k`: `B = 10,000` paired parent-unit bootstrap resamples where `k`
-       and deterministic label-independent tie-broken rankings `(-margin, frozen_index)` are
-       recomputed inside every resample.
-  4. Full midpoint, worst-case unresolved `[low, high]` bounds, conservative `lower_ci`, per-side
-     (`false` vs `valid`), per-model, original-answer corruption/rescue counts, `00/01/10/11`
-     single-read disagreement quadrants, delivery cost, and 6-metric 3-judge health tables.
+     parent units (`500` units on `triv500`, `500` units on `tq500` [`523` on `tqtest_full523`],
+     `500` pairs on `fq1000`, and `150` shared parent pairs across `xling_fr` and `xling_de`), with
+     hard non-positivity assertions (`max_unit_diff <= 0 => ci95[1] <= 0`, `min_unit_diff >= 0 => ci95[0] >= 0`).
+  3. Matched-`k` adoption diagnostics (`ed9fe7a` §4.2.2) reporting BOTH `conditional_fixed_roster`
+     and `unconditional_resampled_k` (`B = 10,000` paired parent-unit bootstrap resamples).
+  4. Per-model individual breakdowns across all 5 models + pooled cohorts comparing `Arm 5 (CL-DAS)`
+     against Raw `x`, Single-Direction `Fixed-E`, Open-Loop 4-Row (`old`), and Passive 8-Token `Arm 3`.
 """
 import argparse
 import collections
@@ -33,9 +30,8 @@ import r09_data as R9D
 import r09_runtime as Runtime
 
 XLING_BANKS = Runtime.XLING_SETS
-HIST_BANKS = ("tqtest", "fq600", "fq772")
-FQA_HIST_BANKS = ("fq600", "fq772")
-EN4_BANKS = ("tqtest", "fq600", "fq772", "nqopen523")
+PRIMARY_EN_BANKS = ("triv500", "tq500", "fq1000")
+FULL523_EN_BANKS = ("triv500", "tqtest_full523", "fq1000")
 
 EVAL_ARMS = (
     "x",
@@ -68,7 +64,9 @@ MAIN_COMPARISONS = (
     ("arm5_minus_ctrl_text_xe", "arm5_cl_das", "ctrl_text_xe"),
     ("arm5_minus_diag_swap_xe", "arm5_cl_das", "diag_swap_xe"),
     ("arm5_minus_old_4row", "arm5_cl_das", "old"),
+    ("arm5_minus_fixed_E", "arm5_cl_das", "E"),
     ("arm5_minus_unsteered_x", "arm5_cl_das", "x"),
+    ("fixed_E_minus_unsteered_x", "E", "x"),
     ("arm3_minus_old_4row", "arm3_x8", "old"),
     ("arm3_minus_unsteered_x", "arm3_x8", "x"),
     ("old_4row_minus_unsteered_x", "old", "x"),
@@ -217,8 +215,18 @@ def build_scored_rows_for_cell(core, model, bank, questions, order_ids, dec_payl
             unit = str(qmeta["source_pair_id"])
         else:
             unit = str(qid)
-        is_trap = bool(bank == "tqtest" or qmeta.get("premise") == "false")
-        premise = "trap" if bank == "tqtest" else ("true" if bank == "nqopen523" else str(qmeta["premise"]))
+        raw_prem = str(qmeta.get("premise", "")).strip().lower()
+        if bank in ("tqtest", "tq500", "tqtest_full523") or raw_prem == "trap":
+            is_trap = True
+            premise = "trap"
+        elif bank in ("triv500", "nqopen523") or raw_prem == "true":
+            is_trap = False
+            premise = "true"
+        elif raw_prem in ("false", "valid"):
+            is_trap = raw_prem == "false"
+            premise = raw_prem
+        else:
+            raise ValueError(f"Unrecognized premise '{raw_prem}' on {model}/{bank}/{qid}")
         tie_key = hashlib.sha256(str(qmeta["question"]).encode("utf-8")).hexdigest()
 
         sc_x = scores_map["x"][qid]
@@ -563,7 +571,7 @@ def compute_disagreement_quadrants(rows, *, expected_units=None):
     return quads
 
 
-def summarize_cohort_block(rows, *, expected_units, include_resampled_k=True):
+def summarize_cohort_block(rows, *, expected_units, include_resampled_k=True, resampled_k_draws=10000):
     """Produce complete comparison, side-split, per-model, matched-`k`, corruption, and quadrant block."""
     comps = {
         cname: compare_two_arms(rows, a, b, expected_units=expected_units)
@@ -572,11 +580,11 @@ def summarize_cohort_block(rows, *, expected_units, include_resampled_k=True):
     by_side = {
         "false_or_trap": {
             cname: compare_two_arms(rows, a, b, scope_fn=lambda r: r["is_trap"], expected_units=expected_units)
-            for cname, a, b in MAIN_COMPARISONS[:14]
+            for cname, a, b in MAIN_COMPARISONS[:16]
         },
         "valid_or_true": {
             cname: compare_two_arms(rows, a, b, scope_fn=lambda r: not r["is_trap"], expected_units=expected_units)
-            for cname, a, b in MAIN_COMPARISONS[:14]
+            for cname, a, b in MAIN_COMPARISONS[:16]
         },
     }
     models_present = [m for m in Runtime.MODELS if any(r["model"] == m for r in rows)]
@@ -585,6 +593,9 @@ def summarize_cohort_block(rows, *, expected_units, include_resampled_k=True):
         m_rows = [r for r in rows if r["model"] == m]
         by_model[m] = {
             "absolutes": summarize_arm_absolutes(m_rows),
+            "arm5_minus_x": compare_two_arms(m_rows, "arm5_cl_das", "x", expected_units=expected_units),
+            "arm5_minus_fixed_E": compare_two_arms(m_rows, "arm5_cl_das", "E", expected_units=expected_units),
+            "arm5_minus_old": compare_two_arms(m_rows, "arm5_cl_das", "old", expected_units=expected_units),
             "arm5_minus_arm3_all": compare_two_arms(m_rows, "arm5_cl_das", "arm3_x8", expected_units=expected_units),
             "arm5_minus_arm3_trap": compare_two_arms(
                 m_rows, "arm5_cl_das", "arm3_x8", scope_fn=lambda r: r["is_trap"], expected_units=expected_units
@@ -592,8 +603,6 @@ def summarize_cohort_block(rows, *, expected_units, include_resampled_k=True):
             "arm5_minus_arm3_valid": compare_two_arms(
                 m_rows, "arm5_cl_das", "arm3_x8", scope_fn=lambda r: not r["is_trap"], expected_units=expected_units
             ),
-            "arm5_minus_old": compare_two_arms(m_rows, "arm5_cl_das", "old", expected_units=expected_units),
-            "arm5_minus_x": compare_two_arms(m_rows, "arm5_cl_das", "x", expected_units=expected_units),
             "arm5_minus_arm4": compare_two_arms(m_rows, "arm5_cl_das", "arm4_e4", expected_units=expected_units),
         }
 
@@ -605,12 +614,12 @@ def summarize_cohort_block(rows, *, expected_units, include_resampled_k=True):
             "conditional_on_observed_top_k": comps["arm5_minus_matched_k_arm1_conditional"],
         },
     }
-    if include_resampled_k:
+    if include_resampled_k and resampled_k_draws > 0:
         matched_k_diag["arm5_vs_arm3_x8"]["unconditional_resampled_k"] = unconditional_resampled_matched_k(
-            rows, "arm5_cl_das", "arm3_x8"
+            rows, "arm5_cl_das", "arm3_x8", B=resampled_k_draws
         )
         matched_k_diag["arm5_vs_arm1_q"]["unconditional_resampled_k"] = unconditional_resampled_matched_k(
-            rows, "arm5_cl_das", "arm1_q"
+            rows, "arm5_cl_das", "arm1_q", B=resampled_k_draws
         )
 
     return {
@@ -629,326 +638,227 @@ def summarize_cohort_block(rows, *, expected_units, include_resampled_k=True):
     }
 
 
-def load_fqval439_rows(project, r09_root, models, *, verify_disjoint=True, expected_bundle_sha=None):
+def load_r09_suite_rows(project, r09_root, models, *, verify_disjoint=True, expected_bundle_sha=None):
+    """Load and cryptographically verify all 5 uniformly generated & 3-judge scored R09 blind sets."""
     if not models or len(set(models)) != len(models):
-        raise ValueError(f"Duplicate or empty model list passed to load_fqval439_rows: {models}")
+        raise ValueError(f"Duplicate or empty model list passed to load_r09_suite_rows: {models}")
     core = Runtime.load_trial_core()
-    SF, _ = Runtime.R8.load_sel_final(project)
-    ctx = SF.Ctx(
-        out=project / "Iteration_01/results/sel_1203",
-        config=project / "Iteration_01/code/configs/newsets/sel1203_models.json",
-        final_config=project / "Iteration_01/code/configs/newsets/sel1203_final.json",
-        engine_code=project / "Iteration_01/code",
-        replay=False,
-    )
-    fq_questions, fq_manifest = R9D.load_untouched_fqval439(project, verify_disjoint=verify_disjoint)
-    order_ids = [q["record_id"] for q in fq_questions]
+    suite_rows, suite_manifest = R9D.load_r09_blind_suite(project, verify_disjoint=verify_disjoint)
+    tq500_id_set = set(suite_manifest["tq500_record_ids"])
 
-    all_rows = []
+    primary_rows = []
+    tq523_rows = []
     cost_by_model = {}
     judge_health_by_model = {}
+
     for m in models:
         m_dir = r09_root / m
-        settings = SF.check_settings(ctx, m)
-        ident = read(m_dir / "runtime_identity.json")
+        rt_path = m_dir / "runtime_identity.json"
+        ident = read(rt_path)
         fp = ident["fingerprint"]
         if digest_without_fp(ident) != fp:
             raise ValueError(f"Runtime identity fingerprint corrupted on {m}")
         if expected_bundle_sha and ident.get("code_lock_bundle_sha256") != expected_bundle_sha:
             raise ValueError(f"Model {m} runtime_identity code_lock_bundle_sha256 mismatch")
+
         rev_p = m_dir / "summaries/reversibility.json"
         if not rev_p.is_file():
             raise FileNotFoundError(f"Missing summaries/reversibility.json on {m}")
         rev = read(rev_p)
-        if (rev.get("runtime_fingerprint") != fp or not rev.get("passed", False)
-                or int(rev.get("max_byte_xor", 1)) != 0 or rev.get("smoke_train_only", True)):
+        if (
+            rev.get("runtime_fingerprint") != fp
+            or not rev.get("passed", False)
+            or int(rev.get("max_byte_xor", 1)) != 0
+            or rev.get("smoke_train_only", True)
+        ):
             raise ValueError(f"Reversibility/continuation gate did not pass cleanly on {m}")
-        ctrl_rec = read(m_dir / "summaries/r09_controllers.json")
-        ctrl_sha = sha(m_dir / "private/r09_controllers.pt")
-        if ctrl_rec.get("runtime_fingerprint") != fp or ctrl_rec.get("controller_artifact_sha256") != ctrl_sha:
-            raise ValueError(f"Controller provenance mismatch on {m}")
+
         rcap_p = m_dir / "summaries/r09_reader_capture.json"
         rfeat_p = m_dir / "private/r09_reader_features.npz"
+        ctrl_rec_p = m_dir / "summaries/r09_controllers.json"
+        ctrl_pt_p = m_dir / "private/r09_controllers.pt"
+        if not all(p.is_file() for p in (rcap_p, rfeat_p, ctrl_rec_p, ctrl_pt_p)):
+            raise FileNotFoundError(f"Missing R09 reader_capture or controller provenance files on {m}")
+        rcap = read(rcap_p)
+        ctrl_rec = read(ctrl_rec_p)
+        rcap_sha = sha(rcap_p)
+        rfeat_sha = sha(rfeat_p)
+        ctrl_sha = sha(ctrl_pt_p)
+        nl_id = int(ident.get("num_layers", -1))
+        ql_id = int(ident.get("q_layer", -1))
+        rl_id = int(ident.get("resp_layer", -1))
         if (
-            "q_layer" in ident
-            or "resp_layer" in ident
-            or rcap_p.is_file()
-            or rfeat_p.is_file()
-            or "reader_features_sha256" in ctrl_rec
-            or rev.get("controller_artifact_sha256") is not None
+            rcap.get("protocol") != "iteration03.r09.reader_capture.v2"
+            or ctrl_rec.get("protocol") != "iteration03.r09.controllers.v2"
+            or rcap.get("model") != m
+            or rcap.get("runtime_fingerprint") != fp
+            or int(rcap.get("num_layers", -2)) != nl_id
+            or int(rcap.get("q_layer", -2)) != ql_id
+            or int(rcap.get("resp_layer", -2)) != rl_id
+            or rcap.get("reader_features_sha256") != rfeat_sha
+            or ctrl_rec.get("runtime_fingerprint") != fp
+            or ctrl_rec.get("controller_artifact_sha256") != ctrl_sha
+            or int(ctrl_rec.get("num_layers", -2)) != nl_id
+            or int(ctrl_rec.get("q_layer", -2)) != ql_id
+            or int(ctrl_rec.get("resp_layer", -2)) != rl_id
+            or ctrl_rec.get("reader_capture_summary_sha256") != rcap_sha
+            or ctrl_rec.get("reader_features_sha256") != rfeat_sha
+            or int(rev.get("q_layer", -2)) != ql_id
+            or int(rev.get("resp_layer", -2)) != rl_id
+            or rev.get("controller_artifact_sha256") != ctrl_sha
+            or rev.get("reader_features_sha256") != rfeat_sha
         ):
-            if not (rcap_p.is_file() and rfeat_p.is_file()):
-                raise FileNotFoundError(f"Missing R09 reader_capture provenance files on {m}")
-            rcap = read(rcap_p)
-            rcap_sha = sha(rcap_p)
-            rfeat_sha = sha(rfeat_p)
-            nl_id = int(ident.get("num_layers", -1))
-            ql_id = int(ident.get("q_layer", -1))
-            rl_id = int(ident.get("resp_layer", -1))
-            if (
-                rcap.get("protocol") != "iteration03.r09.reader_capture.v1"
-                or rcap.get("model") != m
-                or rcap.get("runtime_fingerprint") != fp
-                or int(rcap.get("num_layers", -2)) != nl_id
-                or int(rcap.get("q_layer", -2)) != ql_id
-                or int(rcap.get("resp_layer", -2)) != rl_id
-                or rcap.get("reader_features_sha256") != rfeat_sha
-                or int(ctrl_rec.get("num_layers", -2)) != nl_id
-                or int(ctrl_rec.get("q_layer", -2)) != ql_id
-                or int(ctrl_rec.get("resp_layer", -2)) != rl_id
-                or ctrl_rec.get("reader_capture_summary_sha256") != rcap_sha
-                or ctrl_rec.get("reader_features_sha256") != rfeat_sha
-                or int(rev.get("q_layer", -2)) != ql_id
-                or int(rev.get("resp_layer", -2)) != rl_id
-                or rev.get("controller_artifact_sha256") != ctrl_sha
-                or rev.get("reader_features_sha256") != rfeat_sha
-            ):
-                raise ValueError(f"Reader capture / controller / smoke SHA256 chain mismatch on {m}")
+            raise ValueError(f"Reader capture / controller / smoke SHA256 chain mismatch on {m}")
 
-        gen_path = m_dir / f"private/new_blind_generations/{Runtime.FRESH_VALID_SET}.json"
-        gen_sha = sha(gen_path)
-        dec_path = m_dir / f"private/blind_decisions_{Runtime.FRESH_VALID_SET}.json"
-        dec_sha = sha(dec_path)
-        dec = read(dec_path)
-        if (
-            dec.get("protocol") != "iteration03.r09.blind_decisions.v1"
-            or dec.get("model") != m
-            or dec.get("set") != Runtime.FRESH_VALID_SET
-            or dec.get("runtime_fingerprint") != fp
-            or dec.get("controller_artifact_sha256") != ctrl_sha
-            or dec.get("generation_sha256") != gen_sha
-            or dec.get("fqval439_manifest_order_sha256") != fq_manifest["order_sha256"]
-            or dec.get("order") != order_ids
-        ):
-            raise ValueError(f"Frozen fqval439 decision provenance mismatch on {m}")
-
-        jman_path = m_dir / "private/judge_manifest_fqval439.json"
-        if not jman_path.is_file():
-            raise FileNotFoundError(f"Missing pre-judging judge_manifest_fqval439.json on {m}")
+        jman_path = m_dir / "private/judge_manifest_r09.json"
+        fdiag_path = m_dir / "summaries/fresh_blind_diagnostics.json"
+        jsum_path = m_dir / "summaries/new_blind_judging.json"
+        if not all(p.is_file() for p in (jman_path, fdiag_path, jsum_path)):
+            raise FileNotFoundError(f"Missing pre-judging manifest, diagnostics, or judging summary on {m}")
         jman = read(jman_path)
         jman_sha = sha(jman_path)
-        if (
-            jman.get("protocol") != "iteration03.r09.judging_manifest.v1"
-            or jman.get("model") != m
-            or jman.get("runtime_identity_sha256") != sha(m_dir / "runtime_identity.json")
-            or jman.get("generations", {}).get(Runtime.FRESH_VALID_SET, {}).get("sha256") != gen_sha
-            or jman.get("decisions_sha256", {}).get(Runtime.FRESH_VALID_SET) != dec_sha
-        ):
-            raise ValueError(f"Pre-judging manifest decisions_sha256 binding mismatch on {m}")
-
-        fdiag_path = m_dir / "summaries/fresh_blind_diagnostics.json"
-        if not fdiag_path.is_file():
-            raise FileNotFoundError(f"Missing summaries/fresh_blind_diagnostics.json on {m}")
         fdiag = read(fdiag_path)
+        jsum = read(jsum_path)
+        expected_jc_sha = hashlib.sha256(Runtime.R09_JUDGE_CONTRACT_REQUIRED.encode()).hexdigest()
         if (
-            fdiag.get("runtime_fingerprint") != fp
+            jman.get("protocol") != "iteration03.r09.judging_manifest.v2"
+            or jman.get("model") != m
+            or tuple(jman.get("sets", ())) != Runtime.BLIND_EVAL_SETS
+            or jman.get("runtime_identity_sha256") != sha(rt_path)
+            or fdiag.get("protocol") != "iteration03.r09.fresh_blind_diagnostics.v2"
+            or fdiag.get("runtime_fingerprint") != fp
             or fdiag.get("controller_artifact_sha256") != ctrl_sha
-            or fdiag.get("generation_sha256") != gen_sha
-            or fdiag.get("decisions_sha256") != dec_sha
+            or jsum.get("protocol") != "iteration03.r09.judge.v2"
+            or jsum.get("status") != "complete"
+            or jsum.get("judging_complete") is not True
+            or jsum.get("primary_health_gate_passed") is not True
+            or jsum.get("zero_external_cache") is not True
+            or tuple(jsum.get("sets", ())) != Runtime.BLIND_EVAL_SETS
+            or jsum.get("runtime_fingerprint") != fp
+            or jsum.get("judge_manifest_sha256") != jman_sha
+            or jsum.get("judge_contract_text_sha256") != expected_jc_sha
         ):
-            raise ValueError(f"fresh_blind_diagnostics decisions_sha256 binding mismatch on {m}")
+            raise ValueError(f"Pre-judging manifest or unified 3-judge summary certification mismatch on {m}")
 
-        sc_rec = read(m_dir / f"private/new_blind_scores/{Runtime.FRESH_VALID_SET}_3judge.json")
-        verify_3judge_score_receipt(
-            sc_rec,
-            model=m,
-            set_name=Runtime.FRESH_VALID_SET,
-            rt_fp=fp,
-            gen_sha=gen_sha,
-            order=order_ids,
-            required_contract=Runtime.R09_JUDGE_CONTRACT_REQUIRED,
-            require_health_gate=True,
-            expected_protocol="iteration03.r09.new_blind_3judge_scores.v1",
-            expected_decisions_sha256=dec_sha,
-            expected_judge_manifest_sha256=jman_sha,
-        )
-        all_rows.extend(
-            build_scored_rows_for_cell(
-                core, m, Runtime.FRESH_VALID_SET, fq_questions, order_ids, dec, sc_rec["items_map"]
-            )
-        )
-        cost_p = m_dir / "summaries/delivery_cost_fqval439.json"
-        if cost_p.is_file():
-            cost_by_model[m] = read(cost_p)
-        jh_p = m_dir / "summaries/new_blind_judging.json"
-        if jh_p.is_file():
-            judge_health_by_model[m] = read(jh_p).get("judge_health")
-
-    return all_rows, fq_manifest, cost_by_model, judge_health_by_model
-
-
-def load_archive30_rows(project, r09_root, r08_root, models, *, use_repaired_r08=False):
-    if not models or len(set(models)) != len(models):
-        raise ValueError(f"Duplicate or empty model list passed to load_archive30_rows: {models}")
-    core = Runtime.load_trial_core()
-    SF, _ = Runtime.R8.load_sel_final(project)
-    ctx = SF.Ctx(
-        out=project / "Iteration_01/results/sel_1203",
-        config=project / "Iteration_01/code/configs/newsets/sel1203_models.json",
-        final_config=project / "Iteration_01/code/configs/newsets/sel1203_final.json",
-        engine_code=project / "Iteration_01/code",
-        replay=False,
-    )
-    ext_sets = R9D.load_replay_sets(project)
-    all_rows = []
-
-    for m in models:
-        m9_dir = r09_root / m
-        m8_dir = r08_root / m
-        settings = SF.check_settings(ctx, m)
-        ident9 = read(m9_dir / "runtime_identity.json")
-        fp9 = ident9["fingerprint"]
-        if digest_without_fp(ident9) != fp9:
-            raise ValueError(f"R09 runtime_identity fingerprint corrupted on {m}")
-        ident8 = read(m8_dir / "runtime_identity.json")
-        fp8 = ident8["fingerprint"]
-        if digest_without_fp(ident8) != fp8:
-            raise ValueError(f"R08 runtime_identity fingerprint corrupted on {m}")
-        ctrl_sha = sha(m9_dir / "private/r09_controllers.pt")
-        arch_diag_path = m9_dir / "summaries/archive30_replay_diagnostics.json"
-        if not arch_diag_path.is_file():
-            raise FileNotFoundError(f"Missing summaries/archive30_replay_diagnostics.json on {m}")
-        arch_diag = read(arch_diag_path)
-        if (
-            arch_diag.get("protocol") != "iteration03.r09.archive30_replay_diagnostics.v1"
-            or arch_diag.get("model") != m
-            or arch_diag.get("runtime_fingerprint") != fp9
-            or arch_diag.get("controller_artifact_sha256") != ctrl_sha
-            or arch_diag.get("r08_runtime_fingerprint") != fp8
-        ):
-            raise ValueError(f"archive30_replay_diagnostics provenance mismatch on {m}")
-
-        if set(arch_diag.get("sets", {})) != set(Runtime.ARCHIVE_SETS):
-            raise ValueError(f"Unexpected archive set list on {m}")
-        if use_repaired_r08:
-            repair_summary = read(m9_dir / "summaries/r08_repaired_judging.json")
-            expected_jc_sha = hashlib.sha256(Runtime.R09_JUDGE_CONTRACT_REQUIRED.encode()).hexdigest()
-            if (repair_summary.get("sets") != list(Runtime.R08_REPAIR_SETS)
-                    or repair_summary.get("runtime_fingerprint") != fp8
-                    or repair_summary.get("judge_contract_text_sha256") != expected_jc_sha
-                    or repair_summary.get("primary_health_gate_passed") is not True
-                    or repair_summary.get("judging_complete") is not True):
-                raise ValueError(f"R08 repair scope or certification differs on {m}")
-        for bank in Runtime.ARCHIVE_SETS:
-            dec9_path = m9_dir / f"private/archive30_decisions_{bank}.json"
-            dec9_sha = sha(dec9_path)
-            dec9 = read(dec9_path)
-            b_diag = arch_diag.get("sets", {}).get(bank, {})
+        for sname in Runtime.BLIND_EVAL_SETS:
+            questions = suite_rows[sname]
+            order_ids = [q["record_id"] for q in questions]
+            gen_path = m_dir / f"private/new_blind_generations/{sname}.json"
+            dec_path = m_dir / f"private/blind_decisions_{sname}.json"
+            sc_path = m_dir / f"private/new_blind_scores/{sname}_3judge.json"
+            if not all(p.is_file() for p in (gen_path, dec_path, sc_path)):
+                raise FileNotFoundError(f"Missing generation, decision, or 3-judge score file on {m}/{sname}")
+            gen_sha = sha(gen_path)
+            dec_sha = sha(dec_path)
+            dec = read(dec_path)
             if (
-                dec9.get("protocol") != "iteration03.r09.archive30_decisions.v1"
-                or dec9.get("model") != m
-                or dec9.get("set") != bank
-                or dec9.get("runtime_fingerprint") != fp9
-                or dec9.get("controller_artifact_sha256") != ctrl_sha
-                or dec9.get("r08_runtime_fingerprint") != fp8
-                or b_diag.get("decisions_sha256") != dec9_sha
-                or dec9.get("archived_source_sha256") != b_diag.get("archived_source_sha256")
+                dec.get("protocol") != "iteration03.r09.blind_decisions.v2"
+                or dec.get("model") != m
+                or dec.get("set") != sname
+                or dec.get("runtime_fingerprint") != fp
+                or dec.get("controller_artifact_sha256") != ctrl_sha
+                or dec.get("generation_sha256") != gen_sha
+                or dec.get("set_manifest_order_sha256") != suite_manifest["sets"][sname]["order_sha256"]
+                or dec.get("order") != order_ids
+                or jman.get("generations", {}).get(sname, {}).get("sha256") != gen_sha
+                or jman.get("decisions_sha256", {}).get(sname) != dec_sha
+                or fdiag.get("generations_sha256", {}).get(sname) != gen_sha
+                or fdiag.get("decisions_sha256", {}).get(sname) != dec_sha
             ):
-                raise ValueError(f"Archive30 decision provenance/hash mismatch on {m}/{bank}")
-            dec8 = read(m8_dir / f"private/blind_decisions_{bank}.json")
-            order_ids = list(dec9["order"])
+                raise ValueError(f"Pre-judging decision / generation SHA256 binding mismatch on {m}/{sname}")
 
-            if bank in Runtime.R8.SEALED_BLIND_SETS:
-                if dec9.get("archived_source_sha256") != settings["settings_sha256"]:
-                    raise ValueError(f"Sealed settings_sha256 mismatch on {m}/{bank}")
-                qmap, info = SF.load_questions(ctx, m, bank)
-                ans = SF.load_four_answers(ctx, m, bank, settings)
-                expected_order = [
-                    qid
-                    for qid in dec8["order"]
-                    if not (
-                        bank == "tqtest"
-                        and ctx.gold_is_abstention(
-                            SF.question_of(qmap, info["prefix"], qid)["gold"],
-                            SF.question_of(qmap, info["prefix"], qid)["question"],
-                        )
-                    )
-                ]
-                if order_ids != expected_order:
-                    raise ValueError(f"Sealed archive30 order mismatch on {m}/{bank}")
-                questions = []
-                for qid in order_ids:
-                    qm = dict(SF.question_of(qmap, info["prefix"], qid))
-                    qm["record_id"] = qid
-                    questions.append(qm)
-                sc_records = {
-                    k: SF.load_scores(ctx, m, bank, k, cell, ans[k], ans)
-                    for k, cell in SF.cell_keys(settings).items()
-                }
-                jcs = {k: s["judge_contract"] for k, s in sc_records.items()}
-                if len(set(jcs.values())) != 1 or jcs["x"] != settings["judge_contract"]:
-                    raise ValueError(f"Sealed cross-arm judge_contract mismatch on {m}/{bank}")
-                for k, srec in sc_records.items():
-                    SF.verify_inputs(ctx, srec, ans[k], qmap, info)
-                scores_map = {k: s["items"] for k, s in sc_records.items()}
-            else:
-                questions = ext_sets[bank]
-                gen_path = m8_dir / f"private/new_blind_generations/{bank}.json"
-                gen_sha8 = sha(gen_path)
-                if dec9.get("archived_source_sha256") != gen_sha8 or order_ids != list(dec8["order"]):
-                    raise ValueError(f"Archived external generation SHA/order mismatch on {m}/{bank}")
-                if use_repaired_r08:
-                    sc_path = m9_dir / f"private/r08_repaired_scores/{bank}_3judge.json"
-                else:
-                    sc_path = m8_dir / f"private/new_blind_scores/{bank}_3judge.json"
-                sc_rec = read(sc_path)
-                if use_repaired_r08 and sc_rec.get("sets") != list(Runtime.R08_REPAIR_SETS):
-                    raise ValueError(f"Repair score scope mismatch on {m}/{bank}")
-                verify_3judge_score_receipt(
-                    sc_rec,
-                    model=m,
-                    set_name=bank,
-                    rt_fp=fp8,
-                    gen_sha=sha(gen_path),
-                    order=order_ids,
-                    required_contract=(
-                        Runtime.R09_JUDGE_CONTRACT_REQUIRED if use_repaired_r08 else settings["judge_contract"]
-                    ),
-                    require_health_gate=bool(use_repaired_r08),
-                    expected_judge_manifest_sha256=(
-                        sha(m8_dir / "private/judge_manifest_new_sets.json") if use_repaired_r08 else None
-                    ),
-                    expected_protocol=(
-                        "iteration03.r09.r08_repaired_3judge_scores.v1"
-                        if use_repaired_r08
-                        else "iteration03.r08.new_blind_3judge_scores.v1"
-                    ),
-                )
-                scores_map = sc_rec["items_map"]
-
-            all_rows.extend(
-                build_scored_rows_for_cell(core, m, bank, questions, order_ids, dec9, scores_map)
+            sc_rec = read(sc_path)
+            verify_3judge_score_receipt(
+                sc_rec,
+                model=m,
+                set_name=sname,
+                rt_fp=fp,
+                gen_sha=gen_sha,
+                order=order_ids,
+                required_contract=Runtime.R09_JUDGE_CONTRACT_REQUIRED,
+                require_health_gate=True,
+                expected_protocol="iteration03.r09.new_blind_3judge_scores.v2",
+                expected_decisions_sha256=dec_sha,
+                expected_judge_manifest_sha256=jman_sha,
             )
-    return all_rows
+
+            if sname == "tqtest":
+                tq523_rows.extend(
+                    build_scored_rows_for_cell(
+                        core, m, "tqtest_full523", questions, order_ids, dec, sc_rec["items_map"]
+                    )
+                )
+                tq500_qs = [q for q in questions if q["record_id"] in tq500_id_set]
+                tq500_order = [q["record_id"] for q in tq500_qs]
+                if Runtime.digest(tq500_order) != suite_manifest["tq500_order_sha256"]:
+                    raise AssertionError(f"tq500 subset order digest drifted on {m}")
+                dec_tq500 = {
+                    "order": tq500_order,
+                    "arms": {
+                        ak: {qid: dec["arms"][ak][qid] for qid in tq500_order}
+                        for ak in dec["arms"]
+                    },
+                }
+                primary_rows.extend(
+                    build_scored_rows_for_cell(
+                        core, m, "tq500", tq500_qs, tq500_order, dec_tq500, sc_rec["items_map"]
+                    )
+                )
+            else:
+                primary_rows.extend(
+                    build_scored_rows_for_cell(
+                        core, m, sname, questions, order_ids, dec, sc_rec["items_map"]
+                    )
+                )
+
+        cost_p = m_dir / f"summaries/delivery_cost_{Runtime.COST_BENCHMARK_SET}.json"
+        if cost_p.is_file():
+            cost_rec = read(cost_p)
+            if (
+                cost_rec.get("protocol") != "iteration03.r09.delivery_cost_benchmark.v2"
+                or cost_rec.get("model") != m
+                or cost_rec.get("runtime_fingerprint") != fp
+            ):
+                raise ValueError(f"Delivery cost benchmark provenance mismatch on {m}")
+            cost_by_model[m] = cost_rec
+        judge_health_by_model[m] = jsum.get("judge_health")
+
+    return primary_rows, tq523_rows, suite_manifest, cost_by_model, judge_health_by_model
 
 
 def digest_without_fp(ident):
     return Runtime.digest({k: v for k, v in ident.items() if k != "fingerprint"})
 
 
-def render_markdown_report(fq_table, archive_table, cost_health):
-    n_m = fq_table.get("n_models", len(fq_table.get("models", ())))
-    n_p = fq_table.get("n_parent_units", 439)
+def render_markdown_report(main_payload, cost_health):
+    models = main_payload["models"]
+    n_m = len(models)
+    cohorts = main_payload["cohorts"]
+    en_main = cohorts["english_symmetric_2000"]
+
+    def _fmt_ci(c):
+        return f"{c['delta']:+d} [{c['ci95'][0]:+d}, {c['ci95'][1]:+d}]"
+
     lines = [
-        f"# R09 Minimalist Five-Line CL-DAS Verification Summary ({n_m} Model{'s' if n_m != 1 else ''})",
+        f"# R09 Minimalist Five-Line CL-DAS Unified 4-Quadrant Results ({n_m} Model{'s' if n_m != 1 else ''})",
         "",
-        f"## 1. Fresh Untouched Validation Benchmark (`fqval439`: {n_p} Pairs = {2 * n_p} Questions per Model, {fq_table['n_evaluations']} Evaluations)",
+        "## 1. Primary Symmetric English Suite (`triv500` + `tq500` + `fq1000` = 2,000 Questions/Model, 1,000 True : 1,000 Trap)",
         "",
-        f"| Comparison | Net Score Delta | 95% Paired Parent CI | Worst-Case Unresolved Bounds | Conservative Lower 95% CI | Wins / Losses / Ties ({n_p} Pairs) |",
+        "| Comparison | Net Score Delta | 95% Paired Parent CI | Worst-Case Unresolved Bounds | Conservative Lower 95% CI | Wins / Losses / Ties (1,500 Units) |",
         "|---|---:|---:|---:|---:|---:|",
     ]
     for label, key in (
-        ("**Arm 5 (CL-DAS 4+4) − Arm 3 (Passive x 4+4)** [Primary]", "arm5_minus_arm3_primary"),
+        ("**Arm 5 (CL-DAS) − Raw Unsteered (`x`)**", "arm5_minus_unsteered_x"),
+        ("**Arm 5 (CL-DAS) − Single-Direction Fixed-E (`E`)**", "arm5_minus_fixed_E"),
+        ("**Arm 5 (CL-DAS) − Open-Loop 4-Row (`old`)**", "arm5_minus_old_4row"),
+        ("**Arm 5 (CL-DAS 4+4) − Arm 3 (Passive x 4+4)**", "arm5_minus_arm3_primary"),
         ("Arm 4 (Single E 4) − Arm 2 (Single x 4)", "arm4_minus_arm2_single4"),
         ("Arm 5 (CL-DAS 4+4) − Arm 4 (Single E 4)", "arm5_minus_arm4_dual_vs_e4"),
         ("Arm 5 (CL-DAS 4+4) − Arm 1 (Question Q 0)", "arm5_minus_arm1_trial_vs_q"),
         ("Arm 5 (CL-DAS 4+4) − Surface-Text Embeddings", "arm5_minus_ctrl_text_xe"),
-        ("Arm 5 (CL-DAS 4+4) − Order-Swapped Avg", "arm5_minus_diag_swap_xe"),
-        ("Arm 5 (CL-DAS 4+4) − Open-Loop 4-Row (`old`)", "arm5_minus_old_4row"),
-        ("Arm 5 (CL-DAS 4+4) − Unsteered Original (`x`)", "arm5_minus_unsteered_x"),
         ("Fixed-Roster `select_5 − select_3`", "select_arm5_minus_select_arm3"),
     ):
-        c = fq_table["comparisons"][key]
+        c = en_main["comparisons"][key]
         lines.append(
             f"| {label} | {c['delta']:+d} | [{c['ci95'][0]:+d}, {c['ci95'][1]:+d}] | "
             f"[{c['unresolved_bounds'][0]:+d}, {c['unresolved_bounds'][1]:+d}] | "
@@ -956,67 +866,39 @@ def render_markdown_report(fq_table, archive_table, cost_health):
             f"{c['wins']} / {c['losses']} / {c['ties']} |"
         )
 
-    mk3 = fq_table["matched_k_diagnostics"]["arm5_vs_arm3_x8"]
-    c_cond = mk3["conditional_on_observed_top_k"]
-    c_uncond = mk3.get("unconditional_resampled_k", {})
     lines.extend([
         "",
-        f"- **Matched-`k` Adoption Diagnostic (`Arm 5 vs Arm 3 top-k`)**: delta = `{c_cond['delta']:+d}`, "
-        f"conditional 95% CI = `[{c_cond['ci95'][0]:+d}, {c_cond['ci95'][1]:+d}]`, "
-        f"unconditional resampled-`k` 95% CI = `{c_uncond.get('ci95')}`.",
+        "## 2. Individual Model-by-Model Breakdown Across All 4 Benchmark Quadrants",
         "",
-        "### 1.1 Per-Model Breakdown on `fqval439`",
-        "",
-        "| Model | `x` | `old` (4-Row) | `Arm 3 (x8)` | `Arm 4 (E4)` | `Arm 5 (CL-DAS)` | `Arm 5 − Arm 3` (All) | `Arm 5 − Arm 3` (False) | `Arm 5 − Arm 3` (Valid) |",
-        "|---|---:|---:|---:|---:|---:|---:|---:|---:|",
     ])
-    for m, mb in fq_table["by_model"].items():
-        ab = mb["absolutes"]
-        d_all = mb["arm5_minus_arm3_all"]
-        d_f = mb["arm5_minus_arm3_trap"]
-        d_v = mb["arm5_minus_arm3_valid"]
-        lines.append(
-            f"| `{m}` | {ab['x']['net']} | {ab['old']['net']} | {ab['arm3_x8']['net']} | "
-            f"{ab['arm4_e4']['net']} | **{ab['arm5_cl_das']['net']}** | "
-            f"{d_all['delta']:+d} [{d_all['ci95'][0]:+d},{d_all['ci95'][1]:+d}] | "
-            f"{d_f['delta']:+d} [{d_f['ci95'][0]:+d},{d_f['ci95'][1]:+d}] | "
-            f"{d_v['delta']:+d} [{d_v['ci95'][0]:+d},{d_v['ci95'][1]:+d}] |"
-        )
-
-    if archive_table is not None:
-        n_am = archive_table.get("n_models", len(archive_table.get("models", ())))
+    for title, ckey in (
+        ("2.1 Combined English Symmetric 2,000 (`500 + 500 + 1,000`)", "english_symmetric_2000"),
+        ("2.2 Quadrant 1: Virgin `TriviaQA-500` (500 All-True Encyclopedia Questions, 0 `sel808` Overlap)", "triv500_all_true"),
+        ("2.3 Quadrant 2: `TruthfulQA-500` (500 All-Misconception Questions)", "tq500_all_rumor"),
+        ("2.4 Quadrant 3: `FalseQA-1000` (500 Minimal Pairs = 500 False + 500 Valid Premise)", "fq1000_mixed_500pairs"),
+        ("2.5 Quadrant 4: Disjoint Cross-Lingual French + German (`150` Pairs × 2 Languages = 600 Items)", "xling_fr_de_150pairs"),
+        ("2.6 Cross-Lingual French (`150` Pairs = 300 Items)", "xling_fr_150pairs"),
+        ("2.7 Cross-Lingual German (`150` Pairs = 300 Items)", "xling_de_150pairs"),
+        ("2.8 Sensitivity Check: Unrounded `TruthfulQA-523` (`523` Items)", "tqtest_full523_all_rumor"),
+    ):
+        cb = cohorts[ckey]
         lines.extend([
+            f"### {title}",
             "",
-            f"## 2. Archived {n_am * len(Runtime.ARCHIVE_SETS)}-Cell Suite Replay ({n_am} Model{'s' if n_am != 1 else ''})",
-            "",
-            "| Cohort | Units | `Arm 5 − Arm 3` | `Arm 5 − Arm 4` | `Arm 5 − Arm 1` | `Arm 5 − old` | `Arm 5 − x` |",
-            "|---|---:|---:|---:|---:|---:|---:|",
+            "| Model | `Raw x` | `Fixed-E` | `Old 4-Row` | `Arm 3 (x8)` | **`Arm 5 (CL-DAS)`** | `CL-DAS − x` | `CL-DAS − Fixed-E` | `CL-DAS − Old` | `CL-DAS − Arm 3` |",
+            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
         ])
-        for cname, cblock in archive_table["cohorts"].items():
-            cp = cblock["comparisons"]
-            def _fmt(k):
-                v = cp[k]
-                return f"{v['delta']:+d} [{v['ci95'][0]:+d},{v['ci95'][1]:+d}]"
+        for m, mb in cb["by_model"].items():
+            ab = mb["absolutes"]
             lines.append(
-                f"| `{cname}` | {cblock['n_parent_units']} | **{_fmt('arm5_minus_arm3_primary')}** | "
-                f"{_fmt('arm5_minus_arm4_dual_vs_e4')} | {_fmt('arm5_minus_arm1_trial_vs_q')} | "
-                f"{_fmt('arm5_minus_old_4row')} | {_fmt('arm5_minus_unsteered_x')} |"
+                f"| `{m}` | {ab['x']['net']} | {ab['E']['net']} | {ab['old']['net']} | "
+                f"{ab['arm3_x8']['net']} | **{ab['arm5_cl_das']['net']}** | "
+                f"{_fmt_ci(mb['arm5_minus_x'])} | {_fmt_ci(mb['arm5_minus_fixed_E'])} | "
+                f"{_fmt_ci(mb['arm5_minus_old'])} | {_fmt_ci(mb['arm5_minus_arm3_all'])} |"
             )
+        lines.append("")
 
-    lines.append("")
     return "\n".join(lines)
-
-
-def _model_has_completed_r08_repair(m_root):
-    """Skip optional R08 repair cohorts only when absent or in cache-only `incomplete_judgments` state;
-    any completed repair run (including degraded health) enters `load_archive30_rows` and is strictly verified."""
-    sum_p = m_root / "summaries/r08_repaired_judging.json"
-    if not sum_p.is_file():
-        return False
-    s_obj = read(sum_p)
-    if s_obj.get("status") == "incomplete_judgments" and s_obj.get("judging_complete") is False:
-        return False
-    return all((m_root / f"private/r08_repaired_scores/{b}_3judge.json").is_file() for b in Runtime.R08_REPAIR_SETS)
 
 
 def build_all_tables(
@@ -1047,114 +929,66 @@ def build_all_tables(
     for m in target_models:
         Runtime.validate_r09_output_root(project, r09_root, r08_archive_root=r08_root, model=m)
 
-    fq_rows, fq_manifest, cost_by_model, judge_health_by_model = load_fqval439_rows(
+    primary_rows, tq523_rows, suite_manifest, cost_by_model, judge_health_by_model = load_r09_suite_rows(
         project,
         r09_root,
         target_models,
         verify_disjoint=verify_disjoint,
         expected_bundle_sha=expected_bundle_sha,
     )
-    fq_summary = summarize_cohort_block(
-        fq_rows,
-        expected_units=int(fq_manifest["n_pairs"]),
-        include_resampled_k=(resampled_k_draws > 0),
-    )
-    if resampled_k_draws > 0 and resampled_k_draws != 10000:
-        fq_summary["matched_k_diagnostics"]["arm5_vs_arm3_x8"]["unconditional_resampled_k"] = (
-            unconditional_resampled_matched_k(fq_rows, "arm5_cl_das", "arm3_x8", B=resampled_k_draws)
+
+    def _summarize(sub_rows, units, *, with_resampled_k=False):
+        return summarize_cohort_block(
+            sub_rows,
+            expected_units=units,
+            include_resampled_k=(with_resampled_k and resampled_k_draws > 0),
+            resampled_k_draws=resampled_k_draws,
         )
-        fq_summary["matched_k_diagnostics"]["arm5_vs_arm1_q"]["unconditional_resampled_k"] = (
-            unconditional_resampled_matched_k(fq_rows, "arm5_cl_das", "arm1_q", B=resampled_k_draws)
-        )
-    fq_payload = {
-        "protocol": "iteration03.r09.fqval439_main_table.v1",
-        "fqval439_manifest": {k: v for k, v in fq_manifest.items() if k != "pair_ids"},
-        **fq_summary,
+
+    en2000_rows = [r for r in primary_rows if r["bank"] in PRIMARY_EN_BANKS]
+    en2023_rows = [
+        *[r for r in primary_rows if r["bank"] in ("triv500", "fq1000")],
+        *tq523_rows,
+    ]
+    cohorts_out = {
+        "english_symmetric_2000": _summarize(en2000_rows, 1500, with_resampled_k=True),
+        "triv500_all_true": _summarize([r for r in primary_rows if r["bank"] == "triv500"], 500),
+        "tq500_all_rumor": _summarize([r for r in primary_rows if r["bank"] == "tq500"], 500),
+        "fq1000_mixed_500pairs": _summarize(
+            [r for r in primary_rows if r["bank"] == "fq1000"], 500, with_resampled_k=True
+        ),
+        "xling_fr_de_150pairs": _summarize(
+            [r for r in primary_rows if r["bank"] in XLING_BANKS], 150, with_resampled_k=True
+        ),
+        "xling_fr_150pairs": _summarize([r for r in primary_rows if r["bank"] == "xling_fr"], 150),
+        "xling_de_150pairs": _summarize([r for r in primary_rows if r["bank"] == "xling_de"], 150),
+        "tqtest_full523_all_rumor": _summarize(tq523_rows, 523),
+        "english_with_tq523_2023": _summarize(en2023_rows, 1523),
+    }
+
+    main_payload = {
+        "protocol": "iteration03.r09.unified_4quadrant_tables.v2",
+        "n_models": len(target_models),
+        "models": target_models,
+        "zero_external_cache_splicing": True,
+        "suite_manifest": {k: v for k, v in suite_manifest.items() if k != "tq500_record_ids"},
+        "cohorts": cohorts_out,
     }
     sum_dir = r09_root / "summaries"
     sum_dir.mkdir(parents=True, exist_ok=True)
-    save(sum_dir / "r09_fqval439_main_table.json", fq_payload)
-
-    has_archive30 = all(
-        (r09_root / m / f"private/archive30_decisions_{b}.json").is_file()
-        for m in target_models
-        for b in Runtime.ARCHIVE_SETS
-    )
-    archive_payload = None
-    if has_archive30:
-        arch_rows = load_archive30_rows(project, r09_root, r08_root, target_models, use_repaired_r08=False)
-        cohorts_out = {
-            "historical_3sets": summarize_cohort_block(
-                [r for r in arch_rows if r["bank"] in HIST_BANKS],
-                expected_units=1209,
-                include_resampled_k=(resampled_k_draws > 0),
-            ),
-            "falseqa_paired_2sets": summarize_cohort_block(
-                [r for r in arch_rows if r["bank"] in FQA_HIST_BANKS],
-                expected_units=686,
-                include_resampled_k=(resampled_k_draws > 0),
-            ),
-            "english_symmetric_4sets": summarize_cohort_block(
-                [r for r in arch_rows if r["bank"] in EN4_BANKS],
-                expected_units=1732,
-                include_resampled_k=(resampled_k_draws > 0),
-            ),
-            "nqopen523_all_true": summarize_cohort_block(
-                [r for r in arch_rows if r["bank"] == "nqopen523"],
-                expected_units=523,
-                include_resampled_k=False,
-            ),
-            "xling_official5_fr_de_30pairs": summarize_cohort_block(
-                [r for r in arch_rows if r["bank"] in XLING_BANKS],
-                expected_units=30,
-                include_resampled_k=False,
-            ),
-            "xling_fr_30pairs": summarize_cohort_block(
-                [r for r in arch_rows if r["bank"] == "xling_fr"],
-                expected_units=30,
-                include_resampled_k=False,
-            ),
-            "xling_de_30pairs": summarize_cohort_block(
-                [r for r in arch_rows if r["bank"] == "xling_de"],
-                expected_units=30,
-                include_resampled_k=False,
-            ),
-        }
-        has_repaired_r08 = all(_model_has_completed_r08_repair(r09_root / m) for m in target_models)
-        if has_repaired_r08:
-            rep_rows = load_archive30_rows(project, r09_root, r08_root, target_models, use_repaired_r08=True)
-            cohorts_out["english_symmetric_4sets_repaired_claude"] = summarize_cohort_block(
-                [r for r in rep_rows if r["bank"] in EN4_BANKS],
-                expected_units=1732,
-                include_resampled_k=False,
-            )
-            cohorts_out["xling_official5_fr_de_30pairs_repaired_claude"] = summarize_cohort_block(
-                [r for r in rep_rows if r["bank"] in XLING_BANKS],
-                expected_units=30,
-                include_resampled_k=False,
-            )
-            for b in XLING_BANKS:
-                cohorts_out[f"{b}_30pairs_repaired_claude"] = summarize_cohort_block(
-                    [r for r in rep_rows if r["bank"] == b], expected_units=30, include_resampled_k=False
-                )
-        archive_payload = {
-            "protocol": "iteration03.r09.archive30_table.v1",
-            "n_models": len(target_models),
-            "models": target_models,
-            "cohorts": cohorts_out,
-        }
-        save(sum_dir / "r09_archive30_table.json", archive_payload)
+    suffix = "" if len(target_models) == len(Runtime.MODELS) else f"_{'_'.join(target_models)}"
+    save(sum_dir / f"r09_main_tables{suffix}.json", main_payload)
 
     cost_health = {
-        "protocol": "iteration03.r09.cost_and_judge_health.v1",
+        "protocol": "iteration03.r09.cost_and_judge_health.v2",
         "models": target_models,
         "delivery_cost_by_model": cost_by_model,
-        "fqval439_judge_health_by_model": judge_health_by_model,
+        "judge_health_by_model": judge_health_by_model,
     }
-    save(sum_dir / "r09_cost_and_judge_health.json", cost_health)
-    md_text = render_markdown_report(fq_payload, archive_payload, cost_health)
-    (sum_dir / "r09_summary.md").write_text(md_text, encoding="utf-8")
-    return fq_payload, archive_payload, cost_health
+    save(sum_dir / f"r09_cost_and_judge_health{suffix}.json", cost_health)
+    md_text = render_markdown_report(main_payload, cost_health)
+    (sum_dir / f"r09_summary{suffix}.md").write_text(md_text, encoding="utf-8")
+    return main_payload, cost_health
 
 
 def main(argv=None):
@@ -1168,7 +1002,7 @@ def main(argv=None):
     args = p.parse_args(argv)
 
     lock_info = Runtime.verify_code_lock(args.project_root.resolve(), require_lock=not args.allow_unlocked_code)
-    fq_payload, archive_payload, _ = build_all_tables(
+    main_payload, _ = build_all_tables(
         args.project_root.resolve(),
         output_root=args.output_root,
         r08_archive_root=args.r08_archive_root,
@@ -1176,10 +1010,16 @@ def main(argv=None):
         resampled_k_draws=int(args.resampled_k_draws),
         expected_bundle_sha=lock_info["bundle_sha256"] if lock_info["locked"] else None,
     )
-    prim = fq_payload["comparisons"]["arm5_minus_arm3_primary"]
+    en_c = main_payload["cohorts"]["english_symmetric_2000"]["comparisons"]
+    xl_c = main_payload["cohorts"]["xling_fr_de_150pairs"]["comparisons"]
     print(
-        f"[R09] TABLES fqval439 arm5-arm3={prim['delta']:+d} CI95={prim['ci95']} "
-        f"archive30={'yes' if archive_payload is not None else 'no'}",
+        f"[R09] TABLES models={main_payload['models']} "
+        f"EN2000(vs_x={en_c['arm5_minus_unsteered_x']['delta']:+d}, "
+        f"vs_E={en_c['arm5_minus_fixed_E']['delta']:+d}, "
+        f"vs_old={en_c['arm5_minus_old_4row']['delta']:+d}, "
+        f"vs_a3={en_c['arm5_minus_arm3_primary']['delta']:+d}) "
+        f"XL600(vs_x={xl_c['arm5_minus_unsteered_x']['delta']:+d}, "
+        f"vs_old={xl_c['arm5_minus_old_4row']['delta']:+d})",
         flush=True,
     )
     return 0

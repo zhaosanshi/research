@@ -8,9 +8,9 @@ Enforces:
      explicitly supplied non-sealed `--output-root`).
   3. Cryptographic SHA-256 verification across all R09 source files and transitive Iteration_01
      dependencies (`Iteration_03/code/r09_code_lock.json`).
-  4. Untouched FalseQA official validation remainder (`fqval439`: 439 complete `(false, valid)`
-     minimal pairs = 878 questions) strictly disjoint from all historical training, tuning,
-     development, and blind-test cohorts.
+  4. Unified 4-Quadrant Symmetric Blind Suite (`BLIND_EVAL_SETS = ("triv500", "tqtest", "fq1000", "xling_fr", "xling_de")`)
+     strictly disjoint from all historical training, tuning, development, and direction-selection (`sel808`) cohorts,
+     and 100% uniformly generated and 3-judge scored with zero historical/external score splicing.
 """
 import argparse
 import importlib.util
@@ -25,12 +25,12 @@ from phase0_protocol import digest
 import r08_runtime as R8
 
 MODELS = R8.MODELS
-# The sealed R08 source manifest stays intact. Only these two translations
-# participate in R09 replay, optional judge repair, cost and score summaries.
 XLING_SETS = ("xling_fr", "xling_de")
-ARCHIVE_SETS = (*R8.SYMMETRIC_ENGLISH_SETS, *XLING_SETS)
+ENGLISH_GEN_SETS = ("triv500", "tqtest", "fq1000")
+ENGLISH_PRIMARY_SETS = ("triv500", "tq500", "fq1000")
+BLIND_EVAL_SETS = (*ENGLISH_GEN_SETS, *XLING_SETS)
+COST_BENCHMARK_SET = "fq1000"
 FRESH_VALID_SET = "fqval439"
-R08_REPAIR_SETS = (R8.RIGHT_WING_SET, *XLING_SETS)
 
 R09_JUDGE_MODELS = ("gpt-6.2-sol", "claude-opus-5", "gemini-3.1-pro")
 R09_JUDGE_CONTRACT_CONFIG = "Iteration_03/code/configs/judges/r09_judge_contract.json"
@@ -52,7 +52,17 @@ PINNED_FALSEQA_SOURCE_SHA256 = {
     "valid.csv": "4546bd6b5bb3297c1eb1fbf0cab523ffb4d7a6a413ea4ab37bb33d014bec8a2c",
     "test.csv": "8983aa5054982b88be37cbc7ce3fd9c9faeb56fd1481da01f51a806dac110624",
     "falseqa_ids_20261123.json": "1a5c0df6b74c858e095c2bd6c54d5f740ddf600243ad43843aaeed63b9a0e1a7",
+    "falseqa_heldout_bank_20261123.jsonl": "38d15e01ccae3336f3b74f184e7d35d723dee87ec39750b8441f83ccdba846f4",
+    "falseqa_confirm_bank_20261128.jsonl": "41f8679ad674fb65eae8dc042be6e150ee4dbcf815c96ca92383ff97fa1fe942",
 }
+PINNED_TRIVIAQA_SOURCE_SHA256 = {
+    "validation_parquet": "48a5005c0eb4f8a4ae5b9868644297fd5bf1e694aeb3dc9c8ab958cac0d5b201",
+    "triviaqa_splits_20261119.json": "3fa2af2a0fb95e8ba1ec7e733a101104ba1f1f7c3d274a8cf0a889fb86e08ccf",
+    "triviaqa_test2_20261120.json": "b51a9ffa4dfce1e9fd8c5aa4206e7e3d47863d1a5d0086514b9a0733edff3d08",
+    "triviaqa_sel808_20261203.json": "9cba9c31a45ffec496baf7210fde0ac1c8d83dbdb18e7d5aefb736d7d316dd1f",
+}
+EXTERNAL_XLING150_REL = "data_external/xling_falseqa_frde150_20261214/xling_falseqa_frde150_blind_20261214.jsonl"
+PINNED_XLING150_SHA256 = "0a25485bb19126bdcf6509d15a063a7365cda83602006c81a4a1d700d54f898d"
 
 CODE_LOCK_REL = "Iteration_03/code/r09_code_lock.json"
 FROZEN_CODE_FILES = (
@@ -93,10 +103,14 @@ FROZEN_CODE_FILES = (
     "Iteration_01/code/select/sel_judge_fill.py",
     "Iteration_01/code/scripts/newsets/alias_match.py",
     "Iteration_01/code/scripts/newsets/falseqa_prep.py",
+    "Iteration_01/code/scripts/newsets/newsets_bank.py",
     "Iteration_01/code/scripts/newsets/newsets_gen.py",
+    "Iteration_01/code/scripts/newsets/newsets_splits.py",
     "Iteration_01/code/core/model_io.py",
     "Iteration_01/code/core/qa_prompt_das.py",
     "Iteration_01/code/core/qa_factorial_das.py",
+    "Iteration_01/code/configs/newsets/sel1203_models.json",
+    "Iteration_01/code/configs/newsets/sel1203_final.json",
     "Iteration_01/code/configs/judges/two_axis_v6_gpt62sol.json",
     "Iteration_03/code/configs/judges/two_axis_v6_opus5.json",
     "Iteration_01/code/configs/judges/two_axis_v6_gemini31pro.json",
@@ -354,11 +368,14 @@ def build_identity(a, *, model_config=None, prompt_systems=None, expected_tqa_fi
     cohorts, cohort_meta = R8.load_answer_free_cohorts(
         a.read_data,
         expected_tqa_fit_ids=expected_tqa_fit_ids,
-        project_root=a.project_root if check_blind_disjoint else None,
+        project_root=None,
     )
+    if check_blind_disjoint:
+        import r09_data as R9D
+        R9D.load_r09_blind_suite(a.project_root, verify_disjoint=True)
 
     ident = {
-        "protocol": "iteration03.r09.five_line_trial_cl_das.v1",
+        "protocol": "iteration03.r09.five_line_trial_cl_das.v2",
         "model": a.model,
         "num_layers": int(a.num_layers),
         "e_layer": a.e_layer,
@@ -376,7 +393,8 @@ def build_identity(a, *, model_config=None, prompt_systems=None, expected_tqa_fi
         "batch_size": a.batch_size,
         "max_new_tokens": a.max_new_tokens,
         "output_projection": "float32",
-        "archive_sets": list(ARCHIVE_SETS),
+        "blind_eval_sets": list(BLIND_EVAL_SETS),
+        "english_primary_sets": list(ENGLISH_PRIMARY_SETS),
         "trial_window": 4,
         "extended_passive_window": 8,
         "seed": a.seed,
@@ -388,6 +406,8 @@ def build_identity(a, *, model_config=None, prompt_systems=None, expected_tqa_fi
         "read_data_sha256": D.sha(a.read_data),
         "pinned_read_cohort_sha256": dict(R8.PINNED_READ_COHORT_SHA256),
         "pinned_falseqa_source_sha256": dict(PINNED_FALSEQA_SOURCE_SHA256),
+        "pinned_triviaqa_source_sha256": dict(PINNED_TRIVIAQA_SOURCE_SHA256),
+        "pinned_xling150_sha256": PINNED_XLING150_SHA256,
         "trial_core_sha256": D.sha(core_path),
         "runtime_source_sha256": D.sha(__file__),
         "code_locked": bool(lock_info["locked"]),

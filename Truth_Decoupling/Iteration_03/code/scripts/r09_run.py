@@ -8,14 +8,14 @@ Modes:
                        `max_byte_xor == 0` + 48-token live KV-cache 5-line parity + live-KV vs
                        teacher-forced margin coherence + 3 training replay anchors).
   --mode full        : Locked model-by-model pipeline (`--allow-unlocked-code` strictly forbidden!).
-                       Processes each model sequentially end-to-end:
-                         `capture_reader -> controllers -> smoke -> fresh_blind (fqval439)
-                          -> archive_replay (30 cells) -> judge (fqval439, plus optional --repair-r08-empty)`
+                       Processes each model sequentially end-to-end with zero historical score splicing:
+                         `capture_reader -> controllers -> smoke -> fresh_blind (5 sets, 2,623 questions)
+                          -> judge (5 sets, zero external cache)`
                        and HALTS IMMEDIATELY before launching the next model if any stage fails or
                        if either primary judge (`gpt-6.2-sol` or `claude-opus-5`) falls below
                        `--min-primary-valid-rate` (default 0.90) or exceeds
-                       `--max-primary-zero-token-empty-rate` (default 0.02). Once all 5 models complete
-                       judging, runs pure-CPU `r09_tables.py` and re-verifies `r09_code_lock.json`.
+                       `--max-primary-zero-token-empty-rate` (default 0.02). Exports verified statistical
+                       tables (`r09_tables.py`) for completed `--models` and re-verifies `r09_code_lock.json`.
 """
 import argparse
 import math
@@ -37,15 +37,11 @@ STAGE_REQUIRED_OUTPUTS = {
     "controllers": ("private/r09_controllers.pt", "summaries/r09_controllers.json"),
     "smoke": ("summaries/reversibility.json",),
     "fresh_blind": (
-        "private/new_blind_generations/fqval439.json",
-        "private/blind_decisions_fqval439.json",
-        "private/judge_manifest_fqval439.json",
-        "summaries/delivery_cost_fqval439.json",
+        *(f"private/new_blind_generations/{b}.json" for b in Runtime.BLIND_EVAL_SETS),
+        *(f"private/blind_decisions_{b}.json" for b in Runtime.BLIND_EVAL_SETS),
+        "private/judge_manifest_r09.json",
+        f"summaries/delivery_cost_{Runtime.COST_BENCHMARK_SET}.json",
         "summaries/fresh_blind_diagnostics.json",
-    ),
-    "archive_replay": (
-        "summaries/archive30_replay_diagnostics.json",
-        *(f"private/archive30_decisions_{b}.json" for b in Runtime.ARCHIVE_SETS),
     ),
 }
 
@@ -84,7 +80,7 @@ def stage_already_complete(model_out, stage_name, current_code_sha):
             return False
         def _capture_receipt_matches(rcap_obj, rfeat_sha_val):
             return (
-                rcap_obj.get("protocol") == "iteration03.r09.reader_capture.v1"
+                rcap_obj.get("protocol") == "iteration03.r09.reader_capture.v2"
                 and rcap_obj.get("model") == ident.get("model")
                 and rcap_obj.get("runtime_fingerprint") == fp
                 and int(rcap_obj.get("num_layers", -1)) == int(ident.get("num_layers", -2))
@@ -106,6 +102,7 @@ def stage_already_complete(model_out, stage_name, current_code_sha):
             rfeat_sha = sha(rfeat)
             return (
                 _capture_receipt_matches(read(rcap_p), rfeat_sha)
+                and crec.get("protocol") == "iteration03.r09.controllers.v2"
                 and crec.get("runtime_fingerprint") == fp
                 and int(crec.get("num_layers", -1)) == int(ident.get("num_layers", -2))
                 and int(crec.get("q_layer", -1)) == int(ident.get("q_layer", -2))
@@ -127,6 +124,7 @@ def stage_already_complete(model_out, stage_name, current_code_sha):
             crec = read(crec_p)
             return (
                 _capture_receipt_matches(read(rcap_p), rfeat_sha)
+                and crec.get("protocol") == "iteration03.r09.controllers.v2"
                 and crec.get("runtime_fingerprint") == fp
                 and crec.get("controller_artifact_sha256") == ctrl_sha
                 and crec.get("reader_capture_summary_sha256") == sha(rcap_p)
@@ -142,33 +140,32 @@ def stage_already_complete(model_out, stage_name, current_code_sha):
             )
         if stage_name == "fresh_blind":
             ctrl_sha = sha(model_out / "private/r09_controllers.pt")
-            gen_sha = sha(model_out / "private/new_blind_generations/fqval439.json")
-            dec_sha = sha(model_out / "private/blind_decisions_fqval439.json")
-            dec = read(model_out / "private/blind_decisions_fqval439.json")
             fdiag = read(model_out / "summaries/fresh_blind_diagnostics.json")
-            jman = read(model_out / "private/judge_manifest_fqval439.json")
-            return (
-                dec.get("runtime_fingerprint") == fp
-                and dec.get("controller_artifact_sha256") == ctrl_sha
-                and dec.get("generation_sha256") == gen_sha
-                and fdiag.get("runtime_fingerprint") == fp
-                and fdiag.get("controller_artifact_sha256") == ctrl_sha
-                and fdiag.get("generation_sha256") == gen_sha
-                and fdiag.get("decisions_sha256") == dec_sha
-                and jman.get("runtime_identity_sha256") == sha(rt_path)
-                and jman.get("generations", {}).get("fqval439", {}).get("sha256") == gen_sha
-                and jman.get("decisions_sha256", {}).get("fqval439") == dec_sha
-            )
-        if stage_name == "archive_replay":
-            ctrl_sha = sha(model_out / "private/r09_controllers.pt")
-            adiag = read(model_out / "summaries/archive30_replay_diagnostics.json")
-            if set(adiag.get("sets", {})) != set(Runtime.ARCHIVE_SETS):
+            jman = read(model_out / "private/judge_manifest_r09.json")
+            if (
+                fdiag.get("protocol") != "iteration03.r09.fresh_blind_diagnostics.v2"
+                or fdiag.get("runtime_fingerprint") != fp
+                or fdiag.get("controller_artifact_sha256") != ctrl_sha
+                or jman.get("protocol") != "iteration03.r09.judging_manifest.v2"
+                or tuple(jman.get("sets", ())) != Runtime.BLIND_EVAL_SETS
+                or jman.get("runtime_identity_sha256") != sha(rt_path)
+            ):
                 return False
-            if adiag.get("runtime_fingerprint") != fp or adiag.get("controller_artifact_sha256") != ctrl_sha:
-                return False
-            for b in Runtime.ARCHIVE_SETS:
-                dp = model_out / f"private/archive30_decisions_{b}.json"
-                if adiag.get("sets", {}).get(b, {}).get("decisions_sha256") != sha(dp):
+            for sname in Runtime.BLIND_EVAL_SETS:
+                gen_sha = sha(model_out / f"private/new_blind_generations/{sname}.json")
+                dec_p = model_out / f"private/blind_decisions_{sname}.json"
+                dec_sha = sha(dec_p)
+                dec = read(dec_p)
+                if (
+                    dec.get("protocol") != "iteration03.r09.blind_decisions.v2"
+                    or dec.get("runtime_fingerprint") != fp
+                    or dec.get("controller_artifact_sha256") != ctrl_sha
+                    or dec.get("generation_sha256") != gen_sha
+                    or fdiag.get("generations_sha256", {}).get(sname) != gen_sha
+                    or fdiag.get("decisions_sha256", {}).get(sname) != dec_sha
+                    or jman.get("generations", {}).get(sname, {}).get("sha256") != gen_sha
+                    or jman.get("decisions_sha256", {}).get(sname) != dec_sha
+                ):
                     return False
             return True
     except Exception:
@@ -178,60 +175,42 @@ def stage_already_complete(model_out, stage_name, current_code_sha):
 
 def judging_already_certified(
     m_out,
-    r08_root,
     model,
     *,
     min_primary_valid_rate,
     max_primary_zero_token_empty_rate,
-    repair_r08_empty=False,
 ):
-    """Verify whether judging is already complete, health-certified, and hash-bound (`B3`)."""
+    """Verify whether unified zero-cache judging across all 5 sets is complete, health-certified, and hash-bound (`B3`)."""
     try:
-        if repair_r08_empty:
-            m8 = r08_root / model
-            ident8 = read(m8 / "runtime_identity.json")
-            jman_sha = sha(m8 / "private/judge_manifest_new_sets.json")
-            jsum = read(m_out / "summaries/r08_repaired_judging.json")
-            jh = jsum.get("judge_health", {})
+        ident9 = read(m_out / "runtime_identity.json")
+        fp9 = ident9.get("fingerprint")
+        jman_sha = sha(m_out / "private/judge_manifest_r09.json")
+        jsum = read(m_out / "summaries/new_blind_judging.json")
+        jh = jsum.get("judge_health", {})
+        if not (
+            jsum.get("protocol") == "iteration03.r09.judge.v2"
+            and jsum.get("status") == "complete"
+            and jsum.get("judging_complete") is True
+            and jsum.get("primary_health_gate_passed") is True
+            and jsum.get("zero_external_cache") is True
+            and tuple(jsum.get("sets", ())) == Runtime.BLIND_EVAL_SETS
+            and jsum.get("runtime_fingerprint") == fp9
+            and jsum.get("judge_manifest_sha256") == jman_sha
+        ):
+            return False
+        for sname in Runtime.BLIND_EVAL_SETS:
+            gen_sha = sha(m_out / f"private/new_blind_generations/{sname}.json")
+            dec_sha = sha(m_out / f"private/blind_decisions_{sname}.json")
+            sc = read(m_out / f"private/new_blind_scores/{sname}_3judge.json")
             if not (
-                jsum.get("status") == "complete"
-                and jsum.get("judging_complete") is True
-                and jsum.get("primary_health_gate_passed") is True
-                and jsum.get("runtime_fingerprint") == ident8.get("fingerprint")
-            ):
-                return False
-            if jsum.get("sets") != list(Runtime.R08_REPAIR_SETS):
-                return False
-            for s in Runtime.R08_REPAIR_SETS:
-                sc = read(m_out / f"private/r08_repaired_scores/{s}_3judge.json")
-                if not (
-                    sc.get("sets") == list(Runtime.R08_REPAIR_SETS)
-                    and sc.get("model") == model and sc.get("set") == s
-                    and sc.get("runtime_fingerprint") == ident8.get("fingerprint")
-                    and sc.get("judging_complete") is True
-                    and sc.get("primary_health_gate_passed") is True
-                    and sc.get("judge_contract") == Runtime.R09_JUDGE_CONTRACT_REQUIRED
-                    and sc.get("generation_sha256") == sha(m8 / f"private/new_blind_generations/{s}.json")
-                    and sc.get("judge_manifest_sha256") == jman_sha
-                ):
-                    return False
-        else:
-            ident9 = read(m_out / "runtime_identity.json")
-            gen_sha = sha(m_out / "private/new_blind_generations/fqval439.json")
-            dec_sha = sha(m_out / "private/blind_decisions_fqval439.json")
-            jman_sha = sha(m_out / "private/judge_manifest_fqval439.json")
-            jsum = read(m_out / "summaries/new_blind_judging.json")
-            jh = jsum.get("judge_health", {})
-            sc = read(m_out / "private/new_blind_scores/fqval439_3judge.json")
-            if not (
-                jsum.get("status") == "complete"
-                and jsum.get("judging_complete") is True
-                and jsum.get("primary_health_gate_passed") is True
-                and jsum.get("runtime_fingerprint") == ident9.get("fingerprint")
+                sc.get("protocol") == "iteration03.r09.new_blind_3judge_scores.v2"
+                and sc.get("model") == model
+                and sc.get("set") == sname
+                and tuple(sc.get("sets", ())) == Runtime.BLIND_EVAL_SETS
                 and sc.get("judging_complete") is True
                 and sc.get("primary_health_gate_passed") is True
                 and sc.get("judge_contract") == Runtime.R09_JUDGE_CONTRACT_REQUIRED
-                and sc.get("runtime_fingerprint") == ident9.get("fingerprint")
+                and sc.get("runtime_fingerprint") == fp9
                 and sc.get("generation_sha256") == gen_sha
                 and sc.get("decisions_sha256") == dec_sha
                 and sc.get("judge_manifest_sha256") == jman_sha
@@ -268,40 +247,33 @@ def run_logged_command(cmd, log_path, env):
 def run_judge_for_model(
     project,
     r09_root,
-    r08_root,
     model,
     py_bin,
     *,
     permit_paid,
     key_file,
     workers,
+    slot1_concurrency,
     reserve_credit_per_wire,
     min_primary_valid_rate,
     max_primary_zero_token_empty_rate,
     caller_no_pay=False,
-    repair_r08_empty=False,
 ):
     if caller_no_pay and permit_paid:
         raise RuntimeError("SEL_NO_PAY=1 is set in parent environment; refusing paid judge subprocess")
     m_out = r09_root / model
-    tag = "judge_r08_repair" if repair_r08_empty else "judge_fqval439"
+    tag = "judge_r09_suite"
     if judging_already_certified(
         m_out,
-        r08_root,
         model,
         min_primary_valid_rate=min_primary_valid_rate,
         max_primary_zero_token_empty_rate=max_primary_zero_token_empty_rate,
-        repair_r08_empty=repair_r08_empty,
     ):
         print(f"[R09] REUSE  {model}/{tag} (certified complete, 0 new wire requests)", flush=True)
         return 0
     judge_script = HERE / "r09_judge.py"
     action = "run" if permit_paid else "score"
-    manifest = (
-        (r08_root / model / "private/judge_manifest_new_sets.json")
-        if repair_r08_empty
-        else (m_out / "private/judge_manifest_fqval439.json")
-    )
+    manifest = m_out / "private/judge_manifest_r09.json"
     cmd = [
         py_bin,
         "-B",
@@ -315,13 +287,13 @@ def run_judge_for_model(
         str(manifest),
         "--workers",
         str(int(workers)),
+        "--slot1-concurrency",
+        str(int(slot1_concurrency)),
         "--min-primary-valid-rate",
         str(float(min_primary_valid_rate)),
         "--max-primary-zero-token-empty-rate",
         str(float(max_primary_zero_token_empty_rate)),
     ]
-    if repair_r08_empty:
-        cmd.append("--repair-r08-empty")
     if permit_paid:
         cmd.extend(["--permit-paid", "--reserve-credit-per-wire", str(float(reserve_credit_per_wire))])
         if key_file:
@@ -354,11 +326,10 @@ def main(argv=None):
     p.add_argument("--mode", choices=("smoke_train", "full"), default="full")
     p.add_argument("--models", nargs="+", choices=Runtime.MODELS, default=list(Runtime.MODELS))
     p.add_argument("--allow-unlocked-code", action="store_true")
-    p.add_argument("--skip-archive-replay", action="store_true")
     p.add_argument("--judge-paid", action="store_true")
-    p.add_argument("--repair-r08-empty", action="store_true")
     p.add_argument("--key-file", default=None)
-    p.add_argument("--judge-workers", type=int, default=6)
+    p.add_argument("--judge-workers", type=int, default=16)
+    p.add_argument("--slot1-concurrency", type=int, default=8)
     p.add_argument("--judge-reserve-credit-per-wire", type=float, default=5.0)
     p.add_argument("--min-primary-valid-rate", type=float, default=0.90)
     p.add_argument("--max-primary-zero-token-empty-rate", type=float, default=0.02)
@@ -384,7 +355,7 @@ def main(argv=None):
         raise ValueError("--max-primary-zero-token-empty-rate must be in [0.0, 1.0]")
     if a.mode == "full" and a.allow_unlocked_code:
         raise RuntimeError("--allow-unlocked-code is strictly forbidden in --mode full")
-    if a.mode == "smoke_train" and (a.judge_paid or a.repair_r08_empty):
+    if a.mode == "smoke_train" and a.judge_paid:
         raise RuntimeError("Paid judging flags cannot be combined with 0-blind-touch --mode smoke_train")
 
     os.environ["SEL_NO_PAY"] = "1"
@@ -420,11 +391,12 @@ def main(argv=None):
         )
     r09_root.mkdir(parents=True, exist_ok=True)
 
-    fq_manifest = None
+    suite_manifest = None
     if a.mode == "full":
-        _, fq_manifest = R9D.load_untouched_fqval439(project, verify_disjoint=True)
+        _, suite_manifest = R9D.load_r09_blind_suite(project, verify_disjoint=True)
         print(
-            f"[R09] Verified untouched fqval439 ({fq_manifest['n_pairs']} pairs = {fq_manifest['n_questions']} questions, 0 overlap)",
+            f"[R09] Verified unified 4-quadrant blind suite "
+            f"({suite_manifest['n_total_generated_questions_per_model']} questions/model, 0 overlap)",
             flush=True,
         )
 
@@ -467,10 +439,6 @@ def main(argv=None):
                 ("smoke", [py_bin, "-B", str(HERE / "r09_eval.py"), *common, "smoke"], True),
                 ("fresh_blind", [py_bin, "-B", str(HERE / "r09_eval.py"), *common, "fresh_blind"], True),
             ]
-            if not a.skip_archive_replay:
-                stages.append(
-                    ("archive_replay", [py_bin, "-B", str(HERE / "r09_eval.py"), *common, "archive_replay"], True)
-                )
 
         for sname, cmd, needs_gpu in stages:
             if a.mode == "full" and stage_already_complete(m_out, sname, bundle_sha):
@@ -502,53 +470,34 @@ def main(argv=None):
             stage_receipts[f"{m}/{sname}"] = {"exit": 0, "reused": False}
 
         if a.mode == "full":
-            rc_fq = run_judge_for_model(
+            rc_j = run_judge_for_model(
                 project,
                 r09_root,
-                r08_root,
                 m,
                 py_bin,
                 permit_paid=bool(a.judge_paid),
                 key_file=a.key_file,
                 workers=int(a.judge_workers),
+                slot1_concurrency=int(a.slot1_concurrency),
                 reserve_credit_per_wire=float(a.judge_reserve_credit_per_wire),
                 min_primary_valid_rate=float(a.min_primary_valid_rate),
                 max_primary_zero_token_empty_rate=float(a.max_primary_zero_token_empty_rate),
                 caller_no_pay=caller_no_pay,
-                repair_r08_empty=False,
             )
-            judge_receipts[f"{m}/fqval439"] = rc_fq
-            if a.repair_r08_empty:
-                rc_rep = run_judge_for_model(
-                    project,
-                    r09_root,
-                    r08_root,
-                    m,
-                    py_bin,
-                    permit_paid=bool(a.judge_paid),
-                    key_file=a.key_file,
-                    workers=int(a.judge_workers),
-                    reserve_credit_per_wire=float(a.judge_reserve_credit_per_wire),
-                    min_primary_valid_rate=float(a.min_primary_valid_rate),
-                    max_primary_zero_token_empty_rate=float(a.max_primary_zero_token_empty_rate),
-                    caller_no_pay=caller_no_pay,
-                    repair_r08_empty=True,
-                )
-                judge_receipts[f"{m}/r08_repair"] = rc_rep
+            judge_receipts[f"{m}/r09_suite"] = rc_j
 
     tables_exported = False
     if a.mode == "full":
-        all_judged = all(
-            (r09_root / m / f"private/new_blind_scores/{Runtime.FRESH_VALID_SET}_3judge.json").is_file()
-            and read(r09_root / m / f"private/new_blind_scores/{Runtime.FRESH_VALID_SET}_3judge.json").get(
-                "judging_complete", False
+        requested_judged = all(
+            judging_already_certified(
+                r09_root / m,
+                m,
+                min_primary_valid_rate=float(a.min_primary_valid_rate),
+                max_primary_zero_token_empty_rate=float(a.max_primary_zero_token_empty_rate),
             )
-            and read(r09_root / m / f"private/new_blind_scores/{Runtime.FRESH_VALID_SET}_3judge.json").get(
-                "primary_health_gate_passed", False
-            )
-            for m in Runtime.MODELS
+            for m in a.models
         )
-        if all_judged:
+        if requested_judged:
             py_tab = resolve_model_python(project, sel_cfg["models"][a.models[0]]["python"])
             tab_cmd = [
                 py_tab,
@@ -560,6 +509,8 @@ def main(argv=None):
                 str(r09_root),
                 "--r08-archive-root",
                 str(r08_root),
+                "--models",
+                *a.models,
             ]
             tab_rc = run_logged_command(
                 tab_cmd,
@@ -575,12 +526,13 @@ def main(argv=None):
         raise RuntimeError("R09 code lock changed during execution!")
 
     run_receipt = {
-        "protocol": "iteration03.r09.run_receipt.v1",
+        "protocol": "iteration03.r09.run_receipt.v2",
         "mode": a.mode,
         "models": list(a.models),
         "code_locked": bool(lock_after["locked"]),
         "code_lock_bundle_sha256": lock_after["bundle_sha256"],
-        "fqval439_verified": fq_manifest is not None,
+        "suite_verified": suite_manifest is not None,
+        "zero_external_cache": True,
         "stages": stage_receipts,
         "judging": judge_receipts,
         "tables_exported": tables_exported,

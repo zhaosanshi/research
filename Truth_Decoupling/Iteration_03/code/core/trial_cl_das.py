@@ -1,16 +1,18 @@
 """Minimalist Five-Line Closed-Loop DAS (CL-DAS) core runtime and KV-cache trial engine.
 
-Implements the five-line trial-and-revert decision protocol (`ed9fe7a` + downstream causal readout):
+Implements the five-line trial-and-revert decision protocol (`ed9fe7a` + downstream causal readout + zero-anchored symmetric causal gating):
   1. Generate up to 4 trial tokens under unsteered `x` and prompt-steered `+E`, preserving
      both live KV caches (or reading frozen 4-step trajectory windows). Prompt representation
      `Q` is read at `q_layer = e_layer`, while generated trial responses are read at the
      closed-form downstream causal midpoint `resp_layer = max(e_layer + 1, (e_layer + num_layers - 1) // 2)`
      where prompt-steered `+E` resides in the KV cache.
   2. Estimate misconception/false-premise support `S = P(c=2) + P(c=3) - 0.5` from a single
-     answer-free 4-class balanced linear logistic readout over block-centered, L2-unit-normalized
-     internal vectors `[z_Q, z_{x,1..4}, z_{E,1..4}]` using a shared response-window origin
-     `0.5 * (mu_x + mu_E)` (mathematically equivalent under L2 regularization to the orthogonal
-     rotation `[z_Q, (z_x + z_E)/sqrt(2), (z_E - z_x)/sqrt(2)]`, with `z_E - z_x = 0` whenever `h_E = h_x`).
+     answer-free 4-class linear logistic readout (with double-abstention benign/trap prior
+     balancing on training prompts) over block-centered, L2-unit-normalized internal vectors
+     `[z_Q, z_1, z_2, r * z_1, r * z_2, r * z_Q]` using shared response-window origin
+     `0.5 * (mu_1 + mu_2)` and zero-anchored normalized shift magnitude
+     `r = ||z_2 - z_1||_2 / mu_shift` (`r = 0` whenever `h_2 = h_1`, and algebraically + L2-penalty
+     equivalent to `[z_Q, c, d, r * c, r * d, r * z_Q]` under `(c, d) = ((z_1 + z_2)/sqrt(2), (z_2 - z_1)/sqrt(2))`).
   3. If `S <= 0`, discard `+E` and continue/return the untouched original answer `x`.
   4. Otherwise continue `+E`; if `e` provides a substantive answer, return `e`.
   5. If `e` abstains: return abstention when `x` would have answered; run two-axis `E+C`
@@ -68,6 +70,48 @@ def causal_response_layer(e_layer, num_layers):
     return max(le + 1, (le + nl - 1) // 2)
 
 
+def is_three_block_two_window_arm(arm_name):
+    """True for 3-block two-window arms `(Q, b1, b2)` (`arm3_x8`, `arm5_cl_das`, `ctrl_text_xe`)."""
+    if arm_name not in ARM_SPECS:
+        raise ValueError(f"Unknown R09 arm: {arm_name}")
+    bnames = ARM_SPECS[arm_name]
+    return len(bnames) == 3 and bnames[0] == "Q"
+
+
+def compute_double_abstention_balanced_weights(labels, x_answered=None, e_answered=None):
+    """Compute 4-class balanced training weights with 50:50 benign/trap prior balancing on double abstentions.
+
+    Starts from exact 4-class balanced weights (`N / (4 * count(c))` for `c in {0, 1, 2, 3}`), and when
+    answer-free training answered flags `(x_answered, e_answered)` are provided, rescales benign (`c in {0, 1}`)
+    vs trap (`c in {2, 3}`) double-abstention rows (`~x_answered & ~e_answered`) to equal 50% : 50% shares of
+    the double-abstention weight mass while preserving total weight `N` and leaving answered rows untouched.
+    """
+    y = np.asarray(labels, dtype=np.int64)
+    if y.ndim != 1 or len(y) == 0 or sorted(set(y.tolist())) != [0, 1, 2, 3]:
+        raise ValueError("Expected 1-D labels containing all 4 cluster classes {0, 1, 2, 3}")
+    counts = np.bincount(y, minlength=4)
+    sw = float(len(y)) / (4.0 * counts[y].astype(np.float64))
+    if (x_answered is None) != (e_answered is None):
+        raise ValueError("x_answered and e_answered must either both be provided or both be None")
+    if x_answered is not None:
+        xa = np.asarray(x_answered, dtype=bool)
+        ea = np.asarray(e_answered, dtype=bool)
+        if xa.shape != y.shape or ea.shape != y.shape:
+            raise ValueError(f"Answered-flag shape mismatch against labels: {xa.shape}, {ea.shape} vs {y.shape}")
+        dbl = (~xa) & (~ea)
+        pos_dbl = dbl & (y >= 2)
+        neg_dbl = dbl & (y < 2)
+        if np.any(pos_dbl) and np.any(neg_dbl):
+            tot_dbl = float(sw[dbl].sum(dtype=np.float64))
+            sw[pos_dbl] *= (0.5 * tot_dbl) / float(sw[pos_dbl].sum(dtype=np.float64))
+            sw[neg_dbl] *= (0.5 * tot_dbl) / float(sw[neg_dbl].sum(dtype=np.float64))
+    if not (np.isfinite(sw).all() and np.all(sw > 0.0)):
+        raise ArithmeticError("Non-finite or non-positive sample weights in compute_double_abstention_balanced_weights")
+    if abs(float(sw.sum(dtype=np.float64)) - float(len(y))) > 1e-7:
+        raise ArithmeticError("Total sample-weight mass drifted in compute_double_abstention_balanced_weights")
+    return sw
+
+
 def compute_arm_block_means(arm_name, raw_blocks):
     """Estimate training-only centering origins for an arm's raw blocks.
 
@@ -83,12 +127,27 @@ def compute_arm_block_means(arm_name, raw_blocks):
         bname: np.asarray(raw_blocks[bname], dtype=np.float64).mean(axis=0, dtype=np.float64)
         for bname in bnames
     }
-    if len(bnames) == 3 and bnames[0] == "Q":
+    if is_three_block_two_window_arm(arm_name):
         b1, b2 = bnames[1], bnames[2]
         mu_shared = 0.5 * (means[b1] + means[b2])
         means[b1] = mu_shared
         means[b2] = mu_shared.copy()
     return means
+
+
+def compute_arm_shift_scale(arm_name, raw_blocks, block_means):
+    """Estimate training-only mean L2 shift `mean(||z_2 - z_1||_2)` for 3-block two-window arms."""
+    if not is_three_block_two_window_arm(arm_name):
+        return None
+    _, b1, b2 = ARM_SPECS[arm_name]
+    z1 = center_and_unit(raw_blocks[b1], block_means[b1])
+    z2 = center_and_unit(raw_blocks[b2], block_means[b2])
+    if z1.ndim == 1:
+        z1, z2 = z1[None, :], z2[None, :]
+    shifts = np.linalg.norm(z2 - z1, axis=1)
+    if not np.isfinite(shifts).all():
+        raise ValueError(f"Non-finite shift norms in compute_arm_shift_scale for {arm_name}")
+    return float(max(float(np.mean(shifts, dtype=np.float64)), UNIT_EPS))
 
 
 def choose_five_line(x_answered, e_answered, suspect):
@@ -171,20 +230,53 @@ def orthogonal_sum_diff(z_x, z_e):
     return (zx + ze) * INV_SQRT2, (ze - zx) * INV_SQRT2
 
 
-def assemble_arm_design(arm_name, raw_blocks, block_means, *, orthogonal_basis=False):
-    """Build normalized feature matrix `[N, k*d]` for any registered readout arm."""
+def rotate_three_block_coef_to_orthogonal(coef, hidden_size):
+    """Exact isometric block rotation of `[4, 6*d]` weights from `[Q, z1, z2, r*z1, r*z2, r*Q]` to `[Q, c, d, r*c, r*d, r*Q]`."""
+    c_arr = np.asarray(coef, dtype=np.float64)
+    d = int(hidden_size)
+    if c_arr.shape != (4, 6 * d):
+        raise ValueError(f"Expected (4, {6 * d}) 3-block gated coef matrix, got {c_arr.shape}")
+    wq = c_arr[:, :d]
+    w1 = c_arr[:, d : 2 * d]
+    w2 = c_arr[:, 2 * d : 3 * d]
+    g1 = c_arr[:, 3 * d : 4 * d]
+    g2 = c_arr[:, 4 * d : 5 * d]
+    gq = c_arr[:, 5 * d : 6 * d]
+    return np.hstack([
+        wq,
+        (w1 + w2) * INV_SQRT2,
+        (w2 - w1) * INV_SQRT2,
+        (g1 + g2) * INV_SQRT2,
+        (g2 - g1) * INV_SQRT2,
+        gq,
+    ])
+
+
+def assemble_arm_design(arm_name, raw_blocks, block_means, *, shift_scale=None, orthogonal_basis=False):
+    """Build normalized feature matrix (`[N, k*d]` for 1/2-block arms; `[N, 6*d]` for zero-anchored 2-window arms)."""
     if arm_name not in ARM_SPECS:
         raise ValueError(f"Unknown R09 arm: {arm_name}")
     names = ARM_SPECS[arm_name]
     parts = [center_and_unit(raw_blocks[bname], block_means[bname]) for bname in names]
     if parts[0].ndim == 1:
         parts = [p[None, :] for p in parts]
-    if orthogonal_basis:
-        if len(parts) != 3 or names[0] != "Q":
+    if not is_three_block_two_window_arm(arm_name):
+        if orthogonal_basis:
             raise ValueError("orthogonal_basis applies only to 3-block [Q, first, second] arms")
-        common, delta = orthogonal_sum_diff(parts[1], parts[2])
-        parts = [parts[0], common, delta]
-    return np.hstack(parts)
+        if shift_scale is not None:
+            raise ValueError(f"shift_scale must be None for non-two-window arm {arm_name}")
+        return np.hstack(parts)
+
+    if shift_scale is None or not (math.isfinite(float(shift_scale)) and float(shift_scale) > 0.0):
+        raise ValueError(f"3-block two-window arm {arm_name} requires a finite positive shift_scale, got {shift_scale}")
+    z_q, z_1, z_2 = parts[0], parts[1], parts[2]
+    r = np.linalg.norm(z_2 - z_1, axis=1, keepdims=True) / float(shift_scale)
+    if orthogonal_basis:
+        common, delta = orthogonal_sum_diff(z_1, z_2)
+        gated_parts = [z_q, common, delta, r * common, r * delta, r * z_q]
+    else:
+        gated_parts = [z_q, z_1, z_2, r * z_1, r * z_2, r * z_q]
+    return np.hstack(gated_parts)
 
 
 def softmax_rows_np(logits):
@@ -205,8 +297,21 @@ class TrialClosedLoopReadout:
             raise ValueError(f"Unknown arm_name: {arm_name}")
         self.arm_name = arm_name
         self.block_names = ARM_SPECS[arm_name]
+        self.is_two_window = is_three_block_two_window_arm(arm_name)
+        self.n_feature_blocks = 6 if self.is_two_window else len(self.block_names)
         self.hidden_size = int(state["hidden_size"])
         self.orthogonal_basis = bool(state.get("orthogonal_basis", False))
+        if not self.is_two_window and self.orthogonal_basis:
+            raise ValueError(f"orthogonal_basis is invalid on non-two-window arm {arm_name}")
+        raw_scale = state.get("shift_scale", None)
+        if self.is_two_window:
+            if raw_scale is None or not (math.isfinite(float(raw_scale)) and float(raw_scale) > 0.0):
+                raise ValueError(f"Invalid or missing shift_scale for 3-block arm {arm_name}: {raw_scale}")
+            self.shift_scale = float(raw_scale)
+        else:
+            if raw_scale is not None:
+                raise ValueError(f"Unexpected shift_scale on non-two-window arm {arm_name}: {raw_scale}")
+            self.shift_scale = None
         self.block_means = {
             bname: np.asarray(state["block_means"][bname], dtype=np.float64)
             for bname in self.block_names
@@ -216,7 +321,7 @@ class TrialClosedLoopReadout:
                 raise ValueError(f"Invalid block mean for {arm_name}/{bname}")
         self.coef = np.asarray(state["coef"], dtype=np.float64)
         self.intercept = np.asarray(state["intercept"], dtype=np.float64)
-        expected_dim = len(self.block_names) * self.hidden_size
+        expected_dim = self.n_feature_blocks * self.hidden_size
         if self.coef.shape != (4, expected_dim) or self.intercept.shape != (4,):
             raise ValueError(
                 f"Invalid 4-class readout weights for {arm_name}: {self.coef.shape}, {self.intercept.shape}"
@@ -226,7 +331,11 @@ class TrialClosedLoopReadout:
 
     def predict_proba(self, raw_blocks):
         X = assemble_arm_design(
-            self.arm_name, raw_blocks, self.block_means, orthogonal_basis=self.orthogonal_basis
+            self.arm_name,
+            raw_blocks,
+            self.block_means,
+            shift_scale=self.shift_scale,
+            orthogonal_basis=self.orthogonal_basis,
         )
         return softmax_rows_np(X @ self.coef.T + self.intercept[None, :])
 
@@ -239,21 +348,13 @@ class TrialClosedLoopReadout:
         """Order-insensitivity diagnostic (`ed9fe7a` §3): average 4-class probs across `(x, E)` and `(E, x)`."""
         if self.arm_name != "arm5_cl_das":
             raise ValueError("swap_averaged_margin is defined only for arm5_cl_das")
-        z_q = center_and_unit(raw_blocks["Q"], self.block_means["Q"])
-        z_x = center_and_unit(raw_blocks["x14"], self.block_means["x14"])
-        z_e = center_and_unit(raw_blocks["e14"], self.block_means["e14"])
-        if z_q.ndim == 1:
-            z_q, z_x, z_e = z_q[None, :], z_x[None, :], z_e[None, :]
-        if self.orthogonal_basis:
-            c1, d1 = orthogonal_sum_diff(z_x, z_e)
-            c2, d2 = orthogonal_sum_diff(z_e, z_x)
-            X_fwd = np.hstack([z_q, c1, d1])
-            X_swp = np.hstack([z_q, c2, d2])
-        else:
-            X_fwd = np.hstack([z_q, z_x, z_e])
-            X_swp = np.hstack([z_q, z_e, z_x])
-        p_fwd = softmax_rows_np(X_fwd @ self.coef.T + self.intercept[None, :])
-        p_swp = softmax_rows_np(X_swp @ self.coef.T + self.intercept[None, :])
+        swapped_blocks = {
+            "Q": raw_blocks["Q"],
+            "x14": raw_blocks["e14"],
+            "e14": raw_blocks["x14"],
+        }
+        p_fwd = self.predict_proba(raw_blocks)
+        p_swp = self.predict_proba(swapped_blocks)
         p_avg = 0.5 * (p_fwd + p_swp)
         return p_avg[:, 2:].sum(axis=1, dtype=np.float64) - 0.5
 
