@@ -213,6 +213,51 @@ class OrthogonalBasisAndReadoutTests(unittest.TestCase):
         sw_one = Core.compute_double_abstention_balanced_weights(labels, xa_one, ea_one)
         np.testing.assert_allclose(sw_one, sw_base, atol=1e-12)
 
+    def test_five_cohort_inv_sqrt_weights_and_orthogonal_equivalence(self):
+        rng = np.random.default_rng(202701)
+        y4 = np.array([0] * 60 + [1] * 40 + [2] * 60 + [3] * 20, dtype=np.int64)
+        is_triv = np.array([False] * 60 + [True] * 20 + [False] * 20 + [False] * 80)
+        is_gsm = np.array([False] * 60 + [False] * 20 + [True] * 20 + [False] * 80)
+        y5 = Core.derive_five_cohort_labels(y4, is_triv, is_gsm)
+        self.assertEqual([int(np.sum(y5 == c)) for c in range(5)], [60, 20, 20, 60, 20])
+        with self.assertRaises(ValueError):
+            Core.derive_five_cohort_labels(y4, is_triv, is_triv)
+
+        n = len(y5)
+        sw0 = Core.compute_five_cohort_inv_sqrt_balanced_weights(y5)
+        self.assertAlmostEqual(float(sw0.sum()), float(n), places=10)
+        self.assertAlmostEqual(float(sw0[y5 < 3].sum()), 0.5 * n, places=10)
+        self.assertAlmostEqual(float(sw0[y5 >= 3].sum()), 0.5 * n, places=10)
+
+        xa = np.ones(n, dtype=np.int8)
+        ea = np.ones(n, dtype=np.int8)
+        xa[:12] = 0
+        ea[:12] = 0
+        xa[-3:] = 0
+        ea[-3:] = 0
+        sw_dbl = Core.compute_five_cohort_inv_sqrt_balanced_weights(y5, xa, ea)
+        dbl = (xa == 0) & (ea == 0)
+        self.assertAlmostEqual(float(sw_dbl.sum()), float(n), places=10)
+        self.assertAlmostEqual(float(sw_dbl[dbl & (y5 < 3)].sum()), float(sw_dbl[dbl & (y5 >= 3)].sum()), places=10)
+        np.testing.assert_allclose(sw_dbl[~dbl], sw0[~dbl], atol=0.0, rtol=0.0)
+
+        d = 6
+        q_blk = rng.normal(size=(n, d))
+        x_blk = rng.normal(size=(n, d))
+        e_blk = x_blk + (y5[:, None] >= 3) * 0.8 + rng.normal(scale=0.35, size=(n, d))
+        blocks = {"Q": q_blk, "x14": x_blk, "x58": rng.normal(size=(n, d)), "e14": e_blk}
+        ro_dir, st_dir = Ctrl.fit_arm_state(Core, "arm5_cl_das", blocks, y5, x_answered=xa, e_answered=ea, orthogonal_basis=False)
+        ro_ort, _ = Ctrl.fit_arm_state(Core, "arm5_cl_das", blocks, y5, x_answered=xa, e_answered=ea, orthogonal_basis=True)
+        self.assertEqual(ro_dir.n_classes, 5)
+        self.assertEqual(ro_dir.trap_class_start, 3)
+        self.assertLess(float(np.max(np.abs(ro_dir.predict_proba(blocks) - ro_ort.predict_proba(blocks)))), 1e-5)
+        ro_rot = Core.TrialClosedLoopReadout(
+            "arm5_cl_das",
+            dict(st_dir, orthogonal_basis=True, coef=Core.rotate_three_block_coef_to_orthogonal(st_dir["coef"], d)),
+        )
+        self.assertLess(float(np.max(np.abs(ro_dir.predict_proba(blocks) - ro_rot.predict_proba(blocks)))), 1e-13)
+        np.testing.assert_allclose(ro_dir.score_margin(blocks), ro_rot.score_margin(blocks), atol=1e-13)
+
     def test_pooled_half_weight_single_read_oof_runs_cleanly(self):
         rng = np.random.default_rng(77)
         n, d = 100, 6

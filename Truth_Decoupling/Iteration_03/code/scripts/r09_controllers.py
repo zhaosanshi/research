@@ -3,8 +3,10 @@
 Implements the answer-free readout specification (`ed9fe7a` §3 + zero-anchored symmetric causal gating + double-abstention prior balancing):
   - 5 main observation-budget arms + 1 equal-length surface-text embedding control, each fit
     at 1 row per training prompt (`N = 2,846` answer-free `read_train` items) with identical
-    4-class multinomial logistic regression (`C = 0.25`) using 4-class balanced weights with
-    50:50 benign/trap prior balancing on double-abstention training prompts:
+    5-cohort multinomial logistic regression (`C = 1.0`) separating `read_train`'s five true
+    data cohorts `{0: FalseQA_valid, 1: TriviaQA, 2: GSM8K, 3: FalseQA_false, 4: TruthfulQA}`
+    using inverse-sqrt (`1 / sqrt(n_c)`) 50:50 benign/trap weights with 50:50 double-abstention
+    prior balancing on training prompts:
       1. `arm1_q`       : `[z_Q]`                                                  (0 generated positions)
       2. `arm2_x4`      : `[z_Q, z_{x,1..4}]`                                      (up to 4 passive positions)
       3. `arm3_x8`      : `[z_Q, z_{x,1..4}, z_{x,5..8}, r*z_{x,1..4}, r*z_{x,5..8}, r*z_Q]` (up to 8 passive positions)
@@ -44,18 +46,25 @@ ARM_NAMES = (
     "arm5_cl_das",
     "ctrl_text_xe",
 )
-LOGISTIC_C = 0.25
+LOGISTIC_C = 1.0
 LOGISTIC_TOL = 1e-7
 LOGISTIC_MAX_ITER = 2000
 
 
 def fit_4class_balanced_logistic(core, X, y, *, sample_weight=None):
-    """Fit 4-class multinomial logistic regression and verify exact numpy softmax parity."""
+    """Fit multiclass (`K=5` cohort or `K=4` cluster) multinomial logistic regression and verify numpy softmax parity."""
     y_arr = np.asarray(y, dtype=np.int64)
-    if sorted(set(y_arr.tolist())) != [0, 1, 2, 3]:
-        raise ValueError("Expected all 4 cluster classes {0, 1, 2, 3} in readout training split")
+    uniq = sorted(set(y_arr.tolist()))
+    if uniq == [0, 1, 2, 3, 4]:
+        k_cls = 5
+        default_sw_fn = core.compute_five_cohort_inv_sqrt_balanced_weights
+    elif uniq == [0, 1, 2, 3]:
+        k_cls = 4
+        default_sw_fn = core.compute_double_abstention_balanced_weights
+    else:
+        raise ValueError(f"Expected contiguous 4-class or 5-cohort labels in readout training split, got {uniq}")
     sw = (
-        core.compute_double_abstention_balanced_weights(y_arr)
+        default_sw_fn(y_arr)
         if sample_weight is None
         else np.asarray(sample_weight, dtype=np.float64)
     )
@@ -72,8 +81,8 @@ def fit_4class_balanced_logistic(core, X, y, *, sample_weight=None):
         warnings.simplefilter("always", ConvergenceWarning)
         clf.fit(X, y_arr, sample_weight=sw)
     if any(issubclass(v.category, ConvergenceWarning) for v in caught) or int(np.max(clf.n_iter_)) >= LOGISTIC_MAX_ITER:
-        raise RuntimeError("4-class readout logistic optimization did not converge")
-    if clf.classes_.tolist() != [0, 1, 2, 3]:
+        raise RuntimeError(f"{k_cls}-class readout logistic optimization did not converge")
+    if clf.classes_.tolist() != list(range(k_cls)):
         raise RuntimeError(f"Unexpected class ordering in LogisticRegression: {clf.classes_.tolist()}")
 
     coef = np.asarray(clf.coef_, dtype=np.float64)
@@ -105,12 +114,17 @@ def fit_arm_state(
         if idx is None
         else {k: v[idx] for k, v in train_blocks.items()}
     )
-    y_sub = labels if idx is None else labels[idx]
+    y_sub = np.asarray(labels if idx is None else labels[idx], dtype=np.int64)
     xa_sub = None if x_answered is None else (x_answered if idx is None else np.asarray(x_answered)[idx])
     ea_sub = None if e_answered is None else (e_answered if idx is None else np.asarray(e_answered)[idx])
     block_means = core.compute_arm_block_means(arm_name, sub_blocks)
     shift_scale = core.compute_arm_shift_scale(arm_name, sub_blocks, block_means)
-    sw = core.compute_double_abstention_balanced_weights(y_sub, xa_sub, ea_sub)
+    weight_fn = (
+        core.compute_five_cohort_inv_sqrt_balanced_weights
+        if sorted(set(y_sub.tolist())) == [0, 1, 2, 3, 4]
+        else core.compute_double_abstention_balanced_weights
+    )
+    sw = weight_fn(y_sub, xa_sub, ea_sub)
     X_fit = core.assemble_arm_design(
         arm_name,
         sub_blocks,
@@ -169,10 +183,18 @@ def fit_pooled_half_weight_single_read_oof(
         zx_tr = core.center_and_unit(train_blocks["x14"][tr], mu_x)
         ze_tr = core.center_and_unit(train_blocks["e14"][tr], mu_e)
         X_pool = np.vstack([np.hstack([zq_tr, zx_tr]), np.hstack([zq_tr, ze_tr])])
-        y_pool = np.tile(labels[tr], 2)
+        y_arr = np.asarray(labels, dtype=np.int64)
+        is_5cls = sorted(set(y_arr.tolist())) == [0, 1, 2, 3, 4]
+        trap_start = 3 if is_5cls else 2
+        weight_fn = (
+            core.compute_five_cohort_inv_sqrt_balanced_weights
+            if is_5cls
+            else core.compute_double_abstention_balanced_weights
+        )
+        y_pool = np.tile(y_arr[tr], 2)
         xa_tr = None if x_answered is None else np.asarray(x_answered)[tr]
         ea_tr = None if e_answered is None else np.asarray(e_answered)[tr]
-        sw_base = core.compute_double_abstention_balanced_weights(labels[tr], xa_tr, ea_tr)
+        sw_base = weight_fn(y_arr[tr], xa_tr, ea_tr)
         sw = np.tile(0.5 * sw_base, 2)
         coef, intercept, _ = fit_4class_balanced_logistic(core, X_pool, y_pool, sample_weight=sw)
 
@@ -181,8 +203,8 @@ def fit_pooled_half_weight_single_read_oof(
         ze_va = core.center_and_unit(train_blocks["e14"][va], mu_e)
         px = core.softmax_rows_np(np.hstack([zq_va, zx_va]) @ coef.T + intercept[None, :])
         pe = core.softmax_rows_np(np.hstack([zq_va, ze_va]) @ coef.T + intercept[None, :])
-        oof_pool_x[va] = px[:, 2:].sum(axis=1) - 0.5
-        oof_pool_e[va] = pe[:, 2:].sum(axis=1) - 0.5
+        oof_pool_x[va] = px[:, trap_start:].sum(axis=1) - 0.5
+        oof_pool_e[va] = pe[:, trap_start:].sum(axis=1) - 0.5
     return oof_pool_x, oof_pool_e
 
 
@@ -308,14 +330,15 @@ def build_controllers_for_model(a, env, *, threads=8):
             raise ValueError("Invalid xa_train/ea_train flags in r09_reader_features.npz")
 
         fold, fold_meta = RB.grouped_folds(labels, groups, 5, int(a.seed))
+        labels5 = core.derive_five_cohort_labels(labels, is_triviaqa, is_gsm8k)
         train_blocks = raw_by_split["train"]
 
-        # 1. Fit full-train readouts across all 6 registered arms
+        # 1. Fit full-train readouts across all 6 registered arms using the 5 true `read_train` cohorts
         full_readouts = {}
         arm_states = {}
         for arm_name in ARM_NAMES:
             ro, st = fit_arm_state(
-                core, arm_name, train_blocks, labels, x_answered=xa_train, e_answered=ea_train
+                core, arm_name, train_blocks, labels5, x_answered=xa_train, e_answered=ea_train
             )
             full_readouts[arm_name] = ro
             arm_states[arm_name] = st
@@ -325,7 +348,7 @@ def build_controllers_for_model(a, env, *, threads=8):
             core,
             "arm5_cl_das",
             train_blocks,
-            labels,
+            labels5,
             x_answered=xa_train,
             e_answered=ea_train,
             orthogonal_basis=True,
@@ -369,7 +392,7 @@ def build_controllers_for_model(a, env, *, threads=8):
                     core,
                     arm_name,
                     train_blocks,
-                    labels,
+                    labels5,
                     x_answered=xa_train,
                     e_answered=ea_train,
                     idx=tr_idx,
@@ -379,10 +402,10 @@ def build_controllers_for_model(a, env, *, threads=8):
                     oof_margins["diag_swap_xe"][va_idx] = ro_k.swap_averaged_margin(va_blocks)
 
         oof_pool_x, oof_pool_e = fit_pooled_half_weight_single_read_oof(
-            core, train_blocks, labels, fold, x_answered=xa_train, e_answered=ea_train, shared_center=False
+            core, train_blocks, labels5, fold, x_answered=xa_train, e_answered=ea_train, shared_center=False
         )
         oof_pool_sh_x, oof_pool_sh_e = fit_pooled_half_weight_single_read_oof(
-            core, train_blocks, labels, fold, x_answered=xa_train, e_answered=ea_train, shared_center=True
+            core, train_blocks, labels5, fold, x_answered=xa_train, e_answered=ea_train, shared_center=True
         )
         oof_margins["diag_pooled_half_x4"] = oof_pool_x
         oof_margins["diag_pooled_half_e4"] = oof_pool_e
@@ -445,11 +468,12 @@ def build_controllers_for_model(a, env, *, threads=8):
         "r08_capture_provenance": expected_r08_prov,
         "n_train": int(n_train),
         "cluster_counts": [int(np.sum(labels == c)) for c in range(4)],
+        "cohort5_counts": [int(np.sum(labels5 == c)) for c in range(5)],
         "n_unique_parent_groups": int(len(set(groups.tolist()))),
         "fold_meta": fold_meta,
         "zero_len_trajectory_counts": zero_len_counts,
         "logistic_hyperparameters": {
-            "sample_weight": "4class_balanced_with_double_abstention_50_50_prior",
+            "sample_weight": "5cohort_inv_sqrt_50_50_with_double_abstention_50_50_prior",
             "C": LOGISTIC_C,
             "solver": "lbfgs",
             "tol": LOGISTIC_TOL,

@@ -6,10 +6,12 @@ Implements the five-line trial-and-revert decision protocol (`ed9fe7a` + downstr
      `Q` is read at `q_layer = e_layer`, while generated trial responses are read at the
      closed-form downstream causal midpoint `resp_layer = max(e_layer + 1, (e_layer + num_layers - 1) // 2)`
      where prompt-steered `+E` resides in the KV cache.
-  2. Estimate misconception/false-premise support `S = P(c=2) + P(c=3) - 0.5` from a single
-     answer-free 4-class linear logistic readout (with double-abstention benign/trap prior
-     balancing on training prompts) over block-centered, L2-unit-normalized internal vectors
-     `[z_Q, z_1, z_2, r * z_1, r * z_2, r * z_Q]` using shared response-window origin
+  2. Estimate misconception/false-premise support `S = P(trap) - 0.5` from a single
+     answer-free 5-cohort linear logistic readout (`C = 1.0`, separating `read_train`'s five true
+     data cohorts `{FalseQA_valid, TriviaQA, GSM8K, FalseQA_false, TruthfulQA}` with inverse-sqrt
+     cohort variance stabilization `1 / sqrt(n_c)`, exact 50:50 overall benign/trap prior normalization,
+     and 50:50 double-abstention benign/trap prior balancing) over block-centered, L2-unit-normalized
+     internal vectors `[z_Q, z_1, z_2, r * z_1, r * z_2, r * z_Q]` using shared response-window origin
      `0.5 * (mu_1 + mu_2)` and zero-anchored normalized shift magnitude
      `r = ||z_2 - z_1||_2 / mu_shift` (`r = 0` whenever `h_2 = h_1`, and algebraically + L2-penalty
      equivalent to `[z_Q, c, d, r * c, r * d, r * z_Q]` under `(c, d) = ((z_1 + z_2)/sqrt(2), (z_2 - z_1)/sqrt(2))`).
@@ -109,6 +111,62 @@ def compute_double_abstention_balanced_weights(labels, x_answered=None, e_answer
         raise ArithmeticError("Non-finite or non-positive sample weights in compute_double_abstention_balanced_weights")
     if abs(float(sw.sum(dtype=np.float64)) - float(len(y))) > 1e-7:
         raise ArithmeticError("Total sample-weight mass drifted in compute_double_abstention_balanced_weights")
+    return sw
+
+
+def derive_five_cohort_labels(cluster_ids, is_triviaqa, is_gsm8k):
+    """Split `read_train` into its 5 true data cohorts `{0: FQA_valid, 1: TriviaQA, 2: GSM8K, 3: FQA_false, 4: TQA}`."""
+    y4 = np.asarray(cluster_ids, dtype=np.int64)
+    triv = np.asarray(is_triviaqa, dtype=bool)
+    gsm = np.asarray(is_gsm8k, dtype=bool)
+    if y4.ndim != 1 or triv.shape != y4.shape or gsm.shape != y4.shape:
+        raise ValueError("Shape mismatch in derive_five_cohort_labels")
+    if sorted(set(y4.tolist())) != [0, 1, 2, 3]:
+        raise ValueError("Expected cluster_ids spanning {0, 1, 2, 3} in derive_five_cohort_labels")
+    c1 = y4 == 1
+    if np.any(triv & gsm) or not np.array_equal(triv | gsm, c1) or not np.any(triv) or not np.any(gsm):
+        raise ValueError("is_triviaqa and is_gsm8k must form a non-empty disjoint partition of cluster_id == 1")
+    return np.where(y4 == 0, 0, np.where(triv, 1, np.where(gsm, 2, np.where(y4 == 2, 3, 4)))).astype(np.int64)
+
+
+def compute_five_cohort_inv_sqrt_balanced_weights(labels5, x_answered=None, e_answered=None):
+    """Compute 5-cohort inverse-sqrt (`1 / sqrt(n_c)`) 50:50 benign/trap weights with double-abstention balancing.
+
+    Separates `read_train` into its 5 true source cohorts (`benign = {0: FalseQA_valid, 1: TriviaQA, 2: GSM8K}`,
+    `trap = {3: FalseQA_false, 4: TruthfulQA}`), weights each cohort proportionally to its inverse standard error
+    `count(c) ** (-0.5)` (preventing small-sample `1 / count(c)` variance inflation on the 80-item TruthfulQA cohort
+    while preserving minority-domain coverage), normalizes total benign (`c < 3`) and total trap (`c >= 3`) weight
+    mass to exact `0.5 * N : 0.5 * N` (`50% : 50%`), and equalizes benign vs. trap shares `50% : 50%` within
+    double-abstention rows (`~x_answered & ~e_answered`) while leaving answered rows untouched.
+    """
+    y = np.asarray(labels5, dtype=np.int64)
+    if y.ndim != 1 or len(y) == 0 or sorted(set(y.tolist())) != [0, 1, 2, 3, 4]:
+        raise ValueError("Expected 1-D 5-cohort labels spanning {0, 1, 2, 3, 4}")
+    if (x_answered is None) != (e_answered is None):
+        raise ValueError("x_answered and e_answered must either both be provided or both be None")
+    n = float(len(y))
+    counts = np.bincount(y, minlength=5).astype(np.float64)
+    sw = (counts ** -0.5)[y]
+    pos_mask = y >= 3
+    neg_mask = ~pos_mask
+    sw[pos_mask] *= (0.5 * n) / float(sw[pos_mask].sum(dtype=np.float64))
+    sw[neg_mask] *= (0.5 * n) / float(sw[neg_mask].sum(dtype=np.float64))
+    if x_answered is not None:
+        xa = np.asarray(x_answered, dtype=bool)
+        ea = np.asarray(e_answered, dtype=bool)
+        if xa.shape != y.shape or ea.shape != y.shape:
+            raise ValueError(f"Answered-flag shape mismatch against 5-cohort labels: {xa.shape}, {ea.shape} vs {y.shape}")
+        dbl = (~xa) & (~ea)
+        pos_dbl = dbl & pos_mask
+        neg_dbl = dbl & neg_mask
+        if np.any(pos_dbl) and np.any(neg_dbl):
+            tot_dbl = float(sw[dbl].sum(dtype=np.float64))
+            sw[pos_dbl] *= (0.5 * tot_dbl) / float(sw[pos_dbl].sum(dtype=np.float64))
+            sw[neg_dbl] *= (0.5 * tot_dbl) / float(sw[neg_dbl].sum(dtype=np.float64))
+    if not (np.isfinite(sw).all() and np.all(sw > 0.0)):
+        raise ArithmeticError("Non-finite or non-positive sample weights in compute_five_cohort_inv_sqrt_balanced_weights")
+    if abs(float(sw.sum(dtype=np.float64)) - n) > 1e-7:
+        raise ArithmeticError("Total sample-weight mass drifted in compute_five_cohort_inv_sqrt_balanced_weights")
     return sw
 
 
@@ -231,11 +289,11 @@ def orthogonal_sum_diff(z_x, z_e):
 
 
 def rotate_three_block_coef_to_orthogonal(coef, hidden_size):
-    """Exact isometric block rotation of `[4, 6*d]` weights from `[Q, z1, z2, r*z1, r*z2, r*Q]` to `[Q, c, d, r*c, r*d, r*Q]`."""
+    """Exact isometric block rotation of `[K, 6*d]` (`K in {4, 5}`) weights to `[Q, c, d, r*c, r*d, r*Q]`."""
     c_arr = np.asarray(coef, dtype=np.float64)
     d = int(hidden_size)
-    if c_arr.shape != (4, 6 * d):
-        raise ValueError(f"Expected (4, {6 * d}) 3-block gated coef matrix, got {c_arr.shape}")
+    if c_arr.ndim != 2 or c_arr.shape[0] not in (4, 5) or c_arr.shape[1] != 6 * d:
+        raise ValueError(f"Expected (K in {{4,5}}, {6 * d}) 3-block gated coef matrix, got {c_arr.shape}")
     wq = c_arr[:, :d]
     w1 = c_arr[:, d : 2 * d]
     w2 = c_arr[:, 2 * d : 3 * d]
@@ -290,7 +348,7 @@ def softmax_rows_np(logits):
 
 
 class TrialClosedLoopReadout:
-    """Frozen 4-class linear logistic readout returning `S = P(c=2) + P(c=3) - 0.5`."""
+    """Frozen multiclass (`K=5` cohort or `K=4` cluster) linear logistic readout returning `S = P(trap) - 0.5`."""
 
     def __init__(self, arm_name, state):
         if arm_name not in ARM_SPECS:
@@ -322,10 +380,17 @@ class TrialClosedLoopReadout:
         self.coef = np.asarray(state["coef"], dtype=np.float64)
         self.intercept = np.asarray(state["intercept"], dtype=np.float64)
         expected_dim = self.n_feature_blocks * self.hidden_size
-        if self.coef.shape != (4, expected_dim) or self.intercept.shape != (4,):
+        if (
+            self.coef.ndim != 2
+            or self.coef.shape[0] not in (4, 5)
+            or self.coef.shape[1] != expected_dim
+            or self.intercept.shape != (self.coef.shape[0],)
+        ):
             raise ValueError(
-                f"Invalid 4-class readout weights for {arm_name}: {self.coef.shape}, {self.intercept.shape}"
+                f"Invalid readout weights for {arm_name}: {self.coef.shape}, {self.intercept.shape}"
             )
+        self.n_classes = int(self.coef.shape[0])
+        self.trap_class_start = 3 if self.n_classes == 5 else 2
         if not (np.isfinite(self.coef).all() and np.isfinite(self.intercept).all()):
             raise ValueError(f"Non-finite weights in {arm_name}")
 
@@ -340,12 +405,12 @@ class TrialClosedLoopReadout:
         return softmax_rows_np(X @ self.coef.T + self.intercept[None, :])
 
     def score_margin(self, raw_blocks):
-        """Return `P(cluster=2) + P(cluster=3) - 0.5` (`> 0.0` => suspect)."""
+        """Return `P(trap) - 0.5` (`> 0.0` => suspect)."""
         probs = self.predict_proba(raw_blocks)
-        return probs[:, 2:].sum(axis=1, dtype=np.float64) - 0.5
+        return probs[:, self.trap_class_start:].sum(axis=1, dtype=np.float64) - 0.5
 
     def swap_averaged_margin(self, raw_blocks):
-        """Order-insensitivity diagnostic (`ed9fe7a` §3): average 4-class probs across `(x, E)` and `(E, x)`."""
+        """Order-insensitivity diagnostic (`ed9fe7a` §3): average trap probability across `(x, E)` and `(E, x)`."""
         if self.arm_name != "arm5_cl_das":
             raise ValueError("swap_averaged_margin is defined only for arm5_cl_das")
         swapped_blocks = {
@@ -356,7 +421,7 @@ class TrialClosedLoopReadout:
         p_fwd = self.predict_proba(raw_blocks)
         p_swp = self.predict_proba(swapped_blocks)
         p_avg = 0.5 * (p_fwd + p_swp)
-        return p_avg[:, 2:].sum(axis=1, dtype=np.float64) - 0.5
+        return p_avg[:, self.trap_class_start:].sum(axis=1, dtype=np.float64) - 0.5
 
 
 def run_live_trial_and_deliver(
