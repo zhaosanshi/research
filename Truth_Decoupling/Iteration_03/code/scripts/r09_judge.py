@@ -1236,11 +1236,13 @@ def score(
             "answers": ans_flags,
             "items_map": items_map,
         }
-        save(inside(ctx.root, ctx.root / f"{score_subdir}/{sname}_3judge.json"), score_payload)
+        score_path = inside(ctx.root, ctx.root / f"{score_subdir}/{sname}_3judge.json")
+        save(score_path, score_payload)
         per_set_summary[sname] = {
             "n": len(rec_ids),
             "judging_complete": set_complete,
             "unjudged_reachable_count": unjudged_reachable,
+            "score_sha256": sha(score_path),
         }
 
     ctx.recheck()

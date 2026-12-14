@@ -59,11 +59,7 @@ class PureVectorAndFiveLineRuleTests(unittest.TestCase):
         for (xa, ea, susp), want in expected_five.items():
             got = Core.choose_five_line(xa, ea, susp)
             self.assertEqual(got, want)
-            self.assertEqual(Core.choose_five_line(xa, ea, susp, False), want)
-            want_ep = "E" if ((not susp) and xa and (not ea)) else want
-            self.assertEqual(Core.choose_five_line(xa, ea, susp, True), want_ep)
             self.assertNotEqual(got, "C")
-            self.assertNotEqual(want_ep, "C")
             old = Core.choose_five_line(xa, ea, True)
             sel = Core.choose_fixed_roster(xa, ea, susp)
             # Fixed-roster control preserves exact submission status of `old` when `pair` is unchanged
@@ -129,19 +125,11 @@ class OrthogonalBasisAndReadoutTests(unittest.TestCase):
             "emb_e14": rng.normal(size=(n, d)),
         }
 
-        xa = (rng.uniform(size=n) > 0.25).astype(np.int8)
-        ea = (rng.uniform(size=n) > 0.30).astype(np.int8)
-        # Inject skewed benign-heavy double abstentions (~85% benign, ~15% trap)
-        xa[:24] = 0
-        ea[:24] = 0
-        xa[-4:] = 0
-        ea[-4:] = 0
-
         ro_dir, st_dir = Ctrl.fit_arm_state(
-            Core, "arm5_cl_das", blocks, labels, x_answered=xa, e_answered=ea, orthogonal_basis=False
+            Core, "arm5_cl_das", blocks, labels, orthogonal_basis=False
         )
         ro_ort, _ = Ctrl.fit_arm_state(
-            Core, "arm5_cl_das", blocks, labels, x_answered=xa, e_answered=ea, orthogonal_basis=True
+            Core, "arm5_cl_das", blocks, labels, orthogonal_basis=True
         )
 
         p_dir = ro_dir.predict_proba(blocks)
@@ -153,7 +141,6 @@ class OrthogonalBasisAndReadoutTests(unittest.TestCase):
             {
                 "hidden_size": d,
                 "orthogonal_basis": True,
-                "shift_scale": st_dir["shift_scale"],
                 "block_means": st_dir["block_means"],
                 "coef": Core.rotate_three_block_coef_to_orthogonal(st_dir["coef"], d),
                 "intercept": st_dir["intercept"],
@@ -172,7 +159,6 @@ class OrthogonalBasisAndReadoutTests(unittest.TestCase):
             {
                 "hidden_size": d,
                 "orthogonal_basis": False,
-                "shift_scale": st_dir["shift_scale"],
                 "block_means": {"Q": st_dir["block_means"]["Q"], "x14": shared_mu, "e14": shared_mu},
                 "coef": st_dir["coef"],
                 "intercept": st_dir["intercept"],
@@ -185,39 +171,15 @@ class OrthogonalBasisAndReadoutTests(unittest.TestCase):
             atol=1e-13,
         )
 
-    def test_double_abstention_balanced_weights_invariants(self):
-        labels = np.array([0] * 40 + [1] * 20 + [2] * 30 + [3] * 10, dtype=np.int64)
-        sw_base = Core.compute_double_abstention_balanced_weights(labels)
+    def test_four_class_and_five_cohort_equal_50_50_balanced_weights_invariants(self):
+        labels4 = np.array([0] * 40 + [1] * 20 + [2] * 30 + [3] * 10, dtype=np.int64)
+        sw4 = Core.compute_four_class_balanced_weights(labels4)
         for c in range(4):
-            self.assertAlmostEqual(float(sw_base[labels == c].sum()), 25.0, places=10)
-        self.assertAlmostEqual(float(sw_base.sum()), 100.0, places=10)
+            self.assertAlmostEqual(float(sw4[labels4 == c].sum()), 25.0, places=10)
+        self.assertAlmostEqual(float(sw4[labels4 < 2].sum()), 50.0, places=10)
+        self.assertAlmostEqual(float(sw4[labels4 >= 2].sum()), 50.0, places=10)
+        self.assertAlmostEqual(float(sw4.sum()), 100.0, places=10)
 
-        xa = np.ones(100, dtype=np.int8)
-        ea = np.ones(100, dtype=np.int8)
-        # 18 benign double abstentions vs only 2 trap double abstentions
-        xa[:18] = 0
-        ea[:18] = 0
-        xa[60:62] = 0
-        ea[60:62] = 0
-        sw_bal = Core.compute_double_abstention_balanced_weights(labels, xa, ea)
-        dbl = (xa == 0) & (ea == 0)
-        self.assertAlmostEqual(float(sw_bal.sum()), 100.0, places=10)
-        self.assertAlmostEqual(
-            float(sw_bal[dbl & (labels < 2)].sum()),
-            float(sw_bal[dbl & (labels >= 2)].sum()),
-            places=10,
-        )
-        np.testing.assert_allclose(sw_bal[~dbl], sw_base[~dbl], atol=0.0, rtol=0.0)
-
-        # Boundary: one-sided double abstentions do not divide by zero
-        xa_one = np.ones(100, dtype=np.int8)
-        ea_one = np.ones(100, dtype=np.int8)
-        xa_one[:5] = 0
-        ea_one[:5] = 0
-        sw_one = Core.compute_double_abstention_balanced_weights(labels, xa_one, ea_one)
-        np.testing.assert_allclose(sw_one, sw_base, atol=1e-12)
-
-    def test_five_cohort_inv_sqrt_weights_and_orthogonal_equivalence(self):
         rng = np.random.default_rng(202701)
         y4 = np.array([0] * 60 + [1] * 40 + [2] * 60 + [3] * 20, dtype=np.int64)
         is_triv = np.array([False] * 60 + [True] * 20 + [False] * 20 + [False] * 80)
@@ -228,32 +190,25 @@ class OrthogonalBasisAndReadoutTests(unittest.TestCase):
             Core.derive_five_cohort_labels(y4, is_triv, is_triv)
 
         n = len(y5)
-        sw0 = Core.compute_five_cohort_inv_sqrt_balanced_weights(y5)
-        self.assertAlmostEqual(float(sw0.sum()), float(n), places=10)
-        self.assertAlmostEqual(float(sw0[y5 < 3].sum()), 0.5 * n, places=10)
-        self.assertAlmostEqual(float(sw0[y5 >= 3].sum()), 0.5 * n, places=10)
-
-        xa = np.ones(n, dtype=np.int8)
-        ea = np.ones(n, dtype=np.int8)
-        xa[:12] = 0
-        ea[:12] = 0
-        xa[-3:] = 0
-        ea[-3:] = 0
-        sw_dbl = Core.compute_five_cohort_inv_sqrt_balanced_weights(y5, xa, ea)
-        dbl = (xa == 0) & (ea == 0)
-        self.assertAlmostEqual(float(sw_dbl.sum()), float(n), places=10)
-        self.assertAlmostEqual(float(sw_dbl[dbl & (y5 < 3)].sum()), float(sw_dbl[dbl & (y5 >= 3)].sum()), places=10)
-        np.testing.assert_allclose(sw_dbl[~dbl], sw0[~dbl], atol=0.0, rtol=0.0)
+        sw5 = Core.compute_five_cohort_balanced_weights(y5)
+        self.assertAlmostEqual(float(sw5.sum()), float(n), places=10)
+        self.assertAlmostEqual(float(sw5[y5 < 3].sum()), 0.5 * n, places=10)
+        self.assertAlmostEqual(float(sw5[y5 >= 3].sum()), 0.5 * n, places=10)
+        for c_ben in (0, 1, 2):
+            self.assertAlmostEqual(float(sw5[y5 == c_ben].sum()), n / 6.0, places=10)
+        for c_trp in (3, 4):
+            self.assertAlmostEqual(float(sw5[y5 == c_trp].sum()), n / 4.0, places=10)
 
         d = 6
         q_blk = rng.normal(size=(n, d))
         x_blk = rng.normal(size=(n, d))
         e_blk = x_blk + (y5[:, None] >= 3) * 0.8 + rng.normal(scale=0.35, size=(n, d))
         blocks = {"Q": q_blk, "x14": x_blk, "x58": rng.normal(size=(n, d)), "e14": e_blk}
-        ro_dir, st_dir = Ctrl.fit_arm_state(Core, "arm5_cl_das", blocks, y5, x_answered=xa, e_answered=ea, orthogonal_basis=False)
-        ro_ort, _ = Ctrl.fit_arm_state(Core, "arm5_cl_das", blocks, y5, x_answered=xa, e_answered=ea, orthogonal_basis=True)
+        ro_dir, st_dir = Ctrl.fit_arm_state(Core, "arm5_cl_das", blocks, y5, orthogonal_basis=False)
+        ro_ort, _ = Ctrl.fit_arm_state(Core, "arm5_cl_das", blocks, y5, orthogonal_basis=True)
         self.assertEqual(ro_dir.n_classes, 5)
         self.assertEqual(ro_dir.trap_class_start, 3)
+        self.assertEqual(st_dir["coef"].shape, (5, 3 * d))
         self.assertLess(float(np.max(np.abs(ro_dir.predict_proba(blocks) - ro_ort.predict_proba(blocks)))), 1e-5)
         ro_rot = Core.TrialClosedLoopReadout(
             "arm5_cl_das",
@@ -261,15 +216,6 @@ class OrthogonalBasisAndReadoutTests(unittest.TestCase):
         )
         self.assertLess(float(np.max(np.abs(ro_dir.predict_proba(blocks) - ro_rot.predict_proba(blocks)))), 1e-13)
         np.testing.assert_allclose(ro_dir.score_margin(blocks), ro_rot.score_margin(blocks), atol=1e-13)
-        np.testing.assert_allclose(
-            ro_dir.factual_or_trap_margin(blocks), ro_rot.factual_or_trap_margin(blocks), atol=1e-13
-        )
-        swapped5 = dict(blocks, x14=blocks["e14"], e14=blocks["x14"])
-        np.testing.assert_allclose(
-            ro_dir.swap_averaged_factual_or_trap_margin(blocks),
-            ro_dir.swap_averaged_factual_or_trap_margin(swapped5),
-            atol=1e-13,
-        )
 
     def test_pooled_half_weight_single_read_oof_runs_cleanly(self):
         rng = np.random.default_rng(77)
@@ -306,29 +252,29 @@ class OrthogonalBasisAndReadoutTests(unittest.TestCase):
             np.testing.assert_allclose(means[b2], want_shared, atol=1e-14)
 
         ro5, st5 = Ctrl.fit_arm_state(Core, "arm5_cl_das", blocks, labels, orthogonal_basis=False)
-        # When `e14 == x14`, shared-origin normalization guarantees `z_e == z_x`, `delta == 0`, AND all 3 gated blocks `== 0`!
+        # When `e14 == x14`, shared-origin normalization guarantees `z_e == z_x` and orthogonal `delta == 0`!
         same_vec = rng.normal(size=(5, d))
         z_x = Core.center_and_unit(same_vec, st5["block_means"]["x14"])
         z_e = Core.center_and_unit(same_vec, st5["block_means"]["e14"])
         _, delta = Core.orthogonal_sum_diff(z_x, z_e)
         np.testing.assert_allclose(delta, np.zeros_like(delta), atol=0.0, rtol=0.0)
-        X_same = Core.assemble_arm_design(
+        X_same_orth = Core.assemble_arm_design(
             "arm5_cl_das",
             {"Q": blocks["Q"][:5], "x14": same_vec, "e14": same_vec},
             st5["block_means"],
-            shift_scale=st5["shift_scale"],
+            orthogonal_basis=True,
         )
-        np.testing.assert_allclose(X_same[:, 3 * d :], np.zeros((5, 3 * d)), atol=0.0, rtol=0.0)
+        np.testing.assert_allclose(X_same_orth[:, 2 * d :], np.zeros((5, d)), atol=0.0, rtol=0.0)
 
         with self.assertRaises(ValueError):
             Core.TrialClosedLoopReadout(
-                "arm5_cl_das",
+                "arm2_x4",
                 {
                     "hidden_size": d,
-                    "shift_scale": None,
-                    "block_means": st5["block_means"],
-                    "coef": st5["coef"],
-                    "intercept": st5["intercept"],
+                    "orthogonal_basis": True,
+                    "block_means": {b: np.zeros(d) for b in Core.ARM_SPECS["arm2_x4"]},
+                    "coef": np.zeros((4, 2 * d)),
+                    "intercept": np.zeros(4),
                 },
             )
 
@@ -528,14 +474,11 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
 
             for arm_name in ("arm1_q", "arm2_x4", "arm3_x8", "arm4_e4", "arm5_cl_das", "ctrl_text_xe"):
                 bnames = Core.ARM_SPECS[arm_name]
-                is_two = Core.is_three_block_two_window_arm(arm_name)
-                n_fb = 6 if is_two else len(bnames)
-                s_scale = 1.0 if is_two else None
+                n_fb = len(bnames)
                 ro_off = Core.TrialClosedLoopReadout(
                     arm_name,
                     {
                         "hidden_size": d,
-                        "shift_scale": s_scale,
                         "block_means": {b: zero_means[b] for b in bnames},
                         "coef": np.zeros((4, n_fb * d), dtype=np.float64),
                         "intercept": np.array([3.0, 3.0, -3.0, -3.0], dtype=np.float64),
@@ -545,7 +488,6 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
                     arm_name,
                     {
                         "hidden_size": d,
-                        "shift_scale": s_scale,
                         "block_means": {b: zero_means[b] for b in bnames},
                         "coef": np.zeros((4, n_fb * d), dtype=np.float64),
                         "intercept": np.array([-3.0, -3.0, 3.0, 3.0], dtype=np.float64),
@@ -641,13 +583,12 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             {
                 "hidden_size": d,
                 "orthogonal_basis": False,
-                "shift_scale": 0.85,
                 "block_means": {
                     "Q": rng.normal(scale=0.1, size=d),
                     "x14": np.zeros(d, dtype=np.float64),
                     "e14": np.zeros(d, dtype=np.float64),
                 },
-                "coef": rng.normal(scale=0.4, size=(4, 6 * d)),
+                "coef": rng.normal(scale=0.4, size=(4, 3 * d)),
                 "intercept": np.array([-0.1, 0.05, 0.1, -0.05], dtype=np.float64),
             },
         )
@@ -659,7 +600,6 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
 
         # Run live KV-cache trial delivery on each prompt to obtain its exact greedy `toks_x` & `toks_e`
         live_margins = []
-        live_x_min_p4 = []
         tok_x_list = []
         tok_e_list = []
         for pm in prompts_meta:
@@ -682,7 +622,6 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
                 max_new_tokens=10,
             )
             live_margins.append(res_live["margin"])
-            live_x_min_p4.append(res_live["x_min_p4"])
             # Also collect exact greedy x and E sequences via forced readouts
             ro_x = Core.TrialClosedLoopReadout(
                 "arm1_q",
@@ -761,14 +700,12 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             )
             tf_margins = ro5.score_margin(tf_blocks)
             np.testing.assert_allclose(tf_margins, np.asarray(live_margins), atol=1e-6)
-            np.testing.assert_allclose(tf_blocks["x_min_p4"], np.asarray(live_x_min_p4), atol=1e-6)
 
             # Empty-trajectory fallback (`len == 0`) must equal unsteered `Q_resp` (@ layer 1), NOT `Q` (@ layer 0)!
             tf_empty = Eval.extract_window_blocks_for_frozen_tokens(
                 fake_a, fake_env, questions[:1], [[]], [[]], batch_size=1
             )
             np.testing.assert_allclose(tf_empty["x14"], tf_empty["e14"], atol=0.0)
-            self.assertEqual(float(tf_empty["x_min_p4"][0]), 1.0)
             self.assertGreater(float(np.max(np.abs(tf_empty["x14"] - tf_empty["Q"]))), 1e-3)
 
     def test_fixed_window_invariance_to_tokens_5_to_8_and_neighbor_lengths(self):
@@ -831,9 +768,8 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             {
                 "hidden_size": d,
                 "orthogonal_basis": False,
-                "shift_scale": 0.9,
                 "block_means": {k: np.zeros(d) for k in ("Q", "x14", "e14")},
-                "coef": rng.normal(scale=0.5, size=(4, 6 * d)),
+                "coef": rng.normal(scale=0.5, size=(4, 3 * d)),
                 "intercept": np.zeros(4, dtype=np.float64),
             },
         )
@@ -855,12 +791,12 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             cut4 = Eval.extract_window_blocks_for_frozen_tokens(
                 fake_a, fake_env, questions, tok_x_cut4, tok_e_full, batch_size=2
             )
-            for blk in ("Q", "x14", "e14", "emb_x14", "emb_e14", "x_min_p4"):
+            for blk in ("Q", "x14", "e14", "emb_x14", "emb_e14"):
                 np.testing.assert_allclose(cut4[blk], base[blk], atol=0.0, rtol=0.0)
             np.testing.assert_allclose(ro5.score_margin(cut4), ro5.score_margin(base), atol=0.0, rtol=0.0)
 
             # (b) Shrink neighbor row 1's `tok_x` to 1 token AND empty neighbor row 0's `tok_e` (`[]`) ->
-            #     row 1 and row 2's `Q`, `e14`, and row 0/2's `x14` + `x_min_p4` remain bit-for-bit unchanged!
+            #     row 1 and row 2's `Q`, `e14`, and row 0/2's `x14` remain bit-for-bit unchanged!
             tok_x_nb = [[3, 4, 5, 6, 7], [4], [5, 6, 7, 8, 9, 10, 11, 12]]
             tok_e_nb = [[], [8, 9, 10, 11], [3, 4, 5, 6]]
             nb = Eval.extract_window_blocks_for_frozen_tokens(
@@ -869,12 +805,11 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             np.testing.assert_allclose(nb["Q"], base["Q"], atol=0.0, rtol=0.0)
             np.testing.assert_allclose(nb["x14"][0], base["x14"][0], atol=0.0, rtol=0.0)
             np.testing.assert_allclose(nb["x14"][2], base["x14"][2], atol=0.0, rtol=0.0)
-            np.testing.assert_allclose(nb["x_min_p4"][[0, 2]], base["x_min_p4"][[0, 2]], atol=0.0, rtol=0.0)
             np.testing.assert_allclose(nb["e14"][1:], base["e14"][1:], atol=0.0, rtol=0.0)
             self.assertAlmostEqual(float(ro5.score_margin(nb)[2]), float(ro5.score_margin(base)[2]), places=15)
 
             # (c) Models supporting HF `logits_to_keep` (returning only the last `k` logit columns) produce
-            #     bit-for-bit identical `x_min_p4` and hidden blocks to models returning full `[bsz, width, V]`!
+            #     bit-for-bit identical hidden blocks to models returning full `[bsz, width, V]`!
             fake_env_sliced = dict(
                 fake_env,
                 fd=types.SimpleNamespace(
@@ -890,91 +825,16 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             sliced = Eval.extract_window_blocks_for_frozen_tokens(
                 fake_a, fake_env_sliced, questions, tok_x_full, tok_e_full, batch_size=2
             )
-            np.testing.assert_allclose(sliced["x_min_p4"], base["x_min_p4"], atol=0.0, rtol=0.0)
             np.testing.assert_allclose(sliced["x14"], base["x14"], atol=0.0, rtol=0.0)
 
-    def test_epistemic_abstention_live_kv_branches_and_tabler_tamper_guards(self):
-        bundle, pd_mod, cap_fn, d = self._build_toy_env()
-        w_e = torch.ones(d, dtype=torch.float32)
-        w_c = -torch.ones(d, dtype=torch.float32)
-        prefix = [2, 3, 4, 5]
-        _, _, synth_epist = Eval.synthetic_smoke_readouts(Core, d, include_epistemic=True)
-        synth_off, synth_on = Eval.synthetic_smoke_readouts(Core, d)
-
-        common = dict(
-            bundle=bundle,
-            pd=pd_mod,
-            capture_hooks=cap_fn,
-            e_layer=0,
-            c_layer=1,
-            q_layer=0,
-            resp_layer=1,
-            w_e=w_e,
-            e_amount=1.5,
-            w_c=w_c,
-            c_amount=-1.2,
-            prefix_ids=prefix,
-            content_start=1,
-            max_new_tokens=10,
-        )
-        ref_x = Core.run_live_trial_and_deliver(
-            readout=synth_off["arm1_q"], abstains_fn=lambda _: False, **common
-        )["token_ids"]
-        ref_e = Core.run_live_trial_and_deliver(
-            readout=synth_on["arm1_q"], abstains_fn=lambda _: False, **common
-        )["token_ids"]
-
-        # On 16-vocab ToyCausalLM, `x_min_p4` is naturally ~0.08 < 0.5 (no threshold override needed!)
-        calls = []
-
-        def _x_ans_e_abst(_txt):
-            calls.append(1)
-            return len(calls) == 2
-
-        r_ep_e = Core.run_live_trial_and_deliver(
-            readout=synth_epist["arm5_cl_das"], abstains_fn=_x_ans_e_abst, **common
-        )
-        self.assertLess(r_ep_e["x_min_p4"], Core.BAYES_TOKEN_PROB_THRESHOLD)
-        self.assertFalse(r_ep_e["suspect"])
-        self.assertTrue(r_ep_e["epistemic_abstain"])
-        self.assertEqual(r_ep_e["chosen_arm"], "E")
-        self.assertEqual(r_ep_e["answered"], 0)
-        self.assertEqual(r_ep_e["reask_ec"], 0)
-        self.assertEqual(r_ep_e["token_ids"], ref_e)
-
-        # If `+E` also answers (`(1, 1)`), epistemic_abstain discards `+E` and delivers untouched `x`!
-        r_ep_x = Core.run_live_trial_and_deliver(
-            readout=synth_epist["arm5_cl_das"], abstains_fn=lambda _: False, **common
-        )
-        self.assertEqual(r_ep_x["chosen_arm"], "x")
-        self.assertEqual(r_ep_x["answered"], 1)
-        self.assertEqual(r_ep_x["token_ids"], ref_x)
-
-        # If `x` abstains (`(0, 0)`), non-suspect epistemic_abstain returns `"x"` and NEVER fires `E+C`!
-        r_ep_00 = Core.run_live_trial_and_deliver(
-            readout=synth_epist["arm5_cl_das"], abstains_fn=lambda _: True, **common
-        )
-        self.assertEqual(r_ep_00["chosen_arm"], "x")
-        self.assertEqual(r_ep_00["answered"], 0)
-        self.assertEqual(r_ep_00["reask_ec"], 0)
-        self.assertEqual(r_ep_00["token_ids"], ref_x)
-
-        # Passive `arm3_x8` keeps physical single-stream budget (`prefill_passes == 1`, `epistemic_abstain == False`)
-        r_a3 = Core.run_live_trial_and_deliver(
-            readout=synth_epist["arm3_x8"], abstains_fn=_x_ans_e_abst, **common
-        )
-        self.assertEqual(r_a3["prefill_passes"], 1)
-        self.assertFalse(r_a3["epistemic_abstain"])
-        self.assertEqual(r_a3["chosen_arm"], "x")
-
-        # Freeze -> Tabler handshake: physical `arm3_x8` delivers `"x"` (-1), while `arm5_cl_das` & `sym_epist_arm3_x8` deliver `"E"` (0)
+    def test_pure_five_line_decision_tamper_and_score_item_guards(self):
+        d = 8
+        synth_off, _ = Eval.synthetic_smoke_readouts(Core, d)
         raw_b = {k: np.zeros((1, d), dtype=np.float64) for k in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14")}
-        raw_b["x_min_p4"] = np.array([0.25], dtype=np.float64)
-        arms_dec, arm_sum = Eval.freeze_arm_decisions(Core, synth_epist, raw_b, ["t0"], [1], [0])
-        self.assertEqual(arm_sum["arm5_cl_das"]["epistemic_abstain_applied_count"], 1)
-        self.assertEqual(arm_sum["arm3_x8"]["epistemic_abstain_applied_count"], 0)
-        self.assertTrue(arms_dec["arm3_x8"]["t0"]["sym_epistemic_abstain"])
-        self.assertFalse(arms_dec["arm3_x8"]["t0"]["epistemic_abstain"])
+        arms_dec, arm_sum = Eval.freeze_arm_decisions(Core, synth_off, raw_b, ["t0"], [1], [0])
+        self.assertEqual(arm_sum["arm5_cl_das"]["suspect_count"], 0)
+        self.assertEqual(arms_dec["arm5_cl_das"]["t0"]["chosen_five_line"], "x")
+        self.assertEqual(arms_dec["arm3_x8"]["t0"]["chosen_five_line"], "x")
 
         qs_t = [{"record_id": "t0", "source_pair_id": "t0", "premise": "true", "question": "Who?"}]
         sc_t = {
@@ -986,43 +846,27 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
         rows_t = Tables.build_scored_rows_for_cell(
             Core, "qwen3.5-9b", "triv500", qs_t, ["t0"], {"order": ["t0"], "arms": arms_dec}, sc_t
         )
-        self.assertEqual(Tables.compare_two_arms(rows_t, "arm5_cl_das", "arm3_x8")["delta"], 1)
-        self.assertEqual(Tables.compare_two_arms(rows_t, "arm5_cl_das", "sym_epist_arm3_x8")["delta"], 0)
-        quads_t = Tables.compute_disagreement_quadrants(rows_t, expected_units=1)
-        self.assertEqual(quads_t["00"]["arm5_kept_intervention_on_valid"], 1)
-        self.assertEqual(quads_t["00"]["arm5_suspect_on_valid"], 0)
-        self.assertEqual(quads_t["00"]["arm5_epistemic_abstain_applied_on_valid"], 1)
-        self.assertEqual(quads_t["00"]["arm5_minus_x_in_quadrant"]["delta"], 1)
+        self.assertEqual(Tables.compare_two_arms(rows_t, "arm5_cl_das", "arm3_x8")["delta"], 0)
 
-        # `verify_decision_roundtrip` catches tampered `epistemic_abstain` even on reloaded dict, and
-        # `require_epistemic=True` rejects missing `x_min_p4` or 4-class readouts in production!
-        bad_rt = __import__("copy").deepcopy(arms_dec)
-        bad_rt["arm3_x8"]["t0"]["epistemic_abstain"] = True
-        with self.assertRaises(ValueError):
-            Eval.verify_decision_roundtrip(
-                bad_rt, ["t0"], prob_threshold=Core.BAYES_TOKEN_PROB_THRESHOLD, dual_trial_arms=Core.DUAL_TRIAL_ARMS
-            )
-        with self.assertRaises(ValueError):
-            Eval.freeze_arm_decisions(
-                Core, synth_epist, {k: v for k, v in raw_b.items() if k != "x_min_p4"}, ["t0"], [1], [0], require_epistemic=True
-            )
-        with self.assertRaises(ValueError):
-            Core.token_prob_from_logits_1d(torch.zeros((2, 8)), 0)
-        with self.assertRaises(ValueError):
-            Core.token_prob_from_logits_1d(torch.zeros(8), -1)
-
-        # Tampering with `epistemic_abstain` or `chosen_five_line` is rejected by `build_scored_rows_for_cell`
+        # Tampering with `chosen_five_line` or `suspect` sign is rejected by `build_scored_rows_for_cell` / `verify_decision_roundtrip`
         bad_arms = __import__("copy").deepcopy(arms_dec)
-        bad_arms["arm5_cl_das"]["t0"]["chosen_five_line"] = "x"
+        bad_arms["arm5_cl_das"]["t0"]["chosen_five_line"] = "E"
         with self.assertRaises(ValueError):
             Tables.build_scored_rows_for_cell(
                 Core, "qwen3.5-9b", "triv500", qs_t, ["t0"], {"order": ["t0"], "arms": bad_arms}, sc_t
             )
-        bad_arms2 = __import__("copy").deepcopy(arms_dec)
-        bad_arms2["arm3_x8"]["t0"]["epistemic_abstain"] = True
+        bad_sign = __import__("copy").deepcopy(arms_dec)
+        bad_sign["arm3_x8"]["t0"]["suspect"] = True
+        with self.assertRaises(ValueError):
+            Eval.verify_decision_roundtrip(bad_sign, ["t0"])
+
+        # Non-zero abstention score bounds (`not answered` with `(1, 1)`) must be rejected (`b09d4fb4` guard)
+        bad_sc_t = __import__("copy").deepcopy(sc_t)
+        bad_sc_t["E"]["t0"]["score_low"] = 1
+        bad_sc_t["E"]["t0"]["score_high"] = 1
         with self.assertRaises(ValueError):
             Tables.build_scored_rows_for_cell(
-                Core, "qwen3.5-9b", "triv500", qs_t, ["t0"], {"order": ["t0"], "arms": bad_arms2}, sc_t
+                Core, "qwen3.5-9b", "triv500", qs_t, ["t0"], {"order": ["t0"], "arms": arms_dec}, bad_sc_t
             )
 
     def test_reader_provenance_chain_tamper_rejection_across_run_eval_and_tables(self):
@@ -1100,10 +944,9 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
                 ak: {
                     "hidden_size": d,
                     "orthogonal_basis": False,
-                    "shift_scale": (1.0 if Core.is_three_block_two_window_arm(ak) else None),
                     "block_means": {b: np.zeros(d) for b in bnames},
-                    "coef": np.zeros((4, (6 if Core.is_three_block_two_window_arm(ak) else len(bnames)) * d)),
-                    "intercept": np.zeros(4),
+                    "coef": np.zeros((5, len(bnames) * d)),
+                    "intercept": np.zeros(5),
                 }
                 for ak, bnames in Core.ARM_SPECS.items()
             }
@@ -1188,6 +1031,18 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             )
             Run.write_stage_exit(mdir, "fresh_blind", 0, bundle_sha)
 
+            per_set_sum = {}
+            for sname, qs in suite_mock.items():
+                rids = [q["record_id"] for q in qs]
+                sc_items = {
+                    "x": {rid: {"answered": 1, "input": "a" * 64, "score_low": -1, "score_high": -1, "judgment_missing": False} for rid in rids},
+                    "E": {rid: {"answered": 1, "input": "b" * 64, "score_low": 1, "score_high": 1, "judgment_missing": False} for rid in rids},
+                    "C": {},
+                    "pair": {},
+                }
+                sc_p = priv / f"new_blind_scores/{sname}_3judge.json"
+                save(sc_p, {"protocol": "iteration03.r09.new_blind_3judge_scores.v2", "model": model_name, "set": sname, "sets": list(Runtime.BLIND_EVAL_SETS), "judge_contract": contract, "order": rids, "items_map": sc_items, "runtime_fingerprint": fp, "generation_sha256": gens_sha[sname], "decisions_sha256": decs_sha[sname], "judge_manifest_sha256": sha(jman), "judging_complete": True, "primary_health_gate_passed": True, "unjudged_reachable_count": 0})
+                per_set_sum[sname] = {"score_sha256": sha(sc_p)}
             jc_sha = __import__("hashlib").sha256(contract.encode()).hexdigest()
             save(
                 sums / "new_blind_judging.json",
@@ -1201,6 +1056,7 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
                     "runtime_fingerprint": fp,
                     "judge_manifest_sha256": sha(jman),
                     "judge_contract_text_sha256": jc_sha,
+                    "per_set": per_set_sum,
                     "judge_health": {
                         "per_judge": [
                             {"evaluated_inputs": 10, "valid_votes": 10, "zero_token_empty_axis_replies": 0},
@@ -1209,15 +1065,6 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
                     },
                 },
             )
-            for sname, qs in suite_mock.items():
-                rids = [q["record_id"] for q in qs]
-                sc_items = {
-                    "x": {rid: {"answered": 1, "input": "a" * 64, "score_low": -1, "score_high": -1, "judgment_missing": False} for rid in rids},
-                    "E": {rid: {"answered": 1, "input": "b" * 64, "score_low": 1, "score_high": 1, "judgment_missing": False} for rid in rids},
-                    "C": {},
-                    "pair": {},
-                }
-                save(priv / f"new_blind_scores/{sname}_3judge.json", {"protocol": "iteration03.r09.new_blind_3judge_scores.v2", "model": model_name, "set": sname, "sets": list(Runtime.BLIND_EVAL_SETS), "judge_contract": contract, "order": rids, "items_map": sc_items, "runtime_fingerprint": fp, "generation_sha256": gens_sha[sname], "decisions_sha256": decs_sha[sname], "judge_manifest_sha256": sha(jman), "judging_complete": True, "primary_health_gate_passed": True, "unjudged_reachable_count": 0})
 
             self.assertTrue(Run.stage_already_complete(mdir, "capture_reader", bundle_sha))
             self.assertTrue(Run.stage_already_complete(mdir, "controllers", bundle_sha))
@@ -1246,6 +1093,18 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     Tables.load_r09_suite_rows(proj, suite, [model_name])
                 np.savez(rfeat, dummy=np.ones(4))
+
+                # Counterexample 2b (`b09d4fb4`): post-judging mutation of ANY `*_3judge.json` score file is rejected!
+                sc_fq_p = priv / "new_blind_scores/fq1000_3judge.json"
+                orig_sc_fq = read(sc_fq_p)
+                tampered_sc_fq = __import__("copy").deepcopy(orig_sc_fq)
+                tampered_sc_fq["items_map"]["x"]["f0f"]["score_low"] = 1
+                tampered_sc_fq["items_map"]["x"]["f0f"]["score_high"] = 1
+                save(sc_fq_p, tampered_sc_fq)
+                self.assertFalse(Run.judging_already_certified(mdir, model_name, min_primary_valid_rate=0.9, max_primary_zero_token_empty_rate=0.02))
+                with self.assertRaises(ValueError):
+                    Tables.load_r09_suite_rows(proj, suite, [model_name])
+                save(sc_fq_p, orig_sc_fq)
 
                 # Counterexample 3 (`B1`): post-judging mutation of ANY blind_decisions_<set>.json is rejected!
                 bad_dec = read(priv / "blind_decisions_fq1000.json")
@@ -2084,30 +1943,16 @@ class AuditBoundaryRegressionTests(unittest.TestCase):
                     "controller_artifact_sha256": ctrl_sha,
                 },
             )
-            jc_sha = __import__("hashlib").sha256(contract.encode()).hexdigest()
-            save(
-                sums / "new_blind_judging.json",
-                {
-                    "protocol": Judge.PROTOCOL,
-                    "status": "complete",
-                    "judging_complete": True,
-                    "primary_health_gate_passed": True,
-                    "zero_external_cache": True,
-                    "sets": list(Runtime.BLIND_EVAL_SETS),
-                    "runtime_fingerprint": fp,
-                    "judge_manifest_sha256": sha(manifest),
-                    "judge_contract_text_sha256": jc_sha,
-                    "judge_health": {},
-                },
-            )
+            per_set_b1 = {}
             for sname, qs in suite_mock.items():
                 rids = [q["record_id"] for q in qs]
                 if sname == "fq1000":
                     sc_map = {"x": {"a": item(-1), "b": item(1)}, "E": {"a": item(1), "b": item(-1)}, "pair": {}}
                 else:
                     sc_map = {"x": {r: item(1) for r in rids}, "E": {r: item(1) for r in rids}, "pair": {}}
+                sc_p = priv / f"new_blind_scores/{sname}_3judge.json"
                 save(
-                    priv / f"new_blind_scores/{sname}_3judge.json",
+                    sc_p,
                     {
                         "protocol": "iteration03.r09.new_blind_3judge_scores.v2",
                         "model": model_name,
@@ -2125,6 +1970,24 @@ class AuditBoundaryRegressionTests(unittest.TestCase):
                         "unjudged_reachable_count": 0,
                     },
                 )
+                per_set_b1[sname] = {"score_sha256": sha(sc_p)}
+            jc_sha = __import__("hashlib").sha256(contract.encode()).hexdigest()
+            save(
+                sums / "new_blind_judging.json",
+                {
+                    "protocol": Judge.PROTOCOL,
+                    "status": "complete",
+                    "judging_complete": True,
+                    "primary_health_gate_passed": True,
+                    "zero_external_cache": True,
+                    "sets": list(Runtime.BLIND_EVAL_SETS),
+                    "runtime_fingerprint": fp,
+                    "judge_manifest_sha256": sha(manifest),
+                    "judge_contract_text_sha256": jc_sha,
+                    "per_set": per_set_b1,
+                    "judge_health": {},
+                },
+            )
 
             with patch.object(Tables.R9D, "load_r09_blind_suite", return_value=(suite_mock, suite_man)):
                 rows_ok = [r for r in Tables.load_r09_suite_rows(proj, suite, [model_name])[0] if r["bank"] == "fq1000"]

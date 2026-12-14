@@ -161,7 +161,8 @@ def collect_training_tuning_selection_sources(project_root):
     idf = PR.read(ids_path)
     for entry in idf.get("dev", ()):
         _add_id(entry.get("pair_id"))
-        for sub_id in entry.get("ids", ()) or ():
+        ids_dev = entry.get("ids") or ()
+        for sub_id in (ids_dev.values() if isinstance(ids_dev, dict) else ids_dev):
             _add_id(sub_id)
     for deg_list in (idf.get("left_out_same_text_pairs") or {}).values():
         for pid in deg_list or ():
@@ -298,7 +299,8 @@ def collect_all_historical_questions_and_ids(project_root):
     idf = PR.read((project / "Iteration_01/code/configs/newsets/falseqa_ids_20261123.json").resolve())
     for entry in idf.get("heldout", ()):
         _add_id(entry.get("pair_id"))
-        for sub_id in entry.get("ids", ()) or ():
+        ids_ho = entry.get("ids") or ()
+        for sub_id in (ids_ho.values() if isinstance(ids_ho, dict) else ids_ho):
             _add_id(sub_id)
     checked_sources.append("falseqa_ids_20261123.json")
 

@@ -201,7 +201,8 @@ def judging_already_certified(
         for sname in Runtime.BLIND_EVAL_SETS:
             gen_sha = sha(m_out / f"private/new_blind_generations/{sname}.json")
             dec_sha = sha(m_out / f"private/blind_decisions_{sname}.json")
-            sc = read(m_out / f"private/new_blind_scores/{sname}_3judge.json")
+            sc_path = m_out / f"private/new_blind_scores/{sname}_3judge.json"
+            sc = read(sc_path)
             if not (
                 sc.get("protocol") == "iteration03.r09.new_blind_3judge_scores.v2"
                 and sc.get("model") == model
@@ -214,6 +215,7 @@ def judging_already_certified(
                 and sc.get("generation_sha256") == gen_sha
                 and sc.get("decisions_sha256") == dec_sha
                 and sc.get("judge_manifest_sha256") == jman_sha
+                and jsum.get("per_set", {}).get(sname, {}).get("score_sha256") == sha(sc_path)
             ):
                 return False
         per_j = jh.get("per_judge", ())
