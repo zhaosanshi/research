@@ -237,4 +237,20 @@ JSON / XML 并不是“积极/消极情绪”那种简单的词频偏好，它�
    - 严格校验 ACL / COLM 官方模板格式（章节粗体 `Bold` 字重嵌入、缩略词大写 `DAS`/`SDR`/`CP`、页数限制、图表字号、匿名规范）；
    - 打包时严格拆分 `Software_Anonymous.zip` 与 `Datasets_Anonymous.zip` 并编写清晰的一键复现清单（Artifact Manifest）。
 
+### 附：你的 GitHub 写权限、本地稀疏检出（防误碰其他课题）与新建目录指南
+
+已为你的 GitHub 账号开通本仓库的 **`Write`（直接读写与新建目录/分支）** 权限，请按下面三步操作，物理杜绝误改同仓库内其他课题目录：
+
+1. **接受协作者邀请**：登录 GitHub 打开 [`https://github.com/zhaosanshi/research/invitations`](https://github.com/zhaosanshi/research/invitations)，点击 **Accept invitation**。
+2. **推荐用“稀疏检出（Sparse Checkout）”克隆到本地**（这样你本地文件夹里**只会出现 `Serialization_Handles/` 这一个目录**，完全不会误碰同仓其他项目）：
+   ```bash
+   git clone --filter=blob:none --sparse https://github.com/zhaosanshi/research.git
+   cd research
+   git sparse-checkout set Serialization_Handles
+   ```
+   （如果你之前已经全量 `git clone` 过了，直接进 `research` 目录运行 `git sparse-checkout set Serialization_Handles` 同样立刻生效。）
+3. **新建目录与提交军规（严守 [`../rules/04_github_commit_communication.md`](../rules/04_github_commit_communication.md)）**：
+   - **怎么新建目录**：Git 底层不记录纯空文件夹。本地 `mkdir 新目录` 后在里面放任意文件（如 `README.md` 或 `.gitkeep`）即可提交；或在 GitHub 网页端进入 `Serialization_Handles/` 点击 **`Add file → Create new file`**，输入 `新目录名/文件名.md` 即可自动建好目录。
+   - **提交三铁律**：① 推送前先 `git pull --rebase`；② **只精确暂存本课题路径** `git add Serialization_Handles/...`（严禁在仓库根目录敲 `git add .` 或 `git commit -a`）；③ Commit 说明统一加前缀 `[Yuxiao] ...`，直接 `git push origin main`（主分支已开启服务端防删与禁 `push -f` 保护）。
+
 有任何看不懂的术语、公式或代码细节，随时在团队讨论里提出来——先顺着第一章和第二章把这篇论文的“表”与“魂”想通，再按第三章把历史档案过一遍，我们就正式在 `Iteration_01/` 迎接第一批新实验战报！
