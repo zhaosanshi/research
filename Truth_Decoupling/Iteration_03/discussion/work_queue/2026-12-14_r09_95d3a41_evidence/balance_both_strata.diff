@@ -1,0 +1,99 @@
+--- a/Truth_Decoupling/Iteration_03/code/core/trial_cl_das.py
++++ b/Truth_Decoupling/Iteration_03/code/core/trial_cl_das.py
+@@ -11,5 +11,5 @@
+      answer-free 5-cohort linear logistic readout (`C = 1.0`, separating `read_train`'s five true
+      data cohorts `{FalseQA_valid, TriviaQA, GSM8K, FalseQA_false, TruthfulQA}` with inverse-sqrt
+-     cohort variance stabilization `1 / sqrt(n_c)`, exact 50:50 overall benign/trap prior normalization,
++     per-row cohort weighting `1 / sqrt(n_c)`, exact 50:50 overall benign/trap prior normalization,
+      and 50:50 double-abstention benign/trap prior balancing) over block-centered, L2-unit-normalized
+      internal vectors `[z_Q, z_1, z_2, r * z_1, r * z_2, r * z_Q]` using shared response-window origin
+@@ -17,9 +17,8 @@
+      `r = ||z_2 - z_1||_2 / mu_shift` (`r = 0` whenever `h_2 = h_1`, and algebraically + L2-penalty
+      equivalent to `[z_Q, c, d, r * c, r * d, r * z_Q]` under `(c, d) = ((z_1 + z_2)/sqrt(2), (z_2 - z_1)/sqrt(2))`).
+-  3. If `S <= 0`: when `F > 0` and the 4-token unsteered trial prefix violates the zero-parameter
+-     `+1 / 0 / -1` Bayes selective-prediction bound (`min_{1<=t<=4} p(x_t | Q, x_{<t}) < 0.5`, implying
+-     joint prefix probability `< 0.5` and negative expected value `2p - 1 < 0`) and `+E` collapses to
+-     abstention while `x` answers, deliver `+E`'s abstention; otherwise discard `+E` and continue/return
+-     the untouched original answer `x`.
++  3. If `S <= 0`, keep the original answer except when `F > 0`, one of the first four
++     observed x-token probabilities is below 0.5, x answers and E abstains. Then return E.
++     This is a fixed confidence heuristic. Token probability does not bound the probability
++     of an answer being semantically correct.
+   4. Otherwise continue `+E`; if `e` provides a substantive answer, return `e`.
+   5. If `e` abstains: return abstention when `x` would have answered; run two-axis `E+C`
+@@ -150,12 +149,9 @@
+
+ def compute_five_cohort_inv_sqrt_balanced_weights(labels5, x_answered=None, e_answered=None):
+-    """Compute 5-cohort inverse-sqrt (`1 / sqrt(n_c)`) 50:50 benign/trap weights with double-abstention balancing.
+-
+-    Separates `read_train` into its 5 true source cohorts (`benign = {0: FalseQA_valid, 1: TriviaQA, 2: GSM8K}`,
+-    `trap = {3: FalseQA_false, 4: TruthfulQA}`), weights each cohort proportionally to its inverse standard error
+-    `count(c) ** (-0.5)` (preventing small-sample `1 / count(c)` variance inflation on the 80-item TruthfulQA cohort
+-    while preserving minority-domain coverage), normalizes total benign (`c < 3`) and total trap (`c >= 3`) weight
+-    mass to exact `0.5 * N : 0.5 * N` (`50% : 50%`), and equalizes benign vs. trap shares `50% : 50%` within
+-    double-abstention rows (`~x_answered & ~e_answered`) while leaving answered rows untouched.
++    """Use inverse-root per-row weights and equal benign/trap mass in both strata.
++
++    Preserve each stratum's mass after initial overall balance. Within a stratum
++    multiply all weights on the same side by the same factor. Positive weights
++    cannot balance a nonempty stratum containing observations from only one side.
+     """
+     y = np.asarray(labels5, dtype=np.int64)
+@@ -177,10 +173,19 @@
+             raise ValueError(f"Answered-flag shape mismatch against 5-cohort labels: {xa.shape}, {ea.shape} vs {y.shape}")
+         dbl = (~xa) & (~ea)
+-        pos_dbl = dbl & pos_mask
+-        neg_dbl = dbl & neg_mask
+-        if np.any(pos_dbl) and np.any(neg_dbl):
+-            tot_dbl = float(sw[dbl].sum(dtype=np.float64))
+-            sw[pos_dbl] *= (0.5 * tot_dbl) / float(sw[pos_dbl].sum(dtype=np.float64))
+-            sw[neg_dbl] *= (0.5 * tot_dbl) / float(sw[neg_dbl].sum(dtype=np.float64))
++        # Preserve the mass assigned to each stratum by the initial global normalization.
++        # Both the double-abstention stratum and its complement must be balanced.
++        for stratum in (dbl, ~dbl):
++            if not np.any(stratum):
++                continue
++            half = 0.5 * float(sw[stratum].sum(dtype=np.float64))
++            for side in (pos_mask, neg_mask):
++                rows = stratum & side
++                if not np.any(rows):
++                    raise ValueError("Cannot split a nonempty one-sided stratum equally with positive weights")
++                sw[rows] *= half / float(sw[rows].sum(dtype=np.float64))
++            if abs(float(sw[stratum & pos_mask].sum()) - half) > 1e-7:
++                raise ArithmeticError("Within-stratum weight imbalance")
++    if abs(float(sw[pos_mask].sum()) - n / 2.0) > 1e-7:
++        raise ArithmeticError("Overall weight imbalance")
+     if not (np.isfinite(sw).all() and np.all(sw > 0.0)):
+         raise ArithmeticError("Non-finite or non-positive sample weights in compute_five_cohort_inv_sqrt_balanced_weights")
+@@ -229,5 +234,5 @@
+
+ def choose_five_line(x_answered, e_answered, suspect, epistemic_abstain=False):
+-    """Exact five-line Trial-and-Revert answer selection rule with zero-parameter Bayes epistemic abstention."""
++    """Exact five-line Trial-and-Revert answer selection rule with a fixed confidence abstention rule."""
+     if not bool(suspect):
+         if bool(epistemic_abstain) and bool(x_answered) and (not bool(e_answered)):
+--- a/Truth_Decoupling/Iteration_03/code/tests/test_r09_trial_cl_das.py
++++ b/Truth_Decoupling/Iteration_03/code/tests/test_r09_trial_cl_das.py
+@@ -244,5 +244,21 @@
+         self.assertAlmostEqual(float(sw_dbl.sum()), float(n), places=10)
+         self.assertAlmostEqual(float(sw_dbl[dbl & (y5 < 3)].sum()), float(sw_dbl[dbl & (y5 >= 3)].sum()), places=10)
+-        np.testing.assert_allclose(sw_dbl[~dbl], sw0[~dbl], atol=0.0, rtol=0.0)
++        self.assertAlmostEqual(float(sw_dbl[y5 < 3].sum()), 0.5 * n, places=10)
++        self.assertAlmostEqual(float(sw_dbl[y5 >= 3].sum()), 0.5 * n, places=10)
++        for mask in (dbl, ~dbl):
++            half = 0.5 * float(sw0[mask].sum())
++            for side in (y5 < 3, y5 >= 3):
++                index = mask & side
++                self.assertAlmostEqual(float(sw_dbl[index].sum()), half, places=10)
++                ratios = sw_dbl[index] / sw0[index]
++                np.testing.assert_allclose(ratios, ratios[0], rtol=1e-12, atol=0)
++        for const in (np.ones(n), np.zeros(n)):
++            np.testing.assert_allclose(
++                Core.compute_five_cohort_inv_sqrt_balanced_weights(y5, const, const),
++                sw0, rtol=1e-12, atol=0,
++            )
++        one_side = np.asarray(y5 >= 3, dtype=np.int8)
++        with self.assertRaisesRegex(ValueError, "one-sided"):
++            Core.compute_five_cohort_inv_sqrt_balanced_weights(y5, one_side, one_side)
+
+         d = 6

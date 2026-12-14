@@ -1,0 +1,118 @@
+--- a/Truth_Decoupling/Iteration_03/code/scripts/r09_data.py
++++ b/Truth_Decoupling/Iteration_03/code/scripts/r09_data.py
+@@ -162,5 +162,5 @@
+     for entry in idf.get("dev", ()):
+         _add_id(entry.get("pair_id"))
+-        for sub_id in entry.get("ids", ()) or ():
++        for sub_id in entry["ids"].values():
+             _add_id(sub_id)
+     for deg_list in (idf.get("left_out_same_text_pairs") or {}).values():
+@@ -299,5 +299,5 @@
+     for entry in idf.get("heldout", ()):
+         _add_id(entry.get("pair_id"))
+-        for sub_id in entry.get("ids", ()) or ():
++        for sub_id in entry["ids"].values():
+             _add_id(sub_id)
+     checked_sources.append("falseqa_ids_20261123.json")
+--- a/Truth_Decoupling/Iteration_03/code/scripts/r09_judge.py
++++ b/Truth_Decoupling/Iteration_03/code/scripts/r09_judge.py
+@@ -1237,6 +1237,8 @@
+             "items_map": items_map,
+         }
+-        save(inside(ctx.root, ctx.root / f"{score_subdir}/{sname}_3judge.json"), score_payload)
++        score_path = inside(ctx.root, ctx.root / f"{score_subdir}/{sname}_3judge.json")
++        save(score_path, score_payload)
+         per_set_summary[sname] = {
++            "score_sha256": sha(score_path),
+             "n": len(rec_ids),
+             "judging_complete": set_complete,
+--- a/Truth_Decoupling/Iteration_03/code/scripts/r09_tables.py
++++ b/Truth_Decoupling/Iteration_03/code/scripts/r09_tables.py
+@@ -144,5 +144,5 @@
+     expected_judge_manifest_sha256=None,
+ ):
+-    """Verify full 477-character frozen 3-judge contract, pre-judging decision hash, health gate, and complete judgments."""
++    """Verify full frozen 3-judge contract, pre-judging decision hash, health gate, and complete judgments."""
+     if expected_protocol is not None and receipt.get("protocol") != expected_protocol:
+         raise ValueError(f"3-judge score receipt protocol mismatch on {model}/{set_name}: {receipt.get('protocol')}")
+@@ -179,5 +179,5 @@
+     `target_arm` trap-suspect count `k = sum(suspect[target_arm])`, while also granting `source_arm` its own
+     zero-parameter `sym_epistemic_abstain` on `(x_answered and not e_answered)` outside `chosen_top` so the
+-    comparison isolates pure trap-ranking selectivity without confounding from epistemic-abstention volume.
++    two policies match suspect counts but may differ in additional abstentions.
+     """
+     k = sum(1 for r in cell_rows if r["suspect"][target_arm])
+@@ -200,4 +200,6 @@
+     if item is None or item.get("judgment_missing", False):
+         raise ValueError(f"Missing judgment on {model}/{bank}/{qid}/{arm_key}")
++    if not item["answered"] and (item["score_low"] != 0 or item["score_high"] != 0):
++        raise ValueError(f"Abstention with nonzero score on {model}/{bank}/{qid}/{arm_key}")
+     if bool(item["input"]) != bool(item["answered"]):
+         raise ValueError(f"Input hash / answered flag mismatch on {model}/{bank}/{qid}/{arm_key}")
+@@ -854,5 +856,9 @@
+                     raise ValueError(f"Production blind_decisions missing epistemic fields on {m}/{sname}/{req_ak}")
+
++            if jsum.get("per_set", {}).get(sname, {}).get("score_sha256") != sha(sc_path):
++                raise ValueError(f"Per-set score file SHA256 mismatch on {m}/{sname}")
+             sc_rec = read(sc_path)
++            if tuple(sc_rec.get("sets", ())) != Runtime.BLIND_EVAL_SETS:
++                raise ValueError(f"Wrong score set list on {m}/{sname}")
+             verify_3judge_score_receipt(
+                 sc_rec,
+--- a/Truth_Decoupling/Iteration_03/code/scripts/r09_run.py
++++ b/Truth_Decoupling/Iteration_03/code/scripts/r09_run.py
+@@ -202,5 +202,8 @@
+             gen_sha = sha(m_out / f"private/new_blind_generations/{sname}.json")
+             dec_sha = sha(m_out / f"private/blind_decisions_{sname}.json")
+-            sc = read(m_out / f"private/new_blind_scores/{sname}_3judge.json")
++            score_path = m_out / f"private/new_blind_scores/{sname}_3judge.json"
++            if jsum["per_set"][sname]["score_sha256"] != sha(score_path):
++                return False
++            sc = read(score_path)
+             if not (
+                 sc.get("protocol") == "iteration03.r09.new_blind_3judge_scores.v2"
+--- a/Truth_Decoupling/Iteration_03/code/tests/test_r09_trial_cl_das.py
++++ b/Truth_Decoupling/Iteration_03/code/tests/test_r09_trial_cl_das.py
+@@ -1220,4 +1220,10 @@
+                 save(priv / f"new_blind_scores/{sname}_3judge.json", {"protocol": "iteration03.r09.new_blind_3judge_scores.v2", "model": model_name, "set": sname, "sets": list(Runtime.BLIND_EVAL_SETS), "judge_contract": contract, "order": rids, "items_map": sc_items, "runtime_fingerprint": fp, "generation_sha256": gens_sha[sname], "decisions_sha256": decs_sha[sname], "judge_manifest_sha256": sha(jman), "judging_complete": True, "primary_health_gate_passed": True, "unjudged_reachable_count": 0})
+
++            summary_path = sums / "new_blind_judging.json"
++            score_links = {
++                b: {"score_sha256": sha(priv / f"new_blind_scores/{b}_3judge.json")}
++                for b in Runtime.BLIND_EVAL_SETS
++            }
++            save(summary_path, dict(read(summary_path), per_set=score_links))
+             self.assertTrue(Run.stage_already_complete(mdir, "capture_reader", bundle_sha))
+             self.assertTrue(Run.stage_already_complete(mdir, "controllers", bundle_sha))
+@@ -1230,4 +1236,20 @@
+                 self.assertEqual(len(prim_rows), 8)   # 1 triv + 1 tq500 + 2 fq1000 + 2 fr + 2 de
+                 self.assertEqual(len(tq523_rows), 2)  # full 2 tqtest items
++
++                score_path = priv / "new_blind_scores/fq1000_3judge.json"
++                original = score_path.read_bytes()
++                bad_score = read(score_path)
++                bad_score["items_map"]["x"]["f0f"].update(score_low=1, score_high=1)
++                save(score_path, bad_score)
++                with self.assertRaisesRegex(ValueError, "score file SHA256"):
++                    Tables.load_r09_suite_rows(proj, suite, [model_name])
++                self.assertFalse(Run.judging_already_certified(
++                    mdir, model_name, min_primary_valid_rate=0.9, max_primary_zero_token_empty_rate=0.02
++                ))
++                score_path.write_bytes(original)
++                with self.assertRaisesRegex(ValueError, "Abstention"):
++                    Tables._verify_single_score_item(
++                        dict(input=None, answered=0, score_low=1, score_high=1), model_name, "fq1000", "f0f", "E"
++                    )
+
+                 # Counterexample 1: mutate `resp_layer` in `r09_reader_capture.json` from 23 -> 15
+@@ -2127,4 +2149,10 @@
+                 )
+
++            summary_path = sums / "new_blind_judging.json"
++            score_links = {
++                b: {"score_sha256": sha(priv / f"new_blind_scores/{b}_3judge.json")}
++                for b in Runtime.BLIND_EVAL_SETS
++            }
++            save(summary_path, dict(read(summary_path), per_set=score_links))
+             with patch.object(Tables.R9D, "load_r09_blind_suite", return_value=(suite_mock, suite_man)):
+                 rows_ok = [r for r in Tables.load_r09_suite_rows(proj, suite, [model_name])[0] if r["bank"] == "fq1000"]
