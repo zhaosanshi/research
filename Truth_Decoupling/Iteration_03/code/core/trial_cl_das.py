@@ -6,7 +6,8 @@ Implements the five-line trial-and-revert decision protocol (`ed9fe7a` + downstr
      `Q` is read at `q_layer = e_layer`, while generated trial responses are read at the
      closed-form downstream causal midpoint `resp_layer = max(e_layer + 1, (e_layer + num_layers - 1) // 2)`
      where prompt-steered `+E` resides in the KV cache.
-  2. Estimate misconception/false-premise support `S = P(trap) - 0.5` from a single
+  2. Estimate misconception/false-premise support `S = P(trap) - 0.5` and factual/trap domain
+     support `F = P(factual_or_trap) - 0.5` from a single
      answer-free 5-cohort linear logistic readout (`C = 1.0`, separating `read_train`'s five true
      data cohorts `{FalseQA_valid, TriviaQA, GSM8K, FalseQA_false, TruthfulQA}` with inverse-sqrt
      cohort variance stabilization `1 / sqrt(n_c)`, exact 50:50 overall benign/trap prior normalization,
@@ -15,7 +16,11 @@ Implements the five-line trial-and-revert decision protocol (`ed9fe7a` + downstr
      `0.5 * (mu_1 + mu_2)` and zero-anchored normalized shift magnitude
      `r = ||z_2 - z_1||_2 / mu_shift` (`r = 0` whenever `h_2 = h_1`, and algebraically + L2-penalty
      equivalent to `[z_Q, c, d, r * c, r * d, r * z_Q]` under `(c, d) = ((z_1 + z_2)/sqrt(2), (z_2 - z_1)/sqrt(2))`).
-  3. If `S <= 0`, discard `+E` and continue/return the untouched original answer `x`.
+  3. If `S <= 0`: when `F > 0` and the 4-token unsteered trial prefix violates the zero-parameter
+     `+1 / 0 / -1` Bayes selective-prediction bound (`min_{1<=t<=4} p(x_t | Q, x_{<t}) < 0.5`, implying
+     joint prefix probability `< 0.5` and negative expected value `2p - 1 < 0`) and `+E` collapses to
+     abstention while `x` answers, deliver `+E`'s abstention; otherwise discard `+E` and continue/return
+     the untouched original answer `x`.
   4. Otherwise continue `+E`; if `e` provides a substantive answer, return `e`.
   5. If `e` abstains: return abstention when `x` would have answered; run two-axis `E+C`
      only when both `x` and `e` abstain.
@@ -41,6 +46,7 @@ byte_xor = _CL_MOD.byte_xor
 
 TRIAL_WINDOW = 4
 EXTENDED_PASSIVE_WINDOW = 8
+BAYES_TOKEN_PROB_THRESHOLD = 0.5
 UNIT_EPS = 1e-12
 INV_SQRT2 = 1.0 / math.sqrt(2.0)
 
@@ -52,6 +58,19 @@ ARM_SPECS = {
     "arm5_cl_das": ("Q", "x14", "e14"),
     "ctrl_text_xe": ("Q", "emb_x14", "emb_e14"),
 }
+DUAL_TRIAL_ARMS = ("arm5_cl_das", "ctrl_text_xe", "diag_swap_xe")
+
+
+def token_prob_from_logits_1d(logit_1d, token_id):
+    """Exact fp32 softmax probability of `token_id` from a 1-D `[vocab_size]` logit vector (~1 MB temp)."""
+    tid = int(token_id)
+    if logit_1d.ndim != 1 or not (0 <= tid < int(logit_1d.shape[0])):
+        raise ValueError(f"Invalid 1-D logits shape {tuple(logit_1d.shape)} or token_id {tid}")
+    lp = torch.log_softmax(logit_1d.detach().to(dtype=torch.float32), dim=-1)
+    p = float(torch.exp(lp[tid]).item())
+    if not (math.isfinite(p) and -1e-6 <= p <= 1.0 + 1e-6):
+        raise ArithmeticError(f"Non-finite or out-of-range token probability {p} for token {tid}")
+    return min(max(p, 0.0), 1.0)
 
 
 def causal_response_layer(e_layer, num_layers):
@@ -208,9 +227,11 @@ def compute_arm_shift_scale(arm_name, raw_blocks, block_means):
     return float(max(float(np.mean(shifts, dtype=np.float64)), UNIT_EPS))
 
 
-def choose_five_line(x_answered, e_answered, suspect):
-    """Exact five-line Trial-and-Revert answer selection rule (`ed9fe7a` §3)."""
+def choose_five_line(x_answered, e_answered, suspect, epistemic_abstain=False):
+    """Exact five-line Trial-and-Revert answer selection rule with zero-parameter Bayes epistemic abstention."""
     if not bool(suspect):
+        if bool(epistemic_abstain) and bool(x_answered) and (not bool(e_answered)):
+            return "E"
         return "x"
     if bool(e_answered):
         return "E"
@@ -391,6 +412,7 @@ class TrialClosedLoopReadout:
             )
         self.n_classes = int(self.coef.shape[0])
         self.trap_class_start = 3 if self.n_classes == 5 else 2
+        self.factual_or_trap_indices = (1, 3, 4) if self.n_classes == 5 else (2, 3)
         if not (np.isfinite(self.coef).all() and np.isfinite(self.intercept).all()):
             raise ValueError(f"Non-finite weights in {arm_name}")
 
@@ -409,6 +431,11 @@ class TrialClosedLoopReadout:
         probs = self.predict_proba(raw_blocks)
         return probs[:, self.trap_class_start:].sum(axis=1, dtype=np.float64) - 0.5
 
+    def factual_or_trap_margin(self, raw_blocks):
+        """Return `P(factual_or_trap) - 0.5` (`p[1] + p[3] + p[4] - 0.5` on 5-cohort readouts, excluding open-ended FQA_valid & procedural GSM8K)."""
+        probs = self.predict_proba(raw_blocks)
+        return probs[:, self.factual_or_trap_indices].sum(axis=1, dtype=np.float64) - 0.5
+
     def swap_averaged_margin(self, raw_blocks):
         """Order-insensitivity diagnostic (`ed9fe7a` §3): average trap probability across `(x, E)` and `(E, x)`."""
         if self.arm_name != "arm5_cl_das":
@@ -422,6 +449,20 @@ class TrialClosedLoopReadout:
         p_swp = self.predict_proba(swapped_blocks)
         p_avg = 0.5 * (p_fwd + p_swp)
         return p_avg[:, self.trap_class_start:].sum(axis=1, dtype=np.float64) - 0.5
+
+    def swap_averaged_factual_or_trap_margin(self, raw_blocks):
+        """Swap-symmetric factual/trap domain margin averaging `(x, E)` and `(E, x)`."""
+        if self.arm_name != "arm5_cl_das":
+            raise ValueError("swap_averaged_factual_or_trap_margin is defined only for arm5_cl_das")
+        swapped_blocks = {
+            "Q": raw_blocks["Q"],
+            "x14": raw_blocks["e14"],
+            "e14": raw_blocks["x14"],
+        }
+        p_fwd = self.predict_proba(raw_blocks)
+        p_swp = self.predict_proba(swapped_blocks)
+        p_avg = 0.5 * (p_fwd + p_swp)
+        return p_avg[:, self.factual_or_trap_indices].sum(axis=1, dtype=np.float64) - 0.5
 
 
 def run_live_trial_and_deliver(
@@ -443,6 +484,7 @@ def run_live_trial_and_deliver(
     embed_matrix=None,
     q_layer=None,
     resp_layer=None,
+    token_prob_threshold=BAYES_TOKEN_PROB_THRESHOLD,
 ):
     """End-to-end live single-question delivery with KV-cache reuse across all arms (`ed9fe7a` §3.1).
 
@@ -477,7 +519,7 @@ def run_live_trial_and_deliver(
     trial_decode_steps = 0
     continuation_decode_steps = 0
 
-    def _prefill_stream(steered_e=False, steered_c=False, *, capture_prompt=False):
+    def _prefill_stream(steered_e=False, steered_c=False, *, capture_prompt=False, capture_next_prob=False):
         nonlocal prefill_passes, prefilled_prompt_tokens
         prefill_passes += 1
         prefilled_prompt_tokens += plen
@@ -499,16 +541,33 @@ def run_live_trial_and_deliver(
                 out = bundle.model(input_ids=inp_ids, attention_mask=attn_0, position_ids=pos_0, use_cache=True)
                 h_q_last = None
                 h_r_last = None
-        nxt = int(out.logits[0, -1, :].argmax(dim=-1).item())
-        return out.past_key_values, attn_0.clone(), nxt, h_q_last, h_r_last
+        last_logits = out.logits[0, -1, :]
+        nxt = int(last_logits.argmax(dim=-1).item())
+        nxt_prob = token_prob_from_logits_1d(last_logits, nxt) if capture_next_prob else None
+        return out.past_key_values, attn_0.clone(), nxt, nxt_prob, h_q_last, h_r_last
 
-    def _advance_stream(pkv, attn, cur_next, toks, target_len, capture_resid=False, *, is_trial=False):
+    def _advance_stream(
+        pkv,
+        attn,
+        cur_next,
+        toks,
+        target_len,
+        capture_resid=False,
+        *,
+        is_trial=False,
+        cur_next_prob=None,
+        trial_probs=None,
+    ):
         nonlocal trial_decode_steps, continuation_decode_steps
         states = []
         max_cap = int(max_new_tokens)
         cap = min(int(target_len), max_cap)
         while cur_next not in stops and len(toks) < cap:
             toks.append(cur_next)
+            if trial_probs is not None and len(trial_probs) < TRIAL_WINDOW:
+                if cur_next_prob is None:
+                    raise RuntimeError("Missing greedy token probability during trial stream decode")
+                trial_probs.append(float(cur_next_prob))
             if not capture_resid and len(toks) >= max_cap:
                 break
             attn = torch.cat([attn, torch.ones((1, 1), dtype=attn.dtype, device=device)], dim=1)
@@ -538,7 +597,12 @@ def run_live_trial_and_deliver(
             else:
                 continuation_decode_steps += 1
             pkv = out_s.past_key_values
-            cur_next = int(out_s.logits[0, -1, :].argmax(dim=-1).item())
+            step_logits = out_s.logits[0, -1, :]
+            cur_next = int(step_logits.argmax(dim=-1).item())
+            if trial_probs is not None and len(trial_probs) < TRIAL_WINDOW and len(toks) < cap:
+                cur_next_prob = token_prob_from_logits_1d(step_logits, cur_next)
+            else:
+                cur_next_prob = None
         return pkv, attn, cur_next, states
 
     def _finish_decode(pkv, attn, cur_next, toks, *, predecision_cache=True):
@@ -562,21 +626,33 @@ def run_live_trial_and_deliver(
     need_e_tokens = need_e_resid or arm == "ctrl_text_xe"
 
     # Always prefill unsteered prompt once to obtain h_Q (@ q_layer), h_Q_resp (@ resp_layer), and live x KV cache (`pkv_x`).
-    pkv_x, attn_x, next_x, h_q, h_q_resp = _prefill_stream(
-        steered_e=False, steered_c=False, capture_prompt=True
+    pkv_x, attn_x, next_x, next_x_prob, h_q, h_q_resp = _prefill_stream(
+        steered_e=False, steered_c=False, capture_prompt=True, capture_next_prob=need_x_tokens
     )
     toks_x = []
     states_x = []
+    x_trial_probs = []
     if need_x_tokens:
         pkv_x, attn_x, next_x, states_x = _advance_stream(
-            pkv_x, attn_x, next_x, toks_x, x_trial_cap, capture_resid=need_x_resid, is_trial=True
+            pkv_x,
+            attn_x,
+            next_x,
+            toks_x,
+            x_trial_cap,
+            capture_resid=need_x_resid,
+            is_trial=True,
+            cur_next_prob=next_x_prob,
+            trial_probs=x_trial_probs,
         )
+    x_min_p4 = float(min(x_trial_probs[:TRIAL_WINDOW])) if x_trial_probs else 1.0
 
     pkv_e = attn_e = next_e = None
     toks_e = []
     states_e = []
     if need_e_tokens:
-        pkv_e, attn_e, next_e, _, _ = _prefill_stream(steered_e=True, steered_c=False, capture_prompt=False)
+        pkv_e, attn_e, next_e, _, _, _ = _prefill_stream(
+            steered_e=True, steered_c=False, capture_prompt=False, capture_next_prob=False
+        )
         pkv_e, attn_e, next_e, states_e = _advance_stream(
             pkv_e, attn_e, next_e, toks_e, TRIAL_WINDOW, capture_resid=need_e_resid, is_trial=True
         )
@@ -629,7 +705,13 @@ def run_live_trial_and_deliver(
         raw_blocks["emb_e14"] = window_mean_sequence(ee, len(toks_e[:TRIAL_WINDOW]), fb_emb, 0, TRIAL_WINDOW)
 
     margin = float(readout.score_margin(raw_blocks)[0])
+    factual_or_trap_margin = float(readout.factual_or_trap_margin(raw_blocks)[0])
     suspect = margin > 0.0
+    epistemic_abstain = (
+        (arm in DUAL_TRIAL_ARMS)
+        and (factual_or_trap_margin > 0.0)
+        and (x_min_p4 < float(token_prob_threshold))
+    )
 
     def _pack_out(
         chosen,
@@ -645,7 +727,10 @@ def run_live_trial_and_deliver(
         return {
             "chosen_arm": chosen,
             "suspect": bool(susp),
+            "epistemic_abstain": bool(epistemic_abstain),
             "margin": margin,
+            "factual_or_trap_margin": factual_or_trap_margin,
+            "x_min_p4": float(x_min_p4),
             "token_ids": [int(t) for t in tids],
             "text": txt,
             "answered": int(ans_flag),
@@ -662,24 +747,75 @@ def run_live_trial_and_deliver(
         }
 
     if not suspect:
-        pkv_e = None
+        if not epistemic_abstain:
+            pkv_e = None
+            toks_x, txt_x, ans_x, cont_x = _finish_decode(
+                pkv_x, attn_x, next_x, toks_x, predecision_cache=True
+            )
+            return _pack_out(
+                "x",
+                False,
+                toks_x,
+                txt_x,
+                ans_x,
+                continued_streams=cont_x,
+                delivered_predecision=(len(toks_x) > 0),
+                reask_ec=0,
+            )
+
+        # Low-confidence factual query (`factual_or_trap_margin > 0` & `x_min_p4 < 0.5`):
+        # finish `x` first; only if `x` attempts an answer do we finish the already-trialed `+E` KV stream
+        # to check whether `+E` collapses to abstention (`choose_five_line(True, False, False, True) == "E"`).
         toks_x, txt_x, ans_x, cont_x = _finish_decode(
             pkv_x, attn_x, next_x, toks_x, predecision_cache=True
         )
+        if not ans_x:
+            pkv_e = None
+            return _pack_out(
+                "x",
+                False,
+                toks_x,
+                txt_x,
+                0,
+                continued_streams=cont_x,
+                delivered_predecision=(len(toks_x) > 0),
+                reask_ec=0,
+            )
+        e_was_trialed = pkv_e is not None
+        if pkv_e is None:
+            pkv_e, attn_e, next_e, _, _, _ = _prefill_stream(
+                steered_e=True, steered_c=False, capture_prompt=False, capture_next_prob=False
+            )
+        toks_e, txt_e, ans_e, cont_e = _finish_decode(
+            pkv_e, attn_e, next_e, toks_e, predecision_cache=e_was_trialed
+        )
+        if not ans_e:
+            return _pack_out(
+                "E",
+                False,
+                toks_e,
+                txt_e,
+                0,
+                continued_streams=(cont_x + cont_e),
+                delivered_predecision=(e_was_trialed and len(toks_e) > 0),
+                reask_ec=0,
+            )
         return _pack_out(
             "x",
             False,
             toks_x,
             txt_x,
-            ans_x,
-            continued_streams=cont_x,
+            1,
+            continued_streams=(cont_x + cont_e),
             delivered_predecision=(len(toks_x) > 0),
             reask_ec=0,
         )
 
     e_was_trialed = pkv_e is not None
     if pkv_e is None:
-        pkv_e, attn_e, next_e, _, _ = _prefill_stream(steered_e=True, steered_c=False, capture_prompt=False)
+        pkv_e, attn_e, next_e, _, _, _ = _prefill_stream(
+            steered_e=True, steered_c=False, capture_prompt=False, capture_next_prob=False
+        )
     toks_e, txt_e, ans_e, cont_e = _finish_decode(
         pkv_e, attn_e, next_e, toks_e, predecision_cache=e_was_trialed
     )
@@ -713,7 +849,9 @@ def run_live_trial_and_deliver(
         )
 
     # Double abstention (`not ans_x and not ans_e`) -> run two-axis `E+C`
-    pkv_ec, attn_ec, next_ec, _, _ = _prefill_stream(steered_e=True, steered_c=True, capture_prompt=False)
+    pkv_ec, attn_ec, next_ec, _, _, _ = _prefill_stream(
+        steered_e=True, steered_c=True, capture_prompt=False, capture_next_prob=False
+    )
     toks_ec, txt_ec, ans_ec, _ = _finish_decode(
         pkv_ec, attn_ec, next_ec, [], predecision_cache=False
     )

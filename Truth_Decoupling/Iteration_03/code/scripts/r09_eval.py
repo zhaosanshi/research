@@ -105,11 +105,12 @@ def load_frozen_readouts(a, env):
     return readouts, pt_sha, payload
 
 
-def synthetic_smoke_readouts(core, d):
-    """Build deterministic readouts forcing `suspect=False` and `suspect=True` across arms."""
+def synthetic_smoke_readouts(core, d, *, include_epistemic=False):
+    """Build deterministic 5-cohort readouts forcing `suspect=False`, `suspect=True`, and factual `epistemic_abstain`."""
     zero_means = {k: np.zeros(d, dtype=np.float64) for k in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14")}
     out_off = {}
     out_on = {}
+    out_epist = {}
     for arm_name, bnames in core.ARM_SPECS.items():
         is_two = core.is_three_block_two_window_arm(arm_name)
         dim = (6 if is_two else len(bnames)) * d
@@ -122,8 +123,8 @@ def synthetic_smoke_readouts(core, d):
                 "orthogonal_basis": False,
                 "shift_scale": shift_scale,
                 "block_means": means,
-                "coef": np.zeros((4, dim), dtype=np.float64),
-                "intercept": np.array([2.0, 2.0, -2.0, -2.0], dtype=np.float64),
+                "coef": np.zeros((5, dim), dtype=np.float64),
+                "intercept": np.array([3.0, -3.0, 3.0, -3.0, -3.0], dtype=np.float64),
             },
         )
         out_on[arm_name] = core.TrialClosedLoopReadout(
@@ -133,11 +134,22 @@ def synthetic_smoke_readouts(core, d):
                 "orthogonal_basis": False,
                 "shift_scale": shift_scale,
                 "block_means": means,
-                "coef": np.zeros((4, dim), dtype=np.float64),
-                "intercept": np.array([-2.0, -2.0, 2.0, 2.0], dtype=np.float64),
+                "coef": np.zeros((5, dim), dtype=np.float64),
+                "intercept": np.array([-3.0, -3.0, -3.0, 3.0, 3.0], dtype=np.float64),
             },
         )
-    return out_off, out_on
+        out_epist[arm_name] = core.TrialClosedLoopReadout(
+            arm_name,
+            {
+                "hidden_size": d,
+                "orthogonal_basis": False,
+                "shift_scale": shift_scale,
+                "block_means": means,
+                "coef": np.zeros((5, dim), dtype=np.float64),
+                "intercept": np.array([-3.0, 4.0, -3.0, -3.0, -3.0], dtype=np.float64),
+            },
+        )
+    return (out_off, out_on, out_epist) if include_epistemic else (out_off, out_on)
 
 
 def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e_list, *, batch_size=None):
@@ -174,7 +186,7 @@ def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e
     rendered = Prior.prompts(env, questions, "x")
     d = int(b.hidden_size)
     pad_id = int(b.tokenizer.pad_token_id)
-    emb_w = b.model.get_input_embeddings().weight.detach().float().cpu().numpy()
+    emb_w = b.model.get_input_embeddings().weight.detach().cpu().float().numpy()
 
     Q = np.zeros((n, d), dtype=np.float64)
     Q_resp = np.zeros((n, d), dtype=np.float64)
@@ -183,9 +195,11 @@ def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e
     e14 = np.zeros((n, d), dtype=np.float64)
     emb_x14 = np.zeros((n, d), dtype=np.float64)
     emb_e14 = np.zeros((n, d), dtype=np.float64)
+    x_min_p4 = np.ones(n, dtype=np.float64)
 
     # 1. Unsteered batch forward on `prefix_ids + tok_x[:8]` with fixed reserved window width
     #    `max(plens) + 8` so prompt and `1..4` column alignment is 100% invariant to tokens `5..8` (`d94cb60` §1.4).
+    keep_x_logits = core.EXTENDED_PASSIVE_WINDOW + 1
     for start in range(0, n, bsz_max):
         end = min(n, start + bsz_max)
         seqs, plens, glens = [], [], []
@@ -204,7 +218,16 @@ def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e
             inp_ids[r_i, pad_left : pad_left + len(seq)] = torch.tensor(seq, dtype=torch.long, device=b.device)
             attn[r_i, pad_left : pad_left + len(seq)] = 1
         with capture_hooks(b, cap_x_layers, ("resid",), position="all") as st:
-            _ = fd.forward_logits(b, {"input_ids": inp_ids, "attention_mask": attn}, grad=False, logits_to_keep=1)
+            out_x_logits = fd.forward_logits(
+                b, {"input_ids": inp_ids, "attention_mask": attn}, grad=False, logits_to_keep=keep_x_logits
+            )
+        if out_x_logits.ndim != 3 or out_x_logits.shape[0] != bsz or out_x_logits.shape[1] < keep_x_logits:
+            raise RuntimeError(
+                f"Unexpected x-trajectory logits shape {tuple(out_x_logits.shape)} for bsz={bsz}, keep={keep_x_logits}"
+            )
+        # Because `pad_left + pl == width - EXTENDED_PASSIVE_WINDOW` for every row, the 4 trial positions
+        # predicting `gx[0..3]` sit at fixed tail offset `-keep_x_logits : -keep_x_logits + TRIAL_WINDOW`.
+        trial_x_logits = out_x_logits[:, -keep_x_logits : -keep_x_logits + core.TRIAL_WINDOW, :]
         hb_q = st[("resid", q_ly)].float().cpu().numpy()
         hb_r = st[("resid", r_ly)].float().cpu().numpy()
         if not (np.isfinite(hb_q).all() and np.isfinite(hb_r).all()):
@@ -224,6 +247,15 @@ def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e
             x58[g_idx] = core.window_mean_sequence(
                 gen_seq, gl, qr_vec, core.TRIAL_WINDOW, core.EXTENDED_PASSIVE_WINDOW
             )
+            n_p4 = min(int(gl), core.TRIAL_WINDOW)
+            if n_p4 > 0:
+                x_min_p4[g_idx] = min(
+                    core.token_prob_from_logits_1d(trial_x_logits[r_i, k_pos, :], seq[pl + k_pos])
+                    for k_pos in range(n_p4)
+                )
+            else:
+                x_min_p4[g_idx] = 1.0
+        del out_x_logits, trial_x_logits
 
     # 2. Prompt-steered `+E` batch forward on `prefix_ids + tok_e[:4]` with fixed batch membership and
     #    reserved window width `max(plens) + 4` (`len == 0` rows stay in-batch and fall back to `Q_resp`).
@@ -277,10 +309,20 @@ def extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x_list, tok_e
         emb_x14[idx] = core.window_mean_sequence(ex_seq, len(gx4), fb_emb, 0, core.TRIAL_WINDOW)
         emb_e14[idx] = core.window_mean_sequence(ee_seq, len(ge4), fb_emb, 0, core.TRIAL_WINDOW)
 
-    out = {"Q": Q, "x14": x14, "x58": x58, "e14": e14, "emb_x14": emb_x14, "emb_e14": emb_e14}
+    out = {
+        "Q": Q,
+        "x14": x14,
+        "x58": x58,
+        "e14": e14,
+        "emb_x14": emb_x14,
+        "emb_e14": emb_e14,
+        "x_min_p4": x_min_p4,
+    }
     for bname, arr in out.items():
         if not np.isfinite(arr).all():
             raise RuntimeError(f"Non-finite extracted feature block: {bname}")
+    if not np.all((x_min_p4 >= 0.0) & (x_min_p4 <= 1.0)):
+        raise RuntimeError("Out-of-range x_min_p4 probabilities in extract_window_blocks_for_frozen_tokens")
     return out
 
 
@@ -381,6 +423,7 @@ def run_capture_reader(a, env):
             npz_payload["ids_" + split_key] = np.asarray(expected_ids)
             npz_payload["xa_" + split_key] = xa_arr
             npz_payload["ea_" + split_key] = ea_arr
+            npz_payload["x_min_p4_" + split_key] = blocks["x_min_p4"]
             for bname in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14"):
                 npz_payload[f"{bname}_{split_key}"] = blocks[bname]
 
@@ -521,8 +564,8 @@ def run_smoke(a, env, *, smoke_train_only=False):
     if special_xor != 0 or int(core.byte_xor(out_spec[0], special_h[0])) == 0:
         raise RuntimeError(f"IEEE-754 -0.0/subnormal zero-gain row check failed: xor={special_xor}")
 
-    # 2. 48-token exact parity across all 4 terminal branches of 5-line `run_live_trial_and_deliver`
-    synth_off, synth_on = synthetic_smoke_readouts(core, d)
+    # 2. 48-token exact parity across all terminal branches of 5-line `run_live_trial_and_deliver`
+    synth_off, synth_on, synth_epist = synthetic_smoke_readouts(core, d, include_epistemic=True)
     real_readouts = None
     ctrl_sha_smoke = None
     if (not smoke_train_only) or (a.output / "private/r09_controllers.pt").is_file():
@@ -530,6 +573,7 @@ def run_smoke(a, env, *, smoke_train_only=False):
 
     checked_branches = 0
     max_live_tf_margin_diff = 0.0
+    max_live_tf_prob_diff = 0.0
     for q_item, p in zip(smoke_qs[:2], rendered[:2]):
         inp_1 = b.encode([p["prefix_text"]])
         plen = len(p["prefix_ids"])
@@ -539,11 +583,14 @@ def run_smoke(a, env, *, smoke_train_only=False):
 
         _, raw_x = greedy_generate(b, inp_1, GEN_MAX_NEW_TOKENS)
         ref_x_ids, _, _ = pd._cut_new_tokens(raw_x[0, plen:], stops)
+        ref_x_txt = b.tokenizer.decode(ref_x_ids, skip_special_tokens=True)
 
         with pd.clamp(b, a.e_layer, core.ClosedLoopAddHook(w_e, amounts=e_amount, mask=mask_1, write="add")):
             _, raw_e = greedy_generate(b, inp_1, GEN_MAX_NEW_TOKENS)
         ref_e_ids, _, _ = pd._cut_new_tokens(raw_e[0, plen:], stops)
         ref_e_txt = b.tokenizer.decode(ref_e_ids, skip_special_tokens=True)
+        has_x = bool(ref_x_txt.strip())
+        has_e = bool(ref_e_txt.strip())
 
         with ExitStack() as stack:
             stack.enter_context(
@@ -600,26 +647,29 @@ def run_smoke(a, env, *, smoke_train_only=False):
             checked_branches += 1
 
         # (c) `E` abstains while `x` answers -> protective abstention (`E`, answered=0), 0 `E+C` re-ask
-        abst_calls = []
+        #     Account for `bool(txt) and not bool(abstains_fn(txt))` short-circuiting on empty/whitespace `ref_e_txt`.
+        if has_x:
+            abst_calls = []
 
-        def _e_abstains_x_answers(_txt):
-            abst_calls.append(1)
-            return len(abst_calls) == 1
+            def _e_abstains_x_answers(_txt):
+                abst_calls.append(1)
+                return (len(abst_calls) == 1) if has_e else False
 
-        res_e_abst = core.run_live_trial_and_deliver(
-            readout=synth_on["arm5_cl_das"],
-            abstains_fn=_e_abstains_x_answers,
-            **common_kw,
-        )
-        if (
-            len(abst_calls) != 2
-            or res_e_abst["chosen_arm"] != "E"
-            or int(res_e_abst["answered"]) != 0
-            or res_e_abst["token_ids"] != ref_e_ids
-            or res_e_abst["reask_ec"] != 0
-        ):
-            raise RuntimeError(f"Live 5-line protective-abstention branch failed on {a.model}")
-        checked_branches += 1
+            res_e_abst = core.run_live_trial_and_deliver(
+                readout=synth_on["arm5_cl_das"],
+                abstains_fn=_e_abstains_x_answers,
+                **common_kw,
+            )
+            want_c_calls = (1 if has_e else 0) + 1
+            if (
+                len(abst_calls) != want_c_calls
+                or res_e_abst["chosen_arm"] != "E"
+                or int(res_e_abst["answered"]) != 0
+                or res_e_abst["token_ids"] != ref_e_ids
+                or res_e_abst["reask_ec"] != 0
+            ):
+                raise RuntimeError(f"Live 5-line protective-abstention branch failed on {a.model}")
+            checked_branches += 1
 
         # (d) Double abstention (`x` and `E` both abstain) -> lazy two-axis `E+C` rescue
         res_ec = core.run_live_trial_and_deliver(
@@ -634,7 +684,79 @@ def run_smoke(a, env, *, smoke_train_only=False):
             raise RuntimeError(f"Live 5-line double-abstention E+C branch failed on {a.model}")
         checked_branches += 1
 
-        # (e) Real fitted readout parity & single-item live-KV vs teacher-forced margin coherence
+        # (d2) Non-suspect factual low-confidence epistemic abstention (`not suspect`, `epistemic_abstain=True`):
+        #      (1) `x` answers & `E` abstains -> delivers `E` abstention (`answered=0`, `reask_ec=0`)
+        #      (2) `x` answers & `E` answers  -> discards `E` and delivers `x` (`reask_ec=0`; or `"E"` if `not has_e`)
+        #      (3) `x` abstains               -> immediately delivers `x` without continuing `E` or firing `E+C`
+        if has_x:
+            ep_calls_1 = []
+
+            def _x_answers_e_abstains(_txt):
+                ep_calls_1.append(1)
+                return len(ep_calls_1) == 2
+
+            res_ep_abst = core.run_live_trial_and_deliver(
+                readout=synth_epist["arm5_cl_das"],
+                abstains_fn=_x_answers_e_abstains,
+                token_prob_threshold=1.01,
+                **common_kw,
+            )
+            want_ep1_calls = 1 + (1 if has_e else 0)
+            if (
+                len(ep_calls_1) != want_ep1_calls
+                or res_ep_abst["suspect"]
+                or not res_ep_abst["epistemic_abstain"]
+                or res_ep_abst["chosen_arm"] != "E"
+                or int(res_ep_abst["answered"]) != 0
+                or res_ep_abst["token_ids"] != ref_e_ids
+                or res_ep_abst["reask_ec"] != 0
+            ):
+                raise RuntimeError(f"Live 5-line epistemic-abstention (1,0)->E branch failed on {a.model}")
+            checked_branches += 1
+
+        res_ep_keep_x = core.run_live_trial_and_deliver(
+            readout=synth_epist["arm5_cl_das"],
+            abstains_fn=lambda _: False,
+            token_prob_threshold=1.01,
+            **common_kw,
+        )
+        want_keep_arm = "E" if (has_x and not has_e) else "x"
+        want_keep_ids = ref_e_ids if want_keep_arm == "E" else ref_x_ids
+        if (
+            res_ep_keep_x["suspect"]
+            or not res_ep_keep_x["epistemic_abstain"]
+            or res_ep_keep_x["chosen_arm"] != want_keep_arm
+            or res_ep_keep_x["token_ids"] != want_keep_ids
+            or res_ep_keep_x["reask_ec"] != 0
+        ):
+            raise RuntimeError(f"Live 5-line epistemic-abstention non-abstaining branch failed on {a.model}")
+        checked_branches += 1
+
+        ep_calls_0 = []
+
+        def _x_abstains_first(_txt):
+            ep_calls_0.append(1)
+            return True
+
+        res_ep_x0 = core.run_live_trial_and_deliver(
+            readout=synth_epist["arm5_cl_das"],
+            abstains_fn=_x_abstains_first,
+            token_prob_threshold=1.01,
+            **common_kw,
+        )
+        if (
+            len(ep_calls_0) > 1
+            or res_ep_x0["suspect"]
+            or not res_ep_x0["epistemic_abstain"]
+            or res_ep_x0["chosen_arm"] != "x"
+            or int(res_ep_x0["answered"]) != 0
+            or res_ep_x0["token_ids"] != ref_x_ids
+            or res_ep_x0["reask_ec"] != 0
+        ):
+            raise RuntimeError(f"Live 5-line epistemic-abstention (0,*)->x no-EC branch failed on {a.model}")
+        checked_branches += 1
+
+        # (e) Real fitted readout parity & single-item live-KV vs teacher-forced margin/probability coherence
         if real_readouts is not None:
             res_real = core.run_live_trial_and_deliver(
                 readout=real_readouts["arm5_cl_das"], abstains_fn=env["abstains"], **common_kw
@@ -646,20 +768,30 @@ def run_smoke(a, env, *, smoke_train_only=False):
                 a, env, [q_item], [ref_x_ids], [ref_e_ids], batch_size=1
             )
             tf_margin = float(real_readouts["arm5_cl_das"].score_margin(tf_blocks)[0])
+            tf_ft_margin = float(real_readouts["arm5_cl_das"].factual_or_trap_margin(tf_blocks)[0])
+            tf_mp4 = float(tf_blocks["x_min_p4"][0])
             mdiff = abs(float(res_real["margin"]) - tf_margin)
+            ftdiff = abs(float(res_real["factual_or_trap_margin"]) - tf_ft_margin)
+            pdiff = abs(float(res_real["x_min_p4"]) - tf_mp4)
             # Under fp32, `run_live_trial_and_deliver` and `extract_window_blocks_for_frozen_tokens`
             # agree to < 1e-6; under bf16 (7-bit mantissa on ~8,200-norm Gemma-3 layers) the 2x
             # Lipschitz factor of the 6d shift-gated readout `[z_Q, z_1, z_2, r*z_1, r*z_2, r*z_Q]`
             # yields ~0.015 bf16 KV-vs-SDPA kernel rounding while preserving decision sign.
             bf16_margin_tol = 3e-2
-            if mdiff > bf16_margin_tol or (
-                abs(tf_margin) > bf16_margin_tol and ((float(res_real["margin"]) > 0.0) != (tf_margin > 0.0))
+            bf16_prob_tol = 6e-2
+            if (
+                mdiff > bf16_margin_tol
+                or ftdiff > bf16_margin_tol
+                or pdiff > bf16_prob_tol
+                or (abs(tf_margin) > bf16_margin_tol and ((float(res_real["margin"]) > 0.0) != (tf_margin > 0.0)))
             ):
                 raise RuntimeError(
-                    f"Live KV-cache vs teacher-forced margin diverged on {a.model}: "
-                    f"live={res_real['margin']:.6f}, tf={tf_margin:.6f}, diff={mdiff:.6f}"
+                    f"Live KV-cache vs teacher-forced readout/prob diverged on {a.model}: "
+                    f"live_m={res_real['margin']:.6f}, tf_m={tf_margin:.6f}, mdiff={mdiff:.6f}, "
+                    f"ftdiff={ftdiff:.6f}, live_p={res_real['x_min_p4']:.6f}, tf_p={tf_mp4:.6f}"
                 )
-            max_live_tf_margin_diff = max(max_live_tf_margin_diff, mdiff)
+            max_live_tf_margin_diff = max(max_live_tf_margin_diff, mdiff, ftdiff)
+            max_live_tf_prob_diff = max(max_live_tf_prob_diff, pdiff)
             checked_branches += 1
 
     r09_feat_p = a.output / "private/r09_reader_features.npz"
@@ -680,11 +812,13 @@ def run_smoke(a, env, *, smoke_train_only=False):
         "ieee754_neg_zero_subnormal_byte_xor": special_xor,
         "live_kv_continuation_branches_verified": checked_branches,
         "max_live_vs_teacher_forced_margin_diff": round(max_live_tf_margin_diff, 8) if real_readouts is not None else None,
+        "max_live_vs_teacher_forced_prob_diff": round(max_live_tf_prob_diff, 8) if real_readouts is not None else None,
         "verified_arms": ["arm1_q", "arm2_x4", "arm3_x8", "arm4_e4", "arm5_cl_das", "ctrl_text_xe"],
         "verified_terminal_states": [
             "revert_to_x",
             "keep_substantive_E",
             "protective_abstention_E",
+            "epistemic_abstention_E",
             "double_abstention_EC",
         ],
         "training_replay_anchor_min_cosine": anchor_cos,
@@ -809,8 +943,14 @@ def generate_four_base_arms(a, env, set_name, questions, *, abstains_fn):
     }
 
 
-def verify_decision_roundtrip(arms_out, order_ids):
-    """Assert JSON serialization preserves exact finite margins, sign flags, and matched-`k` rankings (`B2`)."""
+def verify_decision_roundtrip(
+    arms_out,
+    order_ids,
+    *,
+    prob_threshold=0.5,
+    dual_trial_arms=("arm5_cl_das", "ctrl_text_xe", "diag_swap_xe"),
+):
+    """Assert JSON serialization preserves exact finite margins, token probabilities, sign flags, and matched-`k` rankings (`B2`)."""
     reloaded = json.loads(json.dumps(arms_out))
     for arm_name, per_id in arms_out.items():
         per_rt = reloaded[arm_name]
@@ -822,40 +962,101 @@ def verify_decision_roundtrip(arms_out, order_ids):
                 raise ValueError(f"Non-finite decision margin on {arm_name}/{qid}")
             if (m_orig > 0.0) != bool(per_id[qid]["suspect"]) or (m_rt > 0.0) != susp_rt:
                 raise ValueError(f"Sign/suspect drift after JSON roundtrip on {arm_name}/{qid}")
+            if "factual_or_trap_margin" in per_id[qid] or "x_min_p4" in per_id[qid]:
+                ft_orig = float(per_id[qid]["factual_or_trap_margin"])
+                ft_rt = float(per_rt[qid]["factual_or_trap_margin"])
+                p_orig = float(per_id[qid]["x_min_p4"])
+                p_rt = float(per_rt[qid]["x_min_p4"])
+                if not (
+                    math.isfinite(ft_orig)
+                    and math.isfinite(ft_rt)
+                    and math.isfinite(p_orig)
+                    and math.isfinite(p_rt)
+                    and 0.0 <= p_rt <= 1.0
+                ):
+                    raise ValueError(f"Invalid epistemic fields after JSON roundtrip on {arm_name}/{qid}")
+                want_sym = (ft_rt > 0.0) and (p_rt < float(prob_threshold))
+                want_ep = (arm_name in dual_trial_arms) and want_sym
+                if bool(per_rt[qid]["sym_epistemic_abstain"]) != want_sym:
+                    raise ValueError(f"sym_epistemic_abstain threshold drift after JSON roundtrip on {arm_name}/{qid}")
+                if bool(per_rt[qid]["epistemic_abstain"]) != want_ep:
+                    raise ValueError(f"epistemic_abstain invariant failed after JSON roundtrip on {arm_name}/{qid}")
         rank_orig = sorted(range(len(order_ids)), key=lambda i: (-float(per_id[order_ids[i]]["margin"]), i))
         rank_rt = sorted(range(len(order_ids)), key=lambda i: (-float(per_rt[order_ids[i]]["margin"]), i))
         if rank_orig != rank_rt:
             raise ValueError(f"Matched-k margin rank order drifted after JSON roundtrip on {arm_name}")
 
 
-def freeze_arm_decisions(core, readouts, raw_blocks, order_ids, x_ans_list, e_ans_list):
-    """Compute and freeze exact IEEE-754 float margins, suspect flags, 5-line selections, and fixed-roster selections."""
+def freeze_arm_decisions(core, readouts, raw_blocks, order_ids, x_ans_list, e_ans_list, *, require_epistemic=False):
+    """Compute and freeze exact IEEE-754 float margins, token confidence, suspect/epistemic flags, and 5-line selections."""
     n = len(order_ids)
+    if require_epistemic:
+        if "x_min_p4" not in raw_blocks:
+            raise ValueError("Missing required x_min_p4 probabilities in production freeze_arm_decisions")
+        for ak in Ctrl.ARM_NAMES:
+            if not hasattr(readouts[ak], "factual_or_trap_margin") or int(getattr(readouts[ak], "n_classes", 0)) != 5:
+                raise ValueError(f"Production freeze_arm_decisions requires 5-cohort readout on {ak}")
+    if "x_min_p4" in raw_blocks:
+        x_min_p4_vec = np.asarray(raw_blocks["x_min_p4"], dtype=np.float64)
+        if x_min_p4_vec.shape != (n,) or not (
+            np.isfinite(x_min_p4_vec).all() and np.all((x_min_p4_vec >= 0.0) & (x_min_p4_vec <= 1.0))
+        ):
+            raise ValueError(f"Invalid x_min_p4 vector shape/range in freeze_arm_decisions: {x_min_p4_vec.shape}")
+    else:
+        x_min_p4_vec = np.ones(n, dtype=np.float64)
+
     margins_by_arm = {
         arm_name: readouts[arm_name].score_margin(raw_blocks) for arm_name in Ctrl.ARM_NAMES
     }
     margins_by_arm["diag_swap_xe"] = readouts["arm5_cl_das"].swap_averaged_margin(raw_blocks)
 
+    ft_margins_by_arm = {
+        arm_name: (
+            readouts[arm_name].factual_or_trap_margin(raw_blocks)
+            if hasattr(readouts[arm_name], "factual_or_trap_margin")
+            else np.asarray(margins_by_arm[arm_name], dtype=np.float64)
+        )
+        for arm_name in Ctrl.ARM_NAMES
+    }
+    ft_margins_by_arm["diag_swap_xe"] = (
+        readouts["arm5_cl_das"].swap_averaged_factual_or_trap_margin(raw_blocks)
+        if hasattr(readouts["arm5_cl_das"], "swap_averaged_factual_or_trap_margin")
+        else np.asarray(margins_by_arm["diag_swap_xe"], dtype=np.float64)
+    )
+
     arms_out = {}
     summary = {}
     for arm_name, mvec in margins_by_arm.items():
+        ftvec = ft_margins_by_arm[arm_name]
         per_id = {}
         suspect_cnt = 0
+        epist_trigger_cnt = 0
+        epist_applied_cnt = 0
         chosen_counts = {"x": 0, "E": 0, "pair": 0}
         for idx, qid in enumerate(order_ids):
             mval = float(mvec[idx])
-            if not math.isfinite(mval):
-                raise ValueError(f"Non-finite readout margin on {arm_name}/{qid}: {mval}")
+            ftval = float(ftvec[idx])
+            mp4val = float(x_min_p4_vec[idx])
+            if not (math.isfinite(mval) and math.isfinite(ftval) and math.isfinite(mp4val)):
+                raise ValueError(f"Non-finite readout margin/prob on {arm_name}/{qid}: m={mval}, ft={ftval}, p={mp4val}")
             susp = bool(mval > 0.0)
+            sym_epist = bool((ftval > 0.0) and (mp4val < core.BAYES_TOKEN_PROB_THRESHOLD))
+            epist = bool((arm_name in core.DUAL_TRIAL_ARMS) and sym_epist)
             xa = bool(x_ans_list[idx])
             ea = bool(e_ans_list[idx])
-            c_five = core.choose_five_line(xa, ea, susp)
+            c_five = core.choose_five_line(xa, ea, susp, epist)
             c_sel = core.choose_fixed_roster(xa, ea, susp)
             suspect_cnt += int(susp)
+            epist_trigger_cnt += int(epist)
+            epist_applied_cnt += int((not susp) and epist and xa and (not ea))
             chosen_counts[c_five] += 1
             per_id[qid] = {
                 "margin": mval,
+                "factual_or_trap_margin": ftval,
+                "x_min_p4": mp4val,
                 "suspect": susp,
+                "epistemic_abstain": epist,
+                "sym_epistemic_abstain": sym_epist,
                 "chosen_five_line": c_five,
                 "chosen_fixed_roster": c_sel,
             }
@@ -864,9 +1065,16 @@ def freeze_arm_decisions(core, readouts, raw_blocks, order_ids, x_ans_list, e_an
             "n": n,
             "suspect_count": suspect_cnt,
             "suspect_rate": round(suspect_cnt / float(n), 6) if n else 0.0,
+            "epistemic_abstain_trigger_count": epist_trigger_cnt,
+            "epistemic_abstain_applied_count": epist_applied_cnt,
             "chosen_five_line_counts": chosen_counts,
         }
-    verify_decision_roundtrip(arms_out, order_ids)
+    verify_decision_roundtrip(
+        arms_out,
+        order_ids,
+        prob_threshold=core.BAYES_TOKEN_PROB_THRESHOLD,
+        dual_trial_arms=core.DUAL_TRIAL_ARMS,
+    )
     return arms_out, summary
 
 
@@ -896,7 +1104,7 @@ def benchmark_five_arm_delivery_cost(a, env, readouts, questions, gen_payload, *
     w_e = env["e"]["w"]
     w_c = env["c"]["w"]
     stops = pd.stop_ids(b)
-    emb_w = b.model.get_input_embeddings().weight.detach().float().cpu().numpy()
+    emb_w = b.model.get_input_embeddings().weight.detach().cpu().float().numpy()
 
     def _sync():
         if torch.cuda.is_available():
@@ -1206,7 +1414,7 @@ def run_fresh_blind(a, env):
 
         raw_blocks = extract_window_blocks_for_frozen_tokens(a, env, questions, tok_x, tok_e)
         arms_decisions, arm_summary = freeze_arm_decisions(
-            core, readouts, raw_blocks, order_ids, x_ans, e_ans
+            core, readouts, raw_blocks, order_ids, x_ans, e_ans, require_epistemic=True
         )
 
         set_order_sha = suite_manifest["sets"][sname]["order_sha256"]
@@ -1223,7 +1431,12 @@ def run_fresh_blind(a, env):
         }
         dec_path = a.output / f"private/blind_decisions_{sname}.json"
         D.save(dec_path, dec_payload)
-        verify_decision_roundtrip(D.read(dec_path)["arms"], order_ids)
+        verify_decision_roundtrip(
+            D.read(dec_path)["arms"],
+            order_ids,
+            prob_threshold=core.BAYES_TOKEN_PROB_THRESHOLD,
+            dual_trial_arms=core.DUAL_TRIAL_ARMS,
+        )
         dec_sha = D.sha(dec_path)
 
         generations_sha_map[sname] = gen_sha

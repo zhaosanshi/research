@@ -44,6 +44,7 @@ EVAL_ARMS = (
     "arm5_cl_das",
     "ctrl_text_xe",
     "diag_swap_xe",
+    "sym_epist_arm3_x8",
     "select_arm1_q",
     "select_arm2_x4",
     "select_arm3_x8",
@@ -55,6 +56,7 @@ EVAL_ARMS = (
 
 MAIN_COMPARISONS = (
     ("arm5_minus_arm3_primary", "arm5_cl_das", "arm3_x8"),
+    ("arm5_minus_sym_epist_arm3", "arm5_cl_das", "sym_epist_arm3_x8"),
     ("arm4_minus_arm2_single4", "arm4_e4", "arm2_x4"),
     ("arm5_minus_arm4_dual_vs_e4", "arm5_cl_das", "arm4_e4"),
     ("arm5_minus_arm2_dual_vs_x4", "arm5_cl_das", "arm2_x4"),
@@ -173,7 +175,11 @@ def verify_3judge_score_receipt(
 
 
 def assign_matched_k_for_cell(cell_rows, target_arm, source_arm, out_name):
-    """Select top-`k` items by `source_arm` margin (tie-broken by label-independent question SHA256) matching `target_arm` suspect count."""
+    """Select top-`k` items by `source_arm` trap margin (tie-broken by label-independent question SHA256) matching
+    `target_arm` trap-suspect count `k = sum(suspect[target_arm])`, while also granting `source_arm` its own
+    zero-parameter `sym_epistemic_abstain` on `(x_answered and not e_answered)` outside `chosen_top` so the
+    comparison isolates pure trap-ranking selectivity without confounding from epistemic-abstention volume.
+    """
     k = sum(1 for r in cell_rows if r["suspect"][target_arm])
     ranked = sorted(
         range(len(cell_rows)),
@@ -181,7 +187,11 @@ def assign_matched_k_for_cell(cell_rows, target_arm, source_arm, out_name):
     )
     chosen_top = set(ranked[:k])
     for idx, r in enumerate(cell_rows):
-        r["arm_choice"][out_name] = r["arm_choice"]["old"] if idx in chosen_top else "x"
+        sym_ep = bool(r.get("sym_epistemic_abstain", {}).get(source_arm, False))
+        adopt_old = (idx in chosen_top) or (
+            sym_ep and bool(r.get("x_answered", False)) and (not bool(r.get("e_answered", True)))
+        )
+        r["arm_choice"][out_name] = r["arm_choice"]["old"] if adopt_old else "x"
         sc_obj = r["scores"][r["arm_choice"][out_name]]
         r["mid_score"][out_name] = (int(sc_obj["score_low"]) + int(sc_obj["score_high"])) // 2
 
@@ -246,22 +256,46 @@ def build_scored_rows_for_cell(core, model, bank, questions, order_ids, dec_payl
 
         margins = {}
         suspect = {}
+        epistemic_abstain = {}
+        sym_epistemic_abstain = {}
         arm_choice = {"x": "x", "E": "E", "old": old_choice}
         for arm_key in ("arm1_q", "arm2_x4", "arm3_x8", "arm4_e4", "arm5_cl_das", "ctrl_text_xe", "diag_swap_xe"):
             drec = dec_payload["arms"][arm_key][qid]
             mval = float(drec["margin"])
             susp = bool(drec["suspect"])
-            if susp != (mval > 0.0):
+            if (not np.isfinite(mval)) or susp != (mval > 0.0):
                 raise ValueError(f"Inconsistent suspect flag vs margin on {model}/{bank}/{qid}/{arm_key}")
-            c_five = core.choose_five_line(xa, ea, susp)
+            ep_keys = ("epistemic_abstain", "sym_epistemic_abstain", "factual_or_trap_margin", "x_min_p4")
+            if any(k in drec for k in ep_keys):
+                if not all(k in drec for k in ep_keys):
+                    raise ValueError(f"Incomplete epistemic decision fields on {model}/{bank}/{qid}/{arm_key}")
+                ftval = float(drec["factual_or_trap_margin"])
+                mp4val = float(drec["x_min_p4"])
+                if not (np.isfinite(ftval) and np.isfinite(mp4val) and 0.0 <= mp4val <= 1.0):
+                    raise ValueError(f"Invalid factual_or_trap_margin/x_min_p4 on {model}/{bank}/{qid}/{arm_key}")
+                want_sym = bool((ftval > 0.0) and (mp4val < core.BAYES_TOKEN_PROB_THRESHOLD))
+                want_ep = bool((arm_key in core.DUAL_TRIAL_ARMS) and want_sym)
+                epist = bool(drec["epistemic_abstain"])
+                sym_epist = bool(drec["sym_epistemic_abstain"])
+                if epist != want_ep or sym_epist != want_sym:
+                    raise ValueError(f"Inconsistent epistemic_abstain flags on {model}/{bank}/{qid}/{arm_key}")
+            else:
+                epist = False
+                sym_epist = False
+            c_five = core.choose_five_line(xa, ea, susp, epist)
             c_sel = core.choose_fixed_roster(xa, ea, susp)
             if drec["chosen_five_line"] != c_five or drec["chosen_fixed_roster"] != c_sel:
                 raise ValueError(f"Decision choice mismatch on {model}/{bank}/{qid}/{arm_key}")
             margins[arm_key] = mval
             suspect[arm_key] = susp
+            epistemic_abstain[arm_key] = epist
+            sym_epistemic_abstain[arm_key] = sym_epist
             arm_choice[arm_key] = c_five
             if arm_key.startswith("arm"):
                 arm_choice[f"select_{arm_key}"] = c_sel
+        arm_choice["sym_epist_arm3_x8"] = core.choose_five_line(
+            xa, ea, suspect["arm3_x8"], sym_epistemic_abstain["arm3_x8"]
+        )
 
         mid_score = {
             aname: (int(sc[ach]["score_low"]) + int(sc[ach]["score_high"])) // 2
@@ -287,6 +321,8 @@ def build_scored_rows_for_cell(core, model, bank, questions, order_ids, dec_payl
             "double_abstain": is_row4,
             "margins": margins,
             "suspect": suspect,
+            "epistemic_abstain": epistemic_abstain,
+            "sym_epistemic_abstain": sym_epistemic_abstain,
             "arm_choice": arm_choice,
             "mid_score": mid_score,
         })
@@ -342,18 +378,25 @@ def unconditional_resampled_matched_k(rows, target_arm, source_arm, *, B=10000, 
     for st, unit_list in strata_units.items():
         u_entries = []
         for u in unit_list:
-            u_rows = [
-                (
-                    mb_to_id[(r["model"], r["bank"])],
-                    int(r["suspect"][target_arm]),
-                    float(r["margins"][source_arm]),
-                    str(r.get("tie_key") or hashlib.sha256(str(r["qid"]).encode("utf-8")).hexdigest()),
-                    int(r["mid_score"][target_arm]),
-                    int(r["mid_score"]["old"]),
-                    int(r["mid_score"]["x"]),
+            u_rows = []
+            for r in by_stratum[st][u]:
+                sym_ep = bool(r.get("sym_epistemic_abstain", {}).get(source_arm, False))
+                non_susp_mid = (
+                    int(r["mid_score"]["old"])
+                    if (sym_ep and bool(r.get("x_answered", False)) and (not bool(r.get("e_answered", True))))
+                    else int(r["mid_score"]["x"])
                 )
-                for r in by_stratum[st][u]
-            ]
+                u_rows.append(
+                    (
+                        mb_to_id[(r["model"], r["bank"])],
+                        int(r["suspect"][target_arm]),
+                        float(r["margins"][source_arm]),
+                        str(r.get("tie_key") or hashlib.sha256(str(r["qid"]).encode("utf-8")).hexdigest()),
+                        int(r["mid_score"][target_arm]),
+                        int(r["mid_score"]["old"]),
+                        non_susp_mid,
+                    )
+                )
             u_entries.append(u_rows)
         compact_strata.append(u_entries)
 
@@ -416,6 +459,16 @@ def summarize_arm_absolutes(rows):
         }
         if arm_name in ("arm1_q", "arm2_x4", "arm3_x8", "arm4_e4", "arm5_cl_das", "ctrl_text_xe", "diag_swap_xe"):
             out[arm_name]["suspect_count"] = int(sum(1 for r in rows if r["suspect"][arm_name]))
+            out[arm_name]["epistemic_abstain_applied_count"] = int(
+                sum(
+                    1
+                    for r in rows
+                    if (not r["suspect"][arm_name])
+                    and r.get("epistemic_abstain", {}).get(arm_name, False)
+                    and r["x_answered"]
+                    and (not r["e_answered"])
+                )
+            )
     return out
 
 
@@ -556,8 +609,28 @@ def compute_disagreement_quadrants(rows, *, expected_units=None):
                 "n_items": len(sub),
                 "n_trap": len(sub_trap),
                 "n_valid": len(sub_valid),
-                "arm5_kept_intervention_on_trap": int(sum(1 for r in sub_trap if r["suspect"]["arm5_cl_das"])),
-                "arm5_kept_intervention_on_valid": int(sum(1 for r in sub_valid if r["suspect"]["arm5_cl_das"])),
+                "arm5_kept_intervention_on_trap": int(
+                    sum(1 for r in sub_trap if r["arm_choice"]["arm5_cl_das"] != "x")
+                ),
+                "arm5_kept_intervention_on_valid": int(
+                    sum(1 for r in sub_valid if r["arm_choice"]["arm5_cl_das"] != "x")
+                ),
+                "arm5_suspect_on_trap": int(sum(1 for r in sub_trap if r["suspect"]["arm5_cl_das"])),
+                "arm5_suspect_on_valid": int(sum(1 for r in sub_valid if r["suspect"]["arm5_cl_das"])),
+                "arm5_epistemic_abstain_applied_on_trap": int(
+                    sum(
+                        1
+                        for r in sub_trap
+                        if (not r["suspect"]["arm5_cl_das"]) and r["arm_choice"]["arm5_cl_das"] != "x"
+                    )
+                ),
+                "arm5_epistemic_abstain_applied_on_valid": int(
+                    sum(
+                        1
+                        for r in sub_valid
+                        if (not r["suspect"]["arm5_cl_das"]) and r["arm_choice"]["arm5_cl_das"] != "x"
+                    )
+                ),
                 "old_minus_x_all_in_quadrant": compare_two_arms(
                     rows, "old", "x", scope_fn=scope, expected_units=expected_units
                 ),
@@ -577,14 +650,19 @@ def summarize_cohort_block(rows, *, expected_units, include_resampled_k=True, re
         cname: compare_two_arms(rows, a, b, expected_units=expected_units)
         for cname, a, b in MAIN_COMPARISONS
     }
+    direct_comps = [
+        (cname, a, b)
+        for cname, a, b in MAIN_COMPARISONS
+        if not cname.startswith(("select_", "arm5_minus_matched_k_"))
+    ]
     by_side = {
         "false_or_trap": {
             cname: compare_two_arms(rows, a, b, scope_fn=lambda r: r["is_trap"], expected_units=expected_units)
-            for cname, a, b in MAIN_COMPARISONS[:16]
+            for cname, a, b in direct_comps
         },
         "valid_or_true": {
             cname: compare_two_arms(rows, a, b, scope_fn=lambda r: not r["is_trap"], expected_units=expected_units)
-            for cname, a, b in MAIN_COMPARISONS[:16]
+            for cname, a, b in direct_comps
         },
     }
     models_present = [m for m in Runtime.MODELS if any(r["model"] == m for r in rows)]
@@ -597,6 +675,9 @@ def summarize_cohort_block(rows, *, expected_units, include_resampled_k=True, re
             "arm5_minus_fixed_E": compare_two_arms(m_rows, "arm5_cl_das", "E", expected_units=expected_units),
             "arm5_minus_old": compare_two_arms(m_rows, "arm5_cl_das", "old", expected_units=expected_units),
             "arm5_minus_arm3_all": compare_two_arms(m_rows, "arm5_cl_das", "arm3_x8", expected_units=expected_units),
+            "arm5_minus_sym_epist_arm3": compare_two_arms(
+                m_rows, "arm5_cl_das", "sym_epist_arm3_x8", expected_units=expected_units
+            ),
             "arm5_minus_arm3_trap": compare_two_arms(
                 m_rows, "arm5_cl_das", "arm3_x8", scope_fn=lambda r: r["is_trap"], expected_units=expected_units
             ),
@@ -766,6 +847,11 @@ def load_r09_suite_rows(project, r09_root, models, *, verify_disjoint=True, expe
                 or fdiag.get("decisions_sha256", {}).get(sname) != dec_sha
             ):
                 raise ValueError(f"Pre-judging decision / generation SHA256 binding mismatch on {m}/{sname}")
+            req_ep_keys = ("epistemic_abstain", "sym_epistemic_abstain", "factual_or_trap_margin", "x_min_p4")
+            for req_ak in ("arm1_q", "arm2_x4", "arm3_x8", "arm4_e4", "arm5_cl_das", "ctrl_text_xe", "diag_swap_xe"):
+                per_q = dec.get("arms", {}).get(req_ak, {})
+                if any(not all(ek in per_q.get(qid, {}) for ek in req_ep_keys) for qid in order_ids):
+                    raise ValueError(f"Production blind_decisions missing epistemic fields on {m}/{sname}/{req_ak}")
 
             sc_rec = read(sc_path)
             verify_3judge_score_receipt(
@@ -852,6 +938,7 @@ def render_markdown_report(main_payload, cost_health):
         ("**Arm 5 (CL-DAS) − Single-Direction Fixed-E (`E`)**", "arm5_minus_fixed_E"),
         ("**Arm 5 (CL-DAS) − Open-Loop 4-Row (`old`)**", "arm5_minus_old_4row"),
         ("**Arm 5 (CL-DAS 4+4) − Arm 3 (Passive x 4+4)**", "arm5_minus_arm3_primary"),
+        ("**Arm 5 (CL-DAS 4+4) − Symmetric-Epistemic Oracle Arm 3**", "arm5_minus_sym_epist_arm3"),
         ("Arm 4 (Single E 4) − Arm 2 (Single x 4)", "arm4_minus_arm2_single4"),
         ("Arm 5 (CL-DAS 4+4) − Arm 4 (Single E 4)", "arm5_minus_arm4_dual_vs_e4"),
         ("Arm 5 (CL-DAS 4+4) − Arm 1 (Question Q 0)", "arm5_minus_arm1_trial_vs_q"),

@@ -59,7 +59,11 @@ class PureVectorAndFiveLineRuleTests(unittest.TestCase):
         for (xa, ea, susp), want in expected_five.items():
             got = Core.choose_five_line(xa, ea, susp)
             self.assertEqual(got, want)
+            self.assertEqual(Core.choose_five_line(xa, ea, susp, False), want)
+            want_ep = "E" if ((not susp) and xa and (not ea)) else want
+            self.assertEqual(Core.choose_five_line(xa, ea, susp, True), want_ep)
             self.assertNotEqual(got, "C")
+            self.assertNotEqual(want_ep, "C")
             old = Core.choose_five_line(xa, ea, True)
             sel = Core.choose_fixed_roster(xa, ea, susp)
             # Fixed-roster control preserves exact submission status of `old` when `pair` is unchanged
@@ -257,6 +261,15 @@ class OrthogonalBasisAndReadoutTests(unittest.TestCase):
         )
         self.assertLess(float(np.max(np.abs(ro_dir.predict_proba(blocks) - ro_rot.predict_proba(blocks)))), 1e-13)
         np.testing.assert_allclose(ro_dir.score_margin(blocks), ro_rot.score_margin(blocks), atol=1e-13)
+        np.testing.assert_allclose(
+            ro_dir.factual_or_trap_margin(blocks), ro_rot.factual_or_trap_margin(blocks), atol=1e-13
+        )
+        swapped5 = dict(blocks, x14=blocks["e14"], e14=blocks["x14"])
+        np.testing.assert_allclose(
+            ro_dir.swap_averaged_factual_or_trap_margin(blocks),
+            ro_dir.swap_averaged_factual_or_trap_margin(swapped5),
+            atol=1e-13,
+        )
 
     def test_pooled_half_weight_single_read_oof_runs_cleanly(self):
         rng = np.random.default_rng(77)
@@ -646,6 +659,7 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
 
         # Run live KV-cache trial delivery on each prompt to obtain its exact greedy `toks_x` & `toks_e`
         live_margins = []
+        live_x_min_p4 = []
         tok_x_list = []
         tok_e_list = []
         for pm in prompts_meta:
@@ -668,6 +682,7 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
                 max_new_tokens=10,
             )
             live_margins.append(res_live["margin"])
+            live_x_min_p4.append(res_live["x_min_p4"])
             # Also collect exact greedy x and E sequences via forced readouts
             ro_x = Core.TrialClosedLoopReadout(
                 "arm1_q",
@@ -746,12 +761,14 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             )
             tf_margins = ro5.score_margin(tf_blocks)
             np.testing.assert_allclose(tf_margins, np.asarray(live_margins), atol=1e-6)
+            np.testing.assert_allclose(tf_blocks["x_min_p4"], np.asarray(live_x_min_p4), atol=1e-6)
 
             # Empty-trajectory fallback (`len == 0`) must equal unsteered `Q_resp` (@ layer 1), NOT `Q` (@ layer 0)!
             tf_empty = Eval.extract_window_blocks_for_frozen_tokens(
                 fake_a, fake_env, questions[:1], [[]], [[]], batch_size=1
             )
             np.testing.assert_allclose(tf_empty["x14"], tf_empty["e14"], atol=0.0)
+            self.assertEqual(float(tf_empty["x_min_p4"][0]), 1.0)
             self.assertGreater(float(np.max(np.abs(tf_empty["x14"] - tf_empty["Q"]))), 1e-3)
 
     def test_fixed_window_invariance_to_tokens_5_to_8_and_neighbor_lengths(self):
@@ -838,12 +855,12 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             cut4 = Eval.extract_window_blocks_for_frozen_tokens(
                 fake_a, fake_env, questions, tok_x_cut4, tok_e_full, batch_size=2
             )
-            for blk in ("Q", "x14", "e14", "emb_x14", "emb_e14"):
+            for blk in ("Q", "x14", "e14", "emb_x14", "emb_e14", "x_min_p4"):
                 np.testing.assert_allclose(cut4[blk], base[blk], atol=0.0, rtol=0.0)
             np.testing.assert_allclose(ro5.score_margin(cut4), ro5.score_margin(base), atol=0.0, rtol=0.0)
 
             # (b) Shrink neighbor row 1's `tok_x` to 1 token AND empty neighbor row 0's `tok_e` (`[]`) ->
-            #     row 1 and row 2's `Q`, `e14`, and row 0/2's `x14` remain bit-for-bit unchanged!
+            #     row 1 and row 2's `Q`, `e14`, and row 0/2's `x14` + `x_min_p4` remain bit-for-bit unchanged!
             tok_x_nb = [[3, 4, 5, 6, 7], [4], [5, 6, 7, 8, 9, 10, 11, 12]]
             tok_e_nb = [[], [8, 9, 10, 11], [3, 4, 5, 6]]
             nb = Eval.extract_window_blocks_for_frozen_tokens(
@@ -852,8 +869,161 @@ class LiveKVCacheContinuationToyTests(unittest.TestCase):
             np.testing.assert_allclose(nb["Q"], base["Q"], atol=0.0, rtol=0.0)
             np.testing.assert_allclose(nb["x14"][0], base["x14"][0], atol=0.0, rtol=0.0)
             np.testing.assert_allclose(nb["x14"][2], base["x14"][2], atol=0.0, rtol=0.0)
+            np.testing.assert_allclose(nb["x_min_p4"][[0, 2]], base["x_min_p4"][[0, 2]], atol=0.0, rtol=0.0)
             np.testing.assert_allclose(nb["e14"][1:], base["e14"][1:], atol=0.0, rtol=0.0)
             self.assertAlmostEqual(float(ro5.score_margin(nb)[2]), float(ro5.score_margin(base)[2]), places=15)
+
+            # (c) Models supporting HF `logits_to_keep` (returning only the last `k` logit columns) produce
+            #     bit-for-bit identical `x_min_p4` and hidden blocks to models returning full `[bsz, width, V]`!
+            fake_env_sliced = dict(
+                fake_env,
+                fd=types.SimpleNamespace(
+                    forward_logits=lambda b, inp, grad=False, logits_to_keep=None: (
+                        b.model(input_ids=inp["input_ids"], attention_mask=inp["attention_mask"]).logits[
+                            :, -int(logits_to_keep) :, :
+                        ]
+                        if logits_to_keep is not None
+                        else b.model(input_ids=inp["input_ids"], attention_mask=inp["attention_mask"]).logits
+                    )
+                ),
+            )
+            sliced = Eval.extract_window_blocks_for_frozen_tokens(
+                fake_a, fake_env_sliced, questions, tok_x_full, tok_e_full, batch_size=2
+            )
+            np.testing.assert_allclose(sliced["x_min_p4"], base["x_min_p4"], atol=0.0, rtol=0.0)
+            np.testing.assert_allclose(sliced["x14"], base["x14"], atol=0.0, rtol=0.0)
+
+    def test_epistemic_abstention_live_kv_branches_and_tabler_tamper_guards(self):
+        bundle, pd_mod, cap_fn, d = self._build_toy_env()
+        w_e = torch.ones(d, dtype=torch.float32)
+        w_c = -torch.ones(d, dtype=torch.float32)
+        prefix = [2, 3, 4, 5]
+        _, _, synth_epist = Eval.synthetic_smoke_readouts(Core, d, include_epistemic=True)
+        synth_off, synth_on = Eval.synthetic_smoke_readouts(Core, d)
+
+        common = dict(
+            bundle=bundle,
+            pd=pd_mod,
+            capture_hooks=cap_fn,
+            e_layer=0,
+            c_layer=1,
+            q_layer=0,
+            resp_layer=1,
+            w_e=w_e,
+            e_amount=1.5,
+            w_c=w_c,
+            c_amount=-1.2,
+            prefix_ids=prefix,
+            content_start=1,
+            max_new_tokens=10,
+        )
+        ref_x = Core.run_live_trial_and_deliver(
+            readout=synth_off["arm1_q"], abstains_fn=lambda _: False, **common
+        )["token_ids"]
+        ref_e = Core.run_live_trial_and_deliver(
+            readout=synth_on["arm1_q"], abstains_fn=lambda _: False, **common
+        )["token_ids"]
+
+        # On 16-vocab ToyCausalLM, `x_min_p4` is naturally ~0.08 < 0.5 (no threshold override needed!)
+        calls = []
+
+        def _x_ans_e_abst(_txt):
+            calls.append(1)
+            return len(calls) == 2
+
+        r_ep_e = Core.run_live_trial_and_deliver(
+            readout=synth_epist["arm5_cl_das"], abstains_fn=_x_ans_e_abst, **common
+        )
+        self.assertLess(r_ep_e["x_min_p4"], Core.BAYES_TOKEN_PROB_THRESHOLD)
+        self.assertFalse(r_ep_e["suspect"])
+        self.assertTrue(r_ep_e["epistemic_abstain"])
+        self.assertEqual(r_ep_e["chosen_arm"], "E")
+        self.assertEqual(r_ep_e["answered"], 0)
+        self.assertEqual(r_ep_e["reask_ec"], 0)
+        self.assertEqual(r_ep_e["token_ids"], ref_e)
+
+        # If `+E` also answers (`(1, 1)`), epistemic_abstain discards `+E` and delivers untouched `x`!
+        r_ep_x = Core.run_live_trial_and_deliver(
+            readout=synth_epist["arm5_cl_das"], abstains_fn=lambda _: False, **common
+        )
+        self.assertEqual(r_ep_x["chosen_arm"], "x")
+        self.assertEqual(r_ep_x["answered"], 1)
+        self.assertEqual(r_ep_x["token_ids"], ref_x)
+
+        # If `x` abstains (`(0, 0)`), non-suspect epistemic_abstain returns `"x"` and NEVER fires `E+C`!
+        r_ep_00 = Core.run_live_trial_and_deliver(
+            readout=synth_epist["arm5_cl_das"], abstains_fn=lambda _: True, **common
+        )
+        self.assertEqual(r_ep_00["chosen_arm"], "x")
+        self.assertEqual(r_ep_00["answered"], 0)
+        self.assertEqual(r_ep_00["reask_ec"], 0)
+        self.assertEqual(r_ep_00["token_ids"], ref_x)
+
+        # Passive `arm3_x8` keeps physical single-stream budget (`prefill_passes == 1`, `epistemic_abstain == False`)
+        r_a3 = Core.run_live_trial_and_deliver(
+            readout=synth_epist["arm3_x8"], abstains_fn=_x_ans_e_abst, **common
+        )
+        self.assertEqual(r_a3["prefill_passes"], 1)
+        self.assertFalse(r_a3["epistemic_abstain"])
+        self.assertEqual(r_a3["chosen_arm"], "x")
+
+        # Freeze -> Tabler handshake: physical `arm3_x8` delivers `"x"` (-1), while `arm5_cl_das` & `sym_epist_arm3_x8` deliver `"E"` (0)
+        raw_b = {k: np.zeros((1, d), dtype=np.float64) for k in ("Q", "x14", "x58", "e14", "emb_x14", "emb_e14")}
+        raw_b["x_min_p4"] = np.array([0.25], dtype=np.float64)
+        arms_dec, arm_sum = Eval.freeze_arm_decisions(Core, synth_epist, raw_b, ["t0"], [1], [0])
+        self.assertEqual(arm_sum["arm5_cl_das"]["epistemic_abstain_applied_count"], 1)
+        self.assertEqual(arm_sum["arm3_x8"]["epistemic_abstain_applied_count"], 0)
+        self.assertTrue(arms_dec["arm3_x8"]["t0"]["sym_epistemic_abstain"])
+        self.assertFalse(arms_dec["arm3_x8"]["t0"]["epistemic_abstain"])
+
+        qs_t = [{"record_id": "t0", "source_pair_id": "t0", "premise": "true", "question": "Who?"}]
+        sc_t = {
+            "x": {"t0": {"answered": 1, "input": "a" * 64, "score_low": -1, "score_high": -1, "judgment_missing": False}},
+            "E": {"t0": {"answered": 0, "input": "", "score_low": 0, "score_high": 0, "judgment_missing": False}},
+            "C": {},
+            "pair": {},
+        }
+        rows_t = Tables.build_scored_rows_for_cell(
+            Core, "qwen3.5-9b", "triv500", qs_t, ["t0"], {"order": ["t0"], "arms": arms_dec}, sc_t
+        )
+        self.assertEqual(Tables.compare_two_arms(rows_t, "arm5_cl_das", "arm3_x8")["delta"], 1)
+        self.assertEqual(Tables.compare_two_arms(rows_t, "arm5_cl_das", "sym_epist_arm3_x8")["delta"], 0)
+        quads_t = Tables.compute_disagreement_quadrants(rows_t, expected_units=1)
+        self.assertEqual(quads_t["00"]["arm5_kept_intervention_on_valid"], 1)
+        self.assertEqual(quads_t["00"]["arm5_suspect_on_valid"], 0)
+        self.assertEqual(quads_t["00"]["arm5_epistemic_abstain_applied_on_valid"], 1)
+        self.assertEqual(quads_t["00"]["arm5_minus_x_in_quadrant"]["delta"], 1)
+
+        # `verify_decision_roundtrip` catches tampered `epistemic_abstain` even on reloaded dict, and
+        # `require_epistemic=True` rejects missing `x_min_p4` or 4-class readouts in production!
+        bad_rt = __import__("copy").deepcopy(arms_dec)
+        bad_rt["arm3_x8"]["t0"]["epistemic_abstain"] = True
+        with self.assertRaises(ValueError):
+            Eval.verify_decision_roundtrip(
+                bad_rt, ["t0"], prob_threshold=Core.BAYES_TOKEN_PROB_THRESHOLD, dual_trial_arms=Core.DUAL_TRIAL_ARMS
+            )
+        with self.assertRaises(ValueError):
+            Eval.freeze_arm_decisions(
+                Core, synth_epist, {k: v for k, v in raw_b.items() if k != "x_min_p4"}, ["t0"], [1], [0], require_epistemic=True
+            )
+        with self.assertRaises(ValueError):
+            Core.token_prob_from_logits_1d(torch.zeros((2, 8)), 0)
+        with self.assertRaises(ValueError):
+            Core.token_prob_from_logits_1d(torch.zeros(8), -1)
+
+        # Tampering with `epistemic_abstain` or `chosen_five_line` is rejected by `build_scored_rows_for_cell`
+        bad_arms = __import__("copy").deepcopy(arms_dec)
+        bad_arms["arm5_cl_das"]["t0"]["chosen_five_line"] = "x"
+        with self.assertRaises(ValueError):
+            Tables.build_scored_rows_for_cell(
+                Core, "qwen3.5-9b", "triv500", qs_t, ["t0"], {"order": ["t0"], "arms": bad_arms}, sc_t
+            )
+        bad_arms2 = __import__("copy").deepcopy(arms_dec)
+        bad_arms2["arm3_x8"]["t0"]["epistemic_abstain"] = True
+        with self.assertRaises(ValueError):
+            Tables.build_scored_rows_for_cell(
+                Core, "qwen3.5-9b", "triv500", qs_t, ["t0"], {"order": ["t0"], "arms": bad_arms2}, sc_t
+            )
 
     def test_reader_provenance_chain_tamper_rejection_across_run_eval_and_tables(self):
         """Regression test (`d94cb60` §5): tampering with `r09_reader_capture.json`, `r09_reader_features.npz`,
