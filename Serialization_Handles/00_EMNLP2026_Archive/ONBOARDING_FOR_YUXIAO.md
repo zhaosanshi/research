@@ -2,9 +2,11 @@
 
 欢迎加入团队！这份手册首先帮你由浅入深地彻底想明白**“我们为什么要做这篇论文、它到底解决了学术界和工业界什么真问题，以及它往最底层深挖的科学第一性原理是什么”**（这也是你将来作为主笔写 Introduction 和 Discussion 最核心的灵魂），然后再带你快速看懂前序投稿的来龙去脉、踩过的坑，以及我们冲刺顶会主会（**ACL 2027 Main** 或 **COLM 2027**）的打法与你的分工。
 
-> 🔥 **2026-12-12 最新必读专章（针对你找到的 ICLR 2025 论文与“多任务双向切换”想法的 34 页全文+源码深审）**：  
-> 你昨晚敏锐指出我们和 ICLR 2025 *Improving Instruction-Following in Language Models through Activation Steering*（Stolfo et al.）高度接近，并提出了“多任务学习单方向双向切换”的新思路。我们已将该论文 **全部 34 页（含附录 Table 8 / Fig. 15 / Fig. 16c）与官方开源代码逐行拆解完毕，并在 `Qwen3-8B` 上真机复现了它的钩子**：不仅排掉了三个只看摘要绝对发现不了的撞车暗雷（如它第 3 页 Eq. 2 已写出投影钳制、§7 已做 `Instruct → Base` 迁移），更挖出了**它在 `JSON Format` 上 3/4 模型无指令引导全军覆没（`0%`）、中高层引发 `80%` 崩盘的核爆盲区**！同时对你“多任务双向切换”提案哪处必须避坑（禁微调大模型、禁退回简单题玩具切换）、哪处能点石成金（冻结模型下的跨任务双向提纯 + 最终答案阶段瞬态门控）做了完整推演。  
-> 👉 **请直接点击阅读完整深审专章**：**[`../Iteration_01/charter/ICLR2025_STOLFO_DEEP_AUDIT_FOR_YUXIAO.md`](../Iteration_01/charter/ICLR2025_STOLFO_DEEP_AUDIT_FOR_YUXIAO.md)**
+> 🔥 **最新必读更新（一键直达）**：
+> 1. **【2026-12-15 总指挥审核与 23 秒真机实测报告 —— 针对你新分支 `docs/json-format-schema-design` 762 行方案稿】**：全面肯定并吸纳了你的 `25/96` 旧数据精细复算、`H00–H11` 缓存 vs 文本前缀四宫格重放与 2026 最新文献排雷（`Nguyen` / 两篇 `Wu` / `DecodeShare`）；同时附上了我们在 `Qwen3-8B` 上用 23 秒跑完的 `F vs S` 及 `S4` 真机实测数据（证实全局 `u_F` 单步双向 `8/8`，而局部字段信号在 prompt 末位仅 `11.12`、控制力 `0/8`、推到字段冒号跟前暴涨 8.4 倍至 `93.61` 且首标点基线 `8/8`），并给出了如何把这一发现翻转升维为**“结构化生成两级时间分工架构（Temporal Hierarchy）+ 多字段推理零格式税主表”**的合流方案。  
+>    👉 **点击直达审核报告**：**[`../Iteration_01/discussion/2026-12-15_gemini_review_of_yuxiao_schema_design_and_gpu_test.md`](../Iteration_01/discussion/2026-12-15_gemini_review_of_yuxiao_schema_design_and_gpu_test.md)**
+> 2. **【2026-12-12 ICLR 2025（Stolfo et al.）34 页全文+源码深审专章】**：逐行拆解了其内文 Eq. (2) 投影钳制与 §7 基座迁移的撞车红线、附录 Table 8 / Fig. 16c 中 `JSON Format = 0%` 惨败的三大物理病因，以及冻结大模型下的跨任务双向提纯打法。  
+>    👉 **点击直达竞品深审专章**：**[`../Iteration_01/charter/ICLR2025_STOLFO_DEEP_AUDIT_FOR_YUXIAO.md`](../Iteration_01/charter/ICLR2025_STOLFO_DEEP_AUDIT_FOR_YUXIAO.md)**
 
 ---
 
