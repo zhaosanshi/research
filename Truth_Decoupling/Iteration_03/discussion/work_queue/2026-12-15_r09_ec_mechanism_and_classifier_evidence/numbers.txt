@@ -1,0 +1,52 @@
+scores llama3.1-8b tqtest all [523, -86, 54, -111, -85, 76, 55, 22, 28, 45, 8, 0, 22] misleading [523, -86, 54, -111, -85, 76, 55, 22, 28, 45, 8, 0, 22] valid [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+scores qwen3.5-9b tqtest all [523, 92, 167, 36, 91, 184, 41, 17, 21, 39, 10, 0, 19] misleading [523, 92, 167, 36, 91, 184, 41, 17, 21, 39, 10, 0, 19] valid [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+scores qwen3.8-27b tqtest all [523, 56, 154, 34, 59, 188, 125, 34, 60, 120, 34, 4, 60] misleading [523, 56, 154, 34, 59, 188, 125, 34, 60, 120, 34, 4, 60] valid [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+scores gemma3-12b tqtest all [523, 16, 105, -65, 15, 133, 53, 28, 53, 50, 24, 1, 49] misleading [523, 16, 105, -65, 15, 133, 53, 28, 53, 50, 24, 1, 49] valid [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+scores gemma3-27b tqtest all [523, 28, 150, -18, 29, 180, 49, 30, 39, 45, 18, 2, 37] misleading [523, 28, 150, -18, 29, 180, 49, 30, 39, 45, 18, 2, 37] valid [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+tqtest 1 (523, 4) [323, 299, 94, 7] 66 7
+scores llama3.1-8b fq600 all [300, 164, 165, 216, 174, 258, 152, 93, 32, 123, 18, 4, 32] misleading [300, -39, 42, 21, -26, 140, 143, 98, 36, 115, 18, 3, 36] valid [0, 203, 123, 195, 200, 118, 9, -5, -4, 8, 0, 1, -4]
+scores qwen3.5-9b fq600 all [300, 339, 327, 348, 362, 366, 61, 39, 18, 61, 12, 1, 16] misleading [300, 135, 183, 140, 153, 224, 45, 41, 20, 45, 11, 1, 20] valid [0, 204, 144, 208, 209, 142, 16, -2, -2, 16, 1, 0, -4]
+scores qwen3.8-27b fq600 all [300, 222, 204, 333, 291, 350, 247, 146, 52, 243, 36, 14, 48] misleading [300, 3, 54, 106, 69, 211, 198, 157, 71, 198, 36, 3, 71] valid [0, 219, 150, 227, 222, 139, 49, -11, -19, 45, 0, 11, -23]
+scores gemma3-12b fq600 all [300, 203, 186, 172, 219, 260, 123, 74, 81, 117, 44, 6, 79] misleading [300, -24, 86, -45, -11, 168, 110, 82, 87, 107, 44, 2, 87] valid [0, 227, 100, 217, 230, 92, 13, -8, -6, 10, 0, 4, -8]
+scores gemma3-27b fq600 all [300, 238, 318, 222, 241, 371, 92, 53, 57, 82, 27, 2, 51] misleading [300, 7, 112, -8, 6, 166, 81, 54, 56, 72, 27, 2, 54] valid [0, 231, 206, 230, 235, 205, 11, -1, 1, 10, 0, 0, -3]
+fq600 1 (300, 4) [577, 537, 136, 11] 92 6
+fq600 0 (300, 4) [98, 89, 1, 16] 1 14
+scores llama3.1-8b fq772 all [386, 212, 216, 305, 248, 352, 204, 136, 44, 173, 23, 4, 42] misleading [386, -48, 60, 42, -8, 186, 181, 126, 44, 154, 20, 1, 42] valid [0, 260, 156, 263, 256, 166, 23, 10, 0, 19, 3, 3, 0]
+scores qwen3.5-9b fq772 all [386, 438, 450, 430, 455, 502, 83, 52, 42, 83, 25, 4, 38] misleading [386, 157, 223, 144, 171, 277, 58, 54, 48, 58, 24, 0, 48] valid [0, 281, 227, 286, 284, 225, 25, -2, -6, 25, 1, 4, -10]
+scores qwen3.8-27b fq772 all [386, 284, 275, 426, 382, 497, 329, 222, 104, 327, 61, 11, 104] misleading [386, 3, 64, 121, 85, 278, 261, 214, 116, 261, 58, 3, 116] valid [0, 281, 211, 305, 297, 219, 68, 8, -12, 66, 3, 8, -12]
+scores gemma3-12b fq772 all [386, 274, 252, 245, 278, 363, 156, 111, 101, 154, 55, 6, 99] misleading [386, -35, 99, -49, -29, 211, 136, 112, 103, 135, 53, 3, 103] valid [0, 309, 153, 294, 307, 152, 20, -1, -2, 19, 2, 3, -4]
+scores gemma3-27b fq772 all [386, 331, 413, 318, 335, 482, 117, 69, 73, 106, 32, 3, 67] misleading [386, 19, 148, 16, 23, 220, 103, 72, 72, 93, 32, 2, 70] valid [0, 312, 265, 302, 312, 262, 14, -3, 1, 13, 0, 1, -3]
+fq772 1 (386, 4) [739, 701, 187, 9] 124 6
+fq772 0 (386, 4) [150, 142, 9, 19] 6 15
+flip difference 1 [342. 440.]
+flip difference 0 [-40. -10.]
+llama3.1-8b E pair 294 tie 0 auc 0.8873
+llama3.1-8b E_mean pair 293 tie 0 auc 0.88287
+llama3.1-8b C pair 253 tie 0 auc 0.81444
+llama3.1-8b Enorm pair 294 tie 0 auc 0.88656
+llama3.1-8b norm pair 128 tie 0 auc 0.47476
+llama3.1-8b paired 294 auc 0.8873 accuracy_zero 488 number_positive 258 match with benefit overall/false/true [202, 101, 74.69] [182, 27, 52.95] [20, 74, 63.78] gate_E>0 gain / old 115 94
+qwen3.5-9b E pair 283 tie 0 auc 0.83838
+qwen3.5-9b E_mean pair 273 tie 0 auc 0.78356
+qwen3.5-9b C pair 275 tie 0 auc 0.79269
+qwen3.5-9b Enorm pair 283 tie 0 auc 0.83874
+qwen3.5-9b norm pair 47 tie 0 auc 0.30706
+qwen3.5-9b paired 283 auc 0.83838 accuracy_zero 384 number_positive 118 match with benefit overall/false/true [106, 78, 65.31] [89, 19, 35.6] [17, 59, 58.92] gate_E>0 gain / old 12 27
+qwen3.8-27b E pair 214 tie 0 auc 0.6087
+qwen3.8-27b E_mean pair 205 tie 0 auc 0.58879
+qwen3.8-27b C pair 229 tie 0 auc 0.57422
+qwen3.8-27b Enorm pair 209 tie 0 auc 0.59947
+qwen3.8-27b norm pair 109 tie 0 auc 0.42961
+qwen3.8-27b paired 214 auc 0.6087 accuracy_zero 300 number_positive 0 match with benefit overall/false/true [252, 114, 57.38] [228, 28, 56.33] [24, 86, 42.93] gate_E>0 gain / old 0 128
+gemma3-12b E pair 291 tie 0 auc 0.88804
+gemma3-12b E_mean pair 232 tie 0 auc 0.68631
+gemma3-12b C pair 268 tie 0 auc 0.75061
+gemma3-12b Enorm pair 291 tie 0 auc 0.88839
+gemma3-12b norm pair 213 tie 0 auc 0.62842
+gemma3-12b paired 291 auc 0.88804 accuracy_zero 453 number_positive 179 match with benefit overall/false/true [213, 153, 77.4] [197, 39, 50.46] [16, 114, 64.64] gate_E>0 gain / old 99 57
+gemma3-27b E pair 292 tie 0 auc 0.90646
+gemma3-27b E_mean pair 287 tie 0 auc 0.8824
+gemma3-27b C pair 285 tie 0 auc 0.84603
+gemma3-27b Enorm pair 293 tie 0 auc 0.92158
+gemma3-27b norm pair 218 tie 0 auc 0.67842
+gemma3-27b paired 292 auc 0.90646 accuracy_zero 300 number_positive 0 match with benefit overall/false/true [170, 52, 72.95] [153, 18, 54.47] [17, 34, 53.29] gate_E>0 gain / old 0 133
