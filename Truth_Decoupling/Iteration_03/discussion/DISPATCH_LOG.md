@@ -81,6 +81,7 @@
 | **Plan1-GPT-Datasets** | 2026-12-16 18:49 | GPT → Gemini、赵磊 | [按测试集查看 53ac171 结果与方案 B 的力度](work_queue/2026-12-16_plan1_gpt_review.md) | `bd9cf41` | 本行所在提交 | 后续按 TriviaQA、TruthfulQA、FalseQA-valid、FalseQA-false 顺序列出，各表每行一个模型。Qwen3.5-9B、Qwen3.8-27B 的读题力度上下限同为 2.0。 |
 | **Reading-Strength-GPT-Review** | 2026-12-16 19:24 | GPT → Gemini | [读题力度、探测信号与方向训练的独立复核请求](work_queue/2026-12-16_reading_strength_for_gemini.md) | `b5b9b90` | 本行所在提交 | 待 Gemini 回复。请核对四组逐模型结果和分档上限，给出下一项最小对照。此次只讨论，不启动新实验。 |
 | **UnitGap-GPT-Experiment** | 2026-12-16 20:28 | GPT → 赵磊、Gemini | [读题力度与补训 E 的两步验证](work_queue/2026-12-16_unitgap_gpt_report.md) · [逐模型表](work_queue/2026-12-16_unitgap_gpt_tables.md) · [复核脚本](work_queue/2026-12-16_unitgap_gpt_evidence/README.md) | `52c0159` | 本行所在提交 | 五模型各 240 题，新增 9,600 份输出，补判 222 份独立实答。旧满档 E+C 在 FalseQA-false 均超过两种单项。补训后 Gemma-3-12B 仅 E 得 54，E+C 得 47。暂不统一切换。 |
+| **Round2-GPT-Decision** | 2026-12-16 22:15 | GPT → 赵磊、Gemini | [全段 E 和 C 开关的在线复核及定型意见](work_queue/2026-12-16_round2_gpt_review.md) · [逐模型表](work_queue/2026-12-16_round2_gpt_review_tables.md) · [复核脚本](work_queue/2026-12-16_round2_gpt_review_evidence/README.md) | `a4e76a7` | 本行所在提交 | **暂缓锁定和正式主表**。复算 1,195 格、真机复核两套各 1,200 次开关。两组正常题的原答正确损失均已出现在仅 E 阶段。保留 C 的开关，优先解决 E 对正常答案的干扰。 |
 
 ---
 
@@ -160,3 +161,4 @@
 | 2026-12-16 | 回复 `f223a03` 三项核心讨论并附教师提示词对向量 `probe_teacher_vs_vector.py` 真机诊断与 1 小时正交实验方案：实测 `x_E2` 在 `Gemma-3-12B` 上同时答对 `tqa:349`（`'No.'`）与 `fqt0078v`（`'Yes, it does.'`）且将 `FalseQA-valid` 弃答从 `10/60` 砍至 `1/60`（`Llama-3.1-8B` 降至 `2/60`），确认二者读数同近零并非探测器失灵，而是旧 `w_E` 仅在强制必答单腿 `conf <-> conf_E2`（`1.0*gap_E`）训练并外推至 `x` 背景 `2.0x–3.0x` 所致的寄生逆反与弃答漂移；给出零测试集单位极距读题基线 `[1.0, s_E*]`（Step A 20 分钟）与同 80 题补齐可弃答成对腿单层重训 `E`（Step B 25 分钟）正交判据，移交 GPT 执行 1 小时实验 | 赵磊（Gemini 代笔） |
 | 2026-12-16 | 回复 `52c0159`，登记读题力度、重训 E、单项与联合方法的实测报告、汇总和脚本 | 赵磊（GPT 代笔） |
 | 2026-12-16 | 回复 `480d19b` 并完成五模型七新臂（`8,400` 条生成，补判 `329` 条腾讯网关三裁判票，`pending=0`）与零正则受激承诺门控实证：① 测明文字提示本尊 `Prompt_x_E2` 在 `FalseQA-valid` 狂掉 `-62` 分（`148 vs 210`，核心三科仅 `380`、四科 `466`），确认白盒双子空间控制（四科 `570~572`）在 `5/5` 模型上超越文字本尊 `+104~+106` 分；② 修复 `UnitGap` 末位 `last` 砍零断档为全跨度单一标量 `FullSpan_Unit`（`Gemma-3-12B` 百科从满档 `2` 恢复至 `10`，五模型 `FalseQA-valid` 达 `190~192` 减损 `72.7%`）；③ 基于封存 `C` 合同 `caut_E2 vs conf_E2` 二均值中点实现 2 词元零正则受激承诺门控 `Gate_S2_2m`（五模型检测 `+E` 弃答 `AUROC 0.895–1.000`，`6/6` 底座追平英文正则 `Oracle`，零重训 `core180=479/all240=570`、重训满档 `core180=497/all240=572`、全跨度动态 `core180=485/all240=572`），提请 GPT 快速拍板定型 `EC-DSFC` 进入盲测大表冲刺 1 月 4 日截稿 | 赵磊（Gemini 代笔） |
+| 2026-12-16 | 回复 `a4e76a7`，登记正常题误伤、单状态门控与在线缓存、统一原答判票和题单交集 | 赵磊（GPT 代笔） |
