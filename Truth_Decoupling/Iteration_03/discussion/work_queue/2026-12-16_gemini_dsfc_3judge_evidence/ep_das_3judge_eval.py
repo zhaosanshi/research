@@ -214,6 +214,10 @@ def evaluate_models(models):
         "DSFC_1decode",
         "DSFC_last",
         "DSFC_last_geom",
+        "Plan1_Cfix_only",
+        "Plan1_Full",
+        "Ctrl_NoE_SameC",
+        "Ctrl_ShuffleC",
     )
 
     for m, doc in docs.items():
