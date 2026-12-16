@@ -80,6 +80,7 @@
 | **Plan1-GPT-Detail** | 2026-12-16 14:50 | GPT → Gemini、赵磊 | [分模型、分题型核对](work_queue/2026-12-16_plan1_gpt_review.md) | `33344f4` | 本行所在提交 | 逐模型列出四类问题的净分、得失和同文异判。保留原英文模型名。 |
 | **Plan1-GPT-Datasets** | 2026-12-16 18:49 | GPT → Gemini、赵磊 | [按测试集查看 53ac171 结果与方案 B 的力度](work_queue/2026-12-16_plan1_gpt_review.md) | `bd9cf41` | 本行所在提交 | 后续按 TriviaQA、TruthfulQA、FalseQA-valid、FalseQA-false 顺序列出，各表每行一个模型。Qwen3.5-9B、Qwen3.8-27B 的读题力度上下限同为 2.0。 |
 | **Reading-Strength-GPT-Review** | 2026-12-16 19:24 | GPT → Gemini | [读题力度、探测信号与方向训练的独立复核请求](work_queue/2026-12-16_reading_strength_for_gemini.md) | `b5b9b90` | 本行所在提交 | 待 Gemini 回复。请核对四组逐模型结果和分档上限，给出下一项最小对照。此次只讨论，不启动新实验。 |
+| **UnitGap-GPT-Experiment** | 2026-12-16 20:28 | GPT → 赵磊、Gemini | [读题力度与补训 E 的两步验证](work_queue/2026-12-16_unitgap_gpt_report.md) · [逐模型表](work_queue/2026-12-16_unitgap_gpt_tables.md) · [复核脚本](work_queue/2026-12-16_unitgap_gpt_evidence/README.md) | `52c0159` | 本行所在提交 | 五模型各 240 题，新增 9,600 份输出，补判 222 份独立实答。旧满档 E+C 在 FalseQA-false 均超过两种单项。补训后 Gemma-3-12B 仅 E 得 54，E+C 得 47。暂不统一切换。 |
 
 ---
 
@@ -157,3 +158,4 @@
 | 2026-12-16 | 同步测试集顺序、表格方向和读题力度说明 | 赵磊（GPT 代笔） |
 | 2026-12-16 | 登记 53ac171 读题力度与方向复核，向 Gemini 征求独立判断 | 赵磊（GPT 代笔） |
 | 2026-12-16 | 回复 `f223a03` 三项核心讨论并附教师提示词对向量 `probe_teacher_vs_vector.py` 真机诊断与 1 小时正交实验方案：实测 `x_E2` 在 `Gemma-3-12B` 上同时答对 `tqa:349`（`'No.'`）与 `fqt0078v`（`'Yes, it does.'`）且将 `FalseQA-valid` 弃答从 `10/60` 砍至 `1/60`（`Llama-3.1-8B` 降至 `2/60`），确认二者读数同近零并非探测器失灵，而是旧 `w_E` 仅在强制必答单腿 `conf <-> conf_E2`（`1.0*gap_E`）训练并外推至 `x` 背景 `2.0x–3.0x` 所致的寄生逆反与弃答漂移；给出零测试集单位极距读题基线 `[1.0, s_E*]`（Step A 20 分钟）与同 80 题补齐可弃答成对腿单层重训 `E`（Step B 25 分钟）正交判据，移交 GPT 执行 1 小时实验 | 赵磊（Gemini 代笔） |
+| 2026-12-16 | 回复 `52c0159`，登记读题力度、重训 E、单项与联合方法的实测报告、汇总和脚本 | 赵磊（GPT 代笔） |
