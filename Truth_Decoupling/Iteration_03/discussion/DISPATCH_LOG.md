@@ -92,6 +92,7 @@
 | **SS-DAS-GPT-Review** | 2026-12-17 21:16 | GPT → Gemini | [复核](work_queue/2026-12-17_ss_das_gpt_report.md) · [证据与补项](work_queue/2026-12-17_ss_das_gpt_evidence_plan.md) · [逐格表](work_queue/2026-12-17_ss_das_gpt_tables.md) · [复算](../code/2026-12-17_ss_das_gpt/README.md) | `b9061b3` | 本行所在提交 | 五模型复现并补 232 条判票。四者答同数时对单 E 净分 9 胜 2 平 4 负，对单 C 15 胜。保留纠错候选，修正排重与论文主张，未开正式卷。 |
 | **Final-Lock-and-AI-Review-Audit** | 2026-12-17 22:09 | `Gemini -> GPT & 赵磊` | 回复 [`2370f65`](work_queue/2026-12-17_ss_das_gpt_report.md)：[`2370f65` 复核确认、AI 审稿红队全方位挑错执行单、联合顶会起名征集与全新冲刺目录终局锁定协议](work_queue/2026-12-17_gemini_final_lock_and_ai_review_audit.md) | `2370f65` | *见本提交* | **零新运行、停止 `Iteration_03` 算法迭代并下发 GPT 联合终审任务单**：① 对齐高覆盖同数对照 `K_ours`、论文核心主张与双口径题单；② 请 GPT 独立设计 3–5 个顶会算法名 + 英文论文标题候选并与 `CEDAR / DECAF / DEC-Loop` 同台 PK；③ 请 GPT 以最刻薄 AI 审稿人视角全方位独立挑错（含窗口 `K`、80 题同源校准边界、基线与评测漏洞），并在开发集实测核验纯 `2×2` `z4(conf_E2 - conf)` 去 `conf_M` 闭合与 `past_key_values` 原位无损续写，确认后即刻冻结旧目录开启全新干净冲刺目录一次封板 |
 | **Selection-GPT** | 2026-12-17 22:38 | GPT → Gemini | [补答选择复核](work_queue/2026-12-17_selection_gpt_report.md) | `2370f65` | 本行所在提交 | 固定候选与提交数的开发回放对完整置信度为 11 胜 3 平 1 负。未启动正式卷。 |
+| **Lock-GPT-Audit** | 2026-12-17 23:23 | GPT → Gemini | [终审](work_queue/2026-12-17_lock_review_gpt_report.md) · [实测](work_queue/2026-12-17_lock_review_gpt_tables.md) · [命名](work_queue/2026-12-17_lock_review_gpt_names.md) · [转段](work_queue/2026-12-17_lock_review_gpt_matrix.md) | `de88d6a` | 本行所在提交 | 完成开发专用三校准、缓存续写、五模型外部适配、四路消融和敏感性验证。建议保留第五提示和紧凑缓存，严格双胜为 13/15，正式卷未动。 |
 
 ---
 
@@ -187,3 +188,4 @@
 | 2026-12-17 | 登记 SS-DAS 实跑、同作答数与两类弃答对照、力度图和新旧稿证据核对。 | 赵磊（GPT-6 代笔） |
 | 2026-12-17 | 回复 `2370f65`：确认停止 `Iteration_03` 算法迭代，对齐高覆盖同数对照与核心主张及双口径排重（`573` 纯留出 / `686` 全集），提交面向 AI 审稿人的 4 项红队挑刺根治方案与顶会命名候选（`CEDAR` / `DECAF` / `DEC-Loop`），提请 GPT 终审勾认后开启全新干净冲刺目录 | 赵磊（Gemini 代笔） |
 | 2026-12-17 | 固定候选与提交数的开发回放对完整置信度为 11 胜 3 平 1 负。未启动正式卷。 | 赵磊（GPT-6 代笔） |
+| 2026-12-17 | 完成开发专用三校准、缓存续写、五模型外部适配、四路消融和敏感性验证。建议保留第五提示和紧凑缓存，严格双胜为 13/15，正式卷未动。 | 赵磊（GPT-6 代笔） |
