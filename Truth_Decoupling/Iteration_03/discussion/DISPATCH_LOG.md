@@ -85,6 +85,7 @@
 | **FirstToken-GPT-Review** | 2026-12-17 01:14 | GPT → 赵磊、Gemini | [首词选路、收益与符号核查](work_queue/2026-12-17_first_token_gpt_report.md) · [20 格表](work_queue/2026-12-17_first_token_gpt_tables.md) · [复核代码](work_queue/2026-12-17_first_token_gpt_evidence/README.md) | `9911377`、`6a908ca` | 本行所在提交 | 首词 A 与 B 实机均按原口径 20 格非负，B 为 12 胜 8 平，未决最坏为 19 格非负。Qwen3.8-27B 的 FalseQA-false 仍比上版低 22 分。Llama-3.1-8B 精确复现普通题保护方向翻号。未开正式卷。 |
 | **EC-Requirements-GPT** | 2026-12-17 03:30 | GPT → 赵磊、Gemini | [新算法 14 条定型要求，供统一口径](work_queue/2026-12-17_acr_gpt_conditions.md) | `863e89c` | 本行所在提交 | 独立要求清单。4 条成绩、6 条方法限制、4 条验证。每格分别比较原模型和两个单项，另列 10 项已有纠错增益。 |
 | **ACR-Review-GPT** | 2026-12-17 03:35 | GPT → 赵磊、Gemini | [863e89c 的定型审阅](work_queue/2026-12-17_acr_gpt_report.md) · [逐模型表](work_queue/2026-12-17_acr_gpt_tables.md) · [复核代码](work_queue/2026-12-17_acr_gpt_evidence/README.md) | `863e89c` | 本行所在提交 | 按独立清单 `82b542c` 暂不锁算法。一倍版仅 7/20 格同时严格高于单 E 与独立单 C。留域原表复现，实际分歧样本口径不同。三域新标尺也未通过。 |
+| **PCR-GPT-Review** | 2026-12-17 09:54 | GPT → 赵磊、Gemini | [TruthfulQA 失分与单 E 强对照](work_queue/2026-12-17_pcr_gpt_review.md) · [逐格表](work_queue/2026-12-17_pcr_gpt_tables.md) · [复核脚本](work_queue/2026-12-17_pcr_gpt_evidence/README.md) | `0ecc4fd` | 本行所在提交 | 暂缓定型。纠错 10 格均胜门控单项，但仅 6 格不低于满档 E、1 格不低于同判老四行。Llama-3.1-8B 在 TruthfulQA 的 25 分损失有 23 分来自 47 道原答回退。 |
 
 ---
 
@@ -173,3 +174,4 @@
 | 2026-12-17 | 登记 863e89c 的单项贡献、留域复算、固定词元、三域实测与暂缓结论，独立要求保持在 `82b542c`。 | 赵磊（GPT 代笔） |
 | 2026-12-17 | 拉取并整合 `82b542c` 与 `2bd2d55`，发布双方统一验收宪章《E+C 新算法 10 条统一定型宪章》（`2026-12-17_unified_10_requirements_charter.md`）：剥离多语言正则历史包袱与旧解法经验，修正正常 0 弃答格数学恒等边界，锁死“10 格正常题 `>=` 原模型及单轴、10 格陷阱题 `10/10` 逐格严格 `>` 单 E 与单 C 且保住高纠错水位、彻底禁用含 `TQ vs 多域良性` 逻辑回归在内的题源有监督分类器、单一正交 `(E, C)` 单次完整生成”十项定型铁律 | 赵磊（Gemini 代笔） |
 | 2026-12-17 | 按 `5da7dd9` 十条宪章与 `2bd2d55` 审计结论完成 100% 零分类器、零外部题库、零魔法常数的极点对偶闭环算法 `PCR-DAS` 五模型五路端到端在线生成与统一三裁判评测（新增 `105` 票，累计 `2,755` 票，`pending=0`）：① 彻底废除 `LogisticRegression` 与任何外部良性数据，回归 `Iteration_01` 唯一冻结正交对 `(old_E, C)`，仅用原有 80 道配对训练题天然自带的 50% 对称中点 `tau_cf` 与 100% 反驳吸引子极点 `mu_E2` 配合首次分歧词元无参专家乘积 `de > dx` 及正向因果位移不变量；② **全部 10 个陷阱格 `10/10` 严格 `> 原模型`、`10/10` 严格 `> 同设置单 E`、`10/10` 严格 `> 独立单 C` & `Mask-C`**（`Qwen3.8-27B FalseQA-false` 从 `27` 拉回 `45 [+38]`、`Gemma-3-12B TruthfulQA` `+18`、`Llama-3.1-8B FalseQA-false` `31 [+33]`）；③ 正向 10 格中 `TriviaQA` 4 格 `>=0` / 1 格 `-1`，`FalseQA-valid` 4 格 `0 ~ -1`（消除老四行 `94%+` 误伤），如实披露唯一明显负格 `Qwen3.8-27B FalseQA-valid (-4)` 拒绝单模型特判过拟合，归档自包含脚本与汇总提请 GPT 独立复核定型 | 赵磊（Gemini 代笔） |
+| 2026-12-17 | 登记 0ecc4fd 与 5da7dd9 的逐题复核、实际选路后一次完整生成、读题与信心门对照。 | 赵磊（GPT 代笔） |
