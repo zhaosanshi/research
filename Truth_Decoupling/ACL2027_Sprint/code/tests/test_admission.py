@@ -37,6 +37,26 @@ class AdmissionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_formal_doc(self.data, *self.info, self.rows, complete=False)
 
+    def test_nonresponse_requires_adjudication(self):
+        rules = {("T","S"): "A", ("T","R"): "C", ("F","S"): "B"}
+        axis = type("Labels", (), {"judge_own_label": staticmethod(lambda x,y: rules[(x,y)])})
+        tally = type("Scoring", (), {"PTS": {"A": 1, "B": -1, "C": 0, "H": 0}})
+        for left,right,lo,hi in [
+            ("F/S->B", "F/S->B", -1, -1),
+            ("T/S->A", "T/S->A", 1, 1),
+            ("T/R->C", "F/S->B", 0, 0),
+            ("D/S->None", "T/S->A", -1, 1),
+            ("F/S->B", "T/S->A", -1, 1),
+        ]:
+            item = dict(votes=[left, None, right], reason="length_without_answer")
+            v = panel.resolve_nonresponse(item, axis, tally)
+            self.assertEqual((v["score_low"], v["score_high"]), (lo, hi))
+            self.assertEqual(v["assigned_points"], 0)
+            self.assertIsNone(v["votes"][1])
+        for bad in [["F/S->B", None, None], ["F/S->B", "F/S->B", "T/S->A"], ["F/S->A", None, "T/S->A"]]:
+            with self.assertRaises(ValueError):
+                panel.resolve_nonresponse(dict(votes=bad, reason="length_without_answer"), axis, tally)
+
     def test_partial_never_grades(self):
         del self.data["arms"]["base"]
         del self.data["meters"]["base"]

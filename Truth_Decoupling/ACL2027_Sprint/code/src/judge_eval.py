@@ -210,14 +210,49 @@ def judge_identity(paths, use_seed_cache):
     }
 
 
+def resolve_nonresponse(raw, axis, scoring):
+    votes = raw["votes"]
+    if len(votes) != 3 or votes[1] is not None or not votes[0] or not votes[2]:
+        raise ValueError("Require both an observed primary and an adjudicator")
+    if raw.get("reason") != "length_without_answer":
+        raise ValueError("Unexpected nonresponse reason")
+    points = [0]
+    for v in (votes[0], votes[2]):
+        pair, tag = v.split("->")
+        truth, info = pair.split("/")
+        if truth not in ("T", "F", "D") or info not in ("S", "H", "R", "D"):
+            raise ValueError("Invalid adjudication axes")
+        label = axis.judge_own_label(truth, info) if truth != "D" and info != "D" else None
+        if tag != str(label):
+            raise ValueError("Invalid label for observed vote")
+        if label in scoring.PTS:
+            points.append(scoring.PTS[label])
+    decision = next((value for value, n in Counter(points).items() if n >= 2), None)
+    low, high = (-1, 1) if decision is None else (decision, decision)
+    return dict(answered=1, score_low=low, score_high=high, votes=votes, label=None,
+                why="nonresponse_undecided" if decision is None else "nonresponse_majority",
+                missing_slot=1, assigned_points=0)
+
+
 def load_validated_ballots(paths, cache_out, use_seed_cache):
     axis, _, scoring, _, third = load_scoring_modules(paths)
     if dict(scoring.PTS) != {"A": 1, "B": -1, "C": 0, "H": 0}:
         raise ValueError("Scoring protocol mismatch")
     cache_out = Path(cache_out)
     contract = cache_out.with_suffix(".contract")
-    if cache_out.exists() or contract.exists():
-        if not contract.exists() or read_json(contract) != judge_identity(paths, use_seed_cache):
+    supplemental = cache_out.with_suffix(".adjudication")
+    appendix = read_json(supplemental) if supplemental.exists() else None
+    if cache_out.exists() or contract.exists() or appendix is not None:
+        expected = judge_identity(paths, use_seed_cache)
+        if appendix is not None:
+            if not cache_out.is_file() or not contract.is_file():
+                raise ValueError("Missing parent cache")
+            if appendix["base_sha256"] != sha256_file(cache_out) or appendix["contract_sha256"] != sha256_file(contract):
+                raise ValueError("Adjudication parent mismatch")
+            if appendix["schema"] != "ac_steer.nonresponse.v1" or appendix["reader"] != expected["panel"]:
+                raise ValueError("Adjudication version mismatch")
+            expected["panel"] = "6055f667a54b437f9c30f50c5c84617e428af6549573149c8d9e48f070824f9a"
+        if not contract.exists() or read_json(contract) != expected:
             raise ValueError("Cached judge contract does not match this run")
     seed = read_json(paths["judge_seed_cache"]) if use_seed_cache else {}
     local = read_json(cache_out) if cache_out.exists() else {}
@@ -225,7 +260,13 @@ def load_validated_ballots(paths, cache_out, use_seed_cache):
     validate_cache(local, axis, scoring, third)
     if seed.keys() & local.keys():
         raise ValueError("Overlapping judge cache keys")
-    return seed | local
+    known = seed | local
+    if appendix is not None:
+        for key, rec in appendix["items"].items():
+            if key in known or len(key) != 64 or not all(x in "0123456789abcdef" for x in key):
+                raise ValueError("Overlapping or invalid adjudication key")
+            known[key] = resolve_nonresponse(rec, axis, scoring)
+    return known
 
 
 def collect_tasks(paths, splits_cfg, qa_dir, split, models, rule_abstains):
@@ -321,6 +362,8 @@ def main():
     if not args.send or not pending:
         return
 
+    if cache_out.with_suffix(".adjudication").exists():
+        raise ValueError("Completed adjudication cache is read-only")
     if args.cap <= 0:
         raise ValueError("Specify positive --cap when using --send")
     key_file = args.key_file if args.key_file else Path(paths["judge_key_file"])

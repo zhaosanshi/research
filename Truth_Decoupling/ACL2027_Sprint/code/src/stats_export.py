@@ -336,6 +336,7 @@ def judge_agreement(keys, ballots):
         "primary_agree": agree,
         "primary_agree_rate": agree / max(1, both_valid),
         "arbitrated": arbitrated,
+        "nonresponse_zero_with_third": sum("missing_slot" in ballots[k] for k in uniq),
         "primary_disagreements": both_valid - agree,
         "primary_missing_or_invalid": len(uniq) - both_valid,
         "arbitrated_rate": arbitrated / max(1, len(uniq)),
@@ -628,6 +629,12 @@ def main():
     summary = dict(schema="ac_steer.summary", qa=qa, capability=capabilities, holm_primary_30=primary,
                    primary_test="two-sided paired sign exchange by parent",
                    confidence_interval="paired cluster percentile bootstrap, 20000 resamples")
+    summary["nonresponse_adjudication"] = {
+        "unique_inputs": sum("missing_slot" in rec for rec in ballots.values()),
+        "unresolved": sum("missing_slot" in rec and rec["score_low"] != rec["score_high"] for rec in ballots.values()),
+        "missing_primary_points": 0,
+        "third_required": True,
+    }
     write_json_atomic(args.out, summary)
     print("[EXPORT DONE]")
 
