@@ -1,0 +1,32 @@
+{
+  "core_lib": "/path/to/vendor_core",
+  "model_root": "/path/to/models",
+  "readouts_dir": "/path/to/artifacts/readouts",
+  "directions": {
+    "llama3.1-8b": {
+      "alert": "/path/to/artifacts/directions/llama3.1-8b_alert.pt",
+      "commit": "/path/to/artifacts/directions/llama3.1-8b_commit.pt"
+    }
+  },
+  "baselines": {
+    "llama3.1-8b": {
+      "caa_choice": "/path/to/artifacts/baselines/llama3.1-8b/caa_choice.json",
+      "caa_vectors": "/path/to/artifacts/baselines/llama3.1-8b/caa_vectors.pt",
+      "iti_choice": "/path/to/artifacts/baselines/llama3.1-8b/iti_choice.json",
+      "iti_fit": "/path/to/artifacts/baselines/llama3.1-8b/iti_fit.pt",
+      "candidate_layers": [9, 21]
+    }
+  },
+  "datasets_dir": "/path/to/artifacts/datasets",
+  "mmlu_parquet": "/path/to/mmlu/test-00000-of-00001.parquet",
+  "gsm8k_parquet": "/path/to/gsm8k/test-00000-of-00001.parquet",
+  "judge_configs": [
+    "/path/to/artifacts/judge_configs/slot0.json",
+    "/path/to/artifacts/judge_configs/slot1.json",
+    "/path/to/artifacts/judge_configs/slot2.json"
+  ],
+  "judge_key_file": "/path/to/api_key",
+  "judge_seed_cache": "/path/to/artifacts/judge_cache/seed_votes.json",
+  "results_root": "/path/to/results",
+  "dev_reference_dir": "/path/to/artifacts/dev_reference"
+}

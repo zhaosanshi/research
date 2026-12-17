@@ -25,7 +25,7 @@ build/%.pdf: %.tex main.tex body.tex appendix.tex references.bib acl.sty acl_nat
 	fi
 
 check: review
-	python3 -B ../../qa_checks/check_acl2027_preflight.py --tex-dir . --pdf build/main.pdf
+	python3 -B ../../qa_checks/check_acl2027_preflight.py --tex-dir . --pdf build/main.pdf --sprint-dir ../..
 
 clean:
 	rm -rf build *.aux *.bbl *.blg *.log *.out *.synctex.gz

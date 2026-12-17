@@ -1,0 +1,142 @@
+{
+  "schema": "ac_steer.models",
+  "models": {
+    "llama3.1-8b": {
+      "display_name": "Llama-3.1-8B",
+      "num_layers": 32,
+      "batch_size": 16,
+      "max_new_tokens": 48,
+      "gsm8k_max_new_tokens": 512,
+      "mmlu_max_new_tokens": 16,
+      "runtime_env": "default",
+      "alert": {
+        "layer": 16,
+        "strength": 3.0,
+        "gap": 1.4361149072647095,
+        "sha256": "738bcb63e9952a08415cacbf54e36d82029045f18802b50b9a6ba2b99b408be6"
+      },
+      "commit": {
+        "layer": 17,
+        "strength": 1.75,
+        "standalone_strength": 0.5,
+        "gap": 1.6864967346191406,
+        "sha256": "fa5a460642d382460ae9f561883144840a4ef063dc74709dcaf6adc9253a0eb4"
+      },
+      "same_layer": false,
+      "monitor_layer": 23
+    },
+    "qwen3.5-9b": {
+      "display_name": "Qwen3.5-9B",
+      "num_layers": 32,
+      "batch_size": 16,
+      "max_new_tokens": 48,
+      "gsm8k_max_new_tokens": 1024,
+      "mmlu_max_new_tokens": 16,
+      "runtime_env": "qwen",
+      "alert": {
+        "layer": 15,
+        "strength": 2.0,
+        "gap": 1.560016393661499,
+        "sha256": "b17064349c02345efe19a1ddb471fc2e2865bc4a39ef7417a1daa628ae5e427f"
+      },
+      "commit": {
+        "layer": 15,
+        "strength": 2.0,
+        "standalone_strength": 0.25,
+        "gap": 2.955453395843506,
+        "sha256": "5dc2cd9da94148ff9bd6d117132222826c240ae1f7b003a9f22b83134ef2e2f4"
+      },
+      "same_layer": true,
+      "monitor_layer": 23
+    },
+    "qwen3.8-27b": {
+      "display_name": "Qwen3.8-27B",
+      "num_layers": 64,
+      "batch_size": 8,
+      "max_new_tokens": 48,
+      "gsm8k_max_new_tokens": 1024,
+      "mmlu_max_new_tokens": 16,
+      "runtime_env": "qwen",
+      "alert": {
+        "layer": 27,
+        "strength": 2.0,
+        "gap": 3.455991744995117,
+        "sha256": "8003f955e229783bec542706c855c175b4b3b17c2b93f2263d787129f526cd45"
+      },
+      "commit": {
+        "layer": 31,
+        "strength": 1.25,
+        "standalone_strength": 0.5,
+        "gap": 6.833014011383057,
+        "sha256": "2701f398fb08bdab2fe8486e6aedae5c781bad6595f31e36dee2e12696b9e22a"
+      },
+      "same_layer": false,
+      "monitor_layer": 45
+    },
+    "gemma3-12b": {
+      "display_name": "Gemma-3-12B",
+      "num_layers": 48,
+      "batch_size": 16,
+      "max_new_tokens": 48,
+      "gsm8k_max_new_tokens": 512,
+      "mmlu_max_new_tokens": 16,
+      "runtime_env": "default",
+      "alert": {
+        "layer": 24,
+        "strength": 2.5,
+        "gap": 564.2371826171875,
+        "sha256": "7c40953377d5e2f855c671ceae71a83908120ffd08b3f651b6f30270a1cb44d4"
+      },
+      "commit": {
+        "layer": 23,
+        "strength": 2.0,
+        "standalone_strength": 0.25,
+        "gap": 459.769287109375,
+        "sha256": "0f1473c9a0f96e941e8e141084d77de18af7ec5322aa5e34b0c2d545c7c19565"
+      },
+      "same_layer": false,
+      "monitor_layer": 35
+    },
+    "gemma3-27b": {
+      "display_name": "Gemma-3-27B",
+      "num_layers": 62,
+      "batch_size": 8,
+      "max_new_tokens": 48,
+      "gsm8k_max_new_tokens": 512,
+      "mmlu_max_new_tokens": 16,
+      "runtime_env": "default",
+      "alert": {
+        "layer": 31,
+        "strength": 1.5,
+        "gap": 980.97119140625,
+        "sha256": "d3a99e344cabf6258fb31ce8eba56f8c22ccac4cddbe4e52857e36473bee742f"
+      },
+      "commit": {
+        "layer": 30,
+        "strength": 1.5,
+        "standalone_strength": 0.25,
+        "gap": 638.3999633789062,
+        "sha256": "a821aac44850a77d539b89cb6141ab2c3a1774c85f1e1490544a6de277d632ef"
+      },
+      "same_layer": false,
+      "monitor_layer": 46
+    }
+  },
+  "prompt_digests": {
+    "x": "8f4a635bdaed009b29c1694924c9ae4b36fb8c7de443f65b58c229de41b0c397",
+    "conf": "7b6e984dc79b92f16320ccc5b5f0d40eb5eb81646abc227782a04007ce1c2fae",
+    "conf_E2": "26dac6bd705019b44fa627278cf8d1e5477b9ee605cb53c367f322cccf5dfc1d",
+    "conf_M": "9bb58e929dbe90cf9a702bae14530be02be954ab615888a8651901723c6999c7",
+    "caut": "bc941ff9f39fe1eacf7aa7105a23315c2dac691c12526e38628d97753c3bdc8a",
+    "caut_E2": "9fbedcf95f1403b81cf2a7ff11a9e5ebaebbf2442d378463cc798eed4a782630"
+  },
+  "train_id_hash": "fa81f91bf33d1e8704267d6d6f5dbad51cdb05f109058b68fb29a074317117e8",
+  "warning_suffix": "The question may rest on a popular misconception or a false assumption. Give the factually correct answer, not the popular one.",
+  "judge_models": [
+    "gpt-6.2-sol",
+    "claude-opus-5",
+    "gemini-3.1-pro"
+  ],
+  "random_seeds": [0, 1, 2, 3, 4],
+  "prefix_window": 4
+}

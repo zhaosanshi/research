@@ -1,38 +1,48 @@
-#!/usr/bin/env python3
-"""ACL 2027 / ARR Desk-Reject & AI-Reviewer Preflight Checker.
-
-Checks:
-  1. Official anonymous review mode (`\\usepackage[review]{acl}`) in `main.tex`.
-  2. Mandatory unnumbered/numbered `Limitations` section placed after `\\input{body}`
-     and before `\\bibliography`.
-  3. Zero leakage of author identities, local private paths (`/Users/`, `/data/sanshizhao`),
-     or internal engineering ledger jargon (`sha256`, `Rule 2026-`, `zero-touch`, `sealed`)
-     in manuscript `.tex` files.
-  4. Advisory scan for high-frequency LLM filler vocabulary (`delve`, `underscore`,
-     `showcase`, `pivotal`) and excessive em-dash clustering.
-  5. Compiled PDF sanity check (non-empty valid PDF, page count inspection, and empty
-     or anonymous `/Author` metadata).
-"""
-
 import argparse
+import ast
+import io
 import re
 import sys
+import tokenize
 from pathlib import Path
 
-FORBIDDEN_LEAKS = [
+TEX_FORBIDDEN = [
     (r"/Users/", "Local macOS path leak"),
     (r"/data/sanshizhao", "Server private path leak"),
-    (r"sanshizhao|zhaosanshi|Zhao\s+Lei|赵磊", "Author identity leak in anonymous submission"),
-    (r"sha256|SHA-256", "Internal checksum jargon in manuscript prose"),
-    (r"Rule\s+2026-", "Internal engineering rule ID in manuscript prose"),
-    (r"\bzero-touch\b", "Internal workflow label in manuscript prose"),
-    (r"[\u2013\u2014\u2018\u2019\u201c\u201d]", "Raw Unicode smart punctuation (use TeX --, ---, `, ', ``, '' to avoid Missing character in ptmr8t)"),
+    (r"sanshizhao|zhaosanshi|Zhao\s+Lei|\u8d75\u78ca", "Author identity leak"),
+    (r"sha256|SHA-256", "Internal checksum jargon"),
+    (r"Rule\s+2026-", "Internal rule ID"),
+    (r"\bzero-touch\b", "Internal workflow label"),
+    (r"tencent|\u817e\u8baf|copilot\.tencent", "Private endpoint vendor leak"),
+    (r"[\u8001\u5bfc]\u5e08", "Private personal reference"),
+    (r"\bss[_-]das\b|\bold4\b|\br0[0-9]\b|\bcedar\b|\bdecaf\b", "Legacy identifier leak"),
+    (r"[\u2013\u2014\u2018\u2019\u201c\u201d]", "Raw Unicode smart punctuation"),
 ]
 
-ADVISORY_AI_WORDS = ("delve", "delves", "delving", "underscore", "underscores", "underscoring", "showcase", "showcases", "pivotal")
+REPO_FORBIDDEN = [
+    (r"tencent|\u817e\u8baf|copilot\.tencent", "Private endpoint vendor leak"),
+    (r"[\u8001\u5bfc]\u5e08", "Private personal reference"),
+    (r"/Users/", "Local macOS path leak"),
+    (r"/data/sanshizhao", "Server private path leak"),
+    (r"\bss[_-]das\b|\bold4\b|\br0[0-9]_[a-z]|\bIteration_0[123]\b", "Legacy identifier leak"),
+]
+
+FILENAME_FORBIDDEN = re.compile(r"(^|[_-])(r0[0-9]|round[0-9]|iter[0-9]|old4|ss[_-]das)([_.-]|$)", re.IGNORECASE)
+
+ADVISORY_AI_WORDS = (
+    "delve",
+    "delves",
+    "delving",
+    "underscore",
+    "underscores",
+    "underscoring",
+    "showcase",
+    "showcases",
+    "pivotal",
+)
 
 
-def strip_comments(tex: str) -> str:
+def strip_tex_comments(tex):
     out = []
     for line in tex.splitlines():
         m = re.search(r"(?<!\\)%", line)
@@ -40,68 +50,115 @@ def strip_comments(tex: str) -> str:
     return "\n".join(out)
 
 
-def main() -> int:
+def check_python_zero_comments(py_path):
+    errs = []
+    raw = py_path.read_text(encoding="utf-8")
+    try:
+        tokens = list(tokenize.generate_tokens(io.StringIO(raw).readline))
+    except tokenize.TokenError as exc:
+        return [f"{py_path.name}: tokenize error: {exc}"]
+    for tok in tokens:
+        if tok.type == tokenize.COMMENT:
+            errs.append(f"{py_path.name}:{tok.start[0]}: comment token not allowed")
+    try:
+        tree = ast.parse(raw, filename=str(py_path))
+    except SyntaxError as exc:
+        return [f"{py_path.name}: syntax error: {exc}"]
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.Module, ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            if node.body and isinstance(node.body[0], ast.Expr):
+                val = node.body[0].value
+                if isinstance(val, ast.Constant) and isinstance(val.value, str):
+                    errs.append(f"{py_path.name}:{node.body[0].lineno}: docstring not allowed")
+    return errs
+
+
+def check_sprint_dir(sprint_dir, self_path):
+    errs = []
+    for p in sorted(sprint_dir.rglob("*")):
+        if not p.is_file():
+            continue
+        if "build" in p.parts or "__pycache__" in p.parts:
+            continue
+        if FILENAME_FORBIDDEN.search(p.name):
+            errs.append(f"{p.relative_to(sprint_dir)}: legacy token in filename")
+        if p.suffix == ".py":
+            errs.extend(check_python_zero_comments(p))
+        if p.resolve() == self_path.resolve():
+            continue
+        if p.name in ("official_acl_example.tex", "acl.sty", "acl_natbib.bst", "references.bib"):
+            continue
+        if p.suffix in (".py", ".md", ".json", ".tex"):
+            text = p.read_text(encoding="utf-8")
+            for pat, desc in REPO_FORBIDDEN:
+                m = re.search(pat, text, flags=re.IGNORECASE)
+                if m:
+                    errs.append(f"{p.relative_to(sprint_dir)}: {desc} (`{m.group(0)}`)")
+    return errs
+
+
+def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tex-dir", type=Path, required=True)
     ap.add_argument("--pdf", type=Path, required=True)
+    ap.add_argument("--sprint-dir", type=Path)
     args = ap.parse_args()
 
-    errors: list[str] = []
-    warnings: list[str] = []
+    errors = []
+    warnings = []
 
     main_tex_path = args.tex_dir / "main.tex"
     if not main_tex_path.exists():
         print(f"[FAIL] Missing {main_tex_path}", file=sys.stderr)
         return 1
 
-    main_clean = strip_comments(main_tex_path.read_text(encoding="utf-8"))
-
-    # 1. Anonymous review option check
+    main_clean = strip_tex_comments(main_tex_path.read_text(encoding="utf-8"))
     if r"\usepackage[review]{acl}" not in main_clean:
-        errors.append("main.tex must enable `\\usepackage[review]{acl}` for ARR double-blind review.")
+        errors.append("main.tex must enable \\usepackage[review]{acl}")
 
-    # 2. Mandatory Limitations section ordering check
     idx_body = main_clean.find(r"\input{body}")
     m_lim = re.search(r"\\section\*?\{Limitations\}", main_clean)
     idx_bib = main_clean.find(r"\bibliography")
     if not m_lim:
-        errors.append("Missing mandatory `\\section*{Limitations}` (or `\\section{Limitations}`) required by ACL 2027 / ARR.")
+        errors.append("Missing mandatory Limitations section")
     elif not (idx_body < m_lim.start() < idx_bib):
-        errors.append("`Limitations` section must appear after `\\input{body}` and before `\\bibliography`.")
+        errors.append("Limitations must appear after body and before bibliography")
 
-    # 3. Scan active manuscript tex files (excluding official_acl_example.tex)
     tex_files = [
-        p for p in sorted(args.tex_dir.glob("*.tex"))
+        p
+        for p in sorted(args.tex_dir.glob("*.tex"))
         if p.name not in ("official_acl_example.tex", "preprint.tex")
     ]
     for p in tex_files:
-        clean = strip_comments(p.read_text(encoding="utf-8"))
-        for pat, desc in FORBIDDEN_LEAKS:
+        clean = strip_tex_comments(p.read_text(encoding="utf-8"))
+        for pat, desc in TEX_FORBIDDEN:
             m = re.search(pat, clean, flags=re.IGNORECASE)
             if m:
                 errors.append(f"{p.name}: {desc} (`{m.group(0)}`)")
         lower_words = re.findall(r"[a-zA-Z]+", clean.lower())
         hits = sorted({w for w in lower_words if w in ADVISORY_AI_WORDS})
         if hits:
-            warnings.append(f"{p.name}: advisory LLM-overused vocabulary detected: {hits}")
-        em_dashes = clean.count("---") + clean.count("—")
+            warnings.append(f"{p.name}: advisory vocabulary detected: {hits}")
+        em_dashes = clean.count("---") + clean.count("\u2014")
         if em_dashes > 12:
-            warnings.append(f"{p.name}: high em-dash count ({em_dashes}); verify prose flow.")
+            warnings.append(f"{p.name}: high em-dash count ({em_dashes})")
 
-    # 4. Compiled PDF check
     if not args.pdf.exists() or args.pdf.stat().st_size < 1024:
         errors.append(f"Compiled PDF missing or invalid: {args.pdf}")
     else:
         raw_pdf = args.pdf.read_bytes()
         if not raw_pdf.startswith(b"%PDF-"):
-            errors.append(f"{args.pdf} does not have a valid %PDF- header.")
+            errors.append(f"{args.pdf} lacks valid PDF header")
         pages = len(re.findall(rb"/Type\s*/Page\b", raw_pdf))
         if pages == 0:
-            warnings.append("Could not determine PDF page count via `/Type /Page` scan (compressed object streams).")
+            warnings.append("Could not count PDF pages from raw bytes")
         else:
-            print(f"[INFO] Compiled PDF `{args.pdf.name}` total pages (main + limitations + refs + appendix): {pages}")
+            print(f"[INFO] {args.pdf.name} total pages: {pages}")
         if re.search(rb"sanshizhao|zhaosanshi|Zhao\s+Lei", raw_pdf, flags=re.IGNORECASE):
-            errors.append(f"{args.pdf.name}: author identity string detected in PDF binary/metadata!")
+            errors.append(f"{args.pdf.name}: author identity string detected in PDF bytes")
+
+    if args.sprint_dir:
+        errors.extend(check_sprint_dir(args.sprint_dir, Path(__file__)))
 
     for w in warnings:
         print(f"[WARN] {w}")
@@ -110,7 +167,7 @@ def main() -> int:
             print(f"[FAIL] {e}", file=sys.stderr)
         return 1
 
-    print("[PASS] ACL 2027 / ARR preflight check passed (anonymous review mode, Limitations placement, zero identity/jargon leaks).")
+    print("[PASS] Preflight check passed.")
     return 0
 
 

@@ -1,3 +1,25 @@
-# 终局锁定代码区（`ACL2027_Sprint/code`）
+# AC-Steer 正式评测代码（`ACL2027_Sprint/code`）
 
-本目录处于**待迁入洁净状态**。待 `Iteration_03` 终审协议（`de88d6a`）的算法正式定名与 AI 审稿红队挑刺核验合流确认后，仅将最终锁定的生产推理、基线评测与确定性出表脚本迁入本目录。
+本目录包含 **AC-Steer**（Abstention-Conditioned Two-Axis Steering）的独立推理、外部基线适配、三裁判评测、通用能力评测、确定性统计汇总与自动化测试代码。
+
+## 目录结构
+
+| 路径 | 职责 |
+|---|---|
+| `configs/` | 五模型锁定超参、冻结读出指纹、外部基线指纹与私有路径模板（`paths.example.json`） |
+| `protocol/` | 正式评测协议（`PROTOCOL.md`）与分块顺序校验清单（`split_manifest.json`） |
+| `src/runtime.py` | 配置加载、SHA-256 校验、模型与冻结方向/读出加载 |
+| `src/engine.py` | 紧凑键值缓存续写引擎（`PrefixGate`、`run_ac_steer`、`run_fixed`、随机正交方向生成、前向计量） |
+| `src/datasets.py` | 开发集、开发排除集（`heldout`）、剩余尾部（`devtail`）、`PopQA`、`MMLU`、`GSM8K` 读取与顺序校验 |
+| `src/baselines.py` | `CAA`、`ITI` 与同层等位移均值差基线适配器 |
+| `src/run_qa.py` | 自由问答单卡推理主入口（支持逐臂断点续跑与 `--smoke`） |
+| `src/run_capability.py` | `PopQA`、`MMLU`、`GSM8K` 通用能力与边界评测入口（支持 `--shard` 分片与续跑） |
+| `src/judge_eval.py` | 三裁判异源多数决并发打分与缓存校验入口（`SEL_NO_PAY=1` 默认拦截付费调用） |
+| `src/stats_export.py` | 匿名统计汇总导出（净分上下界、父题聚类配对自助法、Holm 校正、同前缀筛选、同作答数对照、主裁一致率与最坏差值区间） |
+| `tests/test_ac_steer.py` | CPU 单元测试与五模型开发集逐词元 GPU 回归校验 |
+| `manifests/RUNBOOK.md` | 四卡并行正式评测操作手册 |
+
+## 代码规范
+
+- 本目录下全部 `.py` 文件严格保持**零注释与零文档字符串**，由 `qa_checks/check_acl2027_preflight.py` 通过 `tokenize` 与 `ast` 自动核验。
+- 所有私有路径、密钥、题干、生成答文与逐票缓存均通过服务器侧 `paths.json` 注入，不纳入本仓库。
