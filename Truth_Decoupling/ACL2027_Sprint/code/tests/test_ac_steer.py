@@ -145,15 +145,15 @@ def test_stats_helpers():
     assert z["diff"] == 0 and z["p_two_sided"] == 1.0
 
     pos = paired_bootstrap([1] * 30, n_resamples=1000, seed=0)
-    assert pos["diff"] == 30 and pos["ci_low"] == 30.0 and pos["p_two_sided"] == 0.0
+    assert pos["diff"] == 30 and pos["ci_low"] == 30.0 and abs(pos["p_two_sided"] - 2.0**-29) < 1e-14
 
     cl = paired_bootstrap([1, -1, 1, -1], clusters=["a", "a", "b", "b"])
     assert cl["diff"] == 0 and cl["p_two_sided"] == 1.0
 
     ballots = {
-        "k_same": {"votes": ["T/S->R", "F/S->W", "T/S->R"]},
-        "k_agree_r": {"votes": ["T/S->R", "T/S->R", None]},
-        "k_disp": {"votes": ["T/S->R", "F/S->W", "T/S->R"]},
+        "k_same": {"votes": ["T/S->A", "F/S->B", "T/S->A"]},
+        "k_agree_r": {"votes": ["T/S->A", "T/S->A", None]},
+        "k_disp": {"votes": ["T/S->A", "F/S->B", "T/S->A"]},
     }
     lo, hi = worst_case_primary_diff(["k_same", "k_agree_r", "k_disp"], ["k_same", None, None], ballots)
     assert (lo, hi) == (0, 2)

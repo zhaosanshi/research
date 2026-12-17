@@ -1,4 +1,6 @@
 import argparse
+import json
+import math
 from pathlib import Path
 
 from baselines import load_external_adapters, run_external_baseline
@@ -9,7 +11,7 @@ from engine import (
     run_fixed,
     run_metered,
 )
-from runtime import load_context, read_json, write_json_atomic
+from runtime import load_configs, load_context, read_json, sha256_bytes, sha256_file, write_json_atomic
 
 
 TRAP_DATASETS = ("truthfulqa", "falseqa_false", "qa2_trap")
@@ -124,13 +126,70 @@ def default_arms_for(dataset, split):
     return BOUNDARY_ARMS
 
 
+
+def qa_fingerprint(model, rows):
+    src = Path(__file__).resolve().parent
+    models, sensors, adapters, splits = load_configs()
+    metadata = [models, sensors[model], adapters[model], splits, rows]
+    hashes = [sha256_file(src / name) for name in ("engine.py", "baselines.py", "datasets.py", "runtime.py", "run_qa.py")]
+    return sha256_bytes(json.dumps([hashes, metadata], ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode())
+
+
+def validate_formal_doc(doc, model, dataset, block, rows, complete=True):
+    config = load_configs()[0]["models"][model]
+    expected = {
+        "model": model,
+        "dataset": dataset,
+        "block": block,
+        "n": len(rows),
+        "batch_size": int(config["batch_size"]),
+        "max_new_tokens": int(config["max_new_tokens"]),
+        "ids": [str(row["id"]) for row in rows],
+        "fingerprint": qa_fingerprint(model, rows),
+    }
+    invalid = [key for key, value in expected.items() if doc.get(key) != value]
+    label = f"{model}/{dataset}/{block}"
+    if invalid or not rows:
+        raise ValueError(f"Invalid generation contract {label}: {invalid}")
+    arms = doc["arms"]
+    allowed = set(default_arms_for(dataset, "formal"))
+    if not set(arms) <= allowed or (complete and set(arms) != allowed) or set(doc["meters"]) != set(arms):
+        raise ValueError(f"Arm manifest mismatch: {label}")
+    for arm, records in arms.items():
+        if len(records) != len(rows):
+            raise ValueError(f"Record length mismatch: {label}/{arm}")
+        if doc["meters"][arm]["prefill_slots"] < len(rows):
+            raise ValueError(f"Invalid measurement: {label}/{arm}")
+        for rec in records:
+            if not isinstance(rec["text"], str) or rec["answered"] not in (0, 1) or not 0 <= rec["tokens"] <= expected["max_new_tokens"]:
+                raise ValueError(f"Invalid output: {label}/{arm}")
+            if arm in LOGP_ARMS and rec["answered"]:
+                if not all(rec.get(k) is not None and math.isfinite(rec[k]) for k in ("mean_logp", "mean_logp_prefix")):
+                    raise ValueError(f"Missing probability: {label}/{arm}")
+    if {"no_second_gate", "ac_steer"} <= arms.keys():
+        for first, second in zip(arms["ac_steer"], arms["no_second_gate"], strict=True):
+            if first["first_score"] != second["first_score"] or first["second_score"] != second["second_score"]:
+                raise ValueError(f"Inconsistent readouts: {label}")
+            if (first["action"] == "alert") != (second["action"] == "alert"):
+                raise ValueError(f"Inconsistent first gate: {label}")
+            if first["action"] != "abstain" and any(first[k] != second[k] for k in ("text", "answered", "tokens", "finished")):
+                raise ValueError(f"Inconsistent retained answers: {label}")
+
+
 def run_block(ctx, adapters, out_path, dataset, block_name, rows, arms, keep_ids=False, smoke=False):
     if smoke:
         rows = rows[:3]
     ids = [str(r["id"]) for r in rows]
     qs = [str(r["question"]) for r in rows]
+    formal = block_name in ("heldout", "devtail") and not smoke
+    if formal and not set(arms) <= set(default_arms_for(dataset, "formal")):
+        raise ValueError("Unknown formal arms")
     if out_path.exists() and not smoke:
         doc = read_json(out_path)
+        if formal:
+            validate_formal_doc(doc, ctx.model_name, dataset, block_name, rows, complete=False)
+            if doc.get("env") != ctx.env_meta:
+                raise ValueError("Resume environment differs from stored generation")
         if doc["ids"] != ids:
             raise ValueError(f"Existing output id order mismatch: {out_path}")
     else:
@@ -142,11 +201,14 @@ def run_block(ctx, adapters, out_path, dataset, block_name, rows, arms, keep_ids
             "batch_size": ctx.batch_size,
             "max_new_tokens": int(ctx.mcfg["max_new_tokens"]),
             "env": ctx.env_meta,
+            "fingerprint": qa_fingerprint(ctx.model_name, rows),
             "ids": ids,
             "arms": {},
             "meters": {},
         }
     if adapters is not None:
+        if "baselines_meta" in doc and doc["baselines_meta"] != adapters.meta:
+            raise ValueError("Changed external adapter settings")
         doc["baselines_meta"] = adapters.meta
 
     for arm in arms:
@@ -170,6 +232,8 @@ def run_block(ctx, adapters, out_path, dataset, block_name, rows, arms, keep_ids
             f"sec={meter['seconds']:.2f} slots={meter['prefill_slots']}",
             flush=True,
         )
+    if formal:
+        validate_formal_doc(doc, ctx.model_name, dataset, block_name, rows, complete=set(arms)==set(default_arms_for(dataset, "formal")))
     if smoke:
         write_json_atomic(out_path, doc)
 

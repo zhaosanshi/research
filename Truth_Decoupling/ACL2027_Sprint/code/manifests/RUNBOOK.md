@@ -38,7 +38,7 @@ export PATHS=/workspace/Truth_Decoupling/ACL2027_Sprint/artifacts/paths.json
 '
 ```
 
-五模型开发集逐词元回归（仅用 GPU 1–3，对比 `artifacts/dev_reference/<model>_compact.json` 与 `early_stop=False` 无截断整段生成，约 1.5 分钟）：
+五模型开发集逐词元回归（仅用 GPU 1–3，对比 `artifacts/dev_reference/<model>_compact.json` 与 `early_stop=False` 无截断整段生成，以实测时间为准）：
 
 ```bash
 docker exec truth_dec bash -lc '
@@ -47,19 +47,37 @@ CODE=/workspace/Truth_Decoupling/ACL2027_Sprint/code
 PATHS=/workspace/Truth_Decoupling/ACL2027_Sprint/artifacts/paths.json
 PY_DEF=/usr/bin/python3
 PY_QW=/workspace/Truth_Decoupling/envs/tf519/bin/python
+pids=()
 CUDA_VISIBLE_DEVICES=1 $PY_QW  -B $CODE/tests/test_ac_steer.py --paths $PATHS --gpu-regression --model qwen3.8-27b &
-CUDA_VISIBLE_DEVICES=2 $PY_DEF -B $CODE/tests/test_ac_steer.py --paths $PATHS --gpu-regression --model gemma3-27b  &
-CUDA_VISIBLE_DEVICES=3 $PY_DEF -B $CODE/tests/test_ac_steer.py --paths $PATHS --gpu-regression --model gemma3-12b  &
-wait
+pids+=("$!")
+CUDA_VISIBLE_DEVICES=2 $PY_DEF -B $CODE/tests/test_ac_steer.py --paths $PATHS --gpu-regression --model gemma3-27b &
+pids+=("$!")
+CUDA_VISIBLE_DEVICES=3 $PY_DEF -B $CODE/tests/test_ac_steer.py --paths $PATHS --gpu-regression --model gemma3-12b &
+pids+=("$!")
+rc=0
+for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+test "$rc" -eq 0
+pids=()
 CUDA_VISIBLE_DEVICES=1 $PY_DEF -B $CODE/tests/test_ac_steer.py --paths $PATHS --gpu-regression --model llama3.1-8b &
-CUDA_VISIBLE_DEVICES=2 $PY_QW  -B $CODE/tests/test_ac_steer.py --paths $PATHS --gpu-regression --model qwen3.5-9b  &
-wait
+pids+=("$!")
+CUDA_VISIBLE_DEVICES=2 $PY_QW  -B $CODE/tests/test_ac_steer.py --paths $PATHS --gpu-regression --model qwen3.5-9b &
+pids+=("$!")
+rc=0
+for pid in "${pids[@]}"; do wait "$pid" || rc=1; done
+test "$rc" -eq 0
+pids=()
 '
 ```
 
 确认全部 `[GPU REGRESSION PASS]` 且先执行 `nvidia-smi` 确认 GPU 1、2、3 均为空闲（**不要动 GPU 0**），再启动正式 `tmux` 会话。
 
 ---
+
+### 本次执行记录
+
+两套解释器各自核对主测试与 `test_admission.py`、`test_splits.py`、`test_capability.py`、`test_export.py`。五模型开发回归在 GPU 1–3 各自独立检查退出码。启动前复测 Llama-3.1-8B 既有四题冒烟，16 与 64 词元上限下输出完全相同，两个解析失败都在 5 个词元时自然结束，统一保留上限 16。此观察不代表全量均不会截断。
+
+问答分块逐臂独立保存，能力评测按全片汇集触发项再分批，每批检查点存放于模型目录的 `.partial` 下。续跑时检查配置、分块、内容、执行源码与记录完整性。每模型完整问答包含 10 个文件、144 个臂与分块组合、36,996 个生成记录。
 
 ## 三、三卡并行正式运行（GPU 1–3，在宿主机 `tmux` 内执行）
 
@@ -157,6 +175,8 @@ SEL_NO_PAY=0 /usr/bin/python3 -B /workspace/Truth_Decoupling/ACL2027_Sprint/code
   > >(tee -a /workspace/Truth_Decoupling/ACL2027_Sprint/results/logs/judge_formal.log) 2>&1
 '
 ```
+
+每次 `--send` 前以相同范围干跑并核对去重输入和缺票差集。单次上限为 25,000 条，剩余条目分轮继续，每轮从已验证的缓存接续。一次只允许一个进程写入同一缓存。判票文件与合同指纹文件须一起保留。
 
 如需在单模型 `run_qa.py` 完成后提前边跑边判，可传 `--models llama3.1-8b` 逐步推进。待五模型 `run_qa.py` 全完后，务必执行一次不带 `--models` 的全量扫描，确认 `pending == 0`。
 

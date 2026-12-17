@@ -13,7 +13,7 @@ from pathlib import Path
 from threading import Lock, Semaphore
 
 from datasets import load_dev_dataset, load_formal_blocks
-from runtime import load_configs, load_paths, read_json, write_json_atomic
+from runtime import load_configs, load_paths, read_json, sha256_file, write_json_atomic
 
 
 class JudgeTransportError(RuntimeError):
@@ -195,13 +195,52 @@ class JudgePanel:
         return build_verdict(votes, self.axis, self.scoring, self.third)
 
 
+def judge_identity(paths, use_seed_cache):
+    configs = [read_json(p)["pro"] for p in paths["judge_configs"]]
+    if [c["model"] for c in configs] != load_configs()[0]["judge_models"]:
+        raise ValueError("Judge model configuration mismatch")
+    lib = Path(paths["core_lib"])
+    files = ["sel_judge.py", "sel_third.py", "sel_judge_fill.py", "core/judge_two_axis.py", "core/readout.py"]
+    return {
+        "models": [c["model"] for c in configs],
+        "configs": [sha256_file(p) for p in paths["judge_configs"]],
+        "modules": [sha256_file(lib / f) for f in files],
+        "seed": sha256_file(paths["judge_seed_cache"]) if use_seed_cache else None,
+        "panel": sha256_file(__file__),
+    }
+
+
+def load_validated_ballots(paths, cache_out, use_seed_cache):
+    axis, _, scoring, _, third = load_scoring_modules(paths)
+    if dict(scoring.PTS) != {"A": 1, "B": -1, "C": 0, "H": 0}:
+        raise ValueError("Scoring protocol mismatch")
+    cache_out = Path(cache_out)
+    contract = cache_out.with_suffix(".contract")
+    if cache_out.exists() or contract.exists():
+        if not contract.exists() or read_json(contract) != judge_identity(paths, use_seed_cache):
+            raise ValueError("Cached judge contract does not match this run")
+    seed = read_json(paths["judge_seed_cache"]) if use_seed_cache else {}
+    local = read_json(cache_out) if cache_out.exists() else {}
+    validate_cache(seed, axis, scoring, third)
+    validate_cache(local, axis, scoring, third)
+    if seed.keys() & local.keys():
+        raise ValueError("Overlapping judge cache keys")
+    return seed | local
+
+
 def collect_tasks(paths, splits_cfg, qa_dir, split, models, rule_abstains):
     tasks = {}
     refs_cache = {}
+    from run_qa import TRAP_DATASETS, BOUNDARY_DATASETS, validate_formal_doc
+    expected = {f"{ds}_{b}.json" for ds in TRAP_DATASETS + BOUNDARY_DATASETS for b in ("heldout", "devtail")}
+    if not models or len(models) != len(set(models)) or not set(models) <= load_configs()[0]["models"].keys():
+        raise ValueError("Invalid model selection")
     for m in models:
         mdir = qa_dir / m
         if not mdir.is_dir():
-            continue
+            raise ValueError(f"Missing QA results for {m}")
+        if split == "formal" and {f.name for f in mdir.glob("*.json") if not f.name.endswith("_smoke.json")} != expected:
+            raise ValueError(f"Missing or unexpected formal QA blocks for {m}")
         for jf in sorted(mdir.glob("*.json")):
             if jf.name.endswith("_smoke.json"):
                 continue
@@ -215,6 +254,10 @@ def collect_tasks(paths, splits_cfg, qa_dir, split, models, rule_abstains):
                 else:
                     refs_cache[ckey] = load_formal_blocks(paths, splits_cfg, ds)[blk]
             refs = refs_cache[ckey]
+            if split == "formal":
+                if jf.name != f"{ds}_{blk}.json":
+                    raise ValueError("Mislabeled QA block")
+                validate_formal_doc(doc, m, ds, blk, refs)
             if [str(r["id"]) for r in refs] != doc["ids"]:
                 raise ValueError(f"ID mismatch in {jf}")
             for recs in doc["arms"].values():
@@ -246,7 +289,7 @@ def main():
     ap.add_argument("--timeout", type=float, default=150.0)
     args = ap.parse_args()
 
-    if args.send and os.environ.get("SEL_NO_PAY") == "1":
+    if args.send and os.environ.get("SEL_NO_PAY") != "0":
         raise RuntimeError("Cannot use --send while SEL_NO_PAY=1")
 
     models_cfg, _, _, splits_cfg = load_configs()
@@ -257,14 +300,8 @@ def main():
     cache_out = args.cache_out if args.cache_out else (Path(paths["results_root"]) / "judges" / f"{args.split}_ballots.json")
     cache_out.parent.mkdir(parents=True, exist_ok=True)
 
-    known = {}
-    if args.use_seed_cache and paths.get("judge_seed_cache") and Path(paths["judge_seed_cache"]).exists():
-        seed_d = read_json(paths["judge_seed_cache"])
-        validate_cache(seed_d, axis_mod, scoring_mod, third_mod)
-        known.update(seed_d)
+    known = load_validated_ballots(paths, cache_out, args.use_seed_cache)
     local_ballots = read_json(cache_out) if cache_out.exists() else {}
-    validate_cache(local_ballots, axis_mod, scoring_mod, third_mod)
-    known.update(local_ballots)
 
     tasks = collect_tasks(paths, splits_cfg, qa_dir, args.split, models, rule_abstains)
     pending = [k for k in sorted(tasks.keys()) if k not in known]
@@ -288,6 +325,7 @@ def main():
         raise ValueError("Specify positive --cap when using --send")
     key_file = args.key_file if args.key_file else Path(paths["judge_key_file"])
     batch = pending[: args.cap]
+    write_json_atomic(cache_out.with_suffix(".contract"), judge_identity(paths, args.use_seed_cache))
     panel = JudgePanel(
         paths["judge_configs"],
         models_cfg["judge_models"],
