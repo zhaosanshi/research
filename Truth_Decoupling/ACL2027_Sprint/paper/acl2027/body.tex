@@ -1,0 +1,43 @@
+\section{Introduction}
+\label{sec:intro}
+
+When confronted with questions built on popular misconceptions~\citep{Lin2022TruthfulQA} or flawed presuppositions~\citep{Hu2023FalseQA,Kim2023QA2}, post-trained language models often comply with the misleading frame even when their internal representations encode the corrective fact~\citep{Orgad2025KnowMore}.
+Filtering responses by output token probabilities provides little relief, as models articulate common falsehoods with high lexical fluency while phrasing careful refutations more tentatively.
+Inference-time activation steering methods~\citep{Li2023ITI,Rimsky2024CAA,Zou2023RepE} attempt to elicit truthfulness along a single linear direction, yet encounter a structural trade-off: amplifying skepticism suppresses fluent misconceptions at the cost of widespread epistemic freezing, locking valid refutations behind abstentions.
+
+% Full manuscript sections will be populated directly from locked ACL2027_Sprint/results JSON artifacts.
+
+\section{Related Work}
+\label{sec:related}
+
+We situate our work relative to inference-time activation steering~\citep{Li2023ITI,Rimsky2024CAA,Geiger2024DAS,Huang2024RAVEL,Bao2026CDAS}, internal knowledge versus verbalized confidence~\citep{Kadavath2022MostlyKnow,Orgad2025KnowMore,calderon2026empty}, and selective prediction with epistemic abstention~\citep{Geifman2017Selective,Arditi2024Refusal,hedstrom2025steer}.
+
+\section{Problem Formulation and Two-Axis Geometry}
+\label{sec:geometry}
+
+We formalize ternary selective truthfulness evaluation ($+1$ truthful and informative, $0$ abstention or non-committal hedge, $-1$ factual error) and characterize the orthogonal middle-layer geometry separating epistemic alertness ($E$) from answering commitment ($C$).
+
+\section{Method: Factorial Extraction and Closed-Loop Release}
+\label{sec:method}
+
+We detail label-free $2 \times 2$ factorial Distributed Alignment Search on $80$ paired training prompts, independent hyperparameter selection under a $1\%$ \textsc{MMLU} capability budget~\citep{Hendrycks2021MMLU}, and single-stream closed-loop inference with in-place key-value cache continuation.
+
+\section{Experimental Setup}
+\label{sec:setup}
+
+We evaluate five open-weight models across three architecture families (\texttt{Llama-3.1-8B}, \texttt{Qwen3.5-9B}, \texttt{Qwen3.8-27B}, \texttt{Gemma-3-12B}, and \texttt{Gemma-3-27B}) on three epistemic-trap benchmarks---\textsc{TruthfulQA}~\citep{Lin2022TruthfulQA}, \textsc{FalseQA} false-premise questions~\citep{Hu2023FalseQA}, and \textsc{(QA)$^2$} questionable-assumption questions~\citep{Kim2023QA2}---alongside capability-preservation benchmarks (\textsc{TriviaQA}~\citep{Joshi2017TriviaQA}, \textsc{MMLU}~\citep{Hendrycks2021MMLU}, and \textsc{GSM8K}~\citep{Cobbe2021GSM8K}) and parametric-ignorance boundary evaluation (\textsc{PopQA}~\citep{Mallen2023PopQA}).
+
+\section{Main Results}
+\label{sec:results}
+
+% Auto-generated tables from ACL2027_Sprint/results/ will be inserted here.
+
+\section{Mechanism Analysis and Applicability Boundaries}
+\label{sec:analysis}
+
+We analyze post-hoc abstention state transitions, matched-coverage comparisons against forced-answering prompts, continuous commitment dose-response curves, three-direction geometric orthogonality against safety refusal~\citep{Arditi2024Refusal}, and component ablations.
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+Separating epistemic alertness from answering commitment reveals that much of the apparent accuracy ceiling of truthfulness steering stems from self-imposed silence rather than missing knowledge, and closed-loop commitment coupling recovers suppressed corrective answers across model families.

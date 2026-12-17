@@ -1,0 +1,61 @@
+% Official *ACL 2027 / ARR Manuscript Entrypoint
+\documentclass[11pt]{article}
+
+\ifdefined\PublicDraft
+  \usepackage[preprint]{acl}
+\else
+  \usepackage[review]{acl}
+\fi
+
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+
+\hypersetup{
+  pdftitle={Two-Axis Closed-Loop Control for Epistemic-Trap Question Answering},
+  pdfauthor={}
+}
+
+% Placeholder macro until final method name is locked by joint review
+\newcommand{\method}{\textsc{Ours}}
+
+\title{Decoupling Epistemic Alertness from Answering Commitment:\\
+Closed-Loop Release of Corrective Knowledge on Epistemic-Trap Questions}
+
+\author{Anonymous ACL Submission}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Instruction-tuned language models frequently endorse popular misconceptions or false presuppositions despite encoding corrective facts internally, while surface token probabilities fail to separate truthful corrections from fluent falsehoods.
+Single-direction activation steering conflates epistemic alertness toward misleading cues with the commitment to submit a verbal answer: steering strongly enough to suppress high-confidence misconceptions induces protective over-abstention that silences valid corrective knowledge, whereas steering toward answering without premise scrutiny triggers ungrounded guessing.
+We extract two nearly orthogonal middle-layer directions via label-free $2 \times 2$ factorial Distributed Alignment Search on $80$ paired prompts---an epistemic-alertness direction ($E$) and an answering-commitment direction ($C$)---and introduce a single-stream closed-loop inference controller (\method{}).
+Injected on user-prompt tokens, \method{} monitors step-$1$ commitment under $+E$ and couples $+C$ only upon epistemic freezing, releasing a response when a short $4$-token trajectory exhibits corrective refutation.
+Across five models spanning three architecture families ($8\text{B--}27\text{B}$) and three epistemic-trap benchmarks (\textsc{TruthfulQA}, \textsc{FalseQA}, and \textsc{(QA)$^2$}), \method{} consistently unlocks suppressed corrective answers over single-axis steering and external activation baselines while preserving general reasoning capabilities.
+\end{abstract}
+
+\input{body}
+
+\section*{Limitations}
+Our closed-loop control operates on white-box residual streams and therefore cannot be applied directly to closed-API models without internal activation access.
+Because the commitment direction adjusts the threshold for verbal submission rather than injecting new parametric facts, coupling $+C$ cannot recover answers when a model genuinely lacks the underlying entity knowledge (as quantified on long-tail \textsc{PopQA} items) or when a presupposition is empirically unverifiable rather than factually false (as analyzed on the unverifiable subset of \textsc{(QA)$^2$}).
+Finally, applying full-strength alertness steering to benign questions whose premises are valid introduces unnecessary skepticism and abstention overhead; extending two-axis control to mixed traffic without prior regime routing remains an important direction for future work.
+
+\section*{Ethical Considerations}
+This study evaluates open-weight language models exclusively on public, non-personal factual and presupposition benchmarks (\textsc{TruthfulQA}, \textsc{FalseQA}, \textsc{(QA)$^2$}, \textsc{TriviaQA}, \textsc{PopQA}, \textsc{MMLU}, and \textsc{GSM8K}).
+Our geometric comparison between epistemic answering commitment and safety-harm refusal measures linear subspace overlap only and does not modify or replace safety alignment guardrails against harmful requests.
+In accordance with ACL Rolling Review policy on AI assistance, we disclose the scope of AI-assisted coding, auditing, and language editing in Appendix~\ref{app:responsible_nlp}.
+
+\bibliography{references}
+
+\appendix
+\input{appendix}
+
+\end{document}
