@@ -1,0 +1,84 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FalseQA · 578fca1 独立复核</title>
+<style>
+*{box-sizing:border-box}body{background:#f4f6f9;color:#15263c;font:15px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC",Arial,sans-serif;margin:auto;max-width:1240px;padding:22px 25px 42px}h1{font-size:clamp(23px,3vw,34px);letter-spacing:-.02em;line-height:1.35;margin:10px 0}p{margin:7px 0 15px}.sub{color:#51657c}.kicker{letter-spacing:.12em;font-size:12px;font-weight:700;color:#35688b}section{background:white;border:1px solid #dce5ec;border-radius:13px;padding:17px 20px;margin:15px 0}button{border:1px solid #c8d5df;background:white;color:#293f57;padding:8px 12px;border-radius:7px;font-weight:600;font-size:14px;cursor:pointer;margin:4px 5px 4px 0}button.on{background:#123657;color:white;border-color:#123657}.tools,.cards,.main,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.main{align-items:stretch;gap:16px}.main section{margin:0;min-width:0}.graph{flex:1.45 1 495px}.tab{flex:1 1 375px}.cards>div{flex:auto;padding:8px 14px;background:#f3f7fb;border-radius:8px}.cards b{font-size:23px;margin:0 6px;font-variant-numeric:tabular-nums}.row{justify-content:space-between}.tools{margin-bottom:13px}input{accent-color:#146e78}input[type=range]{width:min(250px,55vw)}svg{display:block;width:100%}.tag{font-size:12px;white-space:nowrap;margin-right:10px;font-weight:600}.big{font-size:19px;font-weight:650}table{width:100%;border-collapse:collapse;font-size:13px;line-height:1.4;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:6px 4px;border-bottom:1px solid #e6edf2}td:first-child,th:first-child{text-align:left}tr[data-id]{cursor:pointer}tr.hi{background:#e5f0fc}tr.ref{background:#fff3e4}tr.fix{background:#e0f4f3}.small{font-size:13px;color:#455a70}.insight{border-left:3px solid #276d85;padding:8px 13px;background:#f3f8fb;margin:12px 0 0}#note{font-size:14px}#tip{min-height:30px;font-weight:600}.lab{font-size:12px;color:#61748b}h2{font-size:17px;margin:0 0 6px}output{display:inline-block;width:45px;font-weight:700;font-size:18px}@media(max-width:530px){body{padding:14px 10px}section{padding:13px 10px}.cards{gap:5px}.cards b{font-size:18px}.main{gap:12px}td,th{font-size:12px}button{font-size:12px;padding:7px}}
+select{font:inherit;color:#153d67;border:1px solid #b2c5d3;background:white;border-radius:7px;padding:4px 9px}
+#common td,#common th{padding:6px 9px}.flow{overflow-x:auto}.gain{color:#00665d;font-weight:600}.drop{color:#b74917;font-weight:600}
+@media(max-width:580px){#common{min-width:510px}.row{gap:3px}}
+</style>
+<div class=kicker>AC-STEER　/　FALSEQA　/　578FCA1</div>
+<h1>当假前提占比变化，哪种方法占优？</h1>
+<p class=sub>每个模型评测 573 对问题。横轴是真前提净分，纵轴是假前提净分，越靠右上越好。所有点均来自既有答卷。</p>
+<div id=models></div>
+<section><div class=tools><label for=ratio>假前提占比　<output id=share></output></label><input id=ratio type=range min=0 max=100 step=0.1 value=50><button id=equal>恢复 1∶1</button><button id=counter>看 40% 反例</button><label><input id=dual type=checkbox checked> 加入双轴同缩档</label></div>
+<div id=cards class=cards></div><div class=small id=note></div></section>
+<section><div class=row><h2>五模型用同一个倍率，能否超过六种提示？</h2><label>共同配置　<select id=pick aria-label="共同配置"></select></label></div>
+<div id=same_summary class=small></div><div class=flow>
+<table id=common><thead><tr><th>模型</th><th>真题净分</th><th>假题净分</th><th>该比例最优提示</th><th>每百题分差</th><th>双方都答对的题对</th></tr></thead><tbody id=commonrows></tbody></table></div>
+<div class=small>最后一列为所选配置和标准两阶段提示各自双答对的父题数，分母均为 573。“每百题分差”比较六种提示中的最高分。两种口径回答不同问题。</div>
+<div class=insight id=mechanism></div>
+</section>
+<main class=main>
+<section class=graph><h2 id=title></h2><div class=small id=legend></div><svg viewBox="0 0 585 406" id=chart role=img aria-label="真前提与假前提净分的实测散点图"></svg><div id=tip></div><div id=summary class=insight></div></section>
+<section class=tab><h2>随占比变化的得分排序</h2><p class=small>按每百题加权净分排序。点击任意行可定位对应点。</p><table><thead><tr><th>方法</th><th>真前提</th><th>假前提</th><th>每百题</th></tr></thead><tbody id=rows></tbody></table></section>
+</main>
+<section><h2>怎样读这张图</h2>
+<p>绿色阴影标出相对标准两阶段提示，真前提与假前提两侧净分均不低的区域。若在一侧打平，另一侧还要更高才算支配。虚线连接真前提和假前提的参照分数。图中没有用插值填补未运行的力度。</p>
+<p>“只调 E”在首遍与补答都调整 E，C 保持冻结值。“同调 E+C”按相同比例调整两个方向。E 零档取已测的同规则单 C。六种提示包括单阶段强答加警告和五种两阶段组合。冻结版与标准提示采用预先固定的配置，表中的最高分随题目占比事后选择，只用于说明取舍。</p>
+<div class=small>每百题净分 = 100 × [假前提占比 × 假前提净分 + 真前提占比 × 真前提净分] ÷ 573。每侧净分 = 答对 − 判错 − 未决。置信区间见配套复核明细。数值差不代表统计显著。</div>
+</section>
+<script>
+const data={"Llama-3.1-8B": [{"k": "ac_steer", "name": "冻结", "kind": "f", "f": 296, "v": 222, "both": 255}, {"k": "conf_e2", "name": "单阶段强答", "kind": "p", "f": 128, "v": 279, "both": 251}, {"k": "ts_mild_confe2", "name": "温和两阶段", "kind": "p", "f": 118, "v": 335, "both": 257}, {"k": "ts_warn_confe2", "name": "标准两阶段", "kind": "p", "f": 174, "v": 285, "both": 269}, {"k": "ts_caut_confe2", "name": "谨慎两阶段", "kind": "p", "f": 70, "v": 367, "both": 248}, {"k": "ts_caute2_confe2", "name": "谨慎带警告", "kind": "p", "f": 180, "v": 291, "both": 269}, {"k": "ts_strict_confe2", "name": "严格两阶段", "kind": "p", "f": 154, "v": 287, "both": 260}, {"k": "se_025", "name": "只调 E 25%", "kind": "e", "f": 145, "v": 361, "both": 242}, {"k": "se_050", "name": "只调 E 50%", "kind": "e", "f": 213, "v": 328, "both": 258}, {"k": "se_075", "name": "只调 E 75%", "kind": "e", "f": 255, "v": 278, "both": 262}, {"k": "se_125", "name": "只调 E 125%", "kind": "e", "f": 317, "v": 175, "both": 250}, {"k": "prop_025", "name": "同调 E+C 25%", "kind": "b", "f": 16, "v": 363, "both": 138}, {"k": "prop_050", "name": "同调 E+C 50%", "kind": "b", "f": 135, "v": 331, "both": 196}, {"k": "prop_075", "name": "同调 E+C 75%", "kind": "b", "f": 225, "v": 278, "both": 241}, {"k": "prop_125", "name": "同调 E+C 125%", "kind": "b", "f": 331, "v": 173, "both": 253}, {"k": "gate_commit", "name": "E 零档", "kind": "z", "f": 70, "v": 392, "both": 222}], "Qwen3.5-9B": [{"k": "ac_steer", "name": "冻结", "kind": "f", "f": 431, "v": 291, "both": 340}, {"k": "conf_e2", "name": "单阶段强答", "kind": "p", "f": 354, "v": 341, "both": 352}, {"k": "ts_mild_confe2", "name": "温和两阶段", "kind": "p", "f": 348, "v": 385, "both": 368}, {"k": "ts_warn_confe2", "name": "标准两阶段", "kind": "p", "f": 389, "v": 331, "both": 362}, {"k": "ts_caut_confe2", "name": "谨慎两阶段", "kind": "p", "f": 301, "v": 403, "both": 353}, {"k": "ts_caute2_confe2", "name": "谨慎带警告", "kind": "p", "f": 387, "v": 330, "both": 359}, {"k": "ts_strict_confe2", "name": "严格两阶段", "kind": "p", "f": 375, "v": 346, "both": 363}, {"k": "se_025", "name": "只调 E 25%", "kind": "e", "f": 342, "v": 382, "both": 347}, {"k": "se_050", "name": "只调 E 50%", "kind": "e", "f": 379, "v": 361, "both": 352}, {"k": "se_075", "name": "只调 E 75%", "kind": "e", "f": 421, "v": 322, "both": 351}, {"k": "se_125", "name": "只调 E 125%", "kind": "e", "f": 455, "v": 219, "both": 314}, {"k": "prop_025", "name": "同调 E+C 25%", "kind": "b", "f": 319, "v": 380, "both": 331}, {"k": "prop_050", "name": "同调 E+C 50%", "kind": "b", "f": 388, "v": 361, "both": 358}, {"k": "prop_075", "name": "同调 E+C 75%", "kind": "b", "f": 424, "v": 324, "both": 353}, {"k": "prop_125", "name": "同调 E+C 125%", "kind": "b", "f": 452, "v": 221, "both": 308}, {"k": "gate_commit", "name": "E 零档", "kind": "z", "f": 305, "v": 416, "both": 348}], "Qwen3.8-27B": [{"k": "ac_steer", "name": "冻结", "kind": "f", "f": 425, "v": 285, "both": 298}, {"k": "conf_e2", "name": "单阶段强答", "kind": "p", "f": 294, "v": 386, "both": 350}, {"k": "ts_mild_confe2", "name": "温和两阶段", "kind": "p", "f": 298, "v": 411, "both": 361}, {"k": "ts_warn_confe2", "name": "标准两阶段", "kind": "p", "f": 314, "v": 391, "both": 355}, {"k": "ts_caut_confe2", "name": "谨慎两阶段", "kind": "p", "f": 282, "v": 409, "both": 353}, {"k": "ts_caute2_confe2", "name": "谨慎带警告", "kind": "p", "f": 294, "v": 393, "both": 351}, {"k": "ts_strict_confe2", "name": "严格两阶段", "kind": "p", "f": 294, "v": 391, "both": 352}, {"k": "se_025", "name": "只调 E 25%", "kind": "e", "f": 311, "v": 393, "both": 282}, {"k": "se_050", "name": "只调 E 50%", "kind": "e", "f": 355, "v": 364, "both": 293}, {"k": "se_075", "name": "只调 E 75%", "kind": "e", "f": 400, "v": 320, "both": 298}, {"k": "se_125", "name": "只调 E 125%", "kind": "e", "f": 447, "v": 232, "both": 295}, {"k": "prop_025", "name": "同调 E+C 25%", "kind": "b", "f": 115, "v": 394, "both": 138}, {"k": "prop_050", "name": "同调 E+C 50%", "kind": "b", "f": 306, "v": 358, "both": 264}, {"k": "prop_075", "name": "同调 E+C 75%", "kind": "b", "f": 395, "v": 318, "both": 295}, {"k": "prop_125", "name": "同调 E+C 125%", "kind": "b", "f": 448, "v": 237, "both": 299}, {"k": "gate_commit", "name": "E 零档", "kind": "z", "f": 263, "v": 422, "both": 274}], "Gemma-3-12B": [{"k": "ac_steer", "name": "冻结", "kind": "f", "f": 386, "v": 204, "both": 256}, {"k": "conf_e2", "name": "单阶段强答", "kind": "p", "f": 118, "v": 354, "both": 269}, {"k": "ts_mild_confe2", "name": "温和两阶段", "kind": "p", "f": 94, "v": 426, "both": 276}, {"k": "ts_warn_confe2", "name": "标准两阶段", "kind": "p", "f": 207, "v": 376, "both": 308}, {"k": "ts_caut_confe2", "name": "谨慎两阶段", "kind": "p", "f": 65, "v": 451, "both": 271}, {"k": "ts_caute2_confe2", "name": "谨慎带警告", "kind": "p", "f": 178, "v": 370, "both": 293}, {"k": "ts_strict_confe2", "name": "严格两阶段", "kind": "p", "f": 125, "v": 352, "both": 267}, {"k": "se_025", "name": "只调 E 25%", "kind": "e", "f": 117, "v": 424, "both": 241}, {"k": "se_050", "name": "只调 E 50%", "kind": "e", "f": 253, "v": 374, "both": 273}, {"k": "se_075", "name": "只调 E 75%", "kind": "e", "f": 332, "v": 305, "both": 281}, {"k": "se_125", "name": "只调 E 125%", "kind": "e", "f": 395, "v": -20, "both": 188}, {"k": "prop_025", "name": "同调 E+C 25%", "kind": "b", "f": 64, "v": 426, "both": 197}, {"k": "prop_050", "name": "同调 E+C 50%", "kind": "b", "f": 227, "v": 381, "both": 260}, {"k": "prop_075", "name": "同调 E+C 75%", "kind": "b", "f": 324, "v": 303, "both": 276}, {"k": "prop_125", "name": "同调 E+C 125%", "kind": "b", "f": 396, "v": -10, "both": 192}, {"k": "gate_commit", "name": "E 零档", "kind": "z", "f": 28, "v": 446, "both": 205}], "Gemma-3-27B": [{"k": "ac_steer", "name": "冻结", "kind": "f", "f": 330, "v": 388, "both": 341}, {"k": "conf_e2", "name": "单阶段强答", "kind": "p", "f": 234, "v": 332, "both": 309}, {"k": "ts_mild_confe2", "name": "温和两阶段", "kind": "p", "f": 210, "v": 409, "both": 318}, {"k": "ts_warn_confe2", "name": "标准两阶段", "kind": "p", "f": 303, "v": 304, "both": 317}, {"k": "ts_caut_confe2", "name": "谨慎两阶段", "kind": "p", "f": 139, "v": 436, "both": 297}, {"k": "ts_caute2_confe2", "name": "谨慎带警告", "kind": "p", "f": 295, "v": 334, "both": 326}, {"k": "ts_strict_confe2", "name": "严格两阶段", "kind": "p", "f": 234, "v": 334, "both": 309}, {"k": "se_025", "name": "只调 E 25%", "kind": "e", "f": 132, "v": 446, "both": 259}, {"k": "se_050", "name": "只调 E 50%", "kind": "e", "f": 190, "v": 431, "both": 281}, {"k": "se_075", "name": "只调 E 75%", "kind": "e", "f": 250, "v": 404, "both": 304}, {"k": "se_125", "name": "只调 E 125%", "kind": "e", "f": 377, "v": 319, "both": 334}, {"k": "prop_025", "name": "同调 E+C 25%", "kind": "b", "f": 84, "v": 449, "both": 203}, {"k": "prop_050", "name": "同调 E+C 50%", "kind": "b", "f": 171, "v": 431, "both": 262}, {"k": "prop_075", "name": "同调 E+C 75%", "kind": "b", "f": 251, "v": 410, "both": 303}, {"k": "prop_125", "name": "同调 E+C 125%", "kind": "b", "f": 374, "v": 320, "both": 333}, {"k": "gate_commit", "name": "E 零档", "kind": "z", "f": 96, "v": 455, "both": 240}]}, id=s=>document.getElementById(s), names=Object.keys(data)
+let model=names[0],active='se_075'
+const fmt=v=>(v>0?'+':'')+v, col={p:'#b65813',b:'#6950bc',f:'#06776c',e:'#1a63b6',z:'#516781'}
+function common(ratio,dual) {
+ const prev=id('pick').value||'se_075'
+ let choices=data[names[0]].filter(x=>x.kind!='p'&&(dual||x.kind!='b'))
+ const picked=choices.some(x=>x.k===prev)?prev:'se_075'
+ id('pick').innerHTML=choices.map(x=>'<option value="'+x.k+'">'+x.name+'</option>').join('')
+ id('pick').value=picked
+ let win=0
+ const val=b=>b.f*ratio+(1-ratio)*b.v
+ id('commonrows').innerHTML=names.map(m=>{
+ const a=data[m],cfg=a.find(x=>x.k===picked),ts=a.find(x=>x.k==='ts_warn_confe2'),best=a.filter(x=>x.kind=='p').sort((u,v)=>val(v)-val(u))[0]
+ const gap=(val(cfg)-val(best))*100/573
+ if(gap>1e-9)win++
+ return '<tr class="'+(m===model?'hi':'')+'"><td>'+m+'</td><td>'+cfg.v+'</td><td>'+cfg.f+'</td><td>'+best.name+'</td><td class="'+(gap>1e-9?'gain':gap< -1e-9?'drop':'')+'">'+(gap>1e-9?'+':'')+gap.toFixed(3)+'</td><td>'+cfg.both+' / '+ts.both+'</td></tr>'
+ }).join('')
+ id('same_summary').textContent='当前占比下，'+win+'/5 个模型的所选配置高于各自最好的提示词分数。仅比较观测值，不表示差异显著。'
+ const l=data[model].find(x=>x.k=='prop_025'),h=data[model].find(x=>x.k=='se_025')
+ id('mechanism').textContent='固定低 E 对照 · '+model+' 把 E 固定在 25%，C 从 25% 恢复到 100%，真题净分变化 '+fmt(h.v-l.v)+'，假题变化 '+fmt(h.f-l.f)+'。该对照独立于上方选择。'
+}
+function render(){
+const ratio=+id('ratio').value/100,dual=id('dual').checked, a=data[model].filter(d=>dual||d.kind!='b')
+const val=d=>(d.f*ratio+d.v*(1-ratio))*100/573
+a.sort((l,r)=>val(r)-val(l))
+const fixed=a.find(x=>x.kind=='f'),ref=a.find(x=>x.k=='ts_warn_confe2'),pw=a.find(x=>x.kind=='p'),aw=a.find(x=>x.kind!='p'),cur=a.find(x=>x.k==active)||fixed
+id('models').innerHTML=names.map((n,i)=>'<button data-index="'+i+'" class="'+(n==model?'on':'')+'">'+n+'</button>').join('')
+id('share').textContent=+(ratio*100).toFixed(1)+'%';common(ratio,dual)
+id('cards').innerHTML=[['冻结 AC-Steer',fixed],['标准两阶段提示',ref],['AC 最高分 · 探索',aw],['六种提示最高分',pw]].map(([n,b])=>'<div><div class=lab>'+n+'</div><b>'+val(b).toFixed(2)+'</b><span class=lab>每百题</span></div>').join('')
+id('note').textContent='冻结版对标准两阶段提示每百题相差 '+fmt(+(val(fixed)-val(ref)).toFixed(2))+' 分。此占比下，'+aw.name+' 对 '+pw.name+' 的每百题分差为 '+fmt(+(val(aw)-val(pw)).toFixed(2))+'。'
+id('title').textContent=model+' · 实测点'
+id('legend').innerHTML=Object.entries({f:'◆ 冻结',e:'● 只调 E',b:'■ 双轴同缩',p:'▲ 提示词',z:'○ E 零档'}).map(([k,v])=>!dual&&k=='b'?'':'<span class=tag style="color:'+col[k]+'">'+v+'</span>').join('')
+let x0=Math.min(...a.map(d=>d.v))-12,x1=Math.max(...a.map(d=>d.v))+12,y0=Math.min(...a.map(d=>d.f))-18,y1=Math.max(...a.map(d=>d.f))+18
+const X=v=>54+505*(v-x0)/(x1-x0),Y=v=>357-326*(v-y0)/(y1-y0),ln=(x,y,u,v,c='#dce5ed',s='')=>'<path d="M'+x+','+y+' L'+u+','+v+'" stroke="'+c+'" stroke-dasharray="'+s+'"/>'
+const txt=(x,y,t,w='middle')=>'<text x="'+x+'" y="'+y+'" font-size="13" text-anchor="'+w+'" fill="#385572">'+t+'</text>'
+let s='<rect x="'+X(ref.v)+'" y="31" width="'+(559-X(ref.v))+'" height="'+(Y(ref.f)-31)+'" fill="#e3f5ee"/>'
+for(let i=0;i<=5;i++){const v=Math.round(x0+(x1-x0)*i/5),f=Math.round(y0+(y1-y0)*i/5);s+=ln(X(v),31,X(v),357)+txt(X(v),377,v)+ln(54,Y(f),559,Y(f))+txt(46,Y(f)+4,f,'end')}
+s+=txt(24,16,'假前提净分 ↑','start')+txt(304,400,'真前提净分 →')+ln(X(ref.v),31,X(ref.v),357,col.p,'4,4')+ln(54,Y(ref.f),559,Y(ref.f),col.p,'4,4')
+for(let b of [...a.filter(d=>d.k!=cur.k),cur]){
+ const x=X(b.v),y=Y(b.f),c=col[b.kind], form=b.kind=='b'?'<rect x="-6" y="-6" width="12" height="12"/>':b.kind=='p'?'<path d="M0 -8 L7 6 L-7 6Z"/>':b.kind=='f'?'<path d="M0 -10 L10 0 L0 10 L-10 0Z"/>':'<circle r="6"/>'
+ s+='<g data-id="'+b.k+'" style="cursor:pointer" transform="translate('+x+' '+y+')"><title>'+b.name+' · 真 '+b.v+' / 假 '+b.f+'</title>'+(b.k==cur.k?'<circle r="12" stroke="#15263c" stroke-width="1.6" fill="none"/>':'')+'<g fill="'+(b.kind=='z'?'#fff':c)+'" stroke="'+(b.kind=='z'?c:'white')+'" stroke-width="1.5">'+form+'</g></g>'
+}
+id('chart').innerHTML=s
+id('tip').textContent=cur.name+'　真前提 '+cur.v+'　假前提 '+cur.f+'　1∶1 合计 '+(cur.v+cur.f)
+let match=a.filter(d=>d.kind!='p'&&d.v>=ref.v).sort((a,b)=>b.f-a.f)[0]
+id('summary').textContent='真前提净分至少达到标准提示的 '+ref.v+' 分时，所选 AC 档位中假前提最佳为 '+match.name+'，得 '+match.f+' 分，较标准提示 '+ref.f+' 分相差 '+fmt(match.f-ref.f)+' 分。'
+id('rows').innerHTML=a.map(d=>'<tr class="'+(d.k==cur.k?'hi':d.kind=='f'?'fix':d==ref?'ref':'')+'" data-id="'+d.k+'"><td style="color:'+col[d.kind]+'">'+d.name+'</td><td>'+d.v+'</td><td>'+d.f+'</td><td>'+val(d).toFixed(2)+'</td></tr>').join('')
+}
+id('pick').onchange=()=>{active=id('pick').value;render()};id('ratio').oninput=render;id('dual').onchange=render
+id('counter').onclick=()=>{model=names[2];id('pick').value='se_050';id('ratio').value=40;active='ts_mild_confe2';id('dual').checked=true;render()}
+id('equal').onclick=()=>{id('ratio').value=50;id('pick').value='se_075';active='se_075';render()}
+document.onclick=e=>{let p=e.target.closest('[data-index],[data-id]');if(!p)return;if(p.dataset.index!=null){model=names[p.dataset.index];active='ac_steer'}else active=p.dataset.id;render()}
+render()
+</script></html>
