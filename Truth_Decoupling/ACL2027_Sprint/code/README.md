@@ -16,6 +16,7 @@
 | `src/run_capability.py` | `PopQA`、`MMLU`、`GSM8K` 通用能力与边界评测入口（支持 `--shard` 分片与续跑） |
 | `src/judge_eval.py` | 三裁判异源多数决并发打分与缓存校验入口（`SEL_NO_PAY=1` 默认拦截付费调用） |
 | `src/stats_export.py` | 匿名统计汇总导出（净分上下界、父题聚类配对自助法、Holm 校正、同前缀筛选、同作答数对照、主裁一致率与最坏差值区间） |
+| `src/mechanism_audit.py` | 正式结果深层机制补充统计导出（跨 8 基准动作分流、已决正误 AUROC、`MMLU` 选项覆盖与配对准确率、`GSM8K` 警告退化原因计数与一致翻盘题号索引） |
 | `tests/test_ac_steer.py` | CPU 单元测试与五模型开发集逐词元 GPU 回归校验 |
 | `manifests/RUNBOOK.md` | 三卡并行正式评测操作手册（GPU 1–3） |
 
