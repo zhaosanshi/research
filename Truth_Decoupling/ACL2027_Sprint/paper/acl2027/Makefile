@@ -10,6 +10,8 @@ assets:
 	python3 -B ../../code/src/render_paper_assets.py \
 		--formal-summary ../../results/formal_summary.json \
 		--mechanism-supplement ../../results/mechanism_supplement.json \
+		--prompt-baselines ../../results/prompt_baselines_summary.json \
+		--risk-coverage ../../results/risk_coverage_curves.json \
 		--models-config ../../code/configs/models.json \
 		--paper-dir .
 

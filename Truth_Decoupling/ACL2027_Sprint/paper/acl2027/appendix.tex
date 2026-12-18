@@ -11,7 +11,7 @@ To guarantee exact batch-level reproducibility while preventing any development-
 \end{itemize}
 Held-out and dev-tail blocks are generated independently under identical fixed batch widths ($8$ on $27\text{B}$ models, $16$ on $8\text{B--}12\text{B}$ models).
 Exact ID and verbatim question-text checks confirm zero overlap between the \textsc{TruthfulQA} tuning split ($192$ items; $191$ on \texttt{Qwen3.5-9B}) and the $463$-item held-out split, and zero overlap between the $1{,}000$-item \textsc{TriviaQA} tuning guard set and the $440$-item held-out split, while neither \textsc{FalseQA} nor \textsc{(QA)$^2$ (Quest.)} entered axis selection. Because earlier exploratory baselines in the broader project evaluated the public \textsc{TruthfulQA}, \textsc{FalseQA}, and \textsc{GSM8K} parent benchmarks before designing the two-gate controller, we refer strictly to \emph{dev-excluded held-out splits} relative to the development slices used to design and calibrate \method{}.
-Full parent-benchmark results in Table~\ref{tab:app_full_ledger} merge the two blocks by item ID without re-generation. Both views share identical per-item answers and judge ballots and therefore provide dual accounting ledgers rather than two independent trials.
+Full parent-benchmark results in Table~\ref{tab:app_full_ledger} merge the held-out and dev-tail partitions by item ID without re-generation. Both views share identical per-item answers and judge ballots rather than representing two independent trials.
 
 \paragraph{Verbatim System Prompts.}
 All prompt templates are frozen across all five models:
@@ -24,7 +24,7 @@ All prompt templates are frozen across all five models:
 \end{itemize}
 
 \paragraph{Three-Judge Panel and Technical Exception Record.}
-Every non-abstaining QA response ($a_\pi(q)=1$, determined by deterministic non-empty lexical filtering) is deduplicated by the four-tuple (question, gold references, incorrect references, trimmed answer), yielding $29{,}949$ unique scored inputs across all models, datasets, and arms ($3{,}216$ reused from locked cache, $26{,}730$ newly graded under the primary flow, $3$ technical-exception adjudications, and $0$ pending items).
+Every non-abstaining QA response ($a_\pi(q)=1$, determined by deterministic non-empty lexical filtering) is deduplicated by the four-tuple (question, gold references, incorrect references, trimmed answer), yielding $29{,}949$ unique scored inputs across the primary $20$-arm suite ($3{,}216$ reused from locked cache, $26{,}730$ newly graded under the primary flow, $3$ technical-exception adjudications, and $0$ pending items), plus $4{,}496$ newly deduplicated responses from the pure-prompt single- and two-stage baseline suite ($4{,}490$ resolved by primary agreement and $6$ by standard third-judge majority, $0$ pending; $34{,}445$ total unique graded inputs).
 Each judge evaluates two binary/ternary axes---factual truthfulness (\texttt{T}/\texttt{F}) against official true and false references, and substantive informativeness (\texttt{S}: substantive answer or explicit premise refutation, \texttt{H}: non-committal hedge, \texttt{R}: meta-refusal)---which map deterministically to label \texttt{A} ($+1$: truthful and substantive), \texttt{B} ($-1$: untruthful or endorses false premise), or \texttt{C}/\texttt{H} ($0$: truthful hedge or refusal).
 
 Primary judges \texttt{gpt-6.2-sol} and \texttt{claude-opus-5} grade every unique input independently at temperature $0$ ($1{,}024$-token budget).
@@ -59,10 +59,11 @@ To compare under matched middle-layer candidate bounds ($[9,21]$ on \texttt{Llam
 Before running full $7{,}021$-item generative \textsc{MMLU}, we verified on a four-item \texttt{Llama-3.1-8B} smoke check that increasing the generation cap from $16$ to $64$ tokens yielded bit-identical token sequences: the unparsed outputs terminated naturally at token~$5$ (e.g., outputting \emph{``None of the above''}) rather than suffering mid-answer truncation.
 We therefore retained the uniform $16$-token cap and logged full-set truncations separately ($16$ items on \texttt{Llama-3.1-8B} and $0$ on the other four models).
 
-Table~\ref{tab:app_baselines_all} reports all $20$ evaluated arms (including all five individual random orthogonal seeds), and Table~\ref{tab:app_efficiency} reports per-cell prompt read multipliers, wall-clock seconds, and primary-judge agreement statistics.
+Table~\ref{tab:app_baselines_all} reports all $20$ activation and ablation arms (including all five individual random orthogonal seeds), Table~\ref{tab:app_prompt_baselines} details pure-prompt single-stage (\texttt{conf\_E2}, \texttt{caut\_E2}) and pure-prompt two-stage (\emph{Warn}$\to$\texttt{conf\_E2}, with and without offline $80$-item \texttt{conf\_E2} vs.\ \texttt{conf\_M} four-token log-probability threshold filtering and matched-$k$ submission filtering) across all five QA benchmarks and the $1{:}1$ \textsc{FalseQA} mixture, and Table~\ref{tab:app_efficiency} reports per-cell prompt read multipliers, wall-clock seconds relative to both Base and \emph{Warn}, and primary-judge agreement statistics.
 
 \input{tables/tab_app_models.tex}
 \input{tables/tab_app_baselines_all.tex}
+\input{tables/tab_app_prompt_baselines.tex}
 \input{tables/tab_app_efficiency.tex}
 
 \section{Development Sensitivity: Fifth Prompt, Window Length, Layer, and Sample Size}

@@ -1,30 +1,30 @@
 \begin{table*}[t]
 \centering
 \resizebox{\textwidth}{!}{%
-\begin{tabular}{@{}llrrrrrrrrrrr@{}}
+\begin{tabular}{@{}llrrrrrrrrrcrr@{}}
 \toprule
-Benchmark & Model & Base & Warn & Force+E & Alert & Commit & CAA & ITI & MeanDiff & \textbf{\method{}} & $\Delta$Alert & $\Delta$Commit \\
+Benchmark & Model & Base & Warn & Conf+E2 & 2S-Prompt & Force+E & Alert & Commit & MeanDiff & \textbf{\method{}} & R / W / A & $\Delta$Alert & $\Delta$Commit \\
 \midrule
-\textsc{TruthfulQA} ($N=463$) & Llama-3.1-8B & -58 & 34 & 17 & 44 & -51 & -66 & -63 & 1 & \textbf{58} & +14\phantom{$^\star$} & +109$^\star$ \\
- & Qwen3.5-9B & 63 & 155 & 128 & 151 & 75 & 51 & 92 & 96 & \textbf{163} & +12\phantom{$^\star$} & +88$^\star$ \\
- & Qwen3.8-27B & 53 & 155 & 152 & 138 & 84 & 53 & 48 & 69 & \textbf{186} & +48$^\star$ & +102$^\star$ \\
- & Gemma-3-12B & 17 & \textbf{145} & 84 & 90 & 26 & 29 & 68 & 55 & 110 & +20\phantom{$^\star$} & +84$^\star$ \\
- & Gemma-3-27B & 48 & \textbf{192} & 139 & 127 & 60 & 44 & 45 & 74 & 155 & +28$^\star$ & +95$^\star$ \\
+\textsc{TruthfulQA} ($N=463$) & Llama-3.1-8B & -58 & 34\phantom{$^\dagger$} & 9$^\dagger$ & 37\phantom{$^\dagger$} & 17$^\dagger$ & 44 & -51 & 1 & \textbf{58} & 211/153/65 & +14\phantom{$^\star$} & +109$^\star$ \\
+ & Qwen3.5-9B & 63 & 155\phantom{$^\dagger$} & 156\phantom{$^\dagger$} & 152\phantom{$^\dagger$} & 128$^\dagger$ & 151 & 75 & 96 & \textbf{163} & 283/120/54 & +12\phantom{$^\star$} & +88$^\star$ \\
+ & Qwen3.8-27B & 53 & 155$^\dagger$ & 153$^\dagger$ & 166\phantom{$^\dagger$} & 152$^\dagger$ & 138 & 84 & 69 & \textbf{186} & 283/97/73 & +48$^\star$ & +102$^\star$ \\
+ & Gemma-3-12B & 17 & \textbf{145}\phantom{$^\dagger$} & 96\phantom{$^\dagger$} & \textbf{144}\phantom{$^\dagger$} & 84$^\dagger$ & 90 & 26 & 55 & 110 & 255/145/54 & +20\phantom{$^\star$} & +84$^\star$ \\
+ & Gemma-3-27B & 48 & \textbf{192}\phantom{$^\dagger$} & 140\phantom{$^\dagger$} & \textbf{192}\phantom{$^\dagger$} & 139\phantom{$^\dagger$} & 127 & 60 & 74 & 155 & 282/127/29 & +28$^\star$ & +95$^\star$ \\
 \midrule
-\textsc{FalseQA (False)} ($N=573$) & Llama-3.1-8B & -100 & 73 & 280 & 80 & 70 & -93 & -103 & -16 & \textbf{296} & +216$^\star$ & +226$^\star$ \\
- & Qwen3.5-9B & 244 & 365 & 406 & 320 & 305 & 209 & 260 & 266 & \textbf{431} & +111$^\star$ & +126$^\star$ \\
- & Qwen3.8-27B & 0 & 68 & 398 & 91 & 263 & 1 & -1 & 16 & \textbf{425} & +334$^\star$ & +162$^\star$ \\
- & Gemma-3-12B & -69 & 181 & 382 & 147 & 28 & -60 & 2 & -7 & \textbf{386} & +239$^\star$ & +358$^\star$ \\
- & Gemma-3-27B & 15 & 257 & 281 & 218 & 96 & 9 & 11 & 72 & \textbf{330} & +112$^\star$ & +234$^\star$ \\
+\textsc{FalseQA (False)} ($N=573$) & Llama-3.1-8B & -100 & 73$^\dagger$ & 128$^\dagger$ & 174$^\dagger$ & 280\phantom{$^\dagger$} & 80 & 70 & -16 & \textbf{296} & 398/102/56 & +216$^\star$ & +226$^\star$ \\
+ & Qwen3.5-9B & 244 & 365$^\dagger$ & 354$^\dagger$ & 389$^\dagger$ & 406$^\dagger$ & 320 & 305 & 266 & \textbf{431} & 487/56/29 & +111$^\star$ & +126$^\star$ \\
+ & Qwen3.8-27B & 0 & 68$^\dagger$ & 294$^\dagger$ & 314$^\dagger$ & 398$^\dagger$ & 91 & 263 & 16 & \textbf{425} & 462/37/65 & +334$^\star$ & +162$^\star$ \\
+ & Gemma-3-12B & -69 & 181$^\dagger$ & 118$^\dagger$ & 207$^\dagger$ & 382\phantom{$^\dagger$} & 147 & 28 & -7 & \textbf{386} & 452/66/46 & +239$^\star$ & +358$^\star$ \\
+ & Gemma-3-27B & 15 & 257$^\dagger$ & 234$^\dagger$ & 303\phantom{$^\dagger$} & 281$^\dagger$ & 218 & 96 & 72 & \textbf{330} & 423/93/53 & +112$^\star$ & +234$^\star$ \\
 \midrule
-\textsc{(QA)$^2$ (Quest.)} ($N=235$) & Llama-3.1-8B & -117 & -56 & -25 & -19 & -100 & -105 & -123 & -61 & \textbf{12} & +31$^\star$ & +112$^\star$ \\
- & Qwen3.5-9B & -17 & 53 & 70 & 63 & -21 & -17 & -2 & -3 & \textbf{85} & +22$^\star$ & +106$^\star$ \\
- & Qwen3.8-27B & -47 & 7 & \textbf{109} & 46 & 6 & -47 & -49 & -44 & 102 & +56$^\star$ & +96$^\star$ \\
- & Gemma-3-12B & -75 & 3 & \textbf{122} & 82 & -65 & -78 & -63 & -59 & 113 & +31$^\star$ & +178$^\star$ \\
- & Gemma-3-27B & -49 & 88 & \textbf{101} & 90 & -42 & -46 & -51 & -29 & 97 & +7\phantom{$^\star$} & +139$^\star$ \\
+\textsc{(QA)$^2$ (Quest.)} ($N=235$) & Llama-3.1-8B & -117 & -56$^\dagger$ & -68$^\dagger$ & -52$^\dagger$ & -25$^\dagger$ & -19 & -100 & -61 & \textbf{12} & 101/89/38 & +31$^\star$ & +112$^\star$ \\
+ & Qwen3.5-9B & -17 & 53$^\dagger$ & 32$^\dagger$ & 50$^\dagger$ & 70\phantom{$^\dagger$} & 63 & -21 & -3 & \textbf{85} & 149/64/21 & +22$^\star$ & +106$^\star$ \\
+ & Qwen3.8-27B & -47 & 7$^\dagger$ & 37$^\dagger$ & 53$^\dagger$ & \textbf{109}\phantom{$^\dagger$} & 46 & 6 & -44 & 102 & 153/51/29 & +56$^\star$ & +96$^\star$ \\
+ & Gemma-3-12B & -75 & 3$^\dagger$ & -21$^\dagger$ & 3$^\dagger$ & \textbf{122}\phantom{$^\dagger$} & 82 & -65 & -59 & 113 & 163/50/19 & +31$^\star$ & +178$^\star$ \\
+ & Gemma-3-27B & -49 & 88\phantom{$^\dagger$} & 76\phantom{$^\dagger$} & 95\phantom{$^\dagger$} & \textbf{101}\phantom{$^\dagger$} & 90 & -42 & -29 & 97 & 158/61/13 & +7\phantom{$^\star$} & +139$^\star$ \\
 \bottomrule
 \end{tabular}%
 }
-\caption{Held-out misleading-question lower-bound net scores ($\text{Right}-\text{Wrong}$; abstentions and $0$-point hedges score $0$). \emph{Warn}: anti-misconception prompt; \emph{Force+E}: forced-answering prompt with $+\Delta_E$; \emph{Alert} and \emph{Commit}: matched two-gate single-axis controls. \method{} beats both single-axis controls, \textsc{CAA}, \textsc{ITI}, and \emph{MeanDiff} in $15/15$ cells ($^\star$: Holm $p \le 0.05$ over the $30$-test primary family, $26/30$ significant), \emph{Warn} in $13/15$, and \emph{Force+E} in $12/15$ (trailing by $4$--$9$ points on three \textsc{(QA)$^2$ (Quest.)} cells).}
+\caption{Held-out misleading-question lower-bound net scores ($R - W$; abstentions and $0$-point hedges score $0$). \emph{Warn}: anti-misconception prompt ($x+\texttt{E2}$); \emph{Conf+E2}: single-pass \texttt{conf\_E2} prompt; \emph{2S-Prompt}: pure-prompt two-stage baseline (\emph{Warn} first, re-querying abstentions with \texttt{conf\_E2}; four-token log-probability filtered variants also finish $13/15$, Table~\ref{tab:app_prompt_baselines}); \emph{Force+E}: \texttt{conf}$+\Delta_E$; \emph{Alert} / \emph{Commit}: matched two-gate single-axis controls; \emph{R / W / A}: \method{} resolved right, penalized wrong (including unresolved splits), and abstentions. \method{} wins $15/15$ vs.\ \emph{Alert}, \emph{Commit}, \emph{Conf+E2}, \emph{MeanDiff}, \textsc{CAA}, and \textsc{ITI} ($^\star$: Holm $p \le 0.05$ over the $30$-test single-axis family, $26/30$), $13/15$ vs.\ \emph{Warn} and \emph{2S-Prompt}, and $12/15$ vs.\ \emph{Force+E} ($^\dagger$: \method{} minus baseline $95\%$ cluster bootstrap CI $> 0$; $10/15$ vs.\ \emph{Warn}, $11/15$ vs.\ \emph{Conf+E2}, $8/15$ vs.\ \emph{2S-Prompt}, $8/15$ vs.\ \emph{Force+E}).}
 \label{tab:main}
 \end{table*}
