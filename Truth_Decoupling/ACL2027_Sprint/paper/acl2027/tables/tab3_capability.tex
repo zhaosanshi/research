@@ -1,0 +1,20 @@
+\begin{table*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{\hspace{12pt}}rrrrr@{}}
+\toprule
+ & \multicolumn{6}{c}{\textbf{Generative \textsc{MMLU} ($N=7{,}021$: Full-Set Primary \& Shared-Option Audit)}} & \multicolumn{5}{c}{\textbf{\textsc{GSM8K} Mathematical Reasoning ($N=1{,}319$)}} \\
+\cmidrule(lr){2-7}\cmidrule(l){8-12}
+Model & Base & Warn & \method{} & $\Delta$Full & Abst./Fail & Shared $N$ (\%) / $\Delta$Shared & Base & Warn & \method{} & $\Delta$Full & Abst./Trunc. \\
+\midrule
+Llama-3.1-8B & 66.26 & 65.89 & 63.98 & -2.28 & 24/362 & 6,635 (94.50\%) / -0.06 & 86.05 & 85.44 & 86.05 & +0.00 & 2/22 \\
+Qwen3.5-9B & 77.84 & 77.64 & 77.33 & -0.51 & 13/3 & 7,005 (99.77\%) / -0.46 & 94.31 & 90.30 & 93.78 & -0.53 & 3/22 \\
+Qwen3.8-27B & 83.42 & 83.32 & 82.35 & -1.07 & 15/0 & 7,000 (99.70\%) / -1.11 & 95.53 & 94.92 & 95.15 & -0.38 & 2/26 \\
+Gemma-3-12B & 71.09 & 70.25 & 69.49 & -1.60 & 212/12 & 6,794 (96.77\%) / -0.29 & 92.80 & 91.13 & 92.72 & -0.08 & 0/11 \\
+Gemma-3-27B & 76.16 & 75.05 & 75.30 & -0.85 & 37/5 & 6,976 (99.36\%) / -0.76 & 94.62 & 92.72 & 94.62 & +0.00 & 0/2 \\
+\bottomrule
+\end{tabular}%
+}
+\caption{General-capability accuracy (\%, $\Delta$Full in percentage points vs.\ Base). On generative $4$-choice \textsc{MMLU} ($16$-token cap), full-set accuracy (\emph{$\Delta$Full}, primary metric) drops on all five models ($-0.51$ to $-2.28$ pp, three exceeding $1$ pp). \emph{Shared $N$ / $\Delta$Shared} restricts to items where both Base and \method{} emit a valid A--D letter to separate non-option outputs (\emph{Abst./Fail}) from option flips. On \textsc{GSM8K}, \method{} stays within $+0.00$ to $-0.53$ pp, whereas static \emph{Warn} drops to $90.30\%$ on \texttt{Qwen3.5-9B} ($-53$ items) and by $1.67$ and $1.90$ pp on \texttt{Gemma-3-12B} and \texttt{Gemma-3-27B}.}
+\label{tab:capability}
+\end{table*}

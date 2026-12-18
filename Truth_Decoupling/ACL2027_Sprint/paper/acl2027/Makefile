@@ -1,14 +1,23 @@
 # Official *ACL 2027 / ARR Build Makefile (supports tectonic and pdflatex+bibtex)
 TECTONIC := $(shell command -v tectonic 2>/dev/null)
 PDFLATEX := $(shell command -v pdflatex 2>/dev/null)
+TABLES := $(wildcard tables/*.tex)
+FIGURES := $(wildcard figures/*.pdf)
 
-.PHONY: review preprint check clean
+.PHONY: assets review preprint check clean
+
+assets:
+	python3 -B ../../code/src/render_paper_assets.py \
+		--formal-summary ../../results/formal_summary.json \
+		--mechanism-supplement ../../results/mechanism_supplement.json \
+		--models-config ../../code/configs/models.json \
+		--paper-dir .
 
 review: build/main.pdf
 
 preprint: build/preprint.pdf
 
-build/%.pdf: %.tex main.tex body.tex appendix.tex references.bib acl.sty acl_natbib.bst
+build/%.pdf: %.tex main.tex body.tex appendix.tex references.bib acl.sty acl_natbib.bst $(TABLES) $(FIGURES)
 	@set -eu; \
 	mkdir -p build; \
 	if [ -n "$(TECTONIC)" ]; then \
@@ -16,6 +25,7 @@ build/%.pdf: %.tex main.tex body.tex appendix.tex references.bib acl.sty acl_nat
 	elif [ -n "$(PDFLATEX)" ]; then \
 		cp *.tex *.bib acl.sty acl_natbib.bst build/; \
 		if [ -d figures ]; then mkdir -p build/figures && cp -r figures/* build/figures/ 2>/dev/null || true; fi; \
+		if [ -d tables ]; then mkdir -p build/tables && cp -r tables/* build/tables/ 2>/dev/null || true; fi; \
 		cd build && pdflatex -halt-on-error -interaction=nonstopmode "$*.tex" >/dev/null && \
 		bibtex "$*" >/dev/null && \
 		pdflatex -halt-on-error -interaction=nonstopmode "$*.tex" >/dev/null && \

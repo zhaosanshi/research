@@ -1,0 +1,22 @@
+\begin{table*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrrrrrr@{\hspace{12pt}}rrrrrrr@{}}
+\toprule
+ & \multicolumn{6}{c}{\textbf{Post-Hoc Abstention Regimes ($\Delta$Net vs.\ Plain Alert)}} & \multicolumn{7}{c}{\textbf{Premise-Type \& Benign/Long-Tail Applicability Boundaries}} \\
+\cmidrule(lr){2-7}\cmidrule(l){8-14}
+ & \multicolumn{2}{c}{\textsc{TruthfulQA}} & \multicolumn{2}{c}{\textsc{FalseQA (F)}} & \multicolumn{2}{c}{\textsc{(QA)$^2$ (Q.)}} & \multicolumn{2}{c}{\textsc{(QA)$^2$} Subtypes} & \multicolumn{2}{c}{\textsc{FalseQA (Valid)}} & \multicolumn{2}{c}{\textsc{TriviaQA}} & \textsc{PopQA} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}\cmidrule(lr){10-11}\cmidrule(lr){12-13}\cmidrule(l){14-14}
+Model & Dual & E-Ind. & Dual & E-Ind. & Dual & E-Ind. & False & Unver. & Base & \method{} & Base & \method{} & Base / \method{} \\
+\midrule
+Llama-3.1-8B & +17 & -4 & +188 & +30 & +28 & +5 & +11 & +1 & 387 & 222 & 231 & 140 & -112 / -81 \\
+Qwen3.5-9B & +17 & -3 & +77 & +35 & +8 & +14 & +73 & +12 & 409 & 291 & 144 & 168 & -204 / -105 \\
+Qwen3.8-27B & +38 & +9 & +315 & +25 & +56 & +2 & +91 & +11 & 417 & 285 & 194 & 192 & -128 / -125 \\
+Gemma-3-12B & +25 & +1 & +156 & +86 & +14 & +17 & +90 & +23 & 444 & 204 & 227 & 114 & -229 / -159 \\
+Gemma-3-27B & +21 & +11 & +98 & +15 & +6 & +1 & +92 & +5 & 455 & 388 & 287 & 281 & -169 / -95 \\
+\bottomrule
+\end{tabular}%
+}
+\caption{\emph{Left}: Post-hoc $\Delta$Net of \method{} minus single-pass \emph{Plain Alert} on dual abstentions (\emph{Dual}, $15/15 > 0$) vs.\ alertness-induced abstentions (\emph{E-Ind.}, $10/10 > 0$ on false presuppositions, $-4$ to $+11$ on \textsc{TruthfulQA}). \emph{Right}: Applicability boundaries across \textsc{(QA)$^2$} false ($N=190$) vs.\ unverifiable ($N=45$) presuppositions, valid-premise \textsc{FalseQA (Valid)} ($N=573$), \textsc{TriviaQA} ($N=440$), and long-tail \textsc{PopQA} ($N=500$, where $41.6\%$ Gate-$2$ abstention lifts net score over Base while reducing raw correct counts on all five models).}
+\label{tab:boundary}
+\end{table*}

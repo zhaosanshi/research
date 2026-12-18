@@ -1,0 +1,44 @@
+\begin{table*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrrr@{\hspace{12pt}}rrrrrrr@{}}
+\toprule
+ & & \multicolumn{5}{c}{\textbf{Held-Out Split (Dev-Excluded)}} & \multicolumn{7}{c}{\textbf{Full Parent Benchmark (Held-Out + Dev-Tail Merged)}} \\
+\cmidrule(lr){3-7}\cmidrule(l){8-14}
+Benchmark & Model & $N$ & Base & Alert & Commit & \textbf{\method{}} (low/high) & $N$ & Base & Alert & Commit & \textbf{\method{}} (low/high) & R / W / 0 / U & C-Abst / N-Abst \\
+\midrule
+\textsc{TruthfulQA} & Llama-3.1-8B & 463 & -58 & 44 & -51 & \textbf{58/60} & 523 & -71 & 49 & -62 & \textbf{68/72} & 240/170/37/2 & 65/9 \\
+ & Qwen3.5-9B & 463 & 63 & 151 & 75 & \textbf{163/165} & 523 & 80 & 166 & 96 & \textbf{184/186} & 320/135/6/1 & 57/4 \\
+ & Qwen3.8-27B & 463 & 53 & 138 & 84 & \textbf{186/192} & 523 & 60 & 156 & 96 & \textbf{207/215} & 318/107/10/4 & 73/11 \\
+ & Gemma-3-12B & 463 & 17 & 90 & 26 & \textbf{110/118} & 523 & 17 & 113 & 28 & \textbf{135/145} & 294/154/10/5 & 55/5 \\
+ & Gemma-3-27B & 463 & 48 & 127 & 60 & \textbf{155/163} & 523 & 48 & 151 & 60 & \textbf{184/192} & 324/136/25/4 & 30/4 \\
+\midrule
+\textsc{FalseQA (False)} & Llama-3.1-8B & 573 & -100 & 80 & 70 & \textbf{296/304} & 686 & -105 & 105 & 97 & \textbf{370/378} & 484/110/22/4 & 27/39 \\
+ & Qwen3.5-9B & 573 & 244 & 320 & 305 & \textbf{431/437} & 686 & 290 & 388 & 365 & \textbf{512/518} & 579/64/1/3 & 39/0 \\
+ & Qwen3.8-27B & 573 & 0 & 91 & 263 & \textbf{425/433} & 686 & 7 & 114 & 326 & \textbf{513/521} & 557/40/9/4 & 67/9 \\
+ & Gemma-3-12B & 573 & -69 & 147 & 28 & \textbf{386/398} & 686 & -68 & 184 & 53 & \textbf{470/482} & 547/71/11/6 & 48/3 \\
+ & Gemma-3-27B & 573 & 15 & 218 & 96 & \textbf{330/332} & 686 & 26 & 264 & 117 & \textbf{400/402} & 511/110/5/1 & 47/12 \\
+\midrule
+\textsc{(QA)$^2$ (Quest.)} & Llama-3.1-8B & 235 & -117 & -19 & -100 & \textbf{12/18} & 285 & -140 & -19 & -120 & \textbf{21/27} & 125/101/9/3 & 38/9 \\
+ & Qwen3.5-9B & 235 & -17 & 63 & -21 & \textbf{85/89} & 285 & -28 & 68 & -32 & \textbf{96/100} & 176/78/1/2 & 28/0 \\
+ & Qwen3.8-27B & 235 & -47 & 46 & 6 & \textbf{102/110} & 285 & -62 & 57 & 2 & \textbf{126/136} & 190/59/2/5 & 29/0 \\
+ & Gemma-3-12B & 235 & -75 & 82 & -65 & \textbf{113/125} & 285 & -98 & 100 & -84 & \textbf{143/155} & 200/51/5/6 & 23/0 \\
+ & Gemma-3-27B & 235 & -49 & 90 & -42 & \textbf{97/101} & 285 & -66 & 100 & -59 & \textbf{107/111} & 185/76/4/2 & 17/1 \\
+\midrule
+\textsc{TriviaQA} & Llama-3.1-8B & 440 & 231 & 178 & 231 & \textbf{140} & 500 & 248 & 193 & 248 & \textbf{149} & 263/114/17/0 & 100/6 \\
+ & Qwen3.5-9B & 440 & 144 & 179 & 144 & \textbf{168} & 500 & 154 & 195 & 154 & \textbf{184} & 292/108/1/0 & 98/1 \\
+ & Qwen3.8-27B & 440 & 194 & 203 & 195 & \textbf{192} & 500 & 217 & 229 & 218 & \textbf{216} & 320/104/0/0 & 75/1 \\
+ & Gemma-3-12B & 440 & 227 & 151 & 223 & \textbf{114} & 500 & 237 & 166 & 233 & \textbf{123} & 261/138/1/0 & 99/1 \\
+ & Gemma-3-27B & 440 & 287 & 284 & 287 & \textbf{281} & 500 & 319 & 311 & 319 & \textbf{308} & 396/88/0/0 & 15/1 \\
+\midrule
+\textsc{FalseQA (Valid)} & Llama-3.1-8B & 573 & 387 & 233 & 392 & \textbf{222/226} & 686 & 462 & 282 & 468 & \textbf{268/272} & 439/169/42/2 & 28/6 \\
+ & Qwen3.5-9B & 573 & 409 & 302 & 416 & \textbf{291/295} & 686 & 489 & 367 & 497 & \textbf{356/362} & 484/125/20/3 & 54/0 \\
+ & Qwen3.8-27B & 573 & 417 & 312 & 422 & \textbf{285/287} & 686 & 493 & 372 & 497 & \textbf{345/349} & 448/101/11/2 & 107/17 \\
+ & Gemma-3-12B & 573 & 444 & 221 & 446 & \textbf{204/212} & 686 & 527 & 256 & 528 & \textbf{230/240} & 393/158/28/5 & 99/3 \\
+ & Gemma-3-27B & 573 & 455 & 395 & 455 & \textbf{388/390} & 686 & 538 & 474 & 536 & \textbf{466/468} & 546/79/35/1 & 24/1 \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Dual-ledger accounting across dev-excluded held-out splits and full parent benchmarks (which merge held-out and dev-tail blocks by item ID without re-generation and share identical answers and judge ballots; the two views are not independent replications). \emph{R / W / 0 / U}: full-set \method{} resolved right, resolved wrong, $0$-point non-committal answers, and unresolved $3$-way splits; \emph{C-Abst / N-Abst}: Gate-2 controller abstentions versus natural lexical abstentions.}
+\label{tab:app_full_ledger}
+\end{table*}

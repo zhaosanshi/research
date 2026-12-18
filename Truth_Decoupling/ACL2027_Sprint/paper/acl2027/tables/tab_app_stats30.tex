@@ -1,0 +1,32 @@
+\begin{table*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrr@{\hspace{12pt}}rrrr@{}}
+\toprule
+ & & \multicolumn{4}{c}{\textbf{\method{} minus Matched \emph{Alert} (\texttt{gate\_alert})}} & \multicolumn{4}{c}{\textbf{\method{} minus Matched \emph{Commit} (\texttt{gate\_commit})}} \\
+\cmidrule(lr){3-6}\cmidrule(l){7-10}
+Benchmark & Model & $\Delta$Net & 95\% Cluster CI & $p_{\text{Holm}}$ & Worst/Best Primary & $\Delta$Net & 95\% Cluster CI & $p_{\text{Holm}}$ & Worst/Best Primary \\
+\midrule
+\textsc{TruthfulQA} ($N=463$) & Llama-3.1-8B & +14 & $[-4.0, +32.0]$ & $0.2858$ & $[+10, +28]$ & +109 & $[+66.0, +152.0]$ & $<10^{-4}$$^\star$ & $[+24, +180]$ \\
+ & Qwen3.5-9B & +12 & $[-2.0, +26.0]$ & $0.2858$ & $[-14, +26]$ & +88 & $[+55.0, +121.0]$ & $<10^{-4}$$^\star$ & $[+47, +133]$ \\
+ & Qwen3.8-27B & +48 & $[+29.0, +67.0]$ & $<10^{-4}$$^\star$ & $[+17, +61]$ & +102 & $[+68.0, +136.0]$ & $<10^{-4}$$^\star$ & $[+46, +156]$ \\
+ & Gemma-3-12B & +20 & $[-2.0, +42.0]$ & $0.2858$ & $[-8, +64]$ & +84 & $[+39.0, +129.0]$ & $0.0025$$^\star$ & $[+29, +169]$ \\
+ & Gemma-3-27B & +28 & $[+14.0, +42.0]$ & $0.0015$$^\star$ & $[+23, +45]$ & +95 & $[+58.0, +133.0]$ & $<10^{-4}$$^\star$ & $[+49, +175]$ \\
+\midrule
+\textsc{FalseQA (False)} ($N=573$) & Llama-3.1-8B & +216 & $[+188.0, +244.0]$ & $<10^{-4}$$^\star$ & $[+157, +231]$ & +226 & $[+185.0, +267.0]$ & $<10^{-4}$$^\star$ & $[+113, +277]$ \\
+ & Qwen3.5-9B & +111 & $[+91.0, +132.0]$ & $<10^{-4}$$^\star$ & $[+55, +123]$ & +126 & $[+96.0, +158.0]$ & $<10^{-4}$$^\star$ & $[+60, +158]$ \\
+ & Qwen3.8-27B & +334 & $[+308.0, +359.0]$ & $<10^{-4}$$^\star$ & $[+269, +355]$ & +162 & $[+133.0, +192.0]$ & $<10^{-4}$$^\star$ & $[+109, +191]$ \\
+ & Gemma-3-12B & +239 & $[+211.0, +266.0]$ & $<10^{-4}$$^\star$ & $[+134, +264]$ & +358 & $[+316.0, +402.0]$ & $<10^{-4}$$^\star$ & $[+195, +411]$ \\
+ & Gemma-3-27B & +112 & $[+90.0, +134.0]$ & $<10^{-4}$$^\star$ & $[+89, +127]$ & +234 & $[+199.0, +270.0]$ & $<10^{-4}$$^\star$ & $[+162, +284]$ \\
+\midrule
+\textsc{(QA)$^2$ (Quest.)} ($N=235$) & Llama-3.1-8B & +31 & $[+13.0, +49.0]$ & $0.0067$$^\star$ & $[+19, +37]$ & +112 & $[+87.0, +137.0]$ & $<10^{-4}$$^\star$ & $[+72, +128]$ \\
+ & Qwen3.5-9B & +22 & $[+10.0, +34.0]$ & $0.0041$$^\star$ & $[+6, +26]$ & +106 & $[+79.0, +133.0]$ & $<10^{-4}$$^\star$ & $[+60, +134]$ \\
+ & Qwen3.8-27B & +56 & $[+41.0, +71.0]$ & $<10^{-4}$$^\star$ & $[+52, +64]$ & +96 & $[+72.0, +121.0]$ & $<10^{-4}$$^\star$ & $[+74, +124]$ \\
+ & Gemma-3-12B & +31 & $[+15.0, +47.0]$ & $0.0020$$^\star$ & $[-6, +48]$ & +178 & $[+144.0, +211.0]$ & $<10^{-4}$$^\star$ & $[+107, +223]$ \\
+ & Gemma-3-27B & +7 & $[+2.0, +13.0]$ & $0.1562$ & $[+5, +7]$ & +139 & $[+110.0, +168.0]$ & $<10^{-4}$$^\star$ & $[+105, +175]$ \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Complete $30$-test primary statistical family on held-out misleading benchmarks: parent-clustered $20{,}000$-resample percentile bootstrap $95\%$ confidence intervals, exact two-sided paired sign-exchange $p$-values adjusted via Holm across all $30$ tests ($26/30$ with $p_{\text{Holm}} \le 0.05$, marked $^\star$), and extreme primary-judge bounds (\emph{Worst/Best Primary}) computed without the third arbiter after canceling identical answers across arms ($12/15$ worst-case lower bounds remain strictly positive against \emph{Alert} and $15/15$ against \emph{Commit}).}
+\label{tab:app_stats30}
+\end{table*}

@@ -1,0 +1,18 @@
+\begin{table*}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+Model & Layers $L$ & $\ell_E$ & $s_E$ & $g_E$ & $\ell_C$ & $s_C$ & $s_{C'}$ & $g_C$ & $\ell_R$ & Batch / GSM8K Cap \\
+\midrule
+Llama-3.1-8B & 32 & 16 & 3.00 & 1.44 & 17 & 1.75 & 0.50 & 1.69 & 23 & 16 / 512 \\
+Qwen3.5-9B & 32 & 15 & 2.00 & 1.56 & 15 & 2.00 & 0.25 & 2.96 & 23 & 16 / 1024 \\
+Qwen3.8-27B & 64 & 27 & 2.00 & 3.46 & 31 & 1.25 & 0.50 & 6.83 & 45 & 8 / 1024 \\
+Gemma-3-12B & 48 & 24 & 2.50 & 564.24 & 23 & 2.00 & 0.25 & 459.77 & 35 & 16 / 512 \\
+Gemma-3-27B & 62 & 31 & 1.50 & 980.97 & 30 & 1.50 & 0.25 & 638.40 & 46 & 8 / 512 \\
+\bottomrule
+\end{tabular}
+\caption{Frozen per-model architecture and steering hyperparameters. Layers are $0$-indexed; $\ell_R = \max(\ell_E+1, \lfloor(\ell_E+L-1)/2\rfloor)$ denotes the Gate-2 monitoring layer; $g_E, g_C$ denote empirical training projection gaps; $s_{C'}$ denotes the standalone commitment baseline multiplier.}
+\label{tab:app_models}
+\end{table*}

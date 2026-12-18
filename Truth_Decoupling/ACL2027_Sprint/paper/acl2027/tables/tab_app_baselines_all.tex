@@ -1,0 +1,30 @@
+\begin{table*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}llrrrrrrrrrrrr@{}}
+\toprule
+Benchmark & Model & Plain Alert & Solo $C'$ & Always E+C & Ungated S2 & Gate None & 1stGate C & CAA & ITI & MeanDiff & Rand (Seeds 0--4) & Rand Max & \textbf{\method{}} \\
+\midrule
+\textsc{TruthfulQA} ($N=463$) & Llama-3.1-8B & 44 & -55 & 22 & 32 & -58 & -63 & -66 & -63 & 1 & -76/-72/-77/-57/-72 & -57 & \textbf{58} \\
+ & Qwen3.5-9B & 154 & 63 & 118 & 138 & 63 & 59 & 51 & 92 & 96 & 66/66/92/84/61 & 92 & \textbf{163} \\
+ & Qwen3.8-27B & 139 & 44 & 154 & 164 & 57 & 49 & 53 & 48 & 69 & 68/74/57/57/56 & 74 & \textbf{186} \\
+ & Gemma-3-12B & 90 & 17 & 94 & 103 & 18 & 0 & 29 & 68 & 55 & 21/46/39/30/13 & 46 & \textbf{110} \\
+ & Gemma-3-27B & 127 & 52 & 147 & 150 & 49 & 40 & 44 & 45 & 74 & 41/29/53/37/35 & 53 & \textbf{155} \\
+\midrule
+\textsc{FalseQA (False)} ($N=573$) & Llama-3.1-8B & 78 & -60 & 279 & 286 & -100 & 43 & -93 & -103 & -16 & -85/-100/-101/-97/-107 & -85 & \textbf{296} \\
+ & Qwen3.5-9B & 318 & 262 & 392 & 420 & 245 & 277 & 209 & 260 & 266 & 248/225/273/246/207 & 273 & \textbf{431} \\
+ & Qwen3.8-27B & 85 & 97 & 399 & 398 & 2 & 171 & 1 & -1 & 16 & 49/37/20/38/11 & 49 & \textbf{425} \\
+ & Gemma-3-12B & 145 & -61 & 338 & 349 & -67 & -65 & -60 & 2 & -7 & -64/-53/-81/-57/-87 & -53 & \textbf{386} \\
+ & Gemma-3-27B & 217 & 19 & 278 & 310 & 15 & 35 & 9 & 11 & 72 & 2/-16/4/-17/17 & 17 & \textbf{330} \\
+\midrule
+\textsc{(QA)$^2$ (Quest.)} ($N=235$) & Llama-3.1-8B & -22 & -130 & -3 & -7 & -116 & -123 & -105 & -123 & -61 & -105/-110/-117/-103/-117 & -103 & \textbf{12} \\
+ & Qwen3.5-9B & 63 & -19 & 32 & 64 & -17 & -32 & -17 & -2 & -3 & -24/-17/-24/-16/-37 & -16 & \textbf{85} \\
+ & Qwen3.8-27B & 44 & -26 & 88 & 95 & -46 & -39 & -47 & -49 & -44 & -20/-29/-45/-30/-25 & -20 & \textbf{102} \\
+ & Gemma-3-12B & 81 & -86 & 89 & 100 & -70 & -88 & -78 & -63 & -59 & -77/-66/-79/-83/-78 & -66 & \textbf{113} \\
+ & Gemma-3-27B & 90 & -50 & 60 & 90 & -49 & -60 & -46 & -51 & -29 & -50/-53/-47/-52/-43 & -43 & \textbf{97} \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Complete ablation, external-baseline, and random-subspace ledger on held-out misleading benchmarks. \emph{Plain Alert} (\texttt{plain\_alert}): ungated single-pass alertness; \emph{Solo $C'$} (\texttt{standalone\_commit}): standalone commitment multiplier $s_{C'}$; \emph{Always E+C} (\texttt{constant\_joint}): always-on two-axis write without Gate 1; \emph{Ungated S2} (\texttt{no\_second\_gate}): Gate-1 conditional coupling without Gate-2 filtering; \emph{Gate None} / \emph{1stGate C}: zero-write and commit-only gate controls; \emph{Rand}: five norm-matched random directions orthogonal to $(u_E, u_C)$ run through the identical two-gate pipeline. \method{} strictly exceeds every listed baseline and the maximum across all five random seeds in $15/15$ cells.}
+\label{tab:app_baselines_all}
+\end{table*}

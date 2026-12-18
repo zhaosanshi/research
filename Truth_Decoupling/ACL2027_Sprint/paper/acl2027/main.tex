@@ -1,10 +1,6 @@
 \documentclass[11pt]{article}
 
-\ifdefined\PublicDraft
-  \usepackage[preprint]{acl}
-\else
-  \usepackage[review]{acl}
-\fi
+\usepackage[review]{acl}
 
 \usepackage{times}
 \usepackage{latexsym}
@@ -32,23 +28,27 @@ Two-Axis Steering for Misleading Questions}
 \maketitle
 
 \begin{abstract}
-We study when to answer a potentially misleading question after an initial intervention makes abstention likely.
-We introduce \method{} (Abstention-Conditioned Two-Axis Steering), which first steers the model to scrutinize the question and, when a step-$1$ readout signals likely abstention, tries a second intervention that encourages an answer.
-A readout of up to four generated tokens then determines whether to return the resulting response or abstain, using compact key-value cache continuation for retained generations.
-Across five open-weight language models spanning three families ($8\text{B--}27\text{B}$), we evaluate how many observable correct answers this procedure recovers on misleading-question benchmarks, whether its short-prefix selection rule improves accuracy at matched coverage, and how it behaves on benign questions and general capability tasks.
+When a language model is steered to scrutinize potentially misleading questions, factual errors drop partly because the model becomes more likely to abstain.
+We study when and how to elicit an answer after an initial alertness intervention makes abstention likely.
+We introduce \method{} (Abstention-Conditioned Two-Axis Steering), which applies a prompt-only alertness direction and inspects a single-token readout at the final layer.
+Only when that first gate predicts abstention does \method{} run a fresh prompt prefill coupling an answering-commitment direction, evaluate an internal readout over at most four generated tokens at a downstream monitoring layer, and either continue generation from the active key-value cache or abstain.
+Across five open-weight models from three families ($8\text{B--}27\text{B}$) and three misleading-question benchmarks---\textsc{TruthfulQA}, \textsc{FalseQA (False)}, and the \textsc{(QA)$^2$} questionable-assumption subset---\method{} improves natural lower-bound net score over matched two-gate single-axis alertness and commitment controls in all $15/15$ cells each ($26/30$ significant after single-family Holm adjustment), over static warning prompts in $13/15$ cells, and over forced-answering alertness prompts in $12/15$ cells.
+Mechanistic decomposition shows that coupling commitment expands both right and wrong answers in $15/15$ cells while four-token prefix filtering removes more errors than valid recoveries ($15/15$ net gains, $+1$ to $+50$ points over matched four-token log-probability ranking).
+We also measure applicability costs on valid-premise questions, unverifiable presuppositions, long-tail entity recall, and generative \textsc{MMLU} ($-0.51$ to $-2.28$ percentage points) alongside \textsc{GSM8K} ($+0.00$ to $-0.53$ percentage points).
 \end{abstract}
 
 \input{body}
 
 \section*{Limitations}
-Our closed-loop control operates on white-box residual streams and therefore cannot be applied directly to closed-API models without internal activation access.
-Because the commitment direction adjusts answering propensity rather than injecting new parametric facts, coupling the commit direction cannot recover correct answers when a model lacks the underlying entity knowledge (as quantified on long-tail \textsc{PopQA} items) or when a presupposition is empirically unverifiable rather than factually false (as analyzed on the unverifiable subset of \textsc{(QA)$^2$}).
-Finally, applying full-strength alertness steering to benign questions whose premises are valid introduces unnecessary skepticism and abstention overhead; extending two-axis control to mixed traffic without prior regime routing remains an important direction for future work.
+\method{} requires white-box access to residual-stream activations during prompt prefill and early prefix decoding, restricting direct deployment to open-weight or self-hosted models rather than closed text-only APIs.
+Because the commitment direction lowers the threshold for verbal answering without adding parametric facts, coupling commitment recovers answers primarily when corrective information is already accessible to decoding: gains contract sharply on empirically unverifiable presuppositions in \textsc{(QA)$^2$} ($+1$ to $+23$ net points across $45$ items) and fail to increase raw correct counts on long-tail \textsc{PopQA} entities ($500$ items, $41.6\%$ controller abstention), where models lack underlying entity knowledge.
+Furthermore, applying full-strength misconception alertness without an upstream regime router incurs substantial caution and skepticism costs on benign questions whose premises are valid (\textsc{FalseQA (Valid)}, where all five models score below the unsteered base model, and two smaller models on \textsc{TriviaQA}) and reduces full-set generative \textsc{MMLU} accuracy by $0.51$ to $2.28$ percentage points across the five models (exceeding $1$ percentage point on three models).
+Finally, while compact key-value cache continuation reduces prompt prefill reads to $1.422$ per item across misleading benchmarks compared with naive re-generation, two-stage probing is faster than a single-pass static warning prompt in only $5/15$ individual model-dataset cells, and we have not re-implemented head-level backtracking methods such as \textsc{FASB} under our three-judge ternary net-score protocol.
 
 \section*{Ethical Considerations}
-This study evaluates open-weight language models exclusively on public, non-personal factual and presupposition benchmarks (\textsc{TruthfulQA}, \textsc{FalseQA}, \textsc{(QA)$^2$}, \textsc{TriviaQA}, \textsc{PopQA}, \textsc{MMLU}, and \textsc{GSM8K}).
-Any linear subspace comparison between answering commitment and safety-harm refusal measures vector similarity only and neither modifies safety guardrails nor certifies safety behavior.
-In accordance with ACL Rolling Review policy on AI assistance, we disclose the scope of AI-assisted coding, auditing, and language editing in Appendix~\ref{app:responsible_nlp}.
+All experiments use publicly released open-weight language models and standard non-personal factual, presupposition, and reasoning benchmarks (\textsc{TruthfulQA}, \textsc{FalseQA}, \textsc{(QA)$^2$}, \textsc{TriviaQA}, \textsc{PopQA}, \textsc{MMLU}, and \textsc{GSM8K}).
+Our geometric comparison against harmful-instruction refusal vectors in Appendix~\ref{app:geometry} measures linear cosine similarity in residual space only. Low vector cosine does not certify invariance of downstream nonlinear safety circuits, and commitment steering should never be used to weaken safety-harm refusal guardrails in deployed systems.
+Consistent with ACL Rolling Review policy on AI assistance, Appendix~\ref{app:responsible_nlp} documents the scope of AI-assisted software engineering, statistical verification, and manuscript editing, as well as the multi-model automated evaluation panel.
 
 \bibliography{references}
 

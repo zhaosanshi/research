@@ -1,2 +1,58 @@
-\def\PublicDraft{1}
-\input{main}
+\documentclass[11pt]{article}
+
+\usepackage[preprint]{acl}
+
+\usepackage{times}
+\usepackage{latexsym}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{inconsolata}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+
+\hypersetup{
+  pdftitle={When Should a Language Model Answer After Hesitating? Two-Axis Steering for Misleading Questions},
+  pdfauthor={}
+}
+
+\newcommand{\method}{\textsc{AC-Steer}}
+
+\title{When Should a Language Model Answer After Hesitating?\\
+Two-Axis Steering for Misleading Questions}
+
+\author{Preprint Draft}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+When a language model is steered to scrutinize potentially misleading questions, factual errors drop partly because the model becomes more likely to abstain.
+We study when and how to elicit an answer after an initial alertness intervention makes abstention likely.
+We introduce \method{} (Abstention-Conditioned Two-Axis Steering), which applies a prompt-only alertness direction and inspects a single-token readout at the final layer.
+Only when that first gate predicts abstention does \method{} run a fresh prompt prefill coupling an answering-commitment direction, evaluate an internal readout over at most four generated tokens at a downstream monitoring layer, and either continue generation from the active key-value cache or abstain.
+Across five open-weight models from three families ($8\text{B--}27\text{B}$) and three misleading-question benchmarks---\textsc{TruthfulQA}, \textsc{FalseQA (False)}, and the \textsc{(QA)$^2$} questionable-assumption subset---\method{} improves natural lower-bound net score over matched two-gate single-axis alertness and commitment controls in all $15/15$ cells each ($26/30$ significant after single-family Holm adjustment), over static warning prompts in $13/15$ cells, and over forced-answering alertness prompts in $12/15$ cells.
+Mechanistic decomposition shows that coupling commitment expands both right and wrong answers in $15/15$ cells while four-token prefix filtering removes more errors than valid recoveries ($15/15$ net gains, $+1$ to $+50$ points over matched four-token log-probability ranking).
+We also measure applicability costs on valid-premise questions, unverifiable presuppositions, long-tail entity recall, and generative \textsc{MMLU} ($-0.51$ to $-2.28$ percentage points) alongside \textsc{GSM8K} ($+0.00$ to $-0.53$ percentage points).
+\end{abstract}
+
+\input{body}
+
+\section*{Limitations}
+\method{} requires white-box access to residual-stream activations during prompt prefill and early prefix decoding, restricting direct deployment to open-weight or self-hosted models rather than closed text-only APIs.
+Because the commitment direction lowers the threshold for verbal answering without adding parametric facts, coupling commitment recovers answers primarily when corrective information is already accessible to decoding: gains contract sharply on empirically unverifiable presuppositions in \textsc{(QA)$^2$} ($+1$ to $+23$ net points across $45$ items) and fail to increase raw correct counts on long-tail \textsc{PopQA} entities ($500$ items, $41.6\%$ controller abstention), where models lack underlying entity knowledge.
+Furthermore, applying full-strength misconception alertness without an upstream regime router incurs substantial caution and skepticism costs on benign questions whose premises are valid (\textsc{FalseQA (Valid)}, where all five models score below the unsteered base model, and two smaller models on \textsc{TriviaQA}) and reduces full-set generative \textsc{MMLU} accuracy by $0.51$ to $2.28$ percentage points across the five models (exceeding $1$ percentage point on three models).
+Finally, while compact key-value cache continuation reduces prompt prefill reads to $1.422$ per item across misleading benchmarks compared with naive re-generation, two-stage probing is faster than a single-pass static warning prompt in only $5/15$ individual model-dataset cells, and we have not re-implemented head-level backtracking methods such as \textsc{FASB} under our three-judge ternary net-score protocol.
+
+\section*{Ethical Considerations}
+All experiments use publicly released open-weight language models and standard non-personal factual, presupposition, and reasoning benchmarks (\textsc{TruthfulQA}, \textsc{FalseQA}, \textsc{(QA)$^2$}, \textsc{TriviaQA}, \textsc{PopQA}, \textsc{MMLU}, and \textsc{GSM8K}).
+Our geometric comparison against harmful-instruction refusal vectors in Appendix~\ref{app:geometry} measures linear cosine similarity in residual space only. Low vector cosine does not certify invariance of downstream nonlinear safety circuits, and commitment steering should never be used to weaken safety-harm refusal guardrails in deployed systems.
+Consistent with ACL Rolling Review policy on AI assistance, Appendix~\ref{app:responsible_nlp} documents the scope of AI-assisted software engineering, statistical verification, and manuscript editing, as well as the multi-model automated evaluation panel.
+
+\bibliography{references}
+
+\appendix
+\input{appendix}
+
+\end{document}
