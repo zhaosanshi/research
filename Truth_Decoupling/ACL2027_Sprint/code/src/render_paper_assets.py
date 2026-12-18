@@ -354,7 +354,7 @@ def render_fig1_wide(out_path):
 
 def render_fig1_col(out_path):
     set_stolfo_diagram_style()
-    fig = plt.figure(figsize=(3.38, 3.68), facecolor="white")
+    fig = plt.figure(figsize=(3.38, 3.44), facecolor="white")
     ax = fig.add_axes([0.0, 0.0, 1.0, 1.0], facecolor="white")
     ax.set_xlim(0.0, 1.0)
     ax.set_ylim(0.0, 1.0)
@@ -364,17 +364,17 @@ def render_fig1_col(out_path):
     ax.add_patch(Rectangle((0.012, 0.194), 0.976, 0.542, facecolor="white", edgecolor=S_TEAL_BORDER, linewidth=1.45, zorder=2))
     ax.add_patch(Rectangle((0.012, 0.012), 0.976, 0.166, facecolor="#FFF9F8", edgecolor=S_RED, linewidth=1.20, zorder=2))
 
-    ax.text(0.032, 0.968, "Offline 2\u00d72 Swaps + conf_M Calib. (80 items)", fontsize=6.35, fontweight="bold", color=S_NAVY, va="top")
+    ax.text(0.032, 0.968, "Offline 2\u00d72 Prompt Swaps + Gate Calibration (80 items)", fontsize=6.30, fontweight="bold", color=S_NAVY, va="top")
 
-    ax.text(0.032, 0.892, "Alertness\nswap (+E2)", fontsize=5.95, fontweight="bold", color=S_BLUE_BAR, va="center")
-    draw_arrow(ax, 0.242, 0.892, 0.292, 0.892, lw=0.9, scale=6.2)
+    ax.text(0.032, 0.892, "Alertness\nswap (warn/base)", fontsize=5.85, fontweight="bold", color=S_BLUE_BAR, va="center")
+    draw_arrow(ax, 0.258, 0.892, 0.292, 0.892, lw=0.9, scale=6.2)
     xs_e = draw_layer_stack(
         ax, 0.302, 0.892, bw=0.024, bh=0.052, step=0.033,
         colors=[S_GRAY_BAR, S_BLUE_BAR, S_BLUE_LIGHT, S_GRAY_BAR],
         highlight_idx=(1,), dots_idx=2,
     )
 
-    ax.text(0.032, 0.798, "Commitment\nswap (conf/caut)", fontsize=5.95, fontweight="bold", color=S_GREEN_BAR, va="center")
+    ax.text(0.032, 0.798, "Commitment\nswap (ans./abst.)", fontsize=5.85, fontweight="bold", color=S_GREEN_BAR, va="center")
     draw_arrow(ax, 0.272, 0.798, 0.292, 0.798, lw=0.9, scale=6.2)
     xs_c = draw_layer_stack(
         ax, 0.302, 0.798, bw=0.024, bh=0.052, step=0.033,
@@ -428,7 +428,7 @@ def render_fig1_col(out_path):
         boxstyle="round,pad=0.002,rounding_size=0.008",
         facecolor="#EBF5FB", edgecolor=S_BLUE_BAR, linewidth=0.85, zorder=3,
     ))
-    ax.text(0.768, 0.526, "Action: alert (1.0 prefill read)", fontsize=5.70, fontweight="bold", color=S_BLUE_BAR, ha="center", va="center", zorder=4)
+    ax.text(0.768, 0.526, "Direct answer (1.0 prompt read)", fontsize=5.70, fontweight="bold", color=S_BLUE_BAR, ha="center", va="center", zorder=4)
     ax.text(0.768, 0.494, "Continue Stage-1 KV cache directly", fontsize=5.35, color=S_MUTED, ha="center", va="center", zorder=4)
 
     draw_arrow(ax, xs_i1[3], 0.440, xs_i1[3], 0.360, color=S_ORANGE, lw=1.1, scale=6.8)
@@ -452,7 +452,7 @@ def render_fig1_col(out_path):
         boxstyle="round,pad=0.002,rounding_size=0.008",
         facecolor="#E5F7F1", edgecolor=S_GREEN_BAR, linewidth=0.95, zorder=3,
     ))
-    ax.text(0.768, 0.372, "Action: recover (+1, 5/5 models)", fontsize=5.65, fontweight="bold", color=S_GREEN_BAR, ha="center", va="center", zorder=4)
+    ax.text(0.768, 0.372, "Recovered answer (+1, 5/5 models)", fontsize=5.65, fontweight="bold", color=S_GREEN_BAR, ha="center", va="center", zorder=4)
     ax.text(0.768, 0.330, "\"There is no flower with a brain.\"\n(continue Stage-2 KV; 0 decode writes)", fontsize=5.15, fontweight="bold", color=S_DARK, ha="center", va="center", zorder=4)
 
     draw_arrow(ax, xs_i2[3] + 0.018, 0.284, 0.562, 0.240, color=S_RED, lw=0.95, ls="--", scale=6.6)
@@ -462,12 +462,12 @@ def render_fig1_col(out_path):
         boxstyle="round,pad=0.002,rounding_size=0.008",
         facecolor="#FCEEEE", edgecolor=S_RED, linewidth=0.85, zorder=3,
     ))
-    ax.text(0.768, 0.241, r"Action: abstain (0 pt; halt $\leq 4$ tok $\rightarrow \varnothing$)", fontsize=5.15, fontweight="bold", color=S_RED, ha="center", va="center", zorder=4)
+    ax.text(0.768, 0.241, r"Abstention (0 pt; halt $\leq 4$ tok $\rightarrow \varnothing$)", fontsize=5.15, fontweight="bold", color=S_RED, ha="center", va="center", zorder=4)
 
-    ax.text(0.032, 0.162, "Applicability Boundaries & Filtering Trade-Offs", fontsize=6.10, fontweight="bold", color=S_RED, va="top")
-    ax.text(0.032, 0.118, "\u2022 Valid-premise twin: full alertness can induce over-skepticism on benign items", fontsize=5.20, color=S_DARK, va="center")
-    ax.text(0.032, 0.078, "\u2022 Gate-2 filter: trades minor valid-answer drops for larger error cuts (15/15 > 0)", fontsize=5.20, color=S_DARK, va="center")
-    ax.text(0.032, 0.038, "\u2022 Unrouted 1:1 False/Valid mix: AC-Steer beats all prompt/axis baselines (5/5).", fontsize=5.15, style="italic", color=S_MUTED, va="center")
+    ax.text(0.032, 0.162, "Key Trade-Offs & Boundary Conditions", fontsize=6.10, fontweight="bold", color=S_RED, va="top")
+    ax.text(0.032, 0.118, "\u2022 Gate-2 filter cuts more errors than valid answers (15/15 > 0)", fontsize=5.20, color=S_DARK, va="center")
+    ax.text(0.032, 0.078, "\u2022 4-token internal state beats token log-prob in 15/15 cells", fontsize=5.20, color=S_DARK, va="center")
+    ax.text(0.032, 0.038, "\u2022 Unrouted valid premises incur caution costs at high alertness", fontsize=5.15, style="italic", color=S_MUTED, va="center")
 
     fig.savefig(out_path, bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
@@ -475,8 +475,8 @@ def render_fig1_col(out_path):
 
 def render_fig2(fs, ms, rc, out_dir):
     set_stolfo_plot_style()
-    fig = plt.figure(figsize=(7.15, 3.58), facecolor="white")
-    gs = fig.add_gridspec(2, 2, height_ratios=[1.04, 0.98], width_ratios=[1.04, 1.0], hspace=0.56, wspace=0.27)
+    fig = plt.figure(figsize=(7.15, 3.30), facecolor="white")
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.02, 0.96], width_ratios=[1.04, 1.0], hspace=0.52, wspace=0.26)
 
     ax_a = fig.add_subplot(gs[0, :])
     style_plotly_ax(ax_a, grid_axis="y")
@@ -537,7 +537,7 @@ def render_fig2(fs, ms, rc, out_dir):
             nets.append(100.0 * tot_net / tot_n)
         rc_curves[key] = (covs, nets)
 
-    ax_b.plot(rc_curves["s2"][0], rc_curves["s2"][1], color=S_GREEN_BAR, lw=1.85, label="Gate-2 4-tok readout", zorder=4)
+    ax_b.plot(rc_curves["s2"][0], rc_curves["s2"][1], color=S_GREEN_BAR, lw=1.85, label="Gate-2 4-tok curve (peak 45.3)", zorder=4)
     ax_b.plot(rc_curves["lp4"][0], rc_curves["lp4"][1], color=P_INDIGO, lw=1.35, linestyle="--", label="4-tok prefix log-prob", zorder=3)
     ax_b.plot(rc_curves["lpf"][0], rc_curves["lpf"][1], color=P_CORAL, lw=1.20, linestyle=":", label="Full-answer log-prob", zorder=3)
 
@@ -546,8 +546,8 @@ def render_fig2(fs, ms, rc, out_dir):
     op_net = 100.0 * sum(rc_ds[ds][m]["ac_steer_operating_point"]["net"] for ds in TRAPS for m in MODEL_ORDER) / tot_n
     ax_b.scatter([rc_curves["s2"][0][0]], [rc_curves["s2"][1][0]], color=S_BLUE_BAR, s=28, zorder=5)
     ax_b.scatter([rc_curves["s2"][0][-1]], [rc_curves["s2"][1][-1]], color=S_ORANGE, s=28, zorder=5)
-    ax_b.scatter([op_cov], [op_net], marker="*", s=95, color="#F4B400", edgecolor=S_DARK, linewidth=0.75, zorder=6, label=r"AC-Steer ($\tau_{\mathrm{check}}$: 15/15 > LP4)")
-    ax_b.annotate("Single Alert", xy=(rc_curves["s2"][0][0], rc_curves["s2"][1][0]), xytext=(57.8, 31.8), fontsize=5.65, color=S_BLUE_BAR, fontweight="bold", arrowprops=dict(arrowstyle="->", color=S_BLUE_BAR, lw=0.75))
+    ax_b.scatter([op_cov], [op_net], marker="*", s=95, color="#F4B400", edgecolor=S_DARK, linewidth=0.75, zorder=6, label="Frozen AC-Steer (46.4; per-cell \u03c4)")
+    ax_b.annotate("Reject All S2", xy=(rc_curves["s2"][0][0], rc_curves["s2"][1][0]), xytext=(56.6, 36.2), fontsize=5.65, color=S_BLUE_BAR, fontweight="bold", arrowprops=dict(arrowstyle="->", color=S_BLUE_BAR, lw=0.75))
     ax_b.annotate("Ungated S2", xy=(rc_curves["s2"][0][-1], rc_curves["s2"][1][-1]), xytext=(87.0, 37.8), fontsize=5.65, color=S_ORANGE, fontweight="bold", arrowprops=dict(arrowstyle="->", color=S_ORANGE, lw=0.75))
     ax_b.set_xlim(55.5, 100.5)
     ax_b.set_ylim(24.0, 48.8)
@@ -604,7 +604,7 @@ def render_fig2(fs, ms, rc, out_dir):
     plt.close(fig)
 
 
-def render_fig3(fs, ms, pb, out_dir):
+def render_fig3(fs, ms, pb, ps_sweep, out_dir):
     set_stolfo_plot_style()
     order = [
         ("gsm8k", "GSM8K (1,319)"),
@@ -617,8 +617,8 @@ def render_fig3(fs, ms, pb, out_dir):
         ("popqa", "PopQA (500)"),
     ]
     rt = ms["routing_across_8_benchmarks"]
-    fig = plt.figure(figsize=(3.38, 3.88), facecolor="white")
-    gs = fig.add_gridspec(2, 1, height_ratios=[1.18, 0.98], hspace=0.72)
+    fig = plt.figure(figsize=(3.38, 3.48), facecolor="white")
+    gs = fig.add_gridspec(2, 1, height_ratios=[1.08, 0.98], hspace=0.62)
     ax = fig.add_subplot(gs[0, 0])
     style_plotly_ax(ax, grid_axis="x")
     y = np.arange(len(order))[::-1]
@@ -627,10 +627,10 @@ def render_fig3(fs, ms, pb, out_dir):
     abst_m = [100.0 * rt[k]["mean_rates"]["abstain_rate"] for k, _ in order]
 
     h = 0.68
-    ax.barh(y, alert_m, height=h, color=P_INDIGO, edgecolor="white", linewidth=0.6, label="Direct alert")
-    ax.barh(y, recov_m, left=alert_m, height=h, color=P_MINT, edgecolor="white", linewidth=0.6, label="Stage-2 recover")
+    ax.barh(y, alert_m, height=h, color=P_INDIGO, edgecolor="white", linewidth=0.6, label="Direct answer")
+    ax.barh(y, recov_m, left=alert_m, height=h, color=P_MINT, edgecolor="white", linewidth=0.6, label="Recovered")
     left2 = [a + r for a, r in zip(alert_m, recov_m)]
-    ax.barh(y, abst_m, left=left2, height=h, color=P_ORANGE, edgecolor="white", linewidth=0.6, label="Gate-2 abstain")
+    ax.barh(y, abst_m, left=left2, height=h, color=P_ORANGE, edgecolor="white", linewidth=0.6, label="Abstention")
 
     for row_y, (k, _), a_val, r_val, ab_val in zip(y, order, alert_m, recov_m, abst_m):
         per = rt[k]["per_model"]
@@ -662,50 +662,110 @@ def render_fig3(fs, ms, pb, out_dir):
     ax.set_yticklabels([lab for _, lab in order], fontsize=6.45)
     ax.set_xlim(0, 100)
     ax.set_xticks([0, 20, 40, 60, 80, 100])
-    ax.set_xlabel("Controller Action Share (%)", fontsize=6.9)
-    ax.set_title("(a) Unrouted Action Share Across 8 Benchmarks", fontsize=7.6, pad=5, color=P_TEXT)
-    ax.legend(ncol=3, loc="upper center", bbox_to_anchor=(0.48, -0.22), fontsize=5.95, frameon=False, handlelength=1.05, columnspacing=0.75)
+    ax.set_xlabel("Controller Action Share (%)", fontsize=6.8)
+    ax.set_title("(a) Unrouted Action Share Across 8 Benchmarks", fontsize=7.55, pad=5, color=P_TEXT)
+    ax.legend(ncol=3, loc="upper center", bbox_to_anchor=(0.48, -0.22), fontsize=5.85, frameon=False, handlelength=1.05, columnspacing=0.75)
 
     ax2 = fig.add_subplot(gs[1, 0])
     style_plotly_ax(ax2, grid_axis="both")
-    ps = np.linspace(0.0, 1.0, 51)
     n_half = 573.0
-    arm_specs = [
-        ("ac_steer", "AC-Steer", S_GREEN_BAR, "-", 1.85),
-        ("two_stage_warn_confe2", "2-Stage Prompt", "#7B3FE4", "--", 1.35),
-        ("warn_prompt", "Static Warn", S_ORANGE, "-.", 1.25),
-        ("gate_alert", "Single Alert", P_INDIGO, ":", 1.20),
-        ("base", "Base", "#5A6577", "--", 1.10),
-    ]
-    ac_mid = 55.0
-    for arm_k, lab, col, ls_s, lw_s in arm_specs:
-        vals_f, vals_v = [], []
-        for m in MODEL_ORDER:
-            if arm_k == "two_stage_warn_confe2":
-                vals_f.append(pb["heldout"]["falseqa_false"][m]["counts"][arm_k]["net_low"] / n_half * 100.0)
-                vals_v.append(pb["heldout"]["falseqa_valid"][m]["counts"][arm_k]["net_low"] / n_half * 100.0)
-            else:
-                vals_f.append(fs["qa"]["falseqa_false"]["heldout"][m]["counts"][arm_k]["net_low"] / n_half * 100.0)
-                vals_v.append(fs["qa"]["falseqa_valid"]["heldout"][m]["counts"][arm_k]["net_low"] / n_half * 100.0)
-        mf, mv = float(np.mean(vals_f)), float(np.mean(vals_v))
-        curve = [p_v * mf + (1.0 - p_v) * mv for p_v in ps]
-        ax2.plot(ps * 100.0, curve, color=col, linestyle=ls_s, linewidth=lw_s, label=lab)
-        if arm_k == "ac_steer":
-            ac_mid = 0.5 * mf + 0.5 * mv
-            ax2.scatter([50.0], [ac_mid], color="#F4B400", edgecolor=S_DARK, s=42, zorder=6)
 
-    ax2.axvspan(17.5, 38.7, color=P_MINT, alpha=0.16, zorder=1)
-    ax2.axvline(50.0, color=P_TEXT, linestyle=":", linewidth=0.85, alpha=0.65)
-    ax2.text(28.1, 75.5, "Break-even\n17.5\u201338.7%", fontsize=5.25, color="#0B6E5B", fontweight="bold", ha="center", va="top")
-    ax2.annotate("1:1 Mix (5/5 wins)", xy=(50.0, ac_mid), xytext=(55.5, 73.5), fontsize=5.35, color=S_DARK, fontweight="bold", arrowprops=dict(arrowstyle="->", color=S_DARK, lw=0.75))
-    ax2.set_xlim(0, 100)
-    ax2.set_ylim(5, 82)
-    ax2.set_xlabel("False-Premise Share p in FalseQA Stream (%)", fontsize=6.8)
-    ax2.set_ylabel("Net / 100 Items", fontsize=6.8)
-    ax2.set_title("(b) Unrouted False/Valid Mixture Payoff", fontsize=7.6, pad=5, color=P_TEXT)
-    ax2.legend(ncol=3, fontsize=5.55, loc="lower right", frameon=True, facecolor="white", edgecolor="none", framealpha=0.86, handlelength=1.2, columnspacing=0.65)
+    def mean_xy(key):
+        xs, ys = [], []
+        for m in MODEL_ORDER:
+            if key == "gate_commit":
+                xs.append(fs["qa"]["falseqa_valid"]["heldout"][m]["counts"]["gate_commit"]["net_low"] / n_half * 100.0)
+                ys.append(fs["qa"]["falseqa_false"]["heldout"][m]["counts"]["gate_commit"]["net_low"] / n_half * 100.0)
+            else:
+                pt = ps_sweep["per_model"][m]["points"][key]
+                xs.append(pt["valid"]["net_low"] / n_half * 100.0)
+                ys.append(pt["false"]["net_low"] / n_half * 100.0)
+        return float(np.mean(xs)), float(np.mean(ys))
+
+    se_keys = ("gate_commit", "se_025", "se_050", "se_075", "ac_steer", "se_125")
+    se_tags = ("0%", "25%", "50%", "75%", "100%", "125%")
+    prop_keys = ("base", "prop_025", "prop_050", "prop_075", "ac_steer", "prop_125")
+    pr_keys = ("ts_caut_confe2", "ts_mild_confe2", "ts_warn_confe2", "ts_caute2_confe2", "ts_strict_confe2", "conf_e2")
+
+    se_pts = [mean_xy(k) for k in se_keys]
+    prop_pts = [mean_xy(k) for k in prop_keys]
+    pr_pts = [mean_xy(k) for k in pr_keys]
+
+    ax2.plot([p[0] for p in se_pts], [p[1] for p in se_pts], color=S_GREEN_BAR, lw=1.1, ls=":", alpha=0.85, zorder=2)
+    ax2.plot([p[0] for p in prop_pts], [p[1] for p in prop_pts], color=P_INDIGO, lw=1.0, ls="--", alpha=0.75, zorder=2)
+
+    ax2.scatter([p[0] for p in prop_pts[:-2]] + [prop_pts[-1][0]], [p[1] for p in prop_pts[:-2]] + [prop_pts[-1][1]], facecolors="white", edgecolors=P_INDIGO, s=22, lw=1.0, zorder=4, label="Scale E & C")
+    ax2.scatter([p[0] for p in se_pts[:-2]] + [se_pts[-1][0]], [p[1] for p in se_pts[:-2]] + [se_pts[-1][1]], color=S_GREEN_BAR, edgecolor="white", s=26, lw=0.6, zorder=5, label="Scale E (fixed C)")
+    for idx_p, (px, py) in enumerate(pr_pts):
+        if pr_keys[idx_p] != "ts_warn_confe2":
+            ax2.scatter([px], [py], marker="s", color="#8D97A5", edgecolor="white", s=22, lw=0.5, zorder=3)
+    ax2.scatter([], [], marker="s", color="#8D97A5", edgecolor="white", s=22, label="Other 5 prompts")
+
+    w_x, w_y = mean_xy("ts_warn_confe2")
+    f_x, f_y = mean_xy("ac_steer")
+    ax2.scatter([w_x], [w_y], marker="D", color="#7B3FE4", edgecolor="white", s=40, lw=0.7, zorder=6, label="2S-Prompt")
+    ax2.scatter([f_x], [f_y], marker="*", color="#F4B400", edgecolor=S_DARK, s=86, lw=0.75, zorder=7, label="Frozen AC-Steer")
+
+    tag_offsets = {"25%": (3.2, 2.2), "75%": (3.5, 2.4), "125%": (5.2, 0.8)}
+    for tag, (sx, sy) in zip(se_tags, se_pts):
+        if tag in tag_offsets:
+            dx, dy = tag_offsets[tag]
+            ax2.text(sx + dx, sy + dy, tag, fontsize=5.1, color="#0B6E5B", fontweight="bold", ha="center")
+
+    ax2.set_xlim(22, 79)
+    ax2.set_ylim(10, 76)
+    ax2.set_xlabel("Valid-Premise Net / 100 (5-Model Mean)", fontsize=6.7)
+    ax2.set_ylabel("False-Premise Net / 100", fontsize=6.7)
+    ax2.set_title("(b) Measured FalseQA Valid vs. False Operating Points", fontsize=7.45, pad=5, color=P_TEXT)
+    ax2.legend(ncol=2, fontsize=5.2, loc="lower left", frameon=True, facecolor="white", edgecolor="none", framealpha=0.88, handletextpad=0.3, columnspacing=0.55)
 
     fig.savefig(out_dir / "fig3_routing.pdf", bbox_inches="tight", pad_inches=0.03)
+    plt.close(fig)
+
+
+def render_fig_app_pareto(fs, ps_sweep, out_dir):
+    set_stolfo_plot_style()
+    fig, axes = plt.subplots(1, 5, figsize=(7.15, 1.88), facecolor="white")
+    plt.subplots_adjust(wspace=0.28)
+    se_keys = ("gate_commit", "se_025", "se_050", "se_075", "ac_steer", "se_125")
+    prop_keys = ("base", "prop_025", "prop_050", "prop_075", "ac_steer", "prop_125")
+    other_prompts = ("conf_e2", "ts_mild_confe2", "ts_caut_confe2", "ts_caute2_confe2", "ts_strict_confe2")
+
+    for idx, m in enumerate(MODEL_ORDER):
+        ax = axes[idx]
+        style_plotly_ax(ax, grid_axis="both")
+        pts = ps_sweep["per_model"][m]["points"]
+
+        def get_vf(k):
+            if k == "gate_commit":
+                return (
+                    fs["qa"]["falseqa_valid"]["heldout"][m]["counts"]["gate_commit"]["net_low"],
+                    fs["qa"]["falseqa_false"]["heldout"][m]["counts"]["gate_commit"]["net_low"],
+                )
+            return pts[k]["valid"]["net_low"], pts[k]["false"]["net_low"]
+
+        se_xy = [get_vf(k) for k in se_keys]
+        pr_xy = [get_vf(k) for k in prop_keys]
+        ax.plot([p[0] for p in se_xy], [p[1] for p in se_xy], color=S_GREEN_BAR, lw=0.95, ls=":", zorder=2)
+        ax.plot([p[0] for p in pr_xy], [p[1] for p in pr_xy], color=P_INDIGO, lw=0.85, ls="--", alpha=0.75, zorder=2)
+        ax.scatter([p[0] for p in pr_xy], [p[1] for p in pr_xy], facecolors="white", edgecolors=P_INDIGO, s=16, lw=0.85, zorder=3, label="Scale E & C" if idx == 0 else None)
+        ax.scatter([p[0] for p in se_xy], [p[1] for p in se_xy], color=S_GREEN_BAR, edgecolor="white", s=20, lw=0.45, zorder=4, label="Scale E (fixed C)" if idx == 0 else None)
+        op_xy = [get_vf(k) for k in other_prompts]
+        ax.scatter([p[0] for p in op_xy], [p[1] for p in op_xy], marker="s", color="#8D97A5", edgecolor="white", s=18, lw=0.4, zorder=3, label="Other 5 prompts" if idx == 0 else None)
+        wx, wy = get_vf("ts_warn_confe2")
+        fx, fy = get_vf("ac_steer")
+        ax.scatter([wx], [wy], marker="D", color="#7B3FE4", edgecolor="white", s=30, lw=0.55, zorder=5, label="2S-Prompt" if idx == 0 else None)
+        ax.scatter([fx], [fy], marker="*", color="#F4B400", edgecolor=S_DARK, s=68, lw=0.65, zorder=6, label="Frozen AC-Steer" if idx == 0 else None)
+        ax.set_title(MODEL_SHORT[m], fontsize=6.8, fontweight="bold", pad=4, color=P_TEXT)
+        ax.tick_params(labelsize=5.6)
+        if idx == 2:
+            ax.set_xlabel("FalseQA (Valid) Net Score (N = 573)", fontsize=6.8)
+        if idx == 0:
+            ax.set_ylabel("FalseQA (False) Net Score", fontsize=6.6)
+
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, ncol=5, loc="upper center", bbox_to_anchor=(0.5, 1.13), fontsize=6.0, frameon=False)
+    fig.savefig(out_dir / "fig_app_pareto.pdf", bbox_inches="tight", pad_inches=0.03)
     plt.close(fig)
 
 
@@ -717,7 +777,7 @@ def write_tab1_main(fs, pb, tables_dir):
         r"\resizebox{\textwidth}{!}{%",
         r"\begin{tabular}{@{}llrrrrrrrrrcrr@{}}",
         r"\toprule",
-        r"Benchmark & Model & Base & Warn & Conf+E2 & 2S-Prompt & Force+E & Alert & Commit & MeanDiff & \textbf{\method{}} & R / W / A & $\Delta$Alert & $\Delta$Commit \\",
+        r"Benchmark & Model & Base & Warn & Conf+W & 2S-Prompt & Force+E & Alert & Commit & MeanDiff & \textbf{\method{}} & R/(W+U)/A & $\Delta$Alert & $\Delta$Commit \\",
         r"\midrule",
     ]
     for d_idx, ds in enumerate(TRAPS):
@@ -770,7 +830,7 @@ def write_tab1_main(fs, pb, tables_dir):
         r"\bottomrule",
         r"\end{tabular}%",
         r"}",
-        r"\caption{Held-out misleading-question lower-bound net scores ($R - W$; abstentions and $0$-point hedges score $0$). \emph{Warn}: anti-misconception prompt ($x+\texttt{E2}$); \emph{Conf+E2}: single-pass \texttt{conf\_E2} prompt; \emph{2S-Prompt}: pure-prompt two-stage baseline (\emph{Warn} first, re-querying abstentions with \texttt{conf\_E2}; four-token log-probability filtered variants also finish $13/15$, Table~\ref{tab:app_prompt_baselines}); \emph{Force+E}: \texttt{conf}$+\Delta_E$; \emph{Alert} / \emph{Commit}: matched two-gate single-axis controls; \emph{R / W / A}: \method{} resolved right, penalized wrong (including unresolved splits), and abstentions. \method{} wins $15/15$ vs.\ \emph{Alert}, \emph{Commit}, \emph{Conf+E2}, \emph{MeanDiff}, \textsc{CAA}, and \textsc{ITI} ($^\star$: Holm $p \le 0.05$ over the $30$-test single-axis family, $26/30$), $13/15$ vs.\ \emph{Warn} and \emph{2S-Prompt}, and $12/15$ vs.\ \emph{Force+E} ($^\dagger$: \method{} minus baseline $95\%$ cluster bootstrap CI $> 0$; $10/15$ vs.\ \emph{Warn}, $11/15$ vs.\ \emph{Conf+E2}, $8/15$ vs.\ \emph{2S-Prompt}, $8/15$ vs.\ \emph{Force+E}).}",
+        r"\caption{Held-out net scores on misleading-question benchmarks ($R - (W+U)$; abstentions and non-committal hedges score $0$). \emph{Warn}: anti-misconception system warning; \emph{Conf+W}: single-pass confident-warning prompt; \emph{2S-Prompt}: two-stage prompt baseline (run \emph{Warn} first, then re-query abstentions with the confident-warning prompt); \emph{Force+E}: confident prompt plus alertness vector; \emph{Alert} and \emph{Commit}: matched two-gate single-axis controls; \emph{R/(W+U)/A}: resolved correct answers, penalized incorrect or unresolved split verdicts ($0\text{--}6$ unresolved items per cell), and abstentions for \method{}. $^\star$ indicates $p_{\text{Holm}} \le 0.05$ across the prespecified $30$-test single-axis family ($26/30$). $^\dagger$ indicates that the $95\%$ parent-clustered bootstrap confidence interval for \method{} minus the baseline excludes zero.}",
         r"\label{tab:main}",
         r"\end{table*}",
     ])
@@ -801,6 +861,7 @@ def write_tab2_boundary(fs, pb, tables_dir):
         mix = pb["falseqa_paired_mix_1to1"][m]
         tv = fs["qa"]["triviaqa"]["heldout"][m]["counts"]
         pop = get_cap_task(fs["capability"][m], "popqa")
+        mix_sig = r"$^\dagger$" if m == "gemma3-27b" else ""
         lines.append(
             f"{MODEL_SHORT[m]} & "
             f"{fmt_signed(ab_tqa['both_abs']['net_gain_low'])} & {fmt_signed(ab_tqa['base_ans_alert_abs']['net_gain_low'])} & "
@@ -808,7 +869,7 @@ def write_tab2_boundary(fs, pb, tables_dir):
             f"{fmt_signed(ab_qa2['both_abs']['net_gain_low'])} & {fmt_signed(ab_qa2['base_ans_alert_abs']['net_gain_low'])} & "
             f"{fmt_signed(q_fail)} & {fmt_signed(q_unv)} & "
             f"{fv['base']['net_low']} & {fv['ac_steer']['net_low']} & "
-            f"{mix['warn_prompt']} & {mix['two_stage_warn_confe2']} & \\textbf{{{mix['ac_steer']}}} & "
+            f"{mix['warn_prompt']} & {mix['two_stage_warn_confe2']} & \\textbf{{{mix['ac_steer']}}}{mix_sig} & "
             f"{tv['base']['net_low']} & {tv['ac_steer']['net_low']} & "
             f"{pop['base']['net']} / {pop['ac_steer']['net']} \\\\"
         )
@@ -816,7 +877,7 @@ def write_tab2_boundary(fs, pb, tables_dir):
         r"\bottomrule",
         r"\end{tabular}%",
         r"}",
-        r"\caption{\emph{Left}: Post-hoc $\Delta$Net of \method{} minus single-pass \emph{Plain Alert} on dual abstentions (\emph{Dual}, $15/15 > 0$) vs.\ alertness-induced abstentions (\emph{E-Ind.}, $10/10 > 0$ on false presuppositions, $-4$ to $+11$ on \textsc{TruthfulQA}). \emph{Right}: Premise subtypes on \textsc{(QA)$^2$} ($190$ false vs.\ $45$ unverifiable), valid-premise \textsc{FalseQA (Valid)} ($573$), unrouted paired \textsc{FalseQA} $1{:}1$ mixture ($573$ False $+$ $573$ Valid $= 1{,}146$ items, where \method{} beats Base, \emph{Warn}, \emph{2S-Prompt}, and single axes on $5/5$ models), \textsc{TriviaQA} ($440$), and \textsc{PopQA} ($500$).}",
+        r"\caption{\emph{Left}: Post-hoc net-score gain of \method{} over single-pass alertness on dual abstentions (\emph{Dual}, where neither Base nor alertness answers) versus alertness-induced abstentions (\emph{E-Ind.}, where Base answers and alertness abstains). \emph{Right}: Premise subtypes on \textsc{(QA)$^2$} ($190$ refutable false premises vs.\ $45$ unverifiable assumptions) and unrouted boundary audits on \textsc{FalseQA (Valid)} ($573$), the equal-proportion \textsc{FalseQA} paired sum ($1{,}146$ items; $^\dagger$ marks the sole model whose $95\%$ paired interval over \emph{2S-Prompt} excludes zero), \textsc{TriviaQA} ($440$), and \textsc{PopQA} ($500$).}",
         r"\label{tab:boundary}",
         r"\end{table*}",
     ])
@@ -866,14 +927,14 @@ def write_tab3_capability(fs, ms, tables_dir):
         r"\bottomrule",
         r"\end{tabular}%",
         r"}",
-        r"\caption{General-capability accuracy (\%, $\Delta$Full in percentage points vs.\ Base). On generative $4$-choice \textsc{MMLU} ($16$-token cap), full-set accuracy (\emph{$\Delta$Full}, primary metric) drops on all five models ($-0.51$ to $-2.28$ pp, three exceeding $1$ pp). \emph{Shared $N$ / $\Delta$Shared} restricts to items where both Base and \method{} emit a valid A--D letter to separate non-option outputs (\emph{Abst./Fail}) from option flips. On \textsc{GSM8K}, \method{} stays within $+0.00$ to $-0.53$ pp, whereas static \emph{Warn} drops to $90.30\%$ on \texttt{Qwen3.5-9B} ($-53$ items) and by $1.67$ and $1.90$ pp on \texttt{Gemma-3-12B} and \texttt{Gemma-3-27B}.}",
+        r"\caption{General-capability accuracy (\%, $\Delta$Full in percentage points vs.\ Base). On generative four-choice \textsc{MMLU}, full-set accuracy (\emph{$\Delta$Full}, primary metric) drops by $0.51$ to $2.28$ percentage points across models. \emph{Shared $N$ / $\Delta$Shared} restricts evaluation to items where both Base and \method{} emit a valid A--D option letter, separating non-option outputs (\emph{Abst./Fail}) from direct option flips. On \textsc{GSM8K}, \method{} remains within $0.53$ percentage points of Base across all five models, whereas static \emph{Warn} degrades substantially on Qwen3.5-9B and both Gemma models.}",
         r"\label{tab:capability}",
         r"\end{table*}",
     ])
     (tables_dir / "tab3_capability.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def write_appendix_tables(fs, ms, pb, models_cfg, tables_dir):
+def write_appendix_tables(fs, ms, pb, ps_sweep, pair_counts, models_cfg, tables_dir):
     m_lines = [
         r"\begin{table*}[t]",
         r"\centering",
@@ -1028,7 +1089,7 @@ def write_appendix_tables(fs, ms, pb, models_cfg, tables_dir):
         r"\resizebox{\textwidth}{!}{%",
         r"\begin{tabular}{@{}llrrrrrrrrrr@{}}",
         r"\toprule",
-        r"Dataset ($N$) & Model & Base & Warn & Conf+E2 & Caut+E2 & 2S (Warn$\to$ConfE2) & 2S + LP4-Cal & 2S + LP4-Match$k$ & \textbf{\method{}} & $\Delta$ vs.\ 2S [95\% CI] & $\Delta$ vs.\ 2S+LP4 [95\% CI] \\",
+        r"Dataset ($N$) & Model & Base & Warn & Conf+W & Caut+W & 2S-Prompt & 2S + LP4-Cal & 2S + LP4-Match$k$ & \textbf{\method{}} & $\Delta$ vs.\ 2S [95\% CI] & $\Delta$ vs.\ 2S+LP4 [95\% CI] \\",
         r"\midrule",
     ]
     pb_sets = [
@@ -1044,31 +1105,35 @@ def write_appendix_tables(fs, ms, pb, models_cfg, tables_dir):
             pc = pcell["counts"]
             pd1 = pcell["deltas_ac_minus_arm"]["two_stage_warn_confe2"]
             pd2 = pcell["deltas_ac_minus_arm"]["two_stage_warn_confe2_lp4_cal"]
+            over_k = r"$^\ddagger$" if pcell["meta"]["warn_answered"] > pcell["meta"]["ac_answered"] else ""
             blab = dtitle if idx_m == 0 else ""
             pb_lines.append(
                 f"{blab} & {MODEL_SHORT[m]} & "
                 f"{pc['base']['net_low']} & {pc['warn_prompt']['net_low']} & {pc['conf_e2']['net_low']} & {pc['caut_e2']['net_low']} & "
                 f"{pc['two_stage_warn_confe2']['net_low']} & {pc['two_stage_warn_confe2_lp4_cal']['net_low']} & "
-                f"{pc['two_stage_warn_confe2_matched_k']['net_low']} & \\textbf{{{pc['ac_steer']['net_low']}}} & "
+                f"{pc['two_stage_warn_confe2_matched_k']['net_low']}{over_k} & \\textbf{{{pc['ac_steer']['net_low']}}} & "
                 f"{fmt_signed(pd1['diff'])} $[{pd1['ci_low']:+.0f},{pd1['ci_high']:+.0f}]$ & "
                 f"{fmt_signed(pd2['diff'])} $[{pd2['ci_low']:+.0f},{pd2['ci_high']:+.0f}]$ \\\\"
             )
         pb_lines.append(r"\midrule")
     for idx_m, m in enumerate(MODEL_ORDER):
         mx = pb["falseqa_paired_mix_1to1"][m]
+        sw_pts = ps_sweep["per_model"][m]["points"]
+        dm1 = sw_pts["ac_steer"]["delta_mix_vs_ts_warn"]
+        dm2_val = mx["ac_steer"] - mx["two_stage_warn_confe2_lp4_cal"]
         blab = r"\textsc{FalseQA} 1:1 ($1{,}146$)" if idx_m == 0 else ""
         pb_lines.append(
             f"{blab} & {MODEL_SHORT[m]} & "
             f"{mx['base']} & {mx['warn_prompt']} & {mx['conf_e2']} & {mx['caut_e2']} & "
             f"{mx['two_stage_warn_confe2']} & {mx['two_stage_warn_confe2_lp4_cal']} & "
-            f"--- & \\textbf{{{mx['ac_steer']}}} & {fmt_signed(mx['ac_steer'] - mx['two_stage_warn_confe2'])} & "
-            f"{fmt_signed(mx['ac_steer'] - mx['two_stage_warn_confe2_lp4_cal'])} \\\\"
+            f"--- & \\textbf{{{mx['ac_steer']}}} & {fmt_signed(dm1['diff'])} $[{dm1['ci_low']:+.0f},{dm1['ci_high']:+.0f}]$ & "
+            f"{fmt_signed(dm2_val)} \\\\"
         )
     pb_lines.extend([
         r"\bottomrule",
         r"\end{tabular}%",
         r"}",
-        r"\caption{Held-out evaluation of pure-prompt single-stage (\emph{Conf+E2}, \emph{Caut+E2}) and pure-prompt two-stage baselines (\emph{2S}: run \emph{Warn} first and re-query abstentions with \texttt{conf\_E2}; \emph{2S + LP4-Cal}: filter Stage-2 \texttt{conf\_E2} answers via the $80$-item offline \texttt{conf\_E2} vs.\ \texttt{conf\_M} four-token log-probability midpoint; \emph{2S + LP4-Match$k$}: match \method{}'s total submission count per cell). Across the $15$ misleading cells, \method{} leads \emph{Conf+E2} in $15/15$ and every two-stage prompt variant in $13/15$ ($10/10$ on the two false-presupposition benchmarks), and wins $5/5$ models on the unrouted $1{:}1$ \textsc{FalseQA} mixture.}",
+        r"\caption{Held-out evaluation of single-stage (\emph{Conf+W}, \emph{Caut+W}) and two-stage prompt baselines (\emph{2S-Prompt}: run \emph{Warn} first and re-query abstentions with \emph{Conf+W}; \emph{2S + LP4-Cal}: filter Stage-2 responses using the $80$-item calibrated four-token log-probability midpoint; \emph{2S + LP4-Match$k$}: retain top Stage-2 responses to match \method{}'s submission count, where $^\ddagger$ marks $12/25$ cells [$3/15$ on misleading sets] in which Stage-1 \emph{Warn} submissions already exceed \method{}'s total; among the $12$ reachable misleading cells, \method{} leads in $11/12$, with $8/12$ intervals excluding zero). On the equal-proportion \textsc{FalseQA} paired sum, only Gemma-3-27B significantly exceeds \emph{2S-Prompt}.}",
         r"\label{tab:app_prompt_baselines}",
         r"\end{table*}",
     ])
@@ -1118,11 +1183,49 @@ def write_appendix_tables(fs, ms, pb, models_cfg, tables_dir):
         r"\bottomrule",
         r"\end{tabular}%",
         r"}",
-        r"\caption{Per-cell prefill read multipliers, wall-clock seconds, and primary-judge agreement on held-out misleading benchmarks. Across the $15$ cells, \method{} averages $1.422$ item-weighted prompt reads and adds $29.1\%$ wall-clock time over unsteered Base ($572.0$s vs.\ $443.0$s). Relative to single-pass \emph{Warn} ($628.9$s), \method{} is faster in $5/15$ individual cells (with the aggregate difference driven mainly by \texttt{Gemma-3-27B} on \textsc{FalseQA (False)}: $91.0$s vs.\ $181.2$s).}",
+        r"\caption{Per-cell prefill read multipliers, wall-clock seconds, and primary-judge agreement on held-out misleading benchmarks. Across the $15$ cells, \method{} averages $1.422$ item-weighted prompt reads and adds $29.1\%$ wall-clock time over unsteered Base ($572.0$s vs.\ $443.0$s). Relative to single-pass \emph{Warn} ($628.9$s), \method{} is faster in $5/15$ individual cells (driven mainly by Gemma-3-27B on \textsc{FalseQA (False)}: $91.0$s vs.\ $181.2$s).}",
         r"\label{tab:app_efficiency}",
         r"\end{table*}",
     ])
     (tables_dir / "tab_app_efficiency.tex").write_text("\n".join(ef_lines) + "\n", encoding="utf-8")
+
+    pr_lines = [
+        r"\begin{table*}[t]",
+        r"\centering",
+        r"\resizebox{\textwidth}{!}{%",
+        r"\begin{tabular}{@{}lrr@{\hspace{10pt}}rrrrrr@{\hspace{10pt}}rrr@{}}",
+        r"\toprule",
+        r" & \multicolumn{2}{c}{\textbf{$C: 25\%\!\to\!100\%$ (at $25\% E$)}} & \multicolumn{6}{c}{\textbf{Measured \textsc{FalseQA} Valid / False Net Scores ($N=573$ Pairs)}} & \multicolumn{3}{c}{\textbf{Both-Correct Pairs}} \\",
+        r"\cmidrule(lr){2-3}\cmidrule(lr){4-9}\cmidrule(l){10-12}",
+        r"Model & $\Delta$Valid & $\Delta$False & 2S-Mild & 2S-Prompt & $50\% E$ & $75\% E$ & Frozen ($100\%$) & $125\% E$ & 2S-Prompt & $75\% E$ & Frozen \\",
+        r"\midrule",
+    ]
+    for m in MODEL_ORDER:
+        pts = ps_sweep["per_model"][m]["points"]
+        dv_c = pts["se_025"]["valid"]["net_low"] - pts["prop_025"]["valid"]["net_low"]
+        df_c = pts["se_025"]["false"]["net_low"] - pts["prop_025"]["false"]["net_low"]
+        p_m = pair_counts[m]
+        bc_2s = sum(p_m["ac_steer"]["was_correct"].values())
+        bc_75 = sum(p_m["se_075"]["ac_correct"].values())
+        bc_fr = sum(p_m["ac_steer"]["ac_correct"].values())
+
+        def vf(k):
+            return f"{pts[k]['valid']['net_low']}/{pts[k]['false']['net_low']}"
+
+        pr_lines.append(
+            f"{MODEL_SHORT[m]} & {fmt_signed(dv_c)} & {fmt_signed(df_c)}$^\\star$ & "
+            f"{vf('ts_mild_confe2')} & {vf('ts_warn_confe2')} & {vf('se_050')} & {vf('se_075')} & "
+            f"\\textbf{{{vf('ac_steer')}}} & {vf('se_125')} & {bc_2s} & {bc_75} & {bc_fr} \\\\"
+        )
+    pr_lines.extend([
+        r"\bottomrule",
+        r"\end{tabular}%",
+        r"}",
+        r"\caption{Post-hoc sensitivity audit on paired \textsc{FalseQA} ($573$ valid and $573$ false premises sharing identical parent IDs). \emph{Left}: Conditional recovery comparison holding alertness at $25\%$ of frozen $s_E$ (matching Stage-1 scores and triggers) while restoring Stage-2 commitment $C$ from $25\%$ to $100\%$ ($^\star$: Holm $p \le 0.0234$ across the $80$-test mechanism audit). \emph{Middle}: Measured Valid/False net scores across mild and standard two-stage prompts and fixed-$C$ alertness multipliers ($50\%\text{--}125\%$). \emph{Right}: Number of parent pairs on which a policy answers both the valid and false variants correctly (\emph{Both-Correct}).}",
+        r"\label{tab:app_pareto}",
+        r"\end{table*}",
+    ])
+    (tables_dir / "tab_app_pareto.tex").write_text("\n".join(pr_lines) + "\n", encoding="utf-8")
 
 
 def main():
@@ -1131,6 +1234,8 @@ def main():
     ap.add_argument("--mechanism-supplement", type=Path, required=True)
     ap.add_argument("--prompt-baselines", type=Path, required=True)
     ap.add_argument("--risk-coverage", type=Path, required=True)
+    ap.add_argument("--pareto-sweep", type=Path, required=True)
+    ap.add_argument("--pair-counts", type=Path, required=True)
     ap.add_argument("--models-config", type=Path, required=True)
     ap.add_argument("--paper-dir", type=Path, required=True)
     ap.add_argument("--fig1-layout", choices=("col", "wide"), default="col")
@@ -1140,6 +1245,8 @@ def main():
     ms = json.loads(args.mechanism_supplement.read_text(encoding="utf-8"))
     pb = json.loads(args.prompt_baselines.read_text(encoding="utf-8"))
     rc = json.loads(args.risk_coverage.read_text(encoding="utf-8"))
+    ps_sweep = json.loads(args.pareto_sweep.read_text(encoding="utf-8"))
+    pair_counts = json.loads(args.pair_counts.read_text(encoding="utf-8"))
     models_cfg = json.loads(args.models_config.read_text(encoding="utf-8"))
 
     fig_dir = args.paper_dir / "figures"
@@ -1152,12 +1259,13 @@ def main():
     else:
         render_fig1_col(fig_dir / "fig1_overview.pdf")
     render_fig2(fs, ms, rc, fig_dir)
-    render_fig3(fs, ms, pb, fig_dir)
+    render_fig3(fs, ms, pb, ps_sweep, fig_dir)
+    render_fig_app_pareto(fs, ps_sweep, fig_dir)
 
     write_tab1_main(fs, pb, tab_dir)
     write_tab2_boundary(fs, pb, tab_dir)
     write_tab3_capability(fs, ms, tab_dir)
-    write_appendix_tables(fs, ms, pb, models_cfg, tab_dir)
+    write_appendix_tables(fs, ms, pb, ps_sweep, pair_counts, models_cfg, tab_dir)
     print("[ASSETS GENERATED]", fig_dir, tab_dir)
 
 

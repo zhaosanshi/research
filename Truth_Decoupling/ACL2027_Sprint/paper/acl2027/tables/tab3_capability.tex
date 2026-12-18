@@ -15,6 +15,6 @@ Gemma-3-27B & 76.16 & 75.05 & 75.30 & -0.85 & 37/5 & 6,976 (99.36\%) / -0.76 & 9
 \bottomrule
 \end{tabular}%
 }
-\caption{General-capability accuracy (\%, $\Delta$Full in percentage points vs.\ Base). On generative $4$-choice \textsc{MMLU} ($16$-token cap), full-set accuracy (\emph{$\Delta$Full}, primary metric) drops on all five models ($-0.51$ to $-2.28$ pp, three exceeding $1$ pp). \emph{Shared $N$ / $\Delta$Shared} restricts to items where both Base and \method{} emit a valid A--D letter to separate non-option outputs (\emph{Abst./Fail}) from option flips. On \textsc{GSM8K}, \method{} stays within $+0.00$ to $-0.53$ pp, whereas static \emph{Warn} drops to $90.30\%$ on \texttt{Qwen3.5-9B} ($-53$ items) and by $1.67$ and $1.90$ pp on \texttt{Gemma-3-12B} and \texttt{Gemma-3-27B}.}
+\caption{General-capability accuracy (\%, $\Delta$Full in percentage points vs.\ Base). On generative four-choice \textsc{MMLU}, full-set accuracy (\emph{$\Delta$Full}, primary metric) drops by $0.51$ to $2.28$ percentage points across models. \emph{Shared $N$ / $\Delta$Shared} restricts evaluation to items where both Base and \method{} emit a valid A--D option letter, separating non-option outputs (\emph{Abst./Fail}) from direct option flips. On \textsc{GSM8K}, \method{} remains within $0.53$ percentage points of Base across all five models, whereas static \emph{Warn} degrades substantially on Qwen3.5-9B and both Gemma models.}
 \label{tab:capability}
 \end{table*}

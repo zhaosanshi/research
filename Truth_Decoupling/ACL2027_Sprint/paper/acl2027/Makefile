@@ -12,6 +12,8 @@ assets:
 		--mechanism-supplement ../../results/mechanism_supplement.json \
 		--prompt-baselines ../../results/prompt_baselines_summary.json \
 		--risk-coverage ../../results/risk_coverage_curves.json \
+		--pareto-sweep ../../results/pareto_sweep_summary.json \
+		--pair-counts ../../audits/final_consensus_review/pair_counts.json \
 		--models-config ../../code/configs/models.json \
 		--paper-dir .
 

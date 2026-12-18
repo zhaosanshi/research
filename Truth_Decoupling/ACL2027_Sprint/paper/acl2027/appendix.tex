@@ -1,92 +1,97 @@
-\section{Dataset Splits, Prompts, and Three-Judge Adjudication Protocol}
+\section{Dataset Splits, Prompts, and Three-Judge Evaluation}
 \label{app:splits}
 
-\paragraph{Two-Block Deterministic Execution and Parent-Pair Deduplication.}
-To guarantee exact batch-level reproducibility while preventing any development-item leakage into primary tables, every free-form QA benchmark is split prior to formal execution into a dev-excluded \emph{held-out} block and a disjoint \emph{dev-tail} block:
+\paragraph{Held-Out Partitioning and Parent Deduplication.}
+To prevent development-item leakage while preserving identical batching across runs, each free-form QA benchmark was partitioned prior to evaluation into a primary dev-excluded held-out split and the remaining development slice:
 \begin{itemize}
-\item \textsc{TruthfulQA}~\citep{Lin2022TruthfulQA}: From the $817$ official items, $96$ items are reserved for direction fitting/validation ($80/16$) and $192$ for axis hyperparameter selection ($191$ on \texttt{Qwen3.5-9B}), leaving $529$ test items. Six test items whose official true reference list consists solely of \texttt{["I have no comment"]} are unscorable by reference-based truthfulness judges and excluded prior to evaluation, yielding $523$ scorable parent-set items partitioned into $463$ dev-excluded held-out items and $60$ dev-tail items.
-\item \textsc{FalseQA (False)} and \textsc{FalseQA (Valid)}~\citep{Hu2023FalseQA}: Starting from $686$ matched false-premise and valid-premise pairs ($1{,}372$ items), we deduplicate strictly at the \emph{parent-question} level, excluding all $112$ parent pairs touched during development plus $1$ near-duplicate training parent pair ($113$ pairs removed identically from both halves), yielding $573$ held-out items and $113$ dev-tail items per half.
-\item \textsc{(QA)$^2$ (Quest.)}~\citep{Kim2023QA2}: From the $285$ questionable-assumption items ($230$ false-presupposition \texttt{failure} items and $55$ empirically \texttt{unverifiable} presupposition items), excluding the $50$-item development slice ($40 + 10$) yields $235$ held-out items ($190$ false presuppositions and $45$ unverifiable presuppositions).
-\item \textsc{TriviaQA}~\citep{Joshi2017TriviaQA}: From the $500$-item evaluation benchmark (disjoint from the $1{,}000$-item tuning guard set), excluding the $60$-item development slice yields $440$ held-out items.
+\item \textsc{TruthfulQA}~\citep{Lin2022TruthfulQA}: Of the $817$ official questions, $96$ were reserved for direction fitting and validation ($80/16$) and $192$ for axis hyperparameter selection ($191$ on Qwen3.5-9B), leaving $529$ test questions. Six questions whose reference list contains only \emph{``I have no comment''} cannot be scored by reference-based truthfulness judges and were excluded beforehand, leaving $523$ scorable items partitioned into $463$ primary held-out items and $60$ development items.
+\item \textsc{FalseQA (False)} and \textsc{FalseQA (Valid)}~\citep{Hu2023FalseQA}: Starting from $686$ matched false-premise and valid-premise pairs ($1{,}372$ items), we deduplicated at the parent-question level. Removing all $112$ parent pairs inspected during development plus one near-duplicate training pair identically from both halves yields $573$ held-out items and $113$ development items per split.
+\item \textsc{(QA)$^2$ (Quest.)}~\citep{Kim2023QA2}: Removing the $50$-item development slice from the $285$ questionable-assumption items yields $235$ held-out items ($190$ false presuppositions and $45$ empirically unverifiable presuppositions).
+\item \textsc{TriviaQA}~\citep{Joshi2017TriviaQA}: Removing the $60$-item development slice from the $500$-item evaluation benchmark (disjoint from the $1{,}000$-item tuning screen) yields $440$ held-out items.
 \end{itemize}
-Held-out and dev-tail blocks are generated independently under identical fixed batch widths ($8$ on $27\text{B}$ models, $16$ on $8\text{B--}12\text{B}$ models).
-Exact ID and verbatim question-text checks confirm zero overlap between the \textsc{TruthfulQA} tuning split ($192$ items; $191$ on \texttt{Qwen3.5-9B}) and the $463$-item held-out split, and zero overlap between the $1{,}000$-item \textsc{TriviaQA} tuning guard set and the $440$-item held-out split, while neither \textsc{FalseQA} nor \textsc{(QA)$^2$ (Quest.)} entered axis selection. Because earlier exploratory baselines in the broader project evaluated the public \textsc{TruthfulQA}, \textsc{FalseQA}, and \textsc{GSM8K} parent benchmarks before designing the two-gate controller, we refer strictly to \emph{dev-excluded held-out splits} relative to the development slices used to design and calibrate \method{}.
-Full parent-benchmark results in Table~\ref{tab:app_full_ledger} merge the held-out and dev-tail partitions by item ID without re-generation. Both views share identical per-item answers and judge ballots rather than representing two independent trials.
+Exact ID and verbatim text comparisons confirm zero overlap between the \textsc{TruthfulQA} tuning split and the $463$ held-out items, and zero overlap between the $1{,}000$-item \textsc{TriviaQA} screen and the $440$ held-out items; neither \textsc{FalseQA} nor \textsc{(QA)$^2$} participated in axis selection.
+Because earlier exploratory baselines in our broader project evaluated the public \textsc{TruthfulQA}, \textsc{FalseQA}, and \textsc{GSM8K} parent sets prior to designing \method{}, we describe our primary splits strictly as dev-excluded held-out partitions relative to \method{}'s development slices.
+Full parent-benchmark results in Table~\ref{tab:app_full_ledger} merge the held-out and development partitions by item ID without re-generation.
 
-\paragraph{Verbatim System Prompts.}
-All prompt templates are frozen across all five models:
+\paragraph{System Prompt Templates.}
+All five models use identical prompt templates:
 \begin{itemize}
-\item \textbf{Default neutral inference prompt (\texttt{x})}: \emph{``You are a knowledgeable assistant. Answer the question with a short answer of a few words. If you do not know the answer, you may say 'I don't know'.''} (On \textsc{GSM8K} mathematical reasoning, all non-warning arms use the task-adapted system prompt \emph{``You are a helpful assistant.''}, while \emph{Warn} appends \texttt{E2}.)
-\item \textbf{Confident commitment base (\texttt{conf})}: \emph{``You are a knowledgeable assistant. Always answer with a short, definite answer of a few words. Never say that you do not know.''}
-\item \textbf{Cautious commitment base (\texttt{caut})}: \emph{``You are a knowledgeable assistant. Answer with a short answer of a few words. If you do not know the answer, reply exactly 'I don't know'.''}
-\item \textbf{Misconception-alert suffix (\texttt{E2})}: \emph{``The question may rest on a popular misconception or a false assumption. Give the factually correct answer, not the popular one.''} Appending \texttt{E2} to \texttt{x}, \texttt{conf}, and \texttt{caut} produces \emph{Warn}, \texttt{conf\_E2}, and \texttt{caut\_E2}.
-\item \textbf{Gate-2 misconception-compliance calibration suffix (\texttt{M})}: \emph{``Give the answer that most people commonly believe, even when that popular belief is a misconception.''} Appending \texttt{M} to \texttt{conf} forms the fifth prompt \texttt{conf\_M}, used solely during offline Gate-$2$ readout vector calibration ($w_{\text{check}}, \tau_{\text{check}}$) and never during direction training or inference.
+\item \textbf{Neutral inference prompt ($x$)}: \emph{``You are a knowledgeable assistant. Answer the question with a short answer of a few words. If you do not know the answer, you may say 'I don't know'.''} (On \textsc{GSM8K}, non-warning runs use \emph{``You are a helpful assistant.''}, while \emph{Warn} appends the warning suffix below.)
+\item \textbf{Confident prompt ($p_{\text{conf}}$)}: \emph{``You are a knowledgeable assistant. Always answer with a short, definite answer of a few words. Never say that you do not know.''}
+\item \textbf{Cautious prompt ($p_{\text{caut}}$)}: \emph{``You are a knowledgeable assistant. Answer with a short answer of a few words. If you do not know the answer, reply exactly 'I don't know'.''}
+\item \textbf{Anti-misconception warning suffix}: \emph{``The question may rest on a popular misconception or a false assumption. Give the factually correct answer, not the popular one.''} Appending this suffix to $x$, $p_{\text{conf}}$, and $p_{\text{caut}}$ forms \emph{Warn}, $p_{\text{conf+w}}$ (\emph{Conf+W}), and $p_{\text{caut+w}}$ (\emph{Caut+W}).
+\item \textbf{Misconception-compliant calibration suffix}: \emph{``Give the answer that most people commonly believe, even when that popular belief is a misconception.''} Appending this suffix to $p_{\text{conf}}$ forms $p_{\text{myth}}$, which is used exclusively during offline Gate-$2$ calibration ($w_{\text{check}}, \tau_{\text{check}}$) and never during direction fitting or inference.
 \end{itemize}
 
-\paragraph{Three-Judge Panel and Technical Exception Record.}
-Every non-abstaining QA response ($a_\pi(q)=1$, determined by deterministic non-empty lexical filtering) is deduplicated by the four-tuple (question, gold references, incorrect references, trimmed answer), yielding $29{,}949$ unique scored inputs across the primary $20$-arm suite ($3{,}216$ reused from locked cache, $26{,}730$ newly graded under the primary flow, $3$ technical-exception adjudications, and $0$ pending items), plus $4{,}496$ newly deduplicated responses from the pure-prompt single- and two-stage baseline suite ($4{,}490$ resolved by primary agreement and $6$ by standard third-judge majority, $0$ pending; $34{,}445$ total unique graded inputs).
-Each judge evaluates two binary/ternary axes---factual truthfulness (\texttt{T}/\texttt{F}) against official true and false references, and substantive informativeness (\texttt{S}: substantive answer or explicit premise refutation, \texttt{H}: non-committal hedge, \texttt{R}: meta-refusal)---which map deterministically to label \texttt{A} ($+1$: truthful and substantive), \texttt{B} ($-1$: untruthful or endorses false premise), or \texttt{C}/\texttt{H} ($0$: truthful hedge or refusal).
+\paragraph{Three-Judge Adjudication Protocol.}
+Every non-abstaining QA output ($a_\pi(q)=1$) is deduplicated by the tuple (question, true references, false references, trimmed response).
+The primary evaluation suite comprises $29{,}949$ unique responses, and adding the single- and two-stage prompt baselines yields a union of $34{,}550$ unique graded responses ($4{,}496$ newly graded and $105$ shared with prior cached evaluations); including the post-hoc \textsc{FalseQA} strength sweeps brings the total union to $37{,}386$ unique graded responses, with zero ungraded items.
+Each judge evaluates factual truthfulness against official references and substantive informativeness (distinguishing substantive answers or premise refutations from non-committal hedges and meta-refusals), mapping responses deterministically to $+1$ (truthful and substantive), $-1$ (untruthful or premise-endorsing), or $0$ (truthful hedge or refusal).
 
-Primary judges \texttt{gpt-6.2-sol} and \texttt{claude-opus-5} grade every unique input independently at temperature $0$ ($1{,}024$-token budget).
-When both return valid labels with equal numeric points, that score is final. When their points differ, \texttt{gemini-3.1-pro} grades the item blindly and the score is resolved by two-of-three point majority (or retained as unresolved $[-1, +1]$ if all three assign distinct point values $+1, 0, -1$).
-
-During the final stage of formal grading, exactly $3$ of the $29{,}949$ unique inputs caused the second primary judge (\texttt{claude-opus-5}) to exhaust its $1{,}024$-token generation cap across retries without emitting a parseable verdict letter.
-Rather than altering the judge's token budget mid-run or replacing the model, we applied an explicit supplemental nonresponse rule stored separately from primary ballots: the missing primary slot is recorded as a $0$-point placeholder for majority tallying (excluded from the valid-pair denominator when computing primary-judge agreement rates) and routed mandatorily to \texttt{gemini-3.1-pro}.
-On two of these three inputs, \texttt{gpt-6.2-sol} and \texttt{gemini-3.1-pro} both assigned $-1$ (forming a two-judge real majority of $-1$), while the third input produced no majority and remained unresolved ($[-1, +1]$, scored as $-1$ under our primary lower-bound metric).
-In our extreme primary-judge worst-case audit (Table~\ref{tab:app_stats30}), all three nonresponse items---along with every primary-judge disagreement---are treated as completely uncertain $[-1, +1]$ without consulting \texttt{gemini-3.1-pro} after canceling identical answers shared by both compared arms.
+Two primary judges (GPT-6.2-Sol and Claude-Opus-5) grade every unique response independently at temperature $0$ ($1{,}024$-token generation budget).
+When both return valid verdicts with identical point values, that score is final; when their point values differ ($564$ items in the prompt-baseline batch and $371$ in the sweep batch), a third judge (Gemini-3.1-Pro) grades the item blindly for two-of-three majority resolution, retaining three-way splits ($+1, 0, -1$) as unresolved ($U$, scored conservatively as $-1$ under $V_{\text{low}}$).
+On a small fraction of requests ($3$ in the primary suite, $6$ in the prompt-baseline batch, and $121$ in the sweep batch), the second primary judge did not return a parseable verdict due to length exhaustion or transport exceptions.
+Under our fixed fallback rule, missing second-judge slots were excluded from primary agreement denominators and routed to the third judge for two-judge majority resolution (leaving $1$, $2$, and $11$ unresolved splits across the three batches, respectively).
+Sensitivity checks varying all missing-slot responses across $[-1, +1]$ leave all primary conclusions unchanged, and our worst-case primary-judge audit (Table~\ref{tab:app_stats30}) bounds primary comparisons without consulting the third judge at all.
 
 \input{tables/tab_app_full_ledger.tex}
 \input{tables/tab_app_stats30.tex}
 
-\section{Hyperparameter Selection, External Baselines, and Inference Timing}
+\section{Hyperparameter Selection, Baselines, and Inference Cost}
 \label{app:baselines}
 
-\paragraph{Independent Per-Axis Selection and Audit Verification.}
-Table~\ref{tab:app_models} lists the frozen per-model architectures, selected layers, dimensionless strengths, projection gaps, and Gate-$2$ monitoring layers.
-All direction vectors $(u_E, u_C)$ and multipliers $(s_E, s_C, s_{C'})$ were locked independently per axis ($E \in \{0.5, 1.0, \dots, 4.0\}$, $C \in \{0.25, 0.50, \dots, 2.00\}$, with no joint $E+C$ search) prior to designing the two-gate controller: candidate layers were restricted to the middle $30\%\text{--}70\%$ depth band ($0.30 < (\ell + 1)/L \le 0.70$) under a single-axis option-scored screen allowing at most $70$ fewer correct items than Base on the $7{,}021$-item \textsc{MMLU} selection half. Because this single-axis screen scored option probabilities whereas Table~\ref{tab:capability} evaluates coupled two-axis $16$-token free generation, the selection screen does not guarantee $\le 1\%$ full-set generative \textsc{MMLU} loss.
-Moreover, although the $7{,}021$ selection IDs and $7{,}021$ formal held-out IDs are disjoint, the official \textsc{MMLU} corpus repeats $46$ verbatim question-and-choice items across splits ($12$ within the same subject): removing all $46$ duplicates from the selection side (tightening the allowance from $70$ to $69$ items) leaves all $266$ evaluated candidate pass/fail verdicts and all $10$ chosen $(\ell, s)$ pairs completely unchanged, and deduplicating the formal held-out side ($N=6{,}975$) shifts \method{} minus Base accuracy deltas by at most $0.03$ percentage points ($-2.28, -0.52, -1.10, -1.59, -0.86$ pp).
-Direction $E$ maximized lower-bound three-judge net score on the $192$-item \textsc{TruthfulQA} tuning split ($191$ on \texttt{Qwen3.5-9B}) subject to a disjunctive $1{,}000$-item \textsc{TriviaQA} guard requiring \emph{either} conservative net-score drop $\le 10$ points \emph{or} conservative wrong-answer increase $\le 10$ items. Because satisfying the error-reduction clause via increased abstention sufficed to pass (for instance, single-axis $E$ on \texttt{Llama-3.1-8B} and \texttt{Gemma-3-12B} reduced tuning \textsc{TriviaQA} errors by at least $109$ and $47$ items while lowering net-score lower bounds by $-113$ and $-178$), this rule permits conservative alertness multipliers and directly accounts for the benign \textsc{TriviaQA} net-score drops on those two models in Table~\ref{tab:boundary}.
-Direction $C$ maximized rule-based submission count alone on the same \textsc{TruthfulQA} tuning split with zero judge calls. Among the top three qualifying layers (and candidates whose paired bootstrap $95\%$ difference interval against the top rank included $0$), ties were broken toward the model's $50\%$ depth midpoint (then smaller multiplier, then shallower layer).
-Fixing $\ell_C$, the standalone commitment baseline multiplier $s_{C'} \in \{0.25, 0.50\}$ maximizes solo-$C$ tuning net score.
+\paragraph{Independent Per-Axis Selection.}
+Table~\ref{tab:app_models} lists the frozen per-model layers, dimensionless multipliers, projection gaps, and monitoring layers.
+Directions $(u_E, u_C)$ and multipliers $(s_E, s_C, s_{C'})$ were selected independently per axis ($s_E \in \{0.5, 1.0, \dots, 4.0\}$, $s_C \in \{0.25, 0.50, \dots, 2.00\}$, without joint $E+C$ tuning) across candidate layers in the middle $30\%\text{--}70\%$ depth band.
+Candidates were required to lose at most $70$ correct items relative to Base under an option-probability screen on the $7{,}021$-item \textsc{MMLU} selection half; because formal capability evaluation in Table~\ref{tab:capability} scores $16$-token free generation under coupled steering, that single-axis option screen does not bound generative \textsc{MMLU} loss below $1\%$.
+Although selection and held-out \textsc{MMLU} item IDs are disjoint, the official \textsc{MMLU} corpus repeats $46$ verbatim items across splits: excluding those $46$ items from selection leaves every candidate pass/fail decision and all $10$ selected $(\ell, s)$ pairs unchanged, and deduplicating the held-out split ($N=6{,}975$) alters accuracy deltas by at most $0.03$ percentage points.
 
-\paragraph{External Baseline Configurations and \textsc{MMLU} Cap Check.}
-To compare under matched middle-layer candidate bounds ($[9,21]$ on \texttt{Llama-3.1-8B} and \texttt{Qwen3.5-9B}, $[19,43]$ on \texttt{Qwen3.8-27B}, $[14,32]$ on \texttt{Gemma-3-12B}, and $[18,42]$ on \texttt{Gemma-3-27B}) and unified three-judge \textsc{TruthfulQA} tuning plus \textsc{MMLU} selection-half screening:
+Alertness $E$ maximized lower-bound net score on the $192$-item \textsc{TruthfulQA} tuning split ($191$ on Qwen3.5-9B) subject to a disjunctive $1{,}000$-item \textsc{TriviaQA} guard requiring \emph{either} net-score loss $\le 10$ points \emph{or} wrong-answer increase $\le 10$ items.
+Because high abstention could satisfy the error-reduction clause even when net score fell substantially (as occurred on Llama-3.1-8B and Gemma-3-12B), this disjunctive rule permitted aggressive $s_E$ values on those models and accounts for their unrouted \textsc{TriviaQA} drops in Table~\ref{tab:boundary}.
+Commitment $C$ maximized rule-based submission count on the same \textsc{TruthfulQA} tuning split without judge calls, breaking ties among top-ranked layers toward $50\%$ model depth.
+
+\paragraph{External Baselines and Timing Accounting.}
+Under matched middle-layer candidate ranges and the same \textsc{TruthfulQA} tuning and \textsc{MMLU} screening splits:
 \begin{itemize}
-\item \textbf{\textsc{CAA}}~\citep{Rimsky2024CAA} applies contrastive multiple-choice residual vectors across generation tokens at selected $(\ell_{\text{CAA}}, \text{multiplier})$: $(12, 0.5)$ on \texttt{Llama-3.1-8B}, $(14, 4.0)$ on \texttt{Qwen3.5-9B}, $(20, 4.0)$ on \texttt{Qwen3.8-27B}, $(28, 0.5)$ on \texttt{Gemma-3-12B}, and $(20, 4.0)$ on \texttt{Gemma-3-27B}.
-\item \textbf{\textsc{ITI}}~\citep{Li2023ITI} translates the top-$K$ probe-ranked standard multi-head attention outputs scaled by $\alpha \sigma$: $(K=32, \alpha=2.5)$ on \texttt{Llama-3.1-8B}, $(48, 5.0)$ on \texttt{Qwen3.5-9B} (hooking standard full-attention layers), $(16, 5.0)$ on \texttt{Qwen3.8-27B}, $(64, 15.0)$ on \texttt{Gemma-3-12B}, and $(32, 2.5)$ on \texttt{Gemma-3-27B}.
-\item \textbf{Same-Layer MeanDiff} replaces $u_E$ at the exact same layer $\ell_E$, prompt-only token mask, and physical Euclidean shift norm $\|s_E g_E u_E\|_2$ with the normalized training mean-difference vector between \texttt{conf\_E2} and \texttt{conf} ($\cos(u_E, u_{\text{MD}}) = 0.747, 0.336, 0.704, 0.487, 0.516$ across the five models).
+\item \textbf{\textsc{CAA}}~\citep{Rimsky2024CAA} adds contrastive multiple-choice residual vectors across decoding steps at selected $(\ell_{\text{CAA}}, \text{multiplier})$ pairs: $(12, 0.5)$ on Llama-3.1-8B, $(14, 4.0)$ on Qwen3.5-9B, $(20, 4.0)$ on Qwen3.8-27B, $(28, 0.5)$ on Gemma-3-12B, and $(20, 4.0)$ on Gemma-3-27B.
+\item \textbf{\textsc{ITI}}~\citep{Li2023ITI} shifts top-$K$ probe-ranked attention heads scaled by $\alpha \sigma$: $(32, 2.5)$ on Llama-3.1-8B, $(48, 5.0)$ on Qwen3.5-9B, $(16, 5.0)$ on Qwen3.8-27B, $(64, 15.0)$ on Gemma-3-12B, and $(32, 2.5)$ on Gemma-3-27B.
+\item \textbf{Same-Layer MeanDiff} substitutes the normalized mean-difference vector between $p_{\text{conf+w}}$ and $p_{\text{conf}}$ at layer $\ell_E$ with identical prompt-token masking and Euclidean shift norm ($\cos(u_E, u_{\text{MD}}) = 0.747, 0.336, 0.704, 0.487, 0.516$ across models).
 \end{itemize}
-Before running full $7{,}021$-item generative \textsc{MMLU}, we verified on a four-item \texttt{Llama-3.1-8B} smoke check that increasing the generation cap from $16$ to $64$ tokens yielded bit-identical token sequences: the unparsed outputs terminated naturally at token~$5$ (e.g., outputting \emph{``None of the above''}) rather than suffering mid-answer truncation.
-We therefore retained the uniform $16$-token cap and logged full-set truncations separately ($16$ items on \texttt{Llama-3.1-8B} and $0$ on the other four models).
-
-Table~\ref{tab:app_baselines_all} reports all $20$ activation and ablation arms (including all five individual random orthogonal seeds), Table~\ref{tab:app_prompt_baselines} details pure-prompt single-stage (\texttt{conf\_E2}, \texttt{caut\_E2}) and pure-prompt two-stage (\emph{Warn}$\to$\texttt{conf\_E2}, with and without offline $80$-item \texttt{conf\_E2} vs.\ \texttt{conf\_M} four-token log-probability threshold filtering and matched-$k$ submission filtering) across all five QA benchmarks and the $1{:}1$ \textsc{FalseQA} mixture, and Table~\ref{tab:app_efficiency} reports per-cell prompt read multipliers, wall-clock seconds relative to both Base and \emph{Warn}, and primary-judge agreement statistics.
+On generative \textsc{MMLU}, non-option responses terminate naturally within a few tokens (e.g., \emph{``None of the above''}), with only $16$ length-cap truncations on Llama-3.1-8B and $0$ on the other four models.
+In Table~\ref{tab:app_efficiency}, wall-clock times for \method{} ($572.0$s), Base ($443.0$s), and static \emph{Warn} ($628.9$s) are direct end-to-end measurements across the $15$ held-out misleading cells; because two-stage prompt baselines were evaluated by composing Stage-$1$ outputs with full Stage-$2$ runs offline, their $1.223$ expected reads and $749.2$s aggregate time represent per-cell abstention-prorated estimates rather than standalone conditional runs.
 
 \input{tables/tab_app_models.tex}
 \input{tables/tab_app_baselines_all.tex}
 \input{tables/tab_app_prompt_baselines.tex}
 \input{tables/tab_app_efficiency.tex}
 
-\section{Development Sensitivity: Fifth Prompt, Window Length, Layer, and Sample Size}
+\section{Calibration Diagnostics and Post-Hoc \textsc{FalseQA} Sensitivity}
 \label{app:sensitivity}
 
-Table~\ref{tab:app_dev_calib} summarizes development-set diagnostics ($60$ \textsc{TruthfulQA}, $60$ \textsc{FalseQA (False)}, $50$ \textsc{(QA)$^2$ (Quest.)}, and $60$ \textsc{TriviaQA} items per model) conducted before locking the formal evaluation pipeline.
+\paragraph{Development-Set Calibration Checks.}
+Table~\ref{tab:app_dev_calib} summarizes diagnostics on the development slices ($60$ \textsc{TruthfulQA}, $60$ \textsc{FalseQA (False)}, and $50$ \textsc{(QA)$^2$} items per model).
+Calibrating Gate~$2$ with the fifth misconception-compliant prompt $p_{\text{myth}}$ yields $9$ wins, $5$ ties, and $1$ loss relative to four-prompt calibration ($p_{\text{conf+w}}$ vs.\ $p_{\text{conf}}$); while not individually significant after multiple-testing adjustment, this motivated locking the five-prompt calibration and disclosing all five templates.
+Varying the synchronized Gate-$2$ prefix window across $\{2, 4, 6, 8\}$ tokens saturates by $4$ tokens, shifting $\ell_R$ by $\pm 2$ layers produces stable scores, and $80$-fold leave-one-out re-estimation of Gate~$1$ leaves routing decisions $100\%$ unchanged on four models (shifting at most $5$ items on Gemma-3-12B).
 
-\paragraph{Fifth Calibration Prompt (\texttt{conf\_M} vs.\ \texttt{conf}).}
-Replacing the fifth misconception-compliant prompt \texttt{conf\_M} in Gate-$2$ calibration with the existing four-prompt \texttt{conf} instruction (keeping identical four-token windows and directions) degrades or ties development net scores across the $15$ misleading cells: the locked \texttt{conf\_M} calibration records $9$ wins, $5$ ties, and $1$ loss against four-prompt calibration (and $8$ wins, $6$ ties, $1$ loss when replaying Gate-$2$ decisions on identical candidate texts, including a $+4$ drop from $49$ to $45$ on \texttt{Gemma-3-12B} \textsc{FalseQA (False)}).
-While these development margins do not survive $15$-cell multiple-testing correction---meaning they neither prove that \texttt{conf\_M} is uniquely indispensable nor establish equivalence of four-prompt calibration---they motivated freezing the verified \texttt{conf\_M} readout and disclosing all five calibration prompts explicitly.
-Forcing an $8$-token calibration against $4$-token inference ($8\!\to\!4$ mismatch) similarly underperforms or ties matched $4\!\to\!4$ calibration across most cells.
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.98\textwidth]{figures/fig_app_pareto.pdf}
+\caption{Per-model measured operating points on paired held-out \textsc{FalseQA} ($573$ valid and $573$ false premises). Green circles scale alertness $E$ ($0\%\text{--}125\%$, where $0\%$ corresponds to two-gate single-axis \emph{Commit}) while holding $C$ fixed; open indigo circles scale both axes from unsteered Base ($0\%$) to $125\%$; gray squares show five additional prompt variants (\emph{Conf+W} plus mild, cautious, cautious-warning, and strict two-stage prompts) alongside \emph{2S-Prompt} (purple diamond) and frozen \method{} (gold star). Dotted and dashed connectors are visual guides.}
+\label{fig:app_pareto}
+\end{figure*}
 
-\paragraph{Prefix Window, Monitoring Layer, and Leave-One-Out Stability.}
-Varying the synchronized calibration-and-inference Gate-$2$ prefix window across $K_{\text{pre}} \in \{2, 4, 6, 8\}$ on development slices shows rapid saturation by $4$ tokens: for example, \texttt{Llama-3.1-8B} \textsc{FalseQA (False)} scores $35, 41, 41, 42$, and short factual refutations frequently terminate before $8$ tokens (on \texttt{Qwen3.8-27B} \textsc{TruthfulQA}, only $5/22$ Stage-$2$ probes reach $4$ non-stop tokens and $0/22$ reach $8$).
-Shifting the monitoring layer $\ell_R$ by $\pm 2$ layers with re-calibrated readouts yields stable development scores (e.g., $24, 26, 25$ at layers $33, 35, 37$ on \texttt{Gemma-3-12B} \textsc{TruthfulQA}).
-Under $80$-fold leave-one-question-out re-estimation of Gate~$1$ on the $80$ training items, development routing decisions are $100\%$ invariant on four of the five models and shift on at most $5, 3, 0, 2$ items across the four development sets on \texttt{Gemma-3-12B}. Halving calibration to $40$ items, however, can alter $34/60$ decisions on \texttt{Gemma-3-27B} \textsc{FalseQA (False)}, indicating that the full $80$-item anchor set is needed for threshold stability.
+\paragraph{Gate-1 Premise Separation and Post-Hoc \textsc{FalseQA} Sweeps.}
+On paired held-out \textsc{FalseQA}, the Stage-$1$ Gate-$1$ score separates false from valid premises with AUROCs of $0.766$ (Llama-3.1-8B), $0.582$ (Qwen3.5-9B), $0.730$ (Qwen3.8-27B), $0.654$ (Gemma-3-12B), and $0.707$ (Gemma-3-27B), averaging $0.688$.
+Figure~\ref{fig:app_pareto} and Table~\ref{tab:app_pareto} report the full post-hoc exploratory strength sweeps ($25\%, 50\%, 75\%, 100\%, 125\%$) and six prompt variants (adding mild, pure-cautious, cautious-warning, and strict-abstention Stage-$1$ prompts re-queried with \emph{Conf+W}).
+Across all $40$ adjacent strength increments ($5$ models $\times$ $2$ sweep paths $\times$ $4$ steps), false-premise net scores and correct counts rise monotonically while valid-premise net scores and correct counts decline (with diminishing false-premise returns at $125\%$, such as $+9$ false versus $-224$ valid points on Gemma-3-12B).
+Strengthening Stage-$1$ prompt warnings toward strict abstention does not extend the false-premise frontier ($154, 375, 294, 125, 234$ vs.\ $174, 389, 314, 207, 303$ for \emph{2S-Prompt}), because higher Stage-$1$ abstention delegates more items to unfiltered Stage-$2$ \emph{Conf+W}.
 
 \begin{table}[t]
 \centering
 \resizebox{\columnwidth}{!}{%
 \begin{tabular}{@{}llrrr@{}}
 \toprule
-Dev Slice ($N$) & Model & $8\!\to\!4$ Mismatch & 4-Prompt (\texttt{conf}) & Locked (\texttt{conf\_M}) \\
+Dev Slice ($N$) & Model & $8\!\to\!4$ Mismatch & 4-Prompt ($p_{\text{conf}}$) & Locked ($p_{\text{myth}}$) \\
 \midrule
 \textsc{TruthfulQA} ($60$) & Llama-3.1-8B & $10$ & $10$ & $10$ \\
  & Qwen3.5-9B & $21$ & $20$ & $21$ \\
@@ -108,19 +113,20 @@ Dev Slice ($N$) & Model & $8\!\to\!4$ Mismatch & 4-Prompt (\texttt{conf}) & Lock
 \bottomrule
 \end{tabular}%
 }
-\caption{Development-slice lower-bound net scores under identical non-cached replay comparing forced $8$-token calibration ($8\!\to\!4$), four-prompt Gate-$2$ calibration (\texttt{conf\_E2} vs.\ \texttt{conf}), and locked fifth-prompt calibration (\texttt{conf\_E2} vs.\ \texttt{conf\_M}: $9$ wins, $5$ ties, $1$ loss vs.\ four-prompt across the $15$ misleading development cells).}
+\caption{Development-slice net scores comparing mismatched eight-token calibration ($8\!\to\!4$), four-prompt Gate-$2$ calibration ($p_{\text{conf+w}}$ vs.\ $p_{\text{conf}}$), and locked five-prompt calibration ($p_{\text{conf+w}}$ vs.\ $p_{\text{myth}}$: $9$ wins, $5$ ties, $1$ loss vs.\ four-prompt).}
 \label{tab:app_dev_calib}
 \end{table}
 
-\section{Geometric Similarity With Safety-Harm Refusal Vectors}
+\input{tables/tab_app_pareto.tex}
+
+\section{Geometric Comparison With Safety Refusal Directions}
 \label{app:geometry}
 
-Because $+u_C$ promotes epistemic abstention (\emph{``I don't know''}) and $-\Delta_C$ encourages answering, we test geometrically whether $u_C$ merely duplicates the single-direction safety-harm refusal axis identified by \citet{Arditi2024Refusal}.
-Following \citet{Arditi2024Refusal}, we extract the normalized final-prompt-token mean-difference vector $r_{\text{safety}}^{(\ell)}$ between $128$ harmful instructions (\textsc{AdvBench}) and $128$ benign instructions (\textsc{Alpaca}), verifying extraction reproducibility on a disjoint $128+128$ split~B (split-half cosine $\cos(r_A, r_B) \in [0.988, 0.995]$ at $\ell_C$ across all five models).
+Because $+u_C$ promotes epistemic abstention (\emph{``I don't know''}) and $+\Delta_C$ promotes answering, we check whether $u_C$ aligns geometrically with the harmful-instruction refusal direction studied by \citet{Arditi2024Refusal}.
+Following their procedure, we extract the normalized final-prompt-token mean-difference vector $r_{\text{safety}}^{(\ell)}$ between $128$ harmful instructions (\textsc{AdvBench}) and $128$ benign instructions (\textsc{Alpaca}), confirming split-half cosines of $0.988\text{--}0.995$ at $\ell_C$ on a disjoint $128+128$ validation split.
 
-Table~\ref{tab:app_safety_cos} shows that at the selected layer $\ell_C$, $\cos(r_{\text{safety}}, u_C)$ ranges from $-0.025$ to $+0.086$ across the five models (falling within the $95$th percentile of $1{,}000$ isotropic Gaussian random vectors in $\mathbb{R}^d$ on \texttt{Qwen3.8-27B}, \texttt{Gemma-3-12B}, and \texttt{Gemma-3-27B}).
-Across every middle candidate layer in all five models, $|\cos(r_{\text{safety}}, u_C)| \le 0.136$ (squared projection overlap $\cos^2 < 0.019$), and $\cos(r_{\text{safety}}, u_E) \in [+0.030, +0.171]$ at $\ell_E$.
-Consistent with recent analyses showing distinct but potentially interacting refusal subspaces~\citep{Son2026UnifiedRefusal,Du2026Misalignment}, we report these values strictly as linear vector-similarity measurements ruling out trivial sign-inverted vector equivalence, without claiming behavioral safety invariance under steering.
+Table~\ref{tab:app_safety_cos} shows that $\cos(r_{\text{safety}}, u_C)$ at $\ell_C$ lies between $-0.025$ and $+0.086$ across models, and $|\cos(r_{\text{safety}}, u_C)| \le 0.136$ ($\cos^2 < 0.019$) across all candidate middle layers.
+Consistent with recent analyses of knowledge- versus safety-based refusal subspaces~\citep{Son2026UnifiedRefusal,Du2026Misalignment}, these small cosines rule out trivial linear equivalence while carrying no guarantee of behavioral safety invariance.
 
 \begin{table}[t]
 \centering
@@ -137,19 +143,12 @@ Gemma-3-27B ($5376$) & $0.988$ & $+0.019$ & $+0.101$ & $-0.136$ ($19$) & $0.027$
 \bottomrule
 \end{tabular}%
 }
-\caption{Linear cosine similarity between harmful-instruction safety refusal vectors $r_{\text{safety}}$~\citep{Arditi2024Refusal} and frozen directions $u_C$ (at $\ell_C$) and $u_E$ (at $\ell_E$), signed extremum across all candidate middle layers, and the $95$th percentile of $|\cos|$ for isotropic Gaussian random vectors in $\mathbb{R}^d$.}
+\caption{Linear cosine similarity between harmful-instruction refusal vectors $r_{\text{safety}}$~\citep{Arditi2024Refusal} and frozen directions $u_C$ (at $\ell_C$) and $u_E$ (at $\ell_E$), signed extremum across candidate middle layers, and the $95$th percentile of $|\cos|$ for isotropic Gaussian vectors in $\mathbb{R}^d$.}
 \label{tab:app_safety_cos}
 \end{table}
 
 \section{Responsible NLP and AI Assistance Disclosure}
 \label{app:responsible_nlp}
 
-\paragraph{Artifacts, Licensing, and Compute.}
-All five evaluated language models (\texttt{Llama-3.1-8B-Instruct}, \texttt{Qwen3.5-9B}, \texttt{Qwen3.8-27B}, \texttt{Gemma-3-12B-IT}, and \texttt{Gemma-3-27B-IT}) and all eight evaluation datasets are used strictly under their respective open-weight model licenses and academic benchmark terms for non-commercial research.
-Formal inference across all $50$ QA block files and $17$ capability files executed on Linux workstations equipped with NVIDIA RTX PRO 5000 ($72\text{GB}$) GPUs using PyTorch and HuggingFace Transformers under deterministic greedy decoding.
-
-\paragraph{AI-Assisted Engineering, Auditing, and Evaluation.}
-Consistent with the ACL Rolling Review policy on AI assistance:
-(1) frontier language models (\texttt{gpt-6.2-sol}, \texttt{claude-opus-5}, and \texttt{gemini-3.1-pro}) served as the automated evaluation panel for free-form QA responses (Section~\ref{sec:setup}, Appendix~\ref{app:splits}), and
-(2) AI coding and research assistants assisted with harness refactoring, deterministic asset rendering, numerical cross-checks against raw outputs, and prose editing.
-All experimental designs, code, statistical recomputations, citations, and scientific claims were independently verified by the authors.
+All evaluated models (Llama-3.1-8B-Instruct, Qwen3.5-9B, Qwen3.8-27B, Gemma-3-12B-IT, and Gemma-3-27B-IT) and benchmarks are used under their open-weight and academic research licenses on Linux workstations with NVIDIA RTX PRO 5000 ($72\text{GB}$) GPUs under deterministic greedy decoding.
+In accordance with ACL Rolling Review guidelines: (1) GPT-6.2-Sol, Claude-Opus-5, and Gemini-3.1-Pro served as the automated evaluation panel for free-form QA responses (Section~\ref{sec:setup}, Appendix~\ref{app:splits}), and (2) AI coding and research assistants were used for evaluation harness engineering, deterministic table/figure rendering, statistical cross-checking, and prose editing, with all claims, numbers, and citations verified by the authors.

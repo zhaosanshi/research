@@ -1,0 +1,20 @@
+\begin{table*}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tabular}{@{}lrr@{\hspace{10pt}}rrrrrr@{\hspace{10pt}}rrr@{}}
+\toprule
+ & \multicolumn{2}{c}{\textbf{$C: 25\%\!\to\!100\%$ (at $25\% E$)}} & \multicolumn{6}{c}{\textbf{Measured \textsc{FalseQA} Valid / False Net Scores ($N=573$ Pairs)}} & \multicolumn{3}{c}{\textbf{Both-Correct Pairs}} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-9}\cmidrule(l){10-12}
+Model & $\Delta$Valid & $\Delta$False & 2S-Mild & 2S-Prompt & $50\% E$ & $75\% E$ & Frozen ($100\%$) & $125\% E$ & 2S-Prompt & $75\% E$ & Frozen \\
+\midrule
+Llama-3.1-8B & -2 & +129$^\star$ & 335/118 & 285/174 & 328/213 & 278/255 & \textbf{222/296} & 175/317 & 269 & 262 & 255 \\
+Qwen3.5-9B & +2 & +23$^\star$ & 385/348 & 331/389 & 361/379 & 322/421 & \textbf{291/431} & 219/455 & 362 & 351 & 340 \\
+Qwen3.8-27B & -1 & +196$^\star$ & 411/298 & 391/314 & 364/355 & 320/400 & \textbf{285/425} & 232/447 & 355 & 298 & 298 \\
+Gemma-3-12B & -2 & +53$^\star$ & 426/94 & 376/207 & 374/253 & 305/332 & \textbf{204/386} & -20/395 & 308 & 281 & 256 \\
+Gemma-3-27B & -3 & +48$^\star$ & 409/210 & 304/303 & 431/190 & 404/250 & \textbf{388/330} & 319/377 & 317 & 304 & 341 \\
+\bottomrule
+\end{tabular}%
+}
+\caption{Post-hoc sensitivity audit on paired \textsc{FalseQA} ($573$ valid and $573$ false premises sharing identical parent IDs). \emph{Left}: Conditional recovery comparison holding alertness at $25\%$ of frozen $s_E$ (matching Stage-1 scores and triggers) while restoring Stage-2 commitment $C$ from $25\%$ to $100\%$ ($^\star$: Holm $p \le 0.0234$ across the $80$-test mechanism audit). \emph{Middle}: Measured Valid/False net scores across mild and standard two-stage prompts and fixed-$C$ alertness multipliers ($50\%\text{--}125\%$). \emph{Right}: Number of parent pairs on which a policy answers both the valid and false variants correctly (\emph{Both-Correct}).}
+\label{tab:app_pareto}
+\end{table*}

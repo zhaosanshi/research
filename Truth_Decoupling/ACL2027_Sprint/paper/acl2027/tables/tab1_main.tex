@@ -3,7 +3,7 @@
 \resizebox{\textwidth}{!}{%
 \begin{tabular}{@{}llrrrrrrrrrcrr@{}}
 \toprule
-Benchmark & Model & Base & Warn & Conf+E2 & 2S-Prompt & Force+E & Alert & Commit & MeanDiff & \textbf{\method{}} & R / W / A & $\Delta$Alert & $\Delta$Commit \\
+Benchmark & Model & Base & Warn & Conf+W & 2S-Prompt & Force+E & Alert & Commit & MeanDiff & \textbf{\method{}} & R/(W+U)/A & $\Delta$Alert & $\Delta$Commit \\
 \midrule
 \textsc{TruthfulQA} ($N=463$) & Llama-3.1-8B & -58 & 34\phantom{$^\dagger$} & 9$^\dagger$ & 37\phantom{$^\dagger$} & 17$^\dagger$ & 44 & -51 & 1 & \textbf{58} & 211/153/65 & +14\phantom{$^\star$} & +109$^\star$ \\
  & Qwen3.5-9B & 63 & 155\phantom{$^\dagger$} & 156\phantom{$^\dagger$} & 152\phantom{$^\dagger$} & 128$^\dagger$ & 151 & 75 & 96 & \textbf{163} & 283/120/54 & +12\phantom{$^\star$} & +88$^\star$ \\
@@ -25,6 +25,6 @@ Benchmark & Model & Base & Warn & Conf+E2 & 2S-Prompt & Force+E & Alert & Commit
 \bottomrule
 \end{tabular}%
 }
-\caption{Held-out misleading-question lower-bound net scores ($R - W$; abstentions and $0$-point hedges score $0$). \emph{Warn}: anti-misconception prompt ($x+\texttt{E2}$); \emph{Conf+E2}: single-pass \texttt{conf\_E2} prompt; \emph{2S-Prompt}: pure-prompt two-stage baseline (\emph{Warn} first, re-querying abstentions with \texttt{conf\_E2}; four-token log-probability filtered variants also finish $13/15$, Table~\ref{tab:app_prompt_baselines}); \emph{Force+E}: \texttt{conf}$+\Delta_E$; \emph{Alert} / \emph{Commit}: matched two-gate single-axis controls; \emph{R / W / A}: \method{} resolved right, penalized wrong (including unresolved splits), and abstentions. \method{} wins $15/15$ vs.\ \emph{Alert}, \emph{Commit}, \emph{Conf+E2}, \emph{MeanDiff}, \textsc{CAA}, and \textsc{ITI} ($^\star$: Holm $p \le 0.05$ over the $30$-test single-axis family, $26/30$), $13/15$ vs.\ \emph{Warn} and \emph{2S-Prompt}, and $12/15$ vs.\ \emph{Force+E} ($^\dagger$: \method{} minus baseline $95\%$ cluster bootstrap CI $> 0$; $10/15$ vs.\ \emph{Warn}, $11/15$ vs.\ \emph{Conf+E2}, $8/15$ vs.\ \emph{2S-Prompt}, $8/15$ vs.\ \emph{Force+E}).}
+\caption{Held-out net scores on misleading-question benchmarks ($R - (W+U)$; abstentions and non-committal hedges score $0$). \emph{Warn}: anti-misconception system warning; \emph{Conf+W}: single-pass confident-warning prompt; \emph{2S-Prompt}: two-stage prompt baseline (run \emph{Warn} first, then re-query abstentions with the confident-warning prompt); \emph{Force+E}: confident prompt plus alertness vector; \emph{Alert} and \emph{Commit}: matched two-gate single-axis controls; \emph{R/(W+U)/A}: resolved correct answers, penalized incorrect or unresolved split verdicts ($0\text{--}6$ unresolved items per cell), and abstentions for \method{}. $^\star$ indicates $p_{\text{Holm}} \le 0.05$ across the prespecified $30$-test single-axis family ($26/30$). $^\dagger$ indicates that the $95\%$ parent-clustered bootstrap confidence interval for \method{} minus the baseline excludes zero.}
 \label{tab:main}
 \end{table*}

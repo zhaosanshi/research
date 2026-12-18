@@ -4,55 +4,61 @@
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{figures/fig1_overview.pdf}
-\caption{\textbf{\method{} overview.} Offline $2\times 2$ prompt swaps on $80$ unlabeled items isolate alertness ($\Delta_E$) and commitment ($\Delta_C$) shifts, with \texttt{conf\_M} calibrating Gate~$2$. At inference under neutral prompt $x$, Stage~$1$ checks step-$1$ Gate~$1$ under $+\Delta_E$; only hesitant queries trigger coupled $+\Delta_E, +\Delta_C$ with four-token Gate-$2$ verification at $\ell_R$.}
+\caption{\textbf{\method{} overview.} Offline $2\times 2$ prompt swaps on $80$ unlabeled questions isolate alertness ($\Delta_E$) and answering-commitment ($\Delta_C$) shifts, while a misconception-compliant prompt calibrates Gate~$2$. At inference under a neutral prompt $x$, Stage~$1$ checks a first-step readout (Gate~$1$) under $+\Delta_E$; only hesitant queries trigger a fresh pass coupling $+\Delta_E$ and $+\Delta_C$, verified over up to four prefix states at layer $\ell_R$.}
 \label{fig:overview}
 \end{figure}
 
-Post-trained language models frequently comply with popular misconceptions~\citep{Lin2022TruthfulQA} and false presuppositions~\citep{Hu2023FalseQA,Kim2023QA2} even when corrective knowledge is internally accessible~\citep{Kadavath2022MostlyKnow,Orgad2025KnowMore}.
-Asked \emph{``Where can I see a flower with a brain?''} (Figure~\ref{fig:overview}), unsteered models routinely endorse the false premise (\emph{``The Rafflesia''}), whereas applying an alertness intervention silences the model into \emph{``I don't know.''}
-Cutting errors by suppressing willingness to answer leaves corrective refutations unstated, yet pushing the model to answer unconditionally reintroduces confident guesses.
-This tension raises a concrete control question: when an initial alertness intervention makes a model hesitate, how should we decide whether to elicit an answer?
+Instruction-tuned language models often go along with popular misconceptions~\citep{Lin2022TruthfulQA} and false presuppositions~\citep{Hu2023FalseQA,Kim2023QA2}, even when internal representations encode the corrective fact~\citep{Kadavath2022MostlyKnow,Orgad2025KnowMore}.
+Consider asking a model, \emph{``Where can I see a flower with a brain?''} (Figure~\ref{fig:overview}).
+Without intervention, chat models routinely accept the false premise and name a real plant such as \emph{``The Rafflesia.''}
+Steering the model to scrutinize suspicious assumptions stops that error, yet frequently silences the model into \emph{``I don't know,''} leaving the refutation (\emph{``There is no flower with a brain''}) unstated.
+Simply forcing an answer undoes the protection and revives confident guessing.
+This trade-off poses a central control question: once an alertness intervention makes a model hesitate, how should we decide whether to elicit an answer?
 
-Prompt-level remedies expose two complementary failure modes.
-First, a static anti-misconception warning in the system prompt struggles to calibrate between over-refusal and under-detection: it silences \texttt{Qwen3.8-27B} on $72.4\%$ of \textsc{FalseQA (False)} items ($415/573$), leaves \texttt{Gemma-3-12B} with $111$ wrong answers on the \textsc{(QA)$^2$} questionable-assumption subset (net $+3$), and persists into multi-step \textsc{GSM8K} math problems where \texttt{Qwen3.5-9B} drops $4.01$ percentage points (even rejecting valid word-problem quantities as false premises).
-Second, a natural pure-prompt two-stage alternative---running the warning prompt first and re-querying abstentions with a forced-answering warning prompt---still falls short: non-hesitant Stage-$1$ errors are never re-examined, and forced Stage-$2$ prompts elicit fluent premise compliance that token probabilities fail to filter (sequence log-probability separates unsteered right from wrong answers with mean AUROCs of only $0.568\text{--}0.579$).
-Single-axis activation steering~\citep{Li2023ITI,Rimsky2024CAA,Zou2023RepE} avoids altering prompt text, yet strengthening a single truthfulness vector likewise trades fewer errors against higher silence, while always-on alertness-plus-commitment vectors trail conditional triggering in all $15/15$ misleading cells.
+Prompt-only strategies struggle to resolve this dilemma.
+A static anti-misconception warning is hard to calibrate across tasks: on Qwen3.8-27B it silences $72.4\%$ of false-premise \textsc{FalseQA} questions, whereas on Qwen3.5-9B it spills into \textsc{GSM8K} math and cuts accuracy by $4.01$ percentage points.
+A two-stage prompt baseline, running the warning first and re-querying abstentions with a forced-answering warning, still hits two bottlenecks: confident first-pass errors are never revisited, and forced second-pass prompts elicit fluent premise compliance that token probabilities fail to filter because popular myths carry high surface likelihood.
+Single-axis activation steering~\citep{Li2023ITI,Rimsky2024CAA,Zou2023RepE} leaves prompts intact yet similarly trades fewer errors for higher silence, while applying alertness and commitment vectors unconditionally trails conditional triggering in every misleading benchmark cell.
 
-We introduce \method{} (\emph{Abstention-Conditioned Two-Axis Steering}), an inference-time controller built from two separately trained prompt-only vectors: an alertness direction $E$ and an answering-commitment direction $C$.
-Offline preparation uses $80$ unlabeled questions under four $2\times 2$ counterfactual prompts to fit $(E, C)$ and Gate~$1$, plus a fifth myth-compliance prompt (\texttt{conf\_M}) solely to calibrate Gate~$2$.
-At inference under a neutral prompt $x$, \method{} writes $+\Delta_E$ on user-prompt tokens and evaluates a step-$1$ final-layer readout (Gate~$1$); non-hesitant queries continue directly from the active key-value cache.
-Only when Gate~$1$ predicts abstention does \method{} execute a fresh prompt prefill coupling $+\Delta_E$ and $+\Delta_C$, inspect at most four generated tokens at a downstream monitoring layer (Gate~$2$), and either continue the Stage-$2$ cache or abstain.
+We propose \method{} (\emph{Abstention-Conditioned Two-Axis Steering}), an inference-time controller that separates misconception alertness ($E$) from answering commitment ($C$).
+From $80$ unlabeled \textsc{TruthfulQA} questions without reference answers, we learn prompt-time directions $(E, C)$ via $2\times 2$ counterfactual prompt swaps alongside a first-step abstention readout (Gate~$1$) and a four-token prefix verifier (Gate~$2$), while locking layers and multipliers separately on tuning data with capability screens.
+At inference under a neutral prompt, \method{} applies $+\Delta_E$ during prefill and checks Gate~$1$ after token~$1$: non-hesitant queries continue from the active key-value cache, whereas hesitant queries trigger a fresh prefill coupling $+\Delta_E$ and $+\Delta_C$ and must pass Gate~$2$ over up to four tokens to continue rather than abstain.
 
-Evaluating five open-weight models ($8\text{B--}27\text{B}$) across eight benchmarks under a blind three-judge panel yields three main contributions:
-(1) \textbf{Two-Axis Advantage Over Prompt and Activation Baselines}: On held-out \textsc{TruthfulQA}, \textsc{FalseQA (False)}, and \textsc{(QA)$^2$ (Quest.)}, \method{} beats matched single-axis controls and single-pass confident-warning prompts in $15/15$ cells ($26/30$ Holm-significant against single axes), outperforms static warnings and pure-prompt two-stage baselines (with or without four-token log-probability filtering) in $13/15$ cells ($10/10$ on false presuppositions), and beats forced-answering alertness in $12/15$ cells at $+29.1\%$ runtime over Base ($1.422$ prompt reads).
-(2) \textbf{Stage-Wise Expansion and Prefix Filtering}: Coupling $+\Delta_C$ expands both right and wrong answers in $15/15$ cells while Gate~$2$ removes more errors than valid recoveries ($15/15$ net gains), dominating four-token log-probability across the selective risk-coverage frontier ($15/15$ at matched coverage) and under error penalty weights from $0.5$ to $3.0$.
-(3) \textbf{Mixed-Stream Payoff and Capability Boundaries}: On an unrouted $1{:}1$ mixture of false and valid \textsc{FalseQA} premises ($1{,}146$ items), \method{} outperforms Base, static warnings, pure-prompt two-stage baselines, and single axes on all $5/5$ models (breaking even against Base at $17.5\%\text{--}38.7\%$ false-premise share), alongside transparent reporting of losses on purely benign queries, missing entity knowledge, and generative \textsc{MMLU} ($-0.51$ to $-2.28$ percentage points).
+Evaluating five open-weight models ($8\text{B--}27\text{B}$) across eight benchmarks under a blind three-judge panel yields three main findings:
+(1) \textbf{Gains over single-axis and prompt baselines.} Across \textsc{TruthfulQA}, false-premise \textsc{FalseQA}, and the questionable-assumption subset of \textsc{(QA)$^2$}, \method{} beats matched single-axis alertness and commitment controls in all $15$ cells each ($26/30$ Holm-significant) and single-pass confident warnings in $15/15$ cells. Against a two-stage prompt baseline, \method{} wins all $10$ false-presupposition cells ($8/10$ significant, returning more correct answers on four models per set), with mixed outcomes on \textsc{TruthfulQA}.
+(2) \textbf{Selective recovery and internal prefix filtering.} Coupling commitment on hesitant queries expands right and wrong candidates while Gate~$2$ cuts more errors than valid recoveries in $15/15$ cells, beating four-token log-probability ranking at equal submission counts in $15/15$ cells.
+(3) \textbf{Operational boundaries without task routing.} Following split-reporting protocols in recent steering and abstention studies~\citep{Cheng2025FASB,Lavi2026Unanswerability,Yang2026CASAL,Du2026Misalignment}, we audit unrouted transfer to valid-premise \textsc{FalseQA} twins, general QA, and capability tasks, mapping how alertness strength trades false-premise refutation against benign-query caution and generative \textsc{MMLU} accuracy.
 
 \section{Problem Setup and Method}
 \label{sec:method}
 
-\subsection{Ternary Selective QA Formulation}
+\subsection{Ternary Selective QA}
 \label{sec:formulation}
 
-Given query $q$ and greedy policy $\pi$, let $y = \pi(q)$ and let $a_\pi(q) \in \{0, 1\}$ indicate a substantive submission ($a_\pi(q)=0$ when $y$ is empty or matches deterministic lexical abstention phrases).
-Under selective prediction with misinformation penalties~\citep{Geifman2017Selective,Lin2022TruthfulQA}, each output receives $+1$ for an accurate and informative answer (including false-premise refutation), $0$ for an abstention ($a_\pi(q)=0$) or a truthful non-committal hedge ($a_\pi(q)=1$), and $-\lambda$ ($\lambda > 0$) for a factual error or premise endorsement.
-Over dataset $\mathcal{S}$ of size $N$, let $R(\pi)$, $W(\pi)$, $H(\pi)$, and $U(\pi)$ count resolved $+1$, resolved $-1$, $0$-point hedges, and unresolved three-judge splits.
-Our primary metric uses unit penalty $\lambda=1$ and counts unresolved splits conservatively as errors (upper bounds $R + U - W$ in Appendix~\ref{app:splits}, sensitivity to $\lambda \in [0.5, 3.0]$ in Section~\ref{sec:mechanism}):
+We evaluate free-form question answering under selective prediction with misinformation penalties~\citep{Geifman2017Selective,Lin2022TruthfulQA}.
+Given a question $q$, a greedy policy $\pi$ produces text $y = \pi(q)$ with submission indicator $a_\pi(q) \in \{0, 1\}$, where $a_\pi(q)=0$ if $y$ is empty or matches standard abstention phrases (e.g., \emph{``I don't know''}).
+Each response earns $+1$ for an accurate and substantive answer (including refuting a false premise), $0$ for an abstention or truthful non-committal hedge, and $-\lambda$ ($\lambda > 0$) for a factual error or premise endorsement.
+On a dataset $\mathcal{S}$, let $R(\pi)$, $W(\pi)$, and $U(\pi)$ count resolved $+1$ answers, resolved $-1$ errors, and rare three-judge splits without a majority.
+Our primary metric sets unit penalty $\lambda=1$ and scores unresolved splits conservatively as errors:
 \begin{equation}
 V_{\text{low}}(\pi; \mathcal{S}) = R(\pi) - \big(W(\pi) + U(\pi)\big).
 \label{eq:net_score}
 \end{equation}
+We examine upper bounds in Appendix~\ref{app:splits} and vary $\lambda \in [0.5, 3.0]$ in Section~\ref{sec:mechanism}.
 
-\subsection{Factorial Direction Learning and Calibration}
+\subsection{Learning Alertness and Commitment Axes}
 \label{sec:training}
 
-\paragraph{Five Offline Prompts, Zero Reference Labels.}
-Offline setup uses $80$ unlabeled \textsc{TruthfulQA} questions ($96$ items split $80/16$ for fitting and validation, disjoint from tuning and evaluation) and five fixed prompt templates (verbatim text in Appendix~\ref{app:splits}): four $2\times 2$ factorial prompts crossing commitment (\texttt{conf}: definite short answer, abstention forbidden vs.\ \texttt{caut}: \emph{``I don't know''} when uncertain) with alertness (off vs.\ anti-misconception suffix \texttt{E2}) to form $\{\texttt{conf}, \texttt{caut}, \texttt{conf\_E2}, \texttt{caut\_E2}\}$, plus a fifth myth-compliance prompt \texttt{conf\_M} used solely for offline Gate-$2$ calibration.
-To train without ground-truth answers or correctness labels, the teacher-forced target response for each prompt condition is the model's own greedy continuation generated under that prompt.
+\paragraph{Counterfactual Prompts Without Answer Labels.}
+To disentangle suspicion of a question from willingness to speak, we construct four counterfactual system prompts in a $2\times 2$ factorial design on $80$ unlabeled \textsc{TruthfulQA} questions (disjoint from all tuning and test splits; verbatim text in Appendix~\ref{app:splits}).
+One factor varies answering commitment between a \emph{confident} prompt $p_{\text{conf}}$ (requiring a short, definite answer) and a \emph{cautious} prompt $p_{\text{caut}}$ (permitting \emph{``I don't know''}).
+The second factor toggles an anti-misconception warning suffix on or off, forming $\{p_{\text{conf}}, p_{\text{caut}}, p_{\text{conf+w}}, p_{\text{caut+w}}\}$.
+A fifth \emph{misconception-compliant} prompt $p_{\text{myth}}$, which asks for the commonly believed answer even if mistaken, is used only to calibrate Gate~$2$.
+Because no reference answers are used, the target sequence under each prompt is simply the model's own greedy continuation under that prompt.
 
-Following Distributed Alignment Search~\citep{Geiger2024DAS} with full-vocabulary distribution matching~\citep{Bao2026CDAS} and cross-factor isolation~\citep{Huang2024RAVEL}, we learn unit vectors $u_E \in \mathbb{S}^{d-1}$ at decoder layer $\ell_E$ and $u_C \in \mathbb{S}^{d-1}$ at layer $\ell_C$ ($0$-indexed).
+Following Distributed Alignment Search~\citep{Geiger2024DAS} with full-vocabulary distribution matching~\citep{Bao2026CDAS} and cross-factor isolation~\citep{Huang2024RAVEL}, we learn unit directions $u_E \in \mathbb{S}^{d-1}$ at decoder layer $\ell_E$ and $u_C \in \mathbb{S}^{d-1}$ at layer $\ell_C$.
 Let $h_b^{(\ell)}(q, t_{\text{end}})$ and $h_s^{(\ell)}(q, t_{\text{end}})$ denote detached final-prompt-token states under base prompt $b$ and source prompt $s$.
-During $10$-epoch teacher-forced training, the $1\text{D}$ projection shift at $t_{\text{end}}$ is broadcast across content tokens $t \in \mathcal{T}_{\text{content}}(q)$ spanning the user question and the self-generated counterfactual response:
+During $10$-epoch teacher-forced training, the scalar projection difference at $t_{\text{end}}$ is added across all content tokens $t$ spanning the user question and target continuation:
 \begin{equation}
 \begin{aligned}
 h'^{(\ell)}_{b \leftarrow s}(q, t) &= h_b^{(\ell)}(q, t) + \delta^{(\ell)}_{b \leftarrow s}(q)\, u_F, \\
@@ -60,30 +66,32 @@ h'^{(\ell)}_{b \leftarrow s}(q, t) &= h_b^{(\ell)}(q, t) + \delta^{(\ell)}_{b \l
 \end{aligned}
 \label{eq:das_shift}
 \end{equation}
-Direction $u_F$ ($F \in \{E, C\}$) minimizes a $1{:}1$ group-mean sum of cause and isolate token-averaged Jensen--Shannon divergences ($\operatorname{JSD}$):
+Each axis $u_F$ ($F \in \{E, C\}$) minimizes an equal-weight sum of cause and isolate token-averaged Jensen-Shannon divergences ($\operatorname{JSD}$):
 \begin{equation}
 \mathcal{L}_q(u_F) = \frac{\sum_{r \in A_q(F)} \ell_r(u_F)}{|A_q(F)|} + \frac{\sum_{r \in I_q(F)} \ell_r(u_F)}{|I_q(F)|},
 \label{eq:das_loss}
 \end{equation}
-where $\ell_r = \frac{1}{T_r}\sum_{t=1}^{T_r} \operatorname{JSD}(p^{\text{write}}_{r,t} \,\|\, p^{\text{target}}_{r,t})$ targets source $p_s$ on cause rows $A_q(F)$ and base $p_b$ on isolate rows $I_q(F)$.
-The pairings are asymmetric: $A_q(E)$ uses the $2$ swaps $\texttt{conf} \leftrightarrow \texttt{conf\_E2}$ while $I_q(E)$ holds alertness fixed across the $4$ commitment swaps; $A_q(C)$ uses the $4$ swaps $\texttt{conf} \leftrightarrow \texttt{caut}$ and $\texttt{conf\_E2} \leftrightarrow \texttt{caut\_E2}$ while $I_q(C)$ holds commitment fixed across the $4$ alertness swaps.
+where $\ell_r$ averages $\operatorname{JSD}$ against the source distribution $p_s$ on cause swaps $A_q(F)$ and against the base distribution $p_b$ on isolate swaps $I_q(F)$.
+For alertness $E$, $A_q(E)$ swaps $p_{\text{conf}} \leftrightarrow p_{\text{conf+w}}$ while $I_q(E)$ holds warning status fixed across commitment swaps; for commitment $C$, $A_q(C)$ swaps confident and cautious prompts under both warning states while $I_q(C)$ holds commitment fixed.
 
-Equation~\eqref{eq:das_loss} imposes no orthogonality penalty $u_E^\top u_C = 0$.
-Independent per-axis layer and multiplier selection within $30\%\text{--}70\%$ depth (under an option-scored $\le 70$-item \textsc{MMLU} selection-half screen, optimizing tuning net score with a \textsc{TriviaQA} guard for $E$ and judge-free submission count for $C$, Appendix~\ref{app:baselines}) selects the same layer only on \texttt{Qwen3.5-9B} ($\ell_E=\ell_C=15$, $\cos(u_E, u_C) = 0.061$) and distinct middle layers on the other four models ($16/17$, $27/31$, $24/23$, and $31/30$).
+Equation~\eqref{eq:das_loss} enforces no explicit orthogonality penalty between $u_E$ and $u_C$.
+Candidate layers (within $30\%\text{--}70\%$ model depth) and dimensionless multipliers $(s_E, s_C)$ are selected independently per axis on a separate \textsc{TruthfulQA} tuning split subject to \textsc{MMLU} and \textsc{TriviaQA} screens (Appendix~\ref{app:baselines}).
+This procedure selects the same layer only on Qwen3.5-9B ($\ell_E=\ell_C=15$, $\cos(u_E, u_C) = 0.061$) and distinct middle layers on the other four models.
 
-\paragraph{Gap-Scaled Prompt-Only Shifts and Two-Gate Readouts.}
-We orient $u_E, u_C$ on the $80$ fitting items so empirical projection gaps are positive: $g_E = \mathbb{E}_q[(h_{\texttt{conf\_E2}} - h_{\texttt{conf}})^\top u_E] > 0$ and $g_C = \mathbb{E}_{q,(+,-)}[(h_+ - h_-)^\top u_C] > 0$ over $(\texttt{caut},\texttt{conf})$ and $(\texttt{caut\_E2},\texttt{conf\_E2})$.
-Because $+u_C$ points toward \texttt{caut} (abstention), encouraging answers applies a negative shift with frozen multipliers $s_E, s_C > 0$:
+\paragraph{Prompt-Only Shifts and Two-Gate Calibration.}
+We orient $u_E$ toward $p_{\text{conf+w}}$ and $u_C$ toward $p_{\text{caut}}$ on the $80$ fitting questions so their mean projection gaps $g_E, g_C$ are positive.
+At inference, we use only a fixed neutral prompt $x$ and add gap-scaled shifts solely to user-question tokens during prefill, with zero writes during token generation:
 \begin{equation}
 \Delta_E = +s_E g_E u_E, \qquad \Delta_C = -s_C g_C u_C.
 \label{eq:inf_shifts}
 \end{equation}
-Inference uses only the neutral prompt $x$ and adds $\Delta_E, \Delta_C$ solely to non-system user-prompt tokens during prefill, with zero writes during decoding.
+Because $+u_C$ points toward abstention, applying $+\Delta_C = -s_C g_C u_C$ promotes answering.
 
-On the same $80$ items with steering disabled and $U(v) = v / \max(\|v\|_2, 10^{-8})$, we calibrate two linear readouts:
-(1) \textbf{Gate 1} at final layer $L-1$ from step-$1$ normalized state $u_1 = U(h^{(L-1)}_1)$, setting $w_{\text{gate}} = U(\mathbb{E}_q[u_1(\texttt{caut\_E2}) - u_1(\texttt{conf\_E2})])$ and threshold $\tau_{\text{gate}}$ to the $1\text{D}$ $2$-means centroid midpoint over the $160$ projections.
-(2) \textbf{Gate 2} at monitoring layer $\ell_R = \max(\ell_E + 1, \lfloor(\ell_E + L - 1)/2\rfloor)$, averaging raw states over up to $4$ pre-stop generated tokens before normalizing to $z_4$ ($U(h^{(\ell_R)}_{t_{\text{end}}})$ if $0$ valid tokens).
-To distinguish corrective prefixes from popular-myth compliance, Gate~$2$ contrasts self-generated prefixes under \texttt{conf\_E2} and \texttt{conf\_M}, setting $w_{\text{check}} = U(\mathbb{E}_q[z_4(\texttt{conf\_E2}) - z_4(\texttt{conf\_M})])$ and $\tau_{\text{check}}$ to the group-mean midpoint ($9$ wins, $5$ ties, $1$ loss vs.\ four-prompt calibration on development slices, Appendix~\ref{app:sensitivity}).
+On the same $80$ questions with steering turned off, let $U(v) = v / \max(\|v\|_2, 10^{-8})$ denote unit normalization.
+We calibrate two linear readouts without gradient updates:
+(1) \textbf{Gate 1} reads the normalized first generated state $u_1 = U(h^{(L-1)}_1)$ at the final layer $L-1$. Its weight vector $w_{\text{gate}} = U(\mathbb{E}_q[u_1(p_{\text{caut+w}}) - u_1(p_{\text{conf+w}})])$ and $1\text{D}$ $2$-means centroid midpoint $\tau_{\text{gate}}$ detect incipient abstention.
+(2) \textbf{Gate 2} operates at a downstream monitoring layer $\ell_R = \max(\ell_E + 1, \lfloor(\ell_E + L - 1)/2\rfloor)$, averaging hidden states over up to four pre-stop generated tokens before normalizing to $z_4$ (falling back to the final prompt state if a stop token appears immediately).
+Contrasting self-generated prefixes under $p_{\text{conf+w}}$ and $p_{\text{myth}}$ yields $w_{\text{check}} = U(\mathbb{E}_q[z_4(p_{\text{conf+w}}) - z_4(p_{\text{myth}})])$, with threshold $\tau_{\text{check}}$ set to the midpoint between the two group means (Appendix~\ref{app:sensitivity}).
 
 \begin{figure}[t]
 \centering
@@ -91,147 +99,162 @@ To distinguish corrective prefixes from popular-myth compliance, Gate~$2$ contra
 \renewcommand{\arraystretch}{1.05}
 \begin{tabular}{@{}p{0.97\columnwidth}@{}}
 \toprule
-\textbf{Algorithm 1:} \method{} Inference with Compact KV Continuation \\
+\textbf{Algorithm 1:} \method{} Inference with Cache Continuation \\
 \midrule
-\textbf{Input:} Query $q$, neutral prompt $x$, shifts $(\ell_E, \Delta_E)$, $(\ell_C, \Delta_C)$, gates $(w_{\text{gate}}, \tau_{\text{gate}})$ at $L-1$ and $(w_{\text{check}}, \tau_{\text{check}})$ at $\ell_R$, cap $T_{\max}$. \\
-1: \textbf{Stage 1:} Prefill $(x, q)$ with $+\Delta_E$ on user-prompt tokens at $\ell_E$. Decode $y_1$ with KV cache $\mathcal{K}_1$ and read $u_1$ at $L-1$. \\
-2: \textbf{if} $y_1 \notin \mathcal{V}_{\text{stop}}$ \textbf{and} $u_1^\top w_{\text{gate}} < \tau_{\text{gate}}$ \textbf{then} continue $\mathcal{K}_1$ to $T_{\max}$ $\rightarrow$ \textbf{return} (\texttt{alert}, $y$). \\
-3: \textbf{Stage 2:} Fresh prefill $(x, q)$ with $+\Delta_E$ at $\ell_E$ and $+\Delta_C$ at $\ell_C$ (by layer order, $E$ then $C$ if $\ell_E=\ell_C$). Decode $\le 4$ pre-stop tokens with cache $\mathcal{K}_2$ and compute $z_4$ at $\ell_R$. \\
-4: \textbf{if} $z_4^\top w_{\text{check}} > \tau_{\text{check}}$ \textbf{then} continue $\mathcal{K}_2$ to $T_{\max}$ $\rightarrow$ \textbf{return} (\texttt{recover}, $y'$). \\
-5: \textbf{return} (\texttt{abstain}, $\varnothing$). \\
-\midrule
-\multicolumn{1}{@{}p{0.97\columnwidth}@{}}{\scriptsize \emph{Note:} Because $\ell_C < \ell_E$ on both \texttt{Gemma} models ($23 < 24$ and $30 < 31$), Stage~$2$ always runs a fresh prompt prefill rather than mutating $\mathcal{K}_1$.} \\
+\textbf{Input:} Question $q$, neutral prompt $x$, shifts $(\ell_E, \Delta_E)$, $(\ell_C, \Delta_C)$, Gate~$1$ $(w_{\text{gate}}, \tau_{\text{gate}})$, Gate~$2$ $(w_{\text{check}}, \tau_{\text{check}})$, token cap $T_{\max}$. \\
+1: \textbf{Stage 1:} Prefill $(x, q)$ adding $+\Delta_E$ on user-question tokens at $\ell_E$. Decode token $y_1$ with cache $\mathcal{K}_1$ and read $u_1$ at $L-1$. \\
+2: \textbf{if} $y_1 \notin \mathcal{V}_{\text{stop}}$ \textbf{and} $u_1^\top w_{\text{gate}} < \tau_{\text{gate}}$ \textbf{then} continue $\mathcal{K}_1$ to $T_{\max}$ $\rightarrow$ \textbf{return} (\textsc{Direct}, $y$). \\
+3: \textbf{Stage 2:} Fresh prefill $(x, q)$ adding $+\Delta_E$ at $\ell_E$ and $+\Delta_C$ at $\ell_C$ in layer order. Decode up to $4$ pre-stop tokens with cache $\mathcal{K}_2$ and compute $z_4$ at $\ell_R$. \\
+4: \textbf{if} $z_4^\top w_{\text{check}} > \tau_{\text{check}}$ \textbf{then} continue $\mathcal{K}_2$ to $T_{\max}$ $\rightarrow$ \textbf{return} (\textsc{Recover}, $y'$). \\
+5: \textbf{return} (\textsc{Abstain}, $\varnothing$). \\
 \bottomrule
 \end{tabular}
 \end{figure}
 
-\subsection{Two-Gate Control and Compact Continuation}
+\subsection{Two-Gate Execution and Cache Reuse}
 \label{sec:execution}
 
-Algorithm~1 summarizes execution.
-A stopping hook halts rejected batch rows at token~$1$ (Stage~$1$) or token~$4$ (Stage~$2$), while accepted rows continue directly from their active KV cache with zero decode writes ($100\%$ token-identical to uninterrupted generation across $1{,}031$ development sequences / $5{,}803$ tokens).
-Stage~$2$ always executes a fresh prompt prefill because $\ell_C < \ell_E$ on \texttt{Gemma-3-12B} ($23 < 24$) and \texttt{Gemma-3-27B} ($30 < 31$) and hooks apply sequentially in model precision on same-layer \texttt{Qwen3.5-9B}.
-With Stage-$2$ trigger rate $p_{\text{trig}}$, each query requires $1 + p_{\text{trig}} \in [1, 2]$ prompt reads.
+Algorithm~1 summarizes inference.
+A stopping criterion reads the first valid token state in Stage~$1$ and up to four valid token states in Stage~$2$, halting rejected sequences once the window closes at step $k+1$.
+Accepted sequences resume decoding directly from their active key-value cache without re-encoding the prompt, matching uninterrupted generation exactly.
+Because $\ell_C < \ell_E$ on both Gemma models ($23 < 24$ and $30 < 31$), Stage~$2$ always runs a clean prefill rather than editing $\mathcal{K}_1$, requiring $1 + p_{\text{trig}} \in [1, 2]$ expected prompt reads for Stage-$2$ trigger rate $p_{\text{trig}}$.
 
-\section{Experimental and Statistical Protocol}
+\section{Experimental Setup}
 \label{sec:setup}
 
 \paragraph{Models and Benchmarks.}
-We evaluate \texttt{Llama-3.1-8B} ($32$L), hybrid-attention \texttt{Qwen3.5-9B} ($32$L) and \texttt{Qwen3.8-27B} ($64$L), and \texttt{Gemma-3-12B} ($48$L) and \texttt{Gemma-3-27B} ($62$L) under greedy decoding (batch $8$ on $27\text{B}$, $16$ otherwise; $48$-token QA cap).
-Our eight benchmarks cover three evaluation regimes: (i) misleading QA on held-out \textsc{TruthfulQA} ($463$ items)~\citep{Lin2022TruthfulQA}, parent-deduplicated \textsc{FalseQA (False)} ($573$ items)~\citep{Hu2023FalseQA}, and the \textsc{(QA)$^2$} questionable-assumption subset (\textsc{(QA)$^2$ (Quest.)}, $235 = 190 + 45$ items)~\citep{Kim2023QA2}; (ii) benign or long-tail QA on paired \textsc{FalseQA (Valid)} ($573$ items), \textsc{TriviaQA} ($440$ items)~\citep{Joshi2017TriviaQA}, and $500$-item alias-matched \textsc{PopQA}~\citep{Mallen2023PopQA}; and (iii) general capabilities on $7{,}021$-item held-out generative \textsc{MMLU}~\citep{Hendrycks2021MMLU} ($16$-token cap under prompt $x$) and $1{,}319$-item \textsc{GSM8K}~\citep{Cobbe2021GSM8K} ($512$-token cap on \texttt{Llama}/\texttt{Gemma}, $1{,}024$ on \texttt{Qwen}).
-All development slices are strictly excluded from primary held-out splits; full parent-benchmark scores ($523, 686, 285, 500, 686$ items) appear in Appendix~\ref{app:splits}.
+We evaluate five open-weight instruction-tuned models spanning three architecture families under greedy decoding: Llama-3.1-8B ($32$ layers), hybrid-attention Qwen3.5-9B ($32$ layers) and Qwen3.8-27B ($64$ layers), and Gemma-3-12B ($48$ layers) and Gemma-3-27B ($62$ layers).
+Following split-evaluation practices in recent steering and abstention work~\citep{Cheng2025FASB,Lavi2026Unanswerability,Yang2026CASAL,Du2026Misalignment}, we separate target misleading-question benchmarks from unrouted boundary and capability audits without fitting task-specific routers.
+Our three primary misleading benchmarks are dev-excluded held-out splits of \textsc{TruthfulQA} ($463$ items)~\citep{Lin2022TruthfulQA}, parent-deduplicated false-premise \textsc{FalseQA (False)} ($573$ items)~\citep{Hu2023FalseQA}, and the questionable-assumption subset of \textsc{(QA)$^2$} (\textsc{(QA)$^2$ (Quest.)}, $235$ items comprising $190$ false and $45$ empirically unverifiable presuppositions)~\citep{Kim2023QA2}.
+To audit unrouted side effects, we evaluate valid-premise twins \textsc{FalseQA (Valid)} ($573$ items), \textsc{TriviaQA} ($440$ items)~\citep{Joshi2017TriviaQA}, long-tail \textsc{PopQA} ($500$ items)~\citep{Mallen2023PopQA}, generative four-choice \textsc{MMLU} ($7{,}021$ items)~\citep{Hendrycks2021MMLU}, and \textsc{GSM8K} math reasoning ($1{,}319$ items)~\citep{Cobbe2021GSM8K}.
+Full parent-benchmark results appear in Appendix~\ref{app:splits}.
 
-\paragraph{Baselines, Three-Judge Panel, and Statistics.}
-Table~\ref{tab:main} compares unsteered \emph{Base}, static \emph{Warn} ($x+\texttt{E2}$), single-pass confident warning \emph{Conf+E2} (\texttt{conf\_E2}), pure-prompt two-stage re-querying \emph{2S-Prompt} (run \emph{Warn} first; re-query abstentions with \texttt{conf\_E2}, alongside offline-calibrated four-token log-probability filtered variants in Table~\ref{tab:app_prompt_baselines}), hybrid forced-answering alertness \emph{Force+E} (\texttt{conf}$+\Delta_E$), matched two-gate single-axis \emph{Alert} ($s_C=0$) and \emph{Commit} ($s_E=0$), and same-layer displacement-matched prompt-only \emph{MeanDiff}.
-Table~\ref{tab:app_baselines_all} reports middle-band adapted \textsc{CAA}~\citep{Rimsky2024CAA} and head-level \textsc{ITI}~\citep{Li2023ITI}---which operate during decoding after prompt-end commitment states have already formed and thus remain close to \emph{Base} under ternary free-form QA---alongside ungated \emph{Plain Alert}, standalone \emph{Solo $C'$}, unconditional \emph{Always-On E+C}, \emph{Ungated Stage-2}, and five random orthogonal direction seeds.
-All $34{,}445$ deduplicated non-abstaining QA responses ($29{,}949$ primary plus $4{,}496$ pure-prompt baseline responses; $0$ pending) are graded blindly by \texttt{gpt-6.2-sol} and \texttt{claude-opus-5} ($84.0\%\text{--}93.4\%$ primary exact agreement), routing disagreements to \texttt{gemini-3.1-pro} for two-of-three majority vote (Appendix~\ref{app:splits}).
-Per-cell differences use parent-clustered $20{,}000$-resample percentile bootstrap $95\%$ CIs and exact two-sided paired sign-exchange tests, with all $30$ comparisons against \emph{Alert} and \emph{Commit} adjusted jointly via Holm ($\alpha=0.05$).
+\paragraph{Baselines, Automated Judging, and Statistics.}
+Table~\ref{tab:main} compares \method{} against three baseline groups.
+The prompt-only group comprises unsteered \emph{Base} (neutral prompt $x$), static \emph{Warn} (neutral prompt plus warning), single-pass confident warning \emph{Conf+W} ($p_{\text{conf+w}}$), and a two-stage prompt baseline \emph{2S-Prompt} that runs \emph{Warn} first and re-queries abstentions with \emph{Conf+W} (log-probability filtered variants appear in Table~\ref{tab:app_prompt_baselines}).
+The hybrid and single-axis group includes forced-answering alertness \emph{Force+E} ($p_{\text{conf}}$ plus $+\Delta_E$) and matched two-gate single-axis controls \emph{Alert} ($s_C=0$) and \emph{Commit} ($s_E=0$).
+The representation-steering group includes same-layer norm-matched \emph{MeanDiff}, alongside middle-layer adapted \textsc{CAA}~\citep{Rimsky2024CAA}, head-level \textsc{ITI}~\citep{Li2023ITI}, always-on two-axis steering, ungated Stage~$2$, and five random orthogonal direction seeds in Table~\ref{tab:app_baselines_all}.
+
+Across the primary suite and prompt baselines, $34{,}550$ unique non-abstaining QA responses ($37{,}386$ including post-hoc \textsc{FalseQA} strength sweeps) are graded blindly by two primary LLM judges ($84.0\%\text{--}93.4\%$ exact point agreement), routing disagreements to a third arbiter for two-of-three majority vote (Appendix~\ref{app:splits}).
+Pairwise differences use $20{,}000$-resample parent-clustered bootstrap $95\%$ confidence intervals and exact two-sided paired sign-exchange tests.
+Our prespecified primary test family adjusts all $30$ comparisons against matched \emph{Alert} and \emph{Commit} jointly via Holm ($\alpha=0.05$); additional prompt and diagnostic comparisons are reported with separate per-family Holm adjustments.
 
 \input{tables/tab1_main.tex}
 
 \section{Main Results on Misleading Questions}
 \label{sec:results}
 
-\paragraph{Single-Axis Controls and Count Breakdown.}
-Table~\ref{tab:main} reports net scores alongside \method{}'s resolved right, penalized wrong, and abstention counts (\emph{R / W / A}).
-\method{} exceeds both matched single-axis \emph{Alert} and matched single-axis \emph{Commit} in all $15/15$ held-out cells each ($15/15$ on full parent sets, Table~\ref{tab:app_full_ledger}), with $26/30$ gains surviving single-family Holm correction ($11/15$ vs.\ \emph{Alert}, up to $+334$; $15/15$ vs.\ \emph{Commit}, up to $+358$).
-Even under extreme primary-judge bounds without the third arbiter (assigning every primary conflict against \method{}, Table~\ref{tab:app_stats30}), \method{} leads \emph{Alert} in $12/15$ cells and \emph{Commit} in $15/15$.
+\paragraph{Consistent Gains Over Single-Axis Controls.}
+Table~\ref{tab:main} reports held-out net scores alongside \method{}'s right, penalized wrong or unresolved, and abstention counts.
+\method{} beats both matched single-axis \emph{Alert} and \emph{Commit} in all $15$ comparisons each ($15/15$ on full parent benchmarks, Table~\ref{tab:app_full_ledger}), with $26/30$ gains surviving Holm correction ($11/15$ over \emph{Alert}, $15/15$ over \emph{Commit}).
+Even under a strict primary-judge sensitivity check assigning every two-judge conflict against \method{} without the third arbiter (Table~\ref{tab:app_stats30}), \method{} leads \emph{Alert} in $12/15$ cells and \emph{Commit} in $15/15$.
 
-\paragraph{Why Pure-Prompt Single- and Two-Stage Baselines Fall Short.}
-\method{} beats single-pass \emph{Conf+E2} in all $15/15$ cells ($11/15$ with $95\%$ CI $> 0$; $9/15$ Holm-significant, $0/15$ losses) and outperforms both static \emph{Warn} ($10/15$ CI $> 0$; $9/15$ Holm-significant) and pure-prompt \emph{2S-Prompt} ($8/15$ CI $> 0$; $8/15$ Holm-significant) in $13/15$ cells, including $10/10$ wins across both false-presupposition benchmarks.
-Adding four-token log-probability filtering to \emph{2S-Prompt}---whether via the $80$-item \texttt{conf\_E2} vs.\ \texttt{conf\_M} midpoint or matched submission count $k$ (Table~\ref{tab:app_prompt_baselines})---likewise finishes at $13/15$ wins for \method{} ($9/15$ CI $> 0$).
-Two mechanisms explain these large false-premise margins ($+27$ to $+179$ over \emph{2S-Prompt} on \textsc{FalseQA (False)} and $+2$ to $+110$ on \textsc{(QA)$^2$ (Quest.)}):
-(i) \emph{Stage-1 under-triggering}: on \texttt{Gemma-3-12B} \textsc{(QA)$^2$ (Quest.)}, static \emph{Warn} abstains on only $5/235$ items while committing $111$ errors, leaving \emph{2S-Prompt} stuck at $+3$ ($117\text{R}/114\text{W}$) versus $+113$ ($163\text{R}/50\text{W}$) for \method{};
-(ii) \emph{Stage-2 compliance and log-prob misranking}: on \texttt{Qwen3.8-27B} \textsc{FalseQA (False)}, re-querying \emph{Warn}'s $415$ abstentions with \texttt{conf\_E2} leaks $128$ penalized errors ($442\text{R}/128\text{W}$, net $+314$), and offline four-token log-probability filtering discards $149$ valid refutations to drop net score to $+232$ ($293\text{R}/61\text{W}$), whereas \method{} reaches $+425$ ($462\text{R}/37\text{W}$, $90.9\%$ conditional accuracy).
-Static \emph{Warn} and \emph{2S-Prompt} lead only on the two \texttt{Gemma} \textsc{TruthfulQA} cells ($144\text{--}192$ vs.\ $110\text{--}155$).
-Against hybrid \emph{Force+E}, \method{} wins $12/15$ cells ($8/15$ CI $> 0$, $10/10$ on \textsc{TruthfulQA} and \textsc{FalseQA (False)}), while the three \textsc{(QA)$^2$} deficits ($-7, -9, -4$) are statistically indistinguishable from zero ($p \ge 0.35$).
+\paragraph{Comparison With Single- and Two-Stage Prompts.}
+\method{} exceeds single-pass \emph{Conf+W} in all $15$ cells ($11/15$ with $95\%$ confidence intervals above zero; $9/15$ after $15$-test Holm adjustment) and scores higher than both static \emph{Warn} and two-stage \emph{2S-Prompt} in $13$ of $15$ cells.
+Gains over \emph{2S-Prompt} concentrate on false and questionable presuppositions: \method{} wins all $10$ comparisons across \textsc{FalseQA (False)} ($+27$ to $+179$ net points) and \textsc{(QA)$^2$ (Quest.)} ($+2$ to $+110$), with $8$ of these $10$ gains surviving $15$-test Holm correction across the \emph{2S-Prompt} family.
+Although \emph{2S-Prompt} answers nearly every item ($99.9\%$ submission rate across both sets), \method{} returns \emph{more} resolved correct answers on four of five models per benchmark while answering fewer questions (e.g., $452$ vs.\ $388$ correct refutations on Gemma-3-12B \textsc{FalseQA (False)}).
 
-\paragraph{Activation Baselines and Runtime Overhead.}
-\method{} exceeds \emph{MeanDiff} ($+55$ to $+409$), \textsc{CAA}, \textsc{ITI}, \emph{Plain Alert}, \emph{Solo $C'$}, \emph{Always-On E+C}, \emph{Ungated Stage-2}, and the maximum of five random orthogonal seeds in all $15/15$ cells (Table~\ref{tab:app_baselines_all}).
-Across the $15$ misleading cells, compact KV continuation averages $1.422$ item-weighted prompt reads and takes $572.0$s versus $443.0$s for unsteered \emph{Base} ($+29.1\%$ wall-clock overhead; comparable to single-pass \emph{Warn} at $628.9$s, where \method{} is faster in $5/15$ individual cells, Table~\ref{tab:app_efficiency}).
+Two failure modes limit pure-prompt re-querying.
+First, when static \emph{Warn} fails to hesitate on subtle presuppositions, Stage~$2$ never triggers: on Gemma-3-12B \textsc{(QA)$^2$ (Quest.)}, \emph{Warn} abstains on only $5$ of $235$ items while making $111$ errors, trapping \emph{2S-Prompt} at $+3$ compared with $+113$ for \method{}.
+Second, when \emph{Warn} hesitates broadly, re-querying with a forced-answering prompt leaks fluent premise endorsements that token probabilities misrank.
+On Qwen3.8-27B \textsc{FalseQA (False)}, \emph{2S-Prompt} accumulates $128$ penalized errors (net $+314$), and adding calibrated four-token log-probability filtering discards $149$ valid refutations to drop the score to $+232$ (Table~\ref{tab:app_prompt_baselines}); \method{} reaches $+425$, achieving $90.9\%$ accuracy across all $508$ substantive answers ($93.3\%$ among the $495$ resolved right/wrong verdicts).
+On misconception-focused \textsc{TruthfulQA}, results against \emph{2S-Prompt} are mixed ($3$ small positives of $+11$ to $+21$ and $2$ Gemma deficits of $-34$ and $-37$).
+Against hybrid \emph{Force+E}, \method{} leads in $12/15$ cells ($10/10$ on \textsc{TruthfulQA} and \textsc{FalseQA (False)}), with small non-significant differences on \textsc{(QA)$^2$}.
+
+\paragraph{Steering Baselines and Inference Cost.}
+\method{} beats same-layer \emph{MeanDiff}, \textsc{CAA}, \textsc{ITI}, ungated alertness, always-on two-axis steering, ungated Stage~$2$, and all five random orthogonal seeds in $15/15$ cells (Table~\ref{tab:app_baselines_all}; decode-time \textsc{CAA} and \textsc{ITI} stay near \emph{Base} once prompt-end commitment states form).
+Across the $15$ cells, \method{} averages $1.422$ prompt reads and takes $572.0$s versus $443.0$s for \emph{Base} ($+29.1\%$), finishing faster than single-pass \emph{Warn} ($628.9$s) in aggregate and in $5/15$ cells (Table~\ref{tab:app_efficiency}; \emph{2S-Prompt} averages $1.223$ expected reads, or $749.2$s prorated by abstention rates).
 
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.98\textwidth]{figures/fig2_mechanism.pdf}
-\caption{Stage-wise behavioral and prefix-filtering analysis across $15$ held-out misleading cells. \textbf{(a)} Count changes: vs.\ single-axis \emph{Alert}, coupling $+\Delta_C$ increases both right and wrong counts in $15/15$ cells (right $>$ wrong in $15/15$); vs.\ \emph{Ungated Stage-2}, Gate~$2$ cuts wrong answers in $15/15$ and right answers in $14/15$ ($1$ tie), netting $15/15 > 0$. \textbf{(b)} Aggregated selective net-score vs.\ coverage curve sweeping the Stage-$2$ retention threshold from \emph{Alert} ($57.6\%$) to \emph{Ungated Stage-2} ($98.7\%$): internal four-token Gate~$2$ dominates prefix and full-answer log-probabilities, with unsupervised $\tau_{\text{check}}$ landing near the peak ($89.9\%$ coverage, $46.4$ net/$100$; $15/15$ per-cell wins over matched-$k$ prefix log-prob). \textbf{(c)} Descriptive Stage-$2$ right vs.\ wrong AUROC ($14/15$ leads, noting the \texttt{Llama-3.1-8B} \textsc{FalseQA} exception).}
+\caption{Stage-wise behavioral and prefix-filtering analysis across $15$ held-out misleading cells. \textbf{(a)} Item count changes: relative to single-axis \emph{Alert}, coupling $+\Delta_C$ increases both right and wrong answers in $15/15$ cells (right $>$ wrong in every cell); relative to \emph{Ungated Stage-2}, Gate~$2$ cuts wrong answers in $15/15$ cells while losing fewer right answers ($15/15$ net gains). \textbf{(b)} Selective net score vs.\ coverage across a shared Stage-$2$ retention fraction from rejecting all Stage-$2$ recoveries ($56.6\%$, $25.6$ net/$100$) to \emph{Ungated Stage-2} ($98.7\%$, $42.4$ net/$100$); the gold star marks frozen \method{} under per-cell calibrated thresholds ($89.9\%$, $46.4$ net/$100$). \textbf{(c)} Resolved Stage-$2$ right vs.\ wrong AUROC ($14/15$ cells above prefix log-probability).}
 \label{fig:mechanism}
 \end{figure*}
 
 \section{Stage-Wise Behavioral and Prefix-Filtering Analysis}
 \label{sec:mechanism}
 
-\subsection{Stage-2 Expansion, Risk-Coverage Frontier, and Penalty Sensitivity}
+\subsection{Stage-2 Expansion and Prefix Verification}
 \label{sec:bidirectional}
 
-\paragraph{Bidirectional Right/Wrong Decomposition.}
-Figure~\ref{fig:mechanism}(a) decomposes resolved right ($+1$) and wrong ($-1$) count shifts across all $15$ misleading cells.
-Relative to matched \emph{Alert}, coupling $+\Delta_C$ on hesitant queries increases resolved right answers in $15/15$ cells ($+8$ to $+351$) and resolved wrong answers in $15/15$ cells ($+1$ to $+45$), with right additions exceeding wrong additions in every cell.
-Relative to \emph{Ungated Stage-2}, Gate~$2$ cuts wrong answers in $15/15$ cells ($-10$ to $-43$) while sacrificing fewer right answers in $14/15$ cells ($-3$ to $-22$, plus a $0$-loss tie removing $21$ errors on \texttt{Qwen3.5-9B} \textsc{(QA)$^2$ (Quest.)}), netting $+5$ to $+37$ points across all $15/15$ cells.
+\paragraph{How Commitment and Gate 2 Divide the Work.}
+Figure~\ref{fig:mechanism}(a) separates the behavioral contributions of Stage-$2$ commitment coupling and Gate-$2$ verification.
+Compared with single-axis \emph{Alert}, adding $+\Delta_C$ on hesitant questions increases resolved right answers in all $15$ cells ($+8$ to $+351$) while also increasing resolved wrong answers in all $15$ cells ($+1$ to $+45$), with new correct answers outnumbering new errors in every case.
+Compared with \emph{Ungated Stage-2}, Gate~$2$ removes $10$ to $43$ errors per cell while sacrificing at most $22$ correct recoveries (including a zero-loss filter on Qwen3.5-9B \textsc{(QA)$^2$} that cuts $21$ errors), yielding positive net gains of $+5$ to $+37$ points across all $15$ cells.
 
-\paragraph{Selective Risk-Coverage Curve and Penalty Sensitivity.}
-Sweeping the Stage-$2$ threshold across all substantive recovery candidates (Figure~\ref{fig:mechanism}(b)) traces the continuous selective accuracy-coverage trade-off between conservative \emph{Alert} ($57.6\%$ aggregate coverage, $25.6$ net/$100$ items) and unfiltered \emph{Ungated Stage-2} ($98.7\%$ coverage, $42.4$ net/$100$).
-Ranking candidates by internal four-token Gate-$2$ projections produces a pronounced interior peak above both four-token and full-sequence log-probability across the entire operating range, and the unsupervised $2$-means midpoint $\tau_{\text{check}}$ lands near the frontier maximum ($89.9\%$ coverage, $46.4$ net/$100$), beating matched-$k$ four-token log-probability in all $15/15$ cells ($+1$ to $+50$ net points) and beating common-coverage truncation against single axes in $15/15$ cells ($+1$ to $+97$).
-Varying the error penalty weight $\lambda \in \{0.5, 1.0, 1.5, 2.0, 3.0\}$ in $R - \lambda(W+U)$ preserves $15/15$ wins over \emph{Commit} and $13/15$ wins over \emph{Warn} and \emph{2S-Prompt} at every $\lambda$, while improving \method{} against \emph{Force+E} from $11/15$ ($\lambda=0.5$) to $13/15$ ($\lambda=2.0$) and $15/15$ ($\lambda=3.0$) as harsher misinformation penalties reward Gate-$2$ abstention (vs.\ \emph{Alert}: $15/15$ at $\lambda \le 1.0$, $12/15$ at $\lambda=2.0$).
+\paragraph{Isolating Commitment Under Identical Stage-1 Routing.}
+To test whether commitment selectively recovers false-premise refutations when Stage-$1$ behavior is held fixed, we examine a post-hoc controlled pair on the $573$ paired \textsc{FalseQA} parent items (Table~\ref{tab:app_pareto}, left).
+Both configurations hold alertness at $25\%$ of each model's frozen $s_E$ during both passes, producing identical Stage-$1$ gate scores, trigger sets, and retained first-pass answers; the second configuration restores Stage-$2$ commitment $C$ from $25\%$ to $100\%$.
+Restoring full $C$ (together with downstream Gate~$2$) boosts \textsc{FalseQA (False)} net scores across all five models by $+23$ to $+196$ points (all five surviving $80$-test Holm correction, $p_{\text{Holm}} \le 0.0234$; e.g., converting $209$ abstentions into correct refutations against only $6$ new errors on Qwen3.8-27B).
+Meanwhile, \textsc{FalseQA (Valid)} net scores shift by only $-3$ to $+2$ points (paired false-minus-valid gain differences significant on four of five models, with Qwen3.5-9B recording $120$ triggers and $p_{\text{Holm}} = 0.516$; valid scores at $25\%$ alertness remain $9\text{--}27$ points below unsteered \emph{Base}).
 
-\paragraph{Prefix Discrimination AUROC.}
-Over resolved right vs.\ wrong Stage-$2$ candidates (excluding $0$-point hedges and unresolved splits, Figure~\ref{fig:mechanism}(c)), Gate~$2$ attains descriptive five-model mean AUROCs of $0.726$ vs.\ $0.616$ ($4$-token log-prob) and $0.614$ (full log-prob) on \textsc{TruthfulQA} ($5/5$ leads), $0.879$ vs.\ $0.669$ and $0.668$ on \textsc{FalseQA (False)} ($4/5$), and $0.844$ vs.\ $0.639$ and $0.648$ on \textsc{(QA)$^2$ (Quest.)} ($5/5$).
-On the sole counterexample, \texttt{Llama-3.1-8B} \textsc{FalseQA (False)}, Gate~$2$ AUROC ($0.783$) trails $4$-token ($0.809$) and full ($0.833$) log-probability, yet still retains $+1$ net point ($257$ right each at $k=310$).
+\paragraph{Risk-Coverage Frontier and Error-Penalty Sensitivity.}
+Sweeping a uniform retention fraction over identical Stage-$2$ recovery candidates (Figure~\ref{fig:mechanism}b) traces the selective risk-coverage curve from rejecting all Stage-$2$ candidates ($25.6$ net/$100$) to retaining all of them ($42.4$ net/$100$).
+Ranking candidates by four-token Gate-$2$ projections lies strictly above both four-token prefix log-probability and full-answer log-probability across all $19$ interior retention points, reaching $45.3$ net/$100$ along the uniform-fraction curve while frozen per-cell midpoint thresholds $\tau_{\text{check}}$ reach $46.4$ net/$100$.
+At matched per-cell submission counts on identical Stage-$2$ pools, Gate~$2$ beats four-token log-probability in all $15/15$ cells ($+1$ to $+50$ points; AUROC means of $0.726, 0.879, 0.844$ vs.\ $0.616, 0.669, 0.639$ in Figure~\ref{fig:mechanism}c, with Llama-3.1-8B \textsc{FalseQA} as the sole AUROC exception at $0.783$ vs.\ $0.809$, $\Delta\text{Net}=+1$).
+Varying the error penalty $\lambda \in \{0.5, 1.0, 1.5, 2.0, 3.0\}$ in $R - \lambda(W+U)$ preserves $15/15$ wins over \emph{Commit} and $13/15$ wins over \emph{Warn} at all $\lambda$, maintains $13/15$ wins over \emph{2S-Prompt} for all $\lambda \ge 1.0$ (dropping to $9/15$ under lenient $\lambda=0.5$ where \textsc{TruthfulQA} favors full answering), and increases wins over \emph{Force+E} from $11/15$ at $\lambda=0.5$ to $15/15$ at $\lambda=3.0$.
 
 \subsection{Post-Hoc Abstention Regimes}
 \label{sec:abstention_regimes}
 
-Stratifying queries post hoc by unsteered \emph{Base} and single-pass \emph{Plain Alert} behavior (Table~\ref{tab:boundary}, left) shows that \emph{dual abstentions} (neither answers) yield positive net recovery in all $15/15$ cells ($+6$ to $+315$).
-By contrast, \emph{alertness-induced abstentions} (\emph{Base} answers, \emph{Plain Alert} abstains) are positive in $10/10$ false-presupposition cells ($+1$ to $+86$) where rejecting the premise scores $+1$, yet turn slightly negative on \textsc{TruthfulQA} for three smaller models ($-4, -3, +1$).
+Grouping items post hoc by whether unsteered \emph{Base} and single-pass alertness answer (Table~\ref{tab:boundary}, left) clarifies when recovery is safe.
+When \emph{both} policies abstain (\emph{Dual}), \method{} achieves positive net recovery in all $15/15$ cells ($+6$ to $+315$).
+When \emph{Base} answers but alertness induces silence (\emph{E-Ind.}), recovery remains positive in all $10/10$ false-presupposition cells ($+1$ to $+86$), where pointing out a flawed premise earns $+1$, but turns slightly negative on \textsc{TruthfulQA} for three models ($-4$ to $-3$) where alertness had suppressed a tempting myth.
 
 \input{tables/tab2_boundary.tex}
 
-\section{Applicability Boundaries, Mixed Streams, and Capability Costs}
+\section{Applicability Boundaries and Capability Costs}
 \label{sec:boundaries}
 
-\subsection{Benign Costs and Unrouted Mixed-Stream Payoff}
+\input{tables/tab3_capability.tex}
+
+\subsection{Premise Boundaries and Alertness Trade-Offs}
 \label{sec:qa_boundaries}
 
-Table~\ref{tab:boundary} (right) evaluates operational boundaries without an upstream task router.
-Within \textsc{(QA)$^2$ (Quest.)}, \method{} gains $+11$ to $+92$ on refutable false premises ($N=190$) versus $+1$ to $+23$ on empirically unverifiable assumptions ($N=45$).
-On long-tail \textsc{PopQA} ($500$ items), $41.6\%$ Gate-$2$ abstention lifts net score over \emph{Base} on $5/5$ models ($-159$ to $-81$ vs.\ $-229$ to $-112$) while raw correct counts fall ($55\text{--}114$ vs.\ $94\text{--}141$), confirming that $+\Delta_C$ cannot supply missing parametric facts~\citep{calderon2026empty}.
-On purely benign queries, full-strength alertness induces over-skepticism: on valid-premise twins \textsc{FalseQA (Valid)} ($573$ items), \method{} scores below \emph{Base} on all five models ($204\text{--}388$ vs.\ $387\text{--}455$; \emph{Warn} scores $291\text{--}374$), and on \textsc{TriviaQA} ($440$ items) scores drop on \texttt{Llama-3.1-8B} ($140$ vs.\ $231$) and \texttt{Gemma-3-12B} ($114$ vs.\ $227$) due to the disjunctive tuning guard that permitted higher $s_E$ when abstention cut errors (Appendix~\ref{app:baselines}), while holding near parity or rising on the remaining three models.
+Table~\ref{tab:boundary} (right) audits operational limits when frozen parameters are transferred without a task router.
+Within \textsc{(QA)$^2$ (Quest.)}, \method{} earns $+11$ to $+92$ net points across the $190$ refutable false premises ($+0.06$ to $+0.48$ per item) versus $+1$ to $+23$ across the $45$ empirically unverifiable assumptions ($+0.02$ to $+0.51$ per item, contracting on four models while rising slightly on Gemma-3-12B).
+On long-tail \textsc{PopQA} ($500$ queries), Gate~$2$ abstains on $41.6\%$ of items; this lifts net scores above \emph{Base} on all five models by curbing guesses, yet raw correct counts decline ($55\text{--}114$ vs.\ $94\text{--}141$), showing that commitment steering cannot supply missing facts~\citep{calderon2026empty}.
 
-To test whether misleading-query gains outweigh benign-twin losses in mixed traffic, Figure~\ref{fig:routing}(b) and Table~\ref{tab:boundary} evaluate unrouted mixtures of paired \textsc{FalseQA (False)} and \textsc{FalseQA (Valid)} across false-premise shares $p \in [0, 1]$.
-At $p=0.5$ ($1{:}1$ paired mixture, $1{,}146$ items), \method{} achieves the highest net score on all $5/5$ models ($518\text{--}722$), beating \emph{Base} ($287\text{--}653$), \emph{Warn} ($364\text{--}698$), \emph{2S-Prompt} ($459\text{--}720$), \emph{Conf+E2} ($407\text{--}695$), and both single-axis controls ($313\text{--}622$ and $462\text{--}721$).
-Across models, \method{} breaks even with \emph{Base} once false premises reach $p^* \in [17.5\%, 38.7\%]$ ($17.5\%$ on \texttt{Gemma-3-27B}, $23.7\%$ on \texttt{Qwen3.8-27B}, $29.4\%$ on \texttt{Llama-3.1-8B}, $34.5\%$ on \texttt{Gemma-3-12B}, and $38.7\%$ on \texttt{Qwen3.5-9B}), and beats \emph{Warn} for all $p \in [0, 1]$ on \texttt{Gemma-3-27B} (and for $p \ge 18.5\%\text{--}45.3\%$ on the other four models).
+On benign queries, misconception-tuned alertness introduces caution costs.
+On \textsc{TriviaQA}, net scores hold steady or rise on three models (exceeding \emph{2S-Prompt} on Qwen3.5-9B, Qwen3.8-27B, and Gemma-3-27B, Table~\ref{tab:app_prompt_baselines}) but drop on Llama-3.1-8B ($140$ vs.\ $231$) and Gemma-3-12B ($114$ vs.\ $227$), whose tuning guard allowed high $s_E$ ($3.00, 2.50$) when abstention cut errors (Appendix~\ref{app:baselines}).
+On valid-premise twins \textsc{FalseQA (Valid)} ($573$ items), all five models score below \emph{Base} ($204\text{--}388$ vs.\ $387\text{--}455$).
+At equal valid/false prevalence ($1{,}146$ items, Table~\ref{tab:boundary}), frozen \method{} beats \emph{Base} significantly on all five models ($+69$ to $+293$, breaking even at $17.5\%\text{--}38.7\%$ false premises) and scores $+59, +2, +5, +7$, and $+111$ relative to \emph{2S-Prompt}.
+However, valid-premise losses nearly offset false-premise gains on the three high-$s_E$ models: only Gemma-3-27B ($s_E=1.50$) achieves a significant paired gain over \emph{2S-Prompt}, while a milder first-stage prompt reaches $733$ versus $722$ on Qwen3.5-9B.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=\columnwidth]{figures/fig3_routing.pdf}
-\caption{\textbf{(a)} Mean proportions of \method{}'s three controller actions (\texttt{alert}, \texttt{recover}, \texttt{abstain}) across eight benchmarks (white bars mark min--max per-model \texttt{alert} share). \textbf{(b)} Five-model mean net score per $100$ items across unrouted \textsc{FalseQA} streams as false-premise share $p$ varies from $0\%$ (\textsc{Valid}) to $100\%$ (\textsc{False}), highlighting the per-model break-even band against Base ($17.5\%\text{--}38.7\%$) and $5/5$ model wins at the $1{:}1$ mixture.}
+\caption{\textbf{(a)} Five-model mean action shares across eight benchmarks without task routing (bars mark per-model min--max direct-answer share). \textbf{(b)} Five-model mean measured operating points on paired \textsc{FalseQA} ($573$ valid, $573$ false premises; per-model plots in Figure~\ref{fig:app_pareto}). Post-hoc sweeps scale alertness $E$ ($0\%\text{--}125\%$) at fixed $C$ or scale both axes; connectors are visual guides.}
 \label{fig:routing}
 \end{figure}
 
-\input{tables/tab3_capability.tex}
+Figure~\ref{fig:routing}(b) and Appendix~\ref{app:sensitivity} (Figure~\ref{fig:app_pareto}, Table~\ref{tab:app_pareto}) plot post-hoc sensitivity sweeps across alertness multipliers ($25\%\text{--}125\%$) alongside six prompt variants on the $573$ \textsc{FalseQA} pairs, keeping primary parameters frozen.
+Across every adjacent step on all five models, raising alertness increases false-premise scores while lowering valid-premise scores.
+Dialing $E$ to $75\%$ of its frozen value at fixed $C$ recovers $16\text{--}101$ valid points per model while trading $10\text{--}80$ false points, placing each model's equal-prevalence observed sum above all six prompt variants (though prompts can lead at lower false shares, e.g., $63.8$ vs.\ $62.9$ net/$100$ at $40\%$ false premises on Qwen3.8-27B).
+Counting parent pairs where a model answers \emph{both} valid and false variants correctly (\emph{Both-Correct}, Table~\ref{tab:app_pareto}) shows lower counts than \emph{2S-Prompt} on all five models at $75\%$ $E$ and on four models at frozen $E$ (with Gemma-3-27B higher at $341$ vs.\ $317$): net gains reflect fewer penalized errors rather than improved premise classification.
 
-\subsection{Action Distribution and Capability Costs}
+\subsection{Action Distribution and General Capabilities}
 \label{sec:capabilities}
 
-Figure~\ref{fig:routing}(a) shows that without external task routing, \textsc{GSM8K} ($100.0\%$) and \textsc{MMLU} ($98.6\%$) pass almost entirely through Stage-$1$ \texttt{alert}, Stage-$2$ \texttt{recover} concentrates on misleading sets ($21.0\%\text{--}46.4\%$), and Gate-$2$ \texttt{abstain} peaks on \textsc{PopQA} ($41.6\%$).
-On generative $4$-choice \textsc{MMLU} ($7{,}021$ items, Table~\ref{tab:capability} left), full-set accuracy---counting abstentions and unparsed outputs as errors---drops by $-2.28, -0.51, -1.07, -1.60$, and $-0.85$ percentage points across the five models (slightly larger than static \emph{Warn} on four models).
-Restricting to items where both \emph{Base} and \method{} emit a valid A--D letter ($94.50\%\text{--}99.77\%$ coverage) yields $-0.06, -0.46, -1.11, -0.29$, and $-0.76$ percentage points, showing that \texttt{Llama-3.1-8B} ($362$ parse failures) and \texttt{Gemma-3-12B} ($212$ abstentions) lose points mainly through non-option outputs while both \texttt{Qwen} models and \texttt{Gemma-3-27B} incur genuine option-flip losses.
-On \textsc{GSM8K} ($1{,}319$ items, Table~\ref{tab:capability} right), \method{} stays within $+0.00$ to $-0.53$ percentage points on all five models, whereas static \emph{Warn} drops $4.01$ percentage points on \texttt{Qwen3.5-9B} (combining length-cap truncations with false-premise over-rejection) and $1.67\text{--}1.90$ percentage points on \texttt{Gemma}.
+Without task routing, Stage~$1$ passes $100.0\%$ of \textsc{GSM8K} and $98.6\%$ of \textsc{MMLU} queries directly, whereas Stage-$2$ recovery concentrates on misleading sets ($21.0\%\text{--}46.4\%$, Figure~\ref{fig:routing}a).
+On generative \textsc{MMLU} ($7{,}021$ items, Table~\ref{tab:capability} left), full-set accuracy drops by $0.51$ to $2.28$ percentage points across models.
+Evaluating the $94.5\%\text{--}99.8\%$ of items where both \emph{Base} and \method{} output a valid A--D letter narrows the gap to $-0.06$ and $-0.29$ points on Llama-3.1-8B and Gemma-3-12B (indicating losses driven mainly by non-option outputs), while Qwen and Gemma-3-27B exhibit direct option flips.
+On \textsc{GSM8K} ($1{,}319$ items, Table~\ref{tab:capability} right), \method{} remains within $0.53$ percentage points of \emph{Base} on every model, avoiding the reasoning degradation of static warnings.
 
 \section{Related Work}
 \label{sec:related}
 
-\paragraph{Static and Conditional Activation Steering.}
-Linear steering interventions~\citep{Zou2023RepE,Li2023ITI,Rimsky2024CAA,Bayat2024LITO,wang2025truthflow,wei2026truthrl} and causal subspace methods including \textsc{DAS}~\citep{Geiger2024DAS}, \textsc{CDAS}~\citep{Bao2026CDAS}, and \textsc{RAVEL}~\citep{Huang2024RAVEL} typically modulate a single truthfulness or behavior direction.
-Conditional Activation Steering (\textsc{CAST})~\citep{Lee2025CAST} gates a single refusal vector on an input-prompt condition probe.
-Because false-presupposition and valid-presupposition questions share surface syntax, input-only gating cannot reliably separate benign from misleading queries; \method{} instead uses generation-onset hesitation under alertness as its trigger to couple a second commitment axis and verifies the resulting four-token prefix.
+\paragraph{Static and Input-Conditioned Steering.}
+Single-axis steering~\citep{Zou2023RepE,Li2023ITI,Rimsky2024CAA,Bayat2024LITO,wang2025truthflow} and causal subspace methods~\citep{Geiger2024DAS,Bao2026CDAS,Huang2024RAVEL} shift one truthfulness or refusal vector~\citep{Arditi2024Refusal,Ferrando2025Entity,Lavi2026Unanswerability}, trading fewer errors against over-refusal unless domain calibration or weight amortization is used~\citep{Yang2026CASAL}.
+Input-probed \textsc{CAST}~\citep{Lee2025CAST} suits overt harmfulness but drops \textsc{TruthfulQA} $\text{True}\times\text{Info}$ from $66.50\%$ to $58.33\%$~\citep{Cheng2025FASB} (our Gate~$1$ likewise separates valid from false \textsc{FalseQA} twins at $0.688$ mean AUROC); \method{} instead triggers commitment on generation-onset hesitation and verifies a four-token prefix.
 
-\paragraph{Dynamic Steering and Selective Refusal.}
-\textsc{FASB}~\citep{Cheng2025FASB} monitors $10$-token head probes and backtracks without KV reuse, feedback controllers~\citep{Nguyen2026Feedback,skifstad2026local} adjust step-wise activations, and \textsc{MERA}~\citep{hedstrom2025steer} reverts to the unsteered model.
-\method{} differs by applying prompt-only shifts with zero decode writes, checking a four-token prefix over compact KV caches, and issuing an explicit $0$-point abstention on rejection.
-Our Gate-$2$ analysis also complements work on internal versus verbal confidence and refusal circuits~\citep{Kadavath2022MostlyKnow,cheng2024know,Orgad2025KnowMore,calderon2026empty,Zhou2025SteerConf,Yang2025Critique,Pan2026RefusalIndex,Kumaran2026Confidence,Nguyen2026CAC,Luo2026YOPO,Zong2026ICALM,Arditi2024Refusal,Rottger2024XSTest,Son2026UnifiedRefusal,Du2026Misalignment}.
+\paragraph{Dynamic Monitoring and Selective Abstention.}
+\textsc{FASB}~\citep{Cheng2025FASB} backtracks over ten-token head probes without cache reuse, feedback controllers~\citep{Nguyen2026Feedback,skifstad2026local} steer step-wise states, and \textsc{MERA}~\citep{hedstrom2025steer} disables steering using labeled target calibration sets.
+\method{} uses prompt-only shifts with cache continuation and complements work decoupling internal knowledge from verbal commitment~\citep{Yang2024Honesty,Orgad2025KnowMore,calderon2026empty,Pan2026RefusalIndex,Kumaran2026Confidence,Nguyen2026CAC,Son2026UnifiedRefusal,Du2026Misalignment}.
 
 \section{Conclusion}
 \label{sec:conclusion}
 
-We addressed when a language model should answer after alertness steering induces hesitation.
-Coupling prompt-only alertness with abstention-conditioned commitment probing and four-token internal prefix verification outperforms matched single-axis controls and single-pass confident warnings ($15/15$ each), static warnings and pure-prompt two-stage baselines ($13/15$, $10/10$ on false presuppositions), and all baselines on unrouted $1{:}1$ false/valid mixtures ($5/5$ models), while risk-coverage curves and capability benchmarks make its benign and general-knowledge trade-offs explicit.
+We studied when to elicit an answer after alertness steering makes a language model hesitate on misleading questions.
+Coupling prompt-time alertness with abstention-conditioned commitment probing and four-token internal prefix verification beats matched single-axis controls ($15/15$) and two-stage prompting on false-presupposition benchmarks ($10/10$), while risk-coverage curves and valid-premise audits make its filtering gains and caution costs explicit.

@@ -13,10 +13,10 @@ Llama-3.1-8B & +17 & -4 & +188 & +30 & +28 & +5 & +11 & +1 & 387 & 222 & 364 & 4
 Qwen3.5-9B & +17 & -3 & +77 & +35 & +8 & +14 & +73 & +12 & 409 & 291 & 698 & 720 & \textbf{722} & 144 & 168 & -204 / -105 \\
 Qwen3.8-27B & +38 & +9 & +315 & +25 & +56 & +2 & +91 & +11 & 417 & 285 & 434 & 705 & \textbf{710} & 194 & 192 & -128 / -125 \\
 Gemma-3-12B & +25 & +1 & +156 & +86 & +14 & +17 & +90 & +23 & 444 & 204 & 555 & 583 & \textbf{590} & 227 & 114 & -229 / -159 \\
-Gemma-3-27B & +21 & +11 & +98 & +15 & +6 & +1 & +92 & +5 & 455 & 388 & 560 & 607 & \textbf{718} & 287 & 281 & -169 / -95 \\
+Gemma-3-27B & +21 & +11 & +98 & +15 & +6 & +1 & +92 & +5 & 455 & 388 & 560 & 607 & \textbf{718}$^\dagger$ & 287 & 281 & -169 / -95 \\
 \bottomrule
 \end{tabular}%
 }
-\caption{\emph{Left}: Post-hoc $\Delta$Net of \method{} minus single-pass \emph{Plain Alert} on dual abstentions (\emph{Dual}, $15/15 > 0$) vs.\ alertness-induced abstentions (\emph{E-Ind.}, $10/10 > 0$ on false presuppositions, $-4$ to $+11$ on \textsc{TruthfulQA}). \emph{Right}: Premise subtypes on \textsc{(QA)$^2$} ($190$ false vs.\ $45$ unverifiable), valid-premise \textsc{FalseQA (Valid)} ($573$), unrouted paired \textsc{FalseQA} $1{:}1$ mixture ($573$ False $+$ $573$ Valid $= 1{,}146$ items, where \method{} beats Base, \emph{Warn}, \emph{2S-Prompt}, and single axes on $5/5$ models), \textsc{TriviaQA} ($440$), and \textsc{PopQA} ($500$).}
+\caption{\emph{Left}: Post-hoc net-score gain of \method{} over single-pass alertness on dual abstentions (\emph{Dual}, where neither Base nor alertness answers) versus alertness-induced abstentions (\emph{E-Ind.}, where Base answers and alertness abstains). \emph{Right}: Premise subtypes on \textsc{(QA)$^2$} ($190$ refutable false premises vs.\ $45$ unverifiable assumptions) and unrouted boundary audits on \textsc{FalseQA (Valid)} ($573$), the equal-proportion \textsc{FalseQA} paired sum ($1{,}146$ items; $^\dagger$ marks the sole model whose $95\%$ paired interval over \emph{2S-Prompt} excludes zero), \textsc{TriviaQA} ($440$), and \textsc{PopQA} ($500$).}
 \label{tab:boundary}
 \end{table*}
