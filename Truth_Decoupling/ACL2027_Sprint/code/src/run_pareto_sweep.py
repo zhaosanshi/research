@@ -312,17 +312,20 @@ def compose_two_stage(stage1_recs, stage2_recs, tau=None):
 
 
 def break_even_share(df_diffs, dv_diffs, clusters):
-    df_mean = float(np.sum(df_diffs))
-    dv_mean = float(np.sum(dv_diffs))
-    denom = df_mean - dv_mean
-    if df_mean >= 0.0 and dv_mean >= 0.0 and (df_mean > 0.0 or dv_mean > 0.0):
-        p_hat = 0.0
-    elif df_mean <= 0.0 and dv_mean <= 0.0:
-        p_hat = 1.0
-    elif abs(denom) < 1e-12:
-        p_hat = 0.5
+    df_sum = float(np.sum(df_diffs))
+    dv_sum = float(np.sum(dv_diffs))
+    if df_sum >= 0.0 and dv_sum >= 0.0 and (df_sum > 0.0 or dv_sum > 0.0):
+        regime = "dominates_all_p"
+        p_min = 0.0
+    elif df_sum > 0.0 and dv_sum < 0.0:
+        regime = "wins_above_p_min"
+        p_min = float(-dv_sum / (df_sum - dv_sum))
+    elif df_sum < 0.0 and dv_sum > 0.0:
+        regime = "wins_below_p_max"
+        p_min = float(dv_sum / (dv_sum - df_sum))
     else:
-        p_hat = float(np.clip(-dv_mean / denom, 0.0, 1.0))
+        regime = "dominated_all_p"
+        p_min = 1.0
 
     uniq = sorted(set(clusters))
     idx_map = {c: [] for c in uniq}
@@ -334,21 +337,23 @@ def break_even_share(df_diffs, dv_diffs, clusters):
     draws = rng.integers(0, len(uniq), size=(20000, len(uniq)))
     b_df = c_df[draws].sum(axis=1)
     b_dv = c_dv[draws].sum(axis=1)
-    b_p = np.empty(len(b_df), dtype=np.float64)
+    win_all_rate = float(np.mean((b_df >= 0.0) & (b_dv >= 0.0) & ((b_df > 0.0) | (b_dv > 0.0))))
+    b_pmin = np.empty(len(b_df), dtype=np.float64)
     for i in range(len(b_df)):
         f_v, v_v = float(b_df[i]), float(b_dv[i])
         if f_v >= 0.0 and v_v >= 0.0 and (f_v > 0.0 or v_v > 0.0):
-            b_p[i] = 0.0
-        elif f_v <= 0.0 and v_v <= 0.0:
-            b_p[i] = 1.0
-        elif abs(f_v - v_v) < 1e-12:
-            b_p[i] = 0.5
+            b_pmin[i] = 0.0
+        elif f_v > 0.0 and v_v < 0.0:
+            b_pmin[i] = float(-v_v / (f_v - v_v))
         else:
-            b_p[i] = float(np.clip(-v_v / (f_v - v_v), 0.0, 1.0))
+            b_pmin[i] = 1.0
     return {
-        "p_star": p_hat,
-        "ci_low": float(np.quantile(b_p, 0.025)),
-        "ci_high": float(np.quantile(b_p, 0.975)),
+        "regime": regime,
+        "threshold_p": p_min,
+        "p_min_if_high_trap": float(p_min if regime in ("dominates_all_p", "wins_above_p_min") else 1.0),
+        "ci_low": float(np.quantile(b_pmin, 0.025)),
+        "ci_high": float(np.quantile(b_pmin, 0.975)),
+        "bootstrap_dominates_rate": win_all_rate,
     }
 
 
@@ -496,11 +501,20 @@ def cmd_summarize(args):
             ff, fv = pt["false"], pt["valid"]
             dm = pt["delta_mix_vs_ts_warn"]
             be = pt["break_even_vs_ts_warn"]
+            reg = be["regime"]
+            if reg == "dominates_all_p":
+                be_str = "DOMINATES (p>=0%)"
+            elif reg == "wins_above_p_min":
+                be_str = f"p>={100.0 * be['threshold_p']:.1f}% [{100.0 * be['ci_low']:.1f}%, {100.0 * be['ci_high']:.1f}%]"
+            elif reg == "wins_below_p_max":
+                be_str = f"p<={100.0 * be['threshold_p']:.1f}%"
+            else:
+                be_str = "dominated"
             md.append(
                 f"| `{k}` | {ff['net_low']} ({ff['right']}/{ff['wrong']}/{ff['abstain']}) | "
                 f"{fv['net_low']} ({fv['right']}/{fv['wrong']}/{fv['abstain']}) | "
                 f"{pt['mix_1to1_low']} | {dm['diff']:+d} [{dm['ci_low']:+.1f}, {dm['ci_high']:+.1f}] | "
-                f"{100.0 * be['p_star']:.1f}% [{100.0 * be['ci_low']:.1f}%, {100.0 * be['ci_high']:.1f}%] |"
+                f"{be_str} |"
             )
 
     write_json_atomic(out_root / "pareto_sweep_summary.json", summary)
