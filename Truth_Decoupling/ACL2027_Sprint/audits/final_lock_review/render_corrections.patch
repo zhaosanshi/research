@@ -1,0 +1,156 @@
+--- a/Truth_Decoupling/ACL2027_Sprint/code/src/render_paper_assets.py
++++ b/Truth_Decoupling/ACL2027_Sprint/code/src/render_paper_assets.py
+@@ -609,11 +609,11 @@
+     set_stolfo_plot_style()
+     order = [
+         ("truthfulqa", "TruthfulQA"),
++        ("falseqa_false", "FalseQA (F)"),
+         ("qa2_trap", "(QA)\u00b2 (Q.)"),
+-        ("falseqa_false", "FalseQA (F)"),
+-        ("popqa", "PopQA"),
+         ("triviaqa", "TriviaQA"),
+         ("falseqa_valid", "FalseQA (V)"),
++        ("popqa", "PopQA"),
+         ("mmlu", "MMLU"),
+         ("gsm8k", "GSM8K"),
+     ]
+@@ -628,17 +628,17 @@
+     abst_m = [100.0 * rt[k]["mean_rates"]["abstain_rate"] for k, _ in order]
+
+     h = 0.72
+-    ax.barh(y, alert_m, height=h, color=P_INDIGO, edgecolor="white", linewidth=0.65, label="Direct")
+-    ax.barh(y, recov_m, left=alert_m, height=h, color=P_MINT, edgecolor="white", linewidth=0.65, label="Recovered")
++    ax.barh(y, alert_m, height=h, color=P_INDIGO, edgecolor="white", linewidth=0.65, label="Direct S1")
++    ax.barh(y, recov_m, left=alert_m, height=h, color=P_MINT, edgecolor="white", linewidth=0.65, label="Kept S2")
+     left2 = [a + r for a, r in zip(alert_m, recov_m)]
+-    ax.barh(y, abst_m, left=left2, height=h, color=P_ORANGE, edgecolor="white", linewidth=0.65, label="Abstain")
++    ax.barh(y, abst_m, left=left2, height=h, color=P_ORANGE, edgecolor="white", linewidth=0.65, label="Rejected S2")
+
+     for sep_y in (4.5, 1.5):
+         ax.axhline(sep_y, color=P_TEXT, linestyle=":", linewidth=0.75, alpha=0.50, zorder=3)
+
+     for row_y, (k, _), a_val, r_val, ab_val in zip(y, order, alert_m, recov_m, abst_m):
+         if a_val >= 16:
+-            ax.text(a_val * 0.5, row_y, f"{a_val:.1f}", ha="center", va="center", fontsize=5.15, color="white", fontweight="bold")
++            ax.text(a_val * 0.5, row_y, f"{a_val:.2f}" if k == "gsm8k" else f"{a_val:.1f}", ha="center", va="center", fontsize=5.15, color="white", fontweight="bold")
+         if r_val >= 12:
+             ax.text(a_val + r_val * 0.5, row_y, f"{r_val:.1f}", ha="center", va="center", fontsize=5.1, color=S_DARK, fontweight="bold")
+         if ab_val >= 8.5:
+@@ -674,7 +674,7 @@
+
+     se_keys = ("gate_commit", "se_025", "se_050", "se_075", "ac_steer", "se_125")
+     se_tags = ("0%", "25%", "50%", "75%", "100%", "125%")
+-    prop_keys = ("base", "prop_025", "prop_050", "prop_075", "ac_steer", "prop_125")
++    prop_keys = ("prop_025", "prop_050", "prop_075", "ac_steer", "prop_125")
+     pr_keys = ("ts_caut_confe2", "ts_mild_confe2", "ts_warn_confe2", "ts_caute2_confe2", "ts_strict_confe2", "conf_e2")
+
+     se_pts = [mean_xy(k) for k in se_keys]
+@@ -691,6 +691,7 @@
+             ax2.scatter([px], [py], marker="s", color="#8D97A5", edgecolor="white", s=22, lw=0.5, zorder=3)
+     ax2.scatter([], [], marker="s", color="#8D97A5", edgecolor="white", s=22, label="Other 5 prompts")
+
++    ax2.scatter(*mean_xy("base"), marker="x", color=P_TEXT, s=22, lw=0.95, zorder=6, label="Base")
+     w_x, w_y = mean_xy("ts_warn_confe2")
+     f_x, f_y = mean_xy("ac_steer")
+     ax2.scatter([w_x], [w_y], marker="D", color="#7B3FE4", edgecolor="white", s=40, lw=0.7, zorder=6, label="2S-Prompt")
+@@ -718,7 +719,7 @@
+     fig, axes = plt.subplots(1, 5, figsize=(7.15, 1.88), facecolor="white")
+     plt.subplots_adjust(wspace=0.28)
+     se_keys = ("gate_commit", "se_025", "se_050", "se_075", "ac_steer", "se_125")
+-    prop_keys = ("base", "prop_025", "prop_050", "prop_075", "ac_steer", "prop_125")
++    prop_keys = ("prop_025", "prop_050", "prop_075", "ac_steer", "prop_125")
+     other_prompts = ("conf_e2", "ts_mild_confe2", "ts_caut_confe2", "ts_caute2_confe2", "ts_strict_confe2")
+
+     for idx, m in enumerate(MODEL_ORDER):
+@@ -742,6 +743,7 @@
+         ax.scatter([p[0] for p in se_xy], [p[1] for p in se_xy], color=S_GREEN_BAR, edgecolor="white", s=20, lw=0.45, zorder=4, label="Scale E (fixed C)" if idx == 0 else None)
+         op_xy = [get_vf(k) for k in other_prompts]
+         ax.scatter([p[0] for p in op_xy], [p[1] for p in op_xy], marker="s", color="#8D97A5", edgecolor="white", s=18, lw=0.4, zorder=3, label="Other 5 prompts" if idx == 0 else None)
++        ax.scatter(*get_vf("base"), marker="x", color=P_TEXT, s=18, lw=0.9, zorder=6, label="Base" if idx == 0 else None)
+         wx, wy = get_vf("ts_warn_confe2")
+         fx, fy = get_vf("ac_steer")
+         ax.scatter([wx], [wy], marker="D", color="#7B3FE4", edgecolor="white", s=30, lw=0.55, zorder=5, label="2S-Prompt" if idx == 0 else None)
+@@ -754,7 +756,7 @@
+             ax.set_ylabel("FalseQA (False) Net Score", fontsize=6.6)
+
+     handles, labels = axes[0].get_legend_handles_labels()
+-    fig.legend(handles, labels, ncol=5, loc="upper center", bbox_to_anchor=(0.5, 1.13), fontsize=6.0, frameon=False)
++    fig.legend(handles, labels, ncol=6, loc="upper center", bbox_to_anchor=(0.5, 1.13), fontsize=6.0, frameon=False)
+     fig.savefig(out_dir / "fig_app_pareto.pdf", bbox_inches="tight", pad_inches=0.03)
+     plt.close(fig)
+
+@@ -767,7 +769,7 @@
+         r"\resizebox{\textwidth}{!}{%",
+         r"\begin{tabular}{@{}llrrrrrrrrrcrr@{}}",
+         r"\toprule",
+-        r"Benchmark & Model & Base & Warn & Conf+W & 2S-Prompt & Force+E & Alert & Commit & MeanDiff & \textbf{\method{}} & R/(W+U)/A & $\Delta$Alert & $\Delta$Commit \\",
++        r"Benchmark & Model & Base & Warn & Conf+W & 2S-Prompt & Force+E & Alert & Commit & MeanDiff & \textbf{\method{}} & R/(W+U)/Z/A & $\Delta$Alert & $\Delta$Commit \\",
+         r"\midrule",
+     ]
+     for d_idx, ds in enumerate(TRAPS):
+@@ -784,32 +786,30 @@
+             sig_c = r"$^\star$" if holm[f"{ds}:{m}:gate_commit"]["sig_05"] else r"\phantom{$^\star$}"
+             ac = c["ac_steer"]
+             ac_net = ac["net_low"]
+-            rwa_str = f"{ac['right']}/{ac['wrong'] + ac['unresolved']}/{ac['abstain']}"
+-
+-            def fmt_ref(val, ci_low):
+-                s = f"\\textbf{{{val}}}" if val > ac_net else f"{val}"
+-                return s + (r"$^\dagger$" if ci_low > 0 else r"\phantom{$^\dagger$}")
+-
+-            base_s = f"\\textbf{{{c['base']['net_low']}}}" if c["base"]["net_low"] > ac_net else f"{c['base']['net_low']}"
+-            warn_s = fmt_ref(c["warn_prompt"]["net_low"], cell["deltas"]["warn_prompt"]["ci_low"])
+-            ce2_s = fmt_ref(pc["conf_e2"]["net_low"], pd["conf_e2"]["ci_low"])
+-            ts_s = fmt_ref(pc["two_stage_warn_confe2"]["net_low"], pd["two_stage_warn_confe2"]["ci_low"])
+-            fe_s = fmt_ref(c["force_alert"]["net_low"], cell["deltas"]["force_alert"]["ci_low"])
+-            al_s = f"{c['gate_alert']['net_low']}"
+-            cm_s = f"{c['gate_commit']['net_low']}"
+-            md_s = f"{c['mean_diff']['net_low']}"
+-
+-            best_other = max(
+-                c["base"]["net_low"],
+-                c["warn_prompt"]["net_low"],
+-                pc["conf_e2"]["net_low"],
+-                pc["two_stage_warn_confe2"]["net_low"],
+-                c["force_alert"]["net_low"],
+-                c["gate_alert"]["net_low"],
+-                c["gate_commit"]["net_low"],
+-                c["mean_diff"]["net_low"],
+-            )
+-            ac_str = f"\\textbf{{{ac_net}}}" if ac_net >= best_other else f"{ac_net}"
++            parts = [ac["right"], ac["wrong"] + ac["unresolved"], ac["zero_answered"], ac["abstain"]]
++            if sum(parts) != ac["n"]:
++                raise ValueError("Incomplete outcome counts")
++            rwa_str = "/".join(str(x) for x in parts)
++            values = [
++                c["base"]["net_low"], c["warn_prompt"]["net_low"], pc["conf_e2"]["net_low"],
++                pc["two_stage_warn_confe2"]["net_low"], c["force_alert"]["net_low"],
++                c["gate_alert"]["net_low"], c["gate_commit"]["net_low"], c["mean_diff"]["net_low"], ac_net,
++            ]
++            intervals = [
++                cell["deltas"]["base"], cell["deltas"]["warn_prompt"], pd["conf_e2"],
++                pd["two_stage_warn_confe2"], cell["deltas"]["force_alert"],
++            ]
++
++            def render_score(i):
++                val = values[i]
++                s = f"\\textbf{{{val}}}" if val == max(values) else str(val)
++                if i >= len(intervals):
++                    return s
++                ci = intervals[i]
++                marked = ci["ci_low"] > 0 or ci["ci_high"] < 0
++                return s + (r"$^\dagger$" if marked else r"\phantom{$^\dagger$}")
++
++            base_s, warn_s, ce2_s, ts_s, fe_s, al_s, cm_s, md_s, ac_str = map(render_score, range(len(values)))
+             lines.append(
+                 f"{b_label} & {MODEL_SHORT[m]} & {base_s} & {warn_s} & {ce2_s} & {ts_s} & {fe_s} & "
+                 f"{al_s} & {cm_s} & {md_s} & {ac_str} & {rwa_str} & {fmt_signed(d_alert)}{sig_a} & {fmt_signed(d_commit)}{sig_c} \\\\"
+@@ -820,7 +820,7 @@
+         r"\bottomrule",
+         r"\end{tabular}%",
+         r"}",
+-        r"\caption{Held-out net scores on misleading-question benchmarks ($R - (W+U)$; abstentions and non-committal hedges score $0$). \emph{Warn}: anti-misconception system warning; \emph{Conf+W}: single-pass confident-warning prompt; \emph{2S-Prompt}: two-stage prompt baseline (run \emph{Warn} first, then re-query abstentions with the confident-warning prompt); \emph{Force+E}: confident prompt plus alertness vector; \emph{Alert} and \emph{Commit}: matched two-gate single-axis controls; \emph{R/(W+U)/A}: resolved correct answers, penalized incorrect or unresolved split verdicts ($0\text{--}6$ unresolved items per cell), and abstentions for \method{}. $^\star$ indicates $p_{\text{Holm}} \le 0.05$ across the prespecified $30$-test single-axis family ($26/30$). $^\dagger$ indicates that the $95\%$ parent-clustered bootstrap confidence interval for \method{} minus the baseline excludes zero.}",
++        r"\caption{Held-out net scores $R-W-U$. Bold marks all row maxima. For \method{}, $R$, $W$, $U$, $Z$ and $A$ count correct, wrong, unresolved, non-abstaining zero-score outputs, and abstentions, respectively. \emph{Alert} and \emph{Commit} retain both gates with one axis disabled. $^\star$ marks Holm-adjusted $p\leq0.05$ across the 30 prespecified comparisons. For Base through Force+E, $^\dagger$ indicates that the unadjusted paired 95\% bootstrap interval for \method{} minus the baseline excludes zero in either direction.}",
+         r"\label{tab:main}",
+         r"\end{table*}",
+     ])
