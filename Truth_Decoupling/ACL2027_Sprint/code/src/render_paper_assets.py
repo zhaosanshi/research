@@ -618,7 +618,7 @@ def render_fig3(fs, ms, pb, ps_sweep, out_dir):
         ("gsm8k", "GSM8K"),
     ]
     rt = ms["routing_across_8_benchmarks"]
-    fig = plt.figure(figsize=(3.48, 3.28), facecolor="white")
+    fig = plt.figure(figsize=(3.52, 3.14), facecolor="white")
     gs = fig.add_gridspec(2, 1, height_ratios=[1.16, 0.94], hspace=0.80)
     ax = fig.add_subplot(gs[0, 0])
     style_plotly_ax(ax, grid_axis="x")
