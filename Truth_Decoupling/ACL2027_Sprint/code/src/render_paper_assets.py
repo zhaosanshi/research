@@ -608,18 +608,18 @@ def render_fig2(fs, ms, rc, out_dir):
 def render_fig3(fs, ms, pb, ps_sweep, out_dir):
     set_stolfo_plot_style()
     order = [
-        ("gsm8k", "GSM8K"),
-        ("mmlu", "MMLU"),
-        ("falseqa_valid", "FalseQA (Valid)"),
-        ("triviaqa", "TriviaQA"),
         ("truthfulqa", "TruthfulQA"),
-        ("qa2_trap", "(QA)\u00b2 (Quest.)"),
-        ("falseqa_false", "FalseQA (False)"),
+        ("qa2_trap", "(QA)\u00b2 (Q.)"),
+        ("falseqa_false", "FalseQA (F)"),
         ("popqa", "PopQA"),
+        ("triviaqa", "TriviaQA"),
+        ("falseqa_valid", "FalseQA (V)"),
+        ("mmlu", "MMLU"),
+        ("gsm8k", "GSM8K"),
     ]
     rt = ms["routing_across_8_benchmarks"]
-    fig = plt.figure(figsize=(3.38, 3.52), facecolor="white")
-    gs = fig.add_gridspec(2, 1, height_ratios=[1.12, 0.96], hspace=0.82)
+    fig = plt.figure(figsize=(3.48, 3.28), facecolor="white")
+    gs = fig.add_gridspec(2, 1, height_ratios=[1.16, 0.94], hspace=0.80)
     ax = fig.add_subplot(gs[0, 0])
     style_plotly_ax(ax, grid_axis="x")
     y = np.arange(len(order))[::-1]
@@ -628,35 +628,33 @@ def render_fig3(fs, ms, pb, ps_sweep, out_dir):
     abst_m = [100.0 * rt[k]["mean_rates"]["abstain_rate"] for k, _ in order]
 
     h = 0.72
-    ax.barh(y, alert_m, height=h, color=P_INDIGO, edgecolor="white", linewidth=0.7, label="Direct")
-    ax.barh(y, recov_m, left=alert_m, height=h, color=P_MINT, edgecolor="white", linewidth=0.7, label="Recovered")
+    ax.barh(y, alert_m, height=h, color=P_INDIGO, edgecolor="white", linewidth=0.65, label="Direct")
+    ax.barh(y, recov_m, left=alert_m, height=h, color=P_MINT, edgecolor="white", linewidth=0.65, label="Recovered")
     left2 = [a + r for a, r in zip(alert_m, recov_m)]
-    ax.barh(y, abst_m, left=left2, height=h, color=P_ORANGE, edgecolor="white", linewidth=0.7, label="Abstain")
+    ax.barh(y, abst_m, left=left2, height=h, color=P_ORANGE, edgecolor="white", linewidth=0.65, label="Abstain")
 
-    for sep_y in (5.5, 3.5, 0.5):
-        ax.axhline(sep_y, color=P_TEXT, linestyle=":", linewidth=0.7, alpha=0.45, zorder=3)
+    for sep_y in (4.5, 1.5):
+        ax.axhline(sep_y, color=P_TEXT, linestyle=":", linewidth=0.75, alpha=0.50, zorder=3)
 
     for row_y, (k, _), a_val, r_val, ab_val in zip(y, order, alert_m, recov_m, abst_m):
-        if a_val >= 20:
-            ax.text(a_val * 0.5, row_y, f"{a_val:.1f}%", ha="center", va="center", fontsize=6.45, color="white", fontweight="bold")
-        if r_val >= 18:
-            ax.text(a_val + r_val * 0.5, row_y, f"{r_val:.1f}%", ha="center", va="center", fontsize=6.35, color=S_DARK, fontweight="bold")
-        if ab_val >= 18:
-            ax.text(a_val + r_val + ab_val * 0.5, row_y, f"{ab_val:.1f}%", ha="center", va="center", fontsize=6.35, color=S_DARK, fontweight="bold")
-        elif k in ("falseqa_valid", "triviaqa"):
-            ax.text(101.4, row_y, f"{ab_val:.1f}%", va="center", ha="left", fontsize=6.15, fontweight="bold", color="#C85A17", clip_on=False)
+        if a_val >= 16:
+            ax.text(a_val * 0.5, row_y, f"{a_val:.1f}", ha="center", va="center", fontsize=5.15, color="white", fontweight="bold")
+        if r_val >= 12:
+            ax.text(a_val + r_val * 0.5, row_y, f"{r_val:.1f}", ha="center", va="center", fontsize=5.1, color=S_DARK, fontweight="bold")
+        if ab_val >= 8.5:
+            ax.text(a_val + r_val + ab_val * 0.5, row_y, f"{ab_val:.1f}", ha="center", va="center", fontsize=5.0, color=S_DARK, fontweight="bold")
 
     ax.set_yticks(y)
-    ax.set_yticklabels([lab for _, lab in order], fontsize=7.0)
+    ax.set_yticklabels([lab for _, lab in order], fontsize=6.3)
     for tick_idx, (k, _) in enumerate(order):
         if k in ("truthfulqa", "qa2_trap", "falseqa_false"):
             ax.get_yticklabels()[tick_idx].set_fontweight("bold")
     ax.set_xlim(0, 100)
     ax.set_xticks([0, 25, 50, 75, 100])
-    ax.tick_params(axis="x", labelsize=6.6)
-    ax.set_xlabel("Controller Action Share (%)", fontsize=7.1)
-    ax.set_title("(a) Unrouted Action Share (Bold = Target Misleading)", fontsize=7.6, pad=16, color=P_TEXT)
-    ax.legend(ncol=3, loc="lower center", bbox_to_anchor=(0.50, 0.99), fontsize=6.35, frameon=False, handlelength=1.1, columnspacing=0.9)
+    ax.tick_params(axis="x", labelsize=6.2)
+    ax.set_xlabel("Controller Action Share (%)", fontsize=6.8)
+    ax.set_title("(a) Unrouted Action Share (Bold = Target Misleading)", fontsize=7.35, pad=16, color=P_TEXT)
+    ax.legend(ncol=3, loc="lower center", bbox_to_anchor=(0.50, 0.99), fontsize=6.0, frameon=False, handlelength=1.1, columnspacing=0.9)
 
     ax2 = fig.add_subplot(gs[1, 0])
     style_plotly_ax(ax2, grid_axis="both")
