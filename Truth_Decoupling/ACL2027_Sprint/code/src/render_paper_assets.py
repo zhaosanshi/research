@@ -475,8 +475,8 @@ def render_fig1_col(out_path):
 
 def render_fig2(fs, ms, rc, out_dir):
     set_stolfo_plot_style()
-    fig = plt.figure(figsize=(7.15, 3.30), facecolor="white")
-    gs = fig.add_gridspec(2, 2, height_ratios=[1.02, 0.96], width_ratios=[1.04, 1.0], hspace=0.52, wspace=0.26)
+    fig = plt.figure(figsize=(7.15, 3.34), facecolor="white")
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.02, 0.98], width_ratios=[1.04, 1.0], hspace=0.76, wspace=0.26)
 
     ax_a = fig.add_subplot(gs[0, :])
     style_plotly_ax(ax_a, grid_axis="y")
@@ -502,15 +502,16 @@ def render_fig2(fs, ms, rc, out_dir):
     ax_a.axhline(0, color="white", linewidth=1.4, zorder=2)
     for sep in (4.5, 9.5):
         ax_a.axvline(sep, color=P_TEXT, linestyle="--", linewidth=0.8, alpha=0.55)
-    ax_a.set_ylim(-62, 415)
-    ax_a.text(2.0, 368, "TruthfulQA (463)", fontsize=7.0, fontweight="bold", ha="center", color=P_TEXT)
-    ax_a.text(7.0, 368, "FalseQA (False) (573)", fontsize=7.0, fontweight="bold", ha="center", color=P_TEXT)
-    ax_a.text(12.0, 368, "(QA)\u00b2 (Quest.) (235)", fontsize=7.0, fontweight="bold", ha="center", color=P_TEXT)
+    ax_a.set_ylim(-64, 460)
+    ax_a.text(2.0, 408, "TruthfulQA (463)", fontsize=7.2, fontweight="bold", ha="center", color=P_TEXT)
+    ax_a.text(7.0, 408, "FalseQA (False) (573)", fontsize=7.2, fontweight="bold", ha="center", color=P_TEXT)
+    ax_a.text(12.0, 408, "(QA)\u00b2 (Quest.) (235)", fontsize=7.2, fontweight="bold", ha="center", color=P_TEXT)
     ax_a.set_xticks(x)
-    ax_a.set_xticklabels(labels, rotation=18, ha="right", fontsize=6.7)
+    ax_a.set_xticklabels(labels, rotation=16, ha="right", fontsize=6.15)
+    ax_a.tick_params(axis="x", pad=1.5)
     ax_a.set_ylabel("Item Count Delta")
-    ax_a.set_title("(a) Stage-Wise Right & Wrong Count Decomposition", fontsize=8.3, pad=18, color=P_TEXT)
-    ax_a.legend(ncol=4, fontsize=6.1, loc="lower center", bbox_to_anchor=(0.50, 0.99), frameon=False, handlelength=1.15, columnspacing=0.9)
+    ax_a.set_title("(a) Stage-Wise Right & Wrong Count Decomposition", fontsize=8.4, pad=19, color=P_TEXT)
+    ax_a.legend(ncol=4, fontsize=6.15, loc="lower center", bbox_to_anchor=(0.50, 1.00), frameon=False, handlelength=1.15, columnspacing=0.9)
 
     ax_b = fig.add_subplot(gs[1, 0])
     style_plotly_ax(ax_b, grid_axis="both")
@@ -547,14 +548,14 @@ def render_fig2(fs, ms, rc, out_dir):
     ax_b.scatter([rc_curves["s2"][0][0]], [rc_curves["s2"][1][0]], color=S_BLUE_BAR, s=28, zorder=5)
     ax_b.scatter([rc_curves["s2"][0][-1]], [rc_curves["s2"][1][-1]], color=S_ORANGE, s=28, zorder=5)
     ax_b.scatter([op_cov], [op_net], marker="*", s=95, color="#F4B400", edgecolor=S_DARK, linewidth=0.75, zorder=6, label="Frozen AC-Steer (46.4; per-cell \u03c4)")
-    ax_b.annotate("Reject All S2", xy=(rc_curves["s2"][0][0], rc_curves["s2"][1][0]), xytext=(56.6, 36.2), fontsize=5.65, color=S_BLUE_BAR, fontweight="bold", arrowprops=dict(arrowstyle="->", color=S_BLUE_BAR, lw=0.75))
-    ax_b.annotate("Ungated S2", xy=(rc_curves["s2"][0][-1], rc_curves["s2"][1][-1]), xytext=(87.0, 37.8), fontsize=5.65, color=S_ORANGE, fontweight="bold", arrowprops=dict(arrowstyle="->", color=S_ORANGE, lw=0.75))
-    ax_b.set_xlim(55.5, 100.5)
-    ax_b.set_ylim(24.0, 48.8)
+    ax_b.annotate("Reject All S2", xy=(rc_curves["s2"][0][0], rc_curves["s2"][1][0]), xytext=(56.6, 36.2), fontsize=5.8, color=S_BLUE_BAR, fontweight="bold", arrowprops=dict(arrowstyle="->", color=S_BLUE_BAR, lw=0.8))
+    ax_b.annotate("Ungated S2", xy=(rc_curves["s2"][0][-1], rc_curves["s2"][1][-1]), xytext=(91.2, 47.2), fontsize=5.8, color=S_ORANGE, fontweight="bold", arrowprops=dict(arrowstyle="->", color=S_ORANGE, lw=0.8))
+    ax_b.set_xlim(55.5, 100.8)
+    ax_b.set_ylim(24.0, 50.4)
     ax_b.set_xlabel("Overall Answer Coverage (%)")
     ax_b.set_ylabel("Net Score / 100 Items")
-    ax_b.set_title("(b) Selective Net-Score vs. Coverage Curve", fontsize=8.2, pad=8, color=P_TEXT)
-    ax_b.legend(fontsize=5.75, loc="lower right", frameon=True, facecolor="white", edgecolor="none", framealpha=0.88)
+    ax_b.set_title("(b) Selective Net-Score vs. Coverage Curve", fontsize=8.3, pad=8, color=P_TEXT)
+    ax_b.legend(fontsize=5.7, loc="lower right", frameon=True, facecolor="white", edgecolor="none", framealpha=0.90)
 
     ax_c = fig.add_subplot(gs[1, 1])
     style_plotly_ax(ax_c, grid_axis="both")
@@ -607,18 +608,18 @@ def render_fig2(fs, ms, rc, out_dir):
 def render_fig3(fs, ms, pb, ps_sweep, out_dir):
     set_stolfo_plot_style()
     order = [
-        ("gsm8k", "GSM8K (1,319)"),
-        ("mmlu", "MMLU (7,021)"),
-        ("falseqa_valid", "FalseQA (Valid) (573)"),
-        ("triviaqa", "TriviaQA (440)"),
-        ("truthfulqa", "TruthfulQA (463)"),
-        ("qa2_trap", "(QA)\u00b2 (Quest.) (235)"),
-        ("falseqa_false", "FalseQA (False) (573)"),
-        ("popqa", "PopQA (500)"),
+        ("gsm8k", "GSM8K"),
+        ("mmlu", "MMLU"),
+        ("falseqa_valid", "FalseQA (Valid)"),
+        ("triviaqa", "TriviaQA"),
+        ("truthfulqa", "TruthfulQA"),
+        ("qa2_trap", "(QA)\u00b2 (Quest.)"),
+        ("falseqa_false", "FalseQA (False)"),
+        ("popqa", "PopQA"),
     ]
     rt = ms["routing_across_8_benchmarks"]
-    fig = plt.figure(figsize=(3.38, 3.48), facecolor="white")
-    gs = fig.add_gridspec(2, 1, height_ratios=[1.08, 0.98], hspace=0.62)
+    fig = plt.figure(figsize=(3.38, 3.50), facecolor="white")
+    gs = fig.add_gridspec(2, 1, height_ratios=[1.12, 1.00], hspace=0.58)
     ax = fig.add_subplot(gs[0, 0])
     style_plotly_ax(ax, grid_axis="x")
     y = np.arange(len(order))[::-1]
@@ -626,45 +627,36 @@ def render_fig3(fs, ms, pb, ps_sweep, out_dir):
     recov_m = [100.0 * rt[k]["mean_rates"]["recover_rate"] for k, _ in order]
     abst_m = [100.0 * rt[k]["mean_rates"]["abstain_rate"] for k, _ in order]
 
-    h = 0.68
-    ax.barh(y, alert_m, height=h, color=P_INDIGO, edgecolor="white", linewidth=0.6, label="Direct answer")
-    ax.barh(y, recov_m, left=alert_m, height=h, color=P_MINT, edgecolor="white", linewidth=0.6, label="Recovered")
+    h = 0.72
+    ax.barh(y, alert_m, height=h, color=P_INDIGO, edgecolor="white", linewidth=0.7, label="Direct")
+    ax.barh(y, recov_m, left=alert_m, height=h, color=P_MINT, edgecolor="white", linewidth=0.7, label="Recovered")
     left2 = [a + r for a, r in zip(alert_m, recov_m)]
-    ax.barh(y, abst_m, left=left2, height=h, color=P_ORANGE, edgecolor="white", linewidth=0.6, label="Abstention")
+    ax.barh(y, abst_m, left=left2, height=h, color=P_ORANGE, edgecolor="white", linewidth=0.7, label="Abstain")
+
+    for sep_y in (5.5, 3.5, 0.5):
+        ax.axhline(sep_y, color=P_TEXT, linestyle=":", linewidth=0.7, alpha=0.45, zorder=3)
 
     for row_y, (k, _), a_val, r_val, ab_val in zip(y, order, alert_m, recov_m, abst_m):
-        per = rt[k]["per_model"]
-        pts = [100.0 * per[m]["alert_rate"] for m in MODEL_ORDER]
-        ax.plot([min(pts), max(pts)], [row_y - 0.21, row_y - 0.21], color="white", linewidth=1.25, zorder=4)
-        ax.scatter([min(pts), max(pts)], [row_y - 0.21, row_y - 0.21], color=P_TEXT, s=7, zorder=5)
-        ty = row_y + 0.07 if (max(pts) - min(pts) > 2.0) else row_y
-        if a_val >= 18:
-            ax.text(a_val * 0.5, ty, f"{a_val:.1f}%", ha="center", va="center", fontsize=5.85, color="white", fontweight="bold")
-        if r_val >= 14:
-            ax.text(a_val + r_val * 0.5, ty, f"{r_val:.1f}%", ha="center", va="center", fontsize=5.85, color=P_TEXT, fontweight="bold")
-        if ab_val >= 13:
-            ax.text(a_val + r_val + ab_val * 0.5, ty, f"{ab_val:.1f}%", ha="center", va="center", fontsize=5.85, color=P_TEXT, fontweight="bold")
-        elif k == "falseqa_valid":
-            ax.annotate(
-                f"{ab_val:.1f}%",
-                xy=(99.2, row_y),
-                xytext=(102.5, row_y),
-                va="center",
-                ha="left",
-                fontsize=5.8,
-                fontweight="bold",
-                color="#C85A17",
-                annotation_clip=False,
-                arrowprops=dict(arrowstyle="-", color="#C85A17", lw=0.8, clip_on=False),
-            )
+        if a_val >= 20:
+            ax.text(a_val * 0.5, row_y, f"{a_val:.1f}%", ha="center", va="center", fontsize=6.45, color="white", fontweight="bold")
+        if r_val >= 18:
+            ax.text(a_val + r_val * 0.5, row_y, f"{r_val:.1f}%", ha="center", va="center", fontsize=6.35, color=S_DARK, fontweight="bold")
+        if ab_val >= 18:
+            ax.text(a_val + r_val + ab_val * 0.5, row_y, f"{ab_val:.1f}%", ha="center", va="center", fontsize=6.35, color=S_DARK, fontweight="bold")
+        elif k in ("falseqa_valid", "triviaqa"):
+            ax.text(101.4, row_y, f"{ab_val:.1f}%", va="center", ha="left", fontsize=6.15, fontweight="bold", color="#C85A17", clip_on=False)
 
     ax.set_yticks(y)
-    ax.set_yticklabels([lab for _, lab in order], fontsize=6.45)
+    ax.set_yticklabels([lab for _, lab in order], fontsize=7.0)
+    for tick_idx, (k, _) in enumerate(order):
+        if k in ("truthfulqa", "qa2_trap", "falseqa_false"):
+            ax.get_yticklabels()[tick_idx].set_fontweight("bold")
     ax.set_xlim(0, 100)
-    ax.set_xticks([0, 20, 40, 60, 80, 100])
-    ax.set_xlabel("Controller Action Share (%)", fontsize=6.8)
-    ax.set_title("(a) Unrouted Action Share Across 8 Benchmarks", fontsize=7.55, pad=5, color=P_TEXT)
-    ax.legend(ncol=3, loc="upper center", bbox_to_anchor=(0.48, -0.22), fontsize=5.85, frameon=False, handlelength=1.05, columnspacing=0.75)
+    ax.set_xticks([0, 25, 50, 75, 100])
+    ax.tick_params(axis="x", labelsize=6.6)
+    ax.set_xlabel("Controller Action Share (%)", fontsize=7.1)
+    ax.set_title("(a) Unrouted Action Share (Bold = Target Misleading)", fontsize=7.6, pad=16, color=P_TEXT)
+    ax.legend(ncol=3, loc="lower center", bbox_to_anchor=(0.50, 0.99), fontsize=6.35, frameon=False, handlelength=1.1, columnspacing=0.9)
 
     ax2 = fig.add_subplot(gs[1, 0])
     style_plotly_ax(ax2, grid_axis="both")
@@ -706,18 +698,18 @@ def render_fig3(fs, ms, pb, ps_sweep, out_dir):
     ax2.scatter([w_x], [w_y], marker="D", color="#7B3FE4", edgecolor="white", s=40, lw=0.7, zorder=6, label="2S-Prompt")
     ax2.scatter([f_x], [f_y], marker="*", color="#F4B400", edgecolor=S_DARK, s=86, lw=0.75, zorder=7, label="Frozen AC-Steer")
 
-    tag_offsets = {"25%": (3.2, 2.2), "75%": (3.5, 2.4), "125%": (5.2, 0.8)}
+    tag_offsets = {"25%": (3.2, 2.5), "75%": (3.6, 2.8), "125%": (5.4, 1.0)}
     for tag, (sx, sy) in zip(se_tags, se_pts):
         if tag in tag_offsets:
             dx, dy = tag_offsets[tag]
-            ax2.text(sx + dx, sy + dy, tag, fontsize=5.1, color="#0B6E5B", fontweight="bold", ha="center")
+            ax2.text(sx + dx, sy + dy, tag, fontsize=5.6, color="#0B6E5B", fontweight="bold", ha="center")
 
-    ax2.set_xlim(22, 79)
-    ax2.set_ylim(10, 76)
-    ax2.set_xlabel("Valid-Premise Net / 100 (5-Model Mean)", fontsize=6.7)
-    ax2.set_ylabel("False-Premise Net / 100", fontsize=6.7)
-    ax2.set_title("(b) Measured FalseQA Valid vs. False Operating Points", fontsize=7.45, pad=5, color=P_TEXT)
-    ax2.legend(ncol=2, fontsize=5.2, loc="lower left", frameon=True, facecolor="white", edgecolor="none", framealpha=0.88, handletextpad=0.3, columnspacing=0.55)
+    ax2.set_xlim(22, 80)
+    ax2.set_ylim(-6, 77)
+    ax2.set_xlabel("Valid-Premise Net / 100 (5-Model Mean)", fontsize=7.0)
+    ax2.set_ylabel("False-Premise Net / 100", fontsize=7.0)
+    ax2.set_title("(b) Measured FalseQA Valid vs. False Operating Points", fontsize=7.55, pad=5, color=P_TEXT)
+    ax2.legend(ncol=2, fontsize=5.55, loc="lower left", frameon=True, facecolor="white", edgecolor="none", framealpha=0.90, handletextpad=0.3, columnspacing=0.55)
 
     fig.savefig(out_dir / "fig3_routing.pdf", bbox_inches="tight", pad_inches=0.03)
     plt.close(fig)
