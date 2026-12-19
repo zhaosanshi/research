@@ -618,8 +618,8 @@ def render_fig3(fs, ms, pb, ps_sweep, out_dir):
         ("popqa", "PopQA"),
     ]
     rt = ms["routing_across_8_benchmarks"]
-    fig = plt.figure(figsize=(3.38, 3.50), facecolor="white")
-    gs = fig.add_gridspec(2, 1, height_ratios=[1.12, 1.00], hspace=0.58)
+    fig = plt.figure(figsize=(3.38, 3.52), facecolor="white")
+    gs = fig.add_gridspec(2, 1, height_ratios=[1.12, 0.96], hspace=0.82)
     ax = fig.add_subplot(gs[0, 0])
     style_plotly_ax(ax, grid_axis="x")
     y = np.arange(len(order))[::-1]
@@ -708,8 +708,8 @@ def render_fig3(fs, ms, pb, ps_sweep, out_dir):
     ax2.set_ylim(-6, 77)
     ax2.set_xlabel("Valid-Premise Net / 100 (5-Model Mean)", fontsize=7.0)
     ax2.set_ylabel("False-Premise Net / 100", fontsize=7.0)
-    ax2.set_title("(b) Measured FalseQA Valid vs. False Operating Points", fontsize=7.55, pad=5, color=P_TEXT)
-    ax2.legend(ncol=2, fontsize=5.55, loc="lower left", frameon=True, facecolor="white", edgecolor="none", framealpha=0.90, handletextpad=0.3, columnspacing=0.55)
+    ax2.set_title("(b) Measured FalseQA Valid vs. False Operating Points", fontsize=7.55, pad=22, color=P_TEXT)
+    ax2.legend(ncol=3, fontsize=5.55, loc="lower center", bbox_to_anchor=(0.48, 1.00), frameon=False, handletextpad=0.25, columnspacing=0.65)
 
     fig.savefig(out_dir / "fig3_routing.pdf", bbox_inches="tight", pad_inches=0.03)
     plt.close(fig)
