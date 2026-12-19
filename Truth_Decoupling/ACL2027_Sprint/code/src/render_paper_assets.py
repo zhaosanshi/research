@@ -475,8 +475,8 @@ def render_fig1_col(out_path):
 
 def render_fig2(fs, ms, rc, out_dir):
     set_stolfo_plot_style()
-    fig = plt.figure(figsize=(7.15, 3.34), facecolor="white")
-    gs = fig.add_gridspec(2, 2, height_ratios=[1.02, 0.98], width_ratios=[1.04, 1.0], hspace=0.76, wspace=0.26)
+    fig = plt.figure(figsize=(7.15, 3.42), facecolor="white")
+    gs = fig.add_gridspec(2, 2, height_ratios=[0.96, 1.00], width_ratios=[1.04, 1.0], hspace=1.02, wspace=0.26)
 
     ax_a = fig.add_subplot(gs[0, :])
     style_plotly_ax(ax_a, grid_axis="y")
@@ -538,7 +538,7 @@ def render_fig2(fs, ms, rc, out_dir):
             nets.append(100.0 * tot_net / tot_n)
         rc_curves[key] = (covs, nets)
 
-    ax_b.plot(rc_curves["s2"][0], rc_curves["s2"][1], color=S_GREEN_BAR, lw=1.85, label="Gate-2 4-tok curve (peak 45.3)", zorder=4)
+    ax_b.plot(rc_curves["s2"][0], rc_curves["s2"][1], color=S_GREEN_BAR, lw=1.85, label="Gate-2 4-tok (peak 45.3)", zorder=4)
     ax_b.plot(rc_curves["lp4"][0], rc_curves["lp4"][1], color=P_INDIGO, lw=1.35, linestyle="--", label="4-tok prefix log-prob", zorder=3)
     ax_b.plot(rc_curves["lpf"][0], rc_curves["lpf"][1], color=P_CORAL, lw=1.20, linestyle=":", label="Full-answer log-prob", zorder=3)
 
@@ -547,15 +547,15 @@ def render_fig2(fs, ms, rc, out_dir):
     op_net = 100.0 * sum(rc_ds[ds][m]["ac_steer_operating_point"]["net"] for ds in TRAPS for m in MODEL_ORDER) / tot_n
     ax_b.scatter([rc_curves["s2"][0][0]], [rc_curves["s2"][1][0]], color=S_BLUE_BAR, s=28, zorder=5)
     ax_b.scatter([rc_curves["s2"][0][-1]], [rc_curves["s2"][1][-1]], color=S_ORANGE, s=28, zorder=5)
-    ax_b.scatter([op_cov], [op_net], marker="*", s=95, color="#F4B400", edgecolor=S_DARK, linewidth=0.75, zorder=6, label="Frozen AC-Steer (46.4; per-cell \u03c4)")
-    ax_b.annotate("Reject All S2", xy=(rc_curves["s2"][0][0], rc_curves["s2"][1][0]), xytext=(56.6, 36.2), fontsize=5.8, color=S_BLUE_BAR, fontweight="bold", arrowprops=dict(arrowstyle="->", color=S_BLUE_BAR, lw=0.8))
-    ax_b.annotate("Ungated S2", xy=(rc_curves["s2"][0][-1], rc_curves["s2"][1][-1]), xytext=(91.2, 47.2), fontsize=5.8, color=S_ORANGE, fontweight="bold", arrowprops=dict(arrowstyle="->", color=S_ORANGE, lw=0.8))
+    ax_b.scatter([op_cov], [op_net], marker="*", s=95, color="#F4B400", edgecolor=S_DARK, linewidth=0.75, zorder=6, label="Frozen AC-Steer (46.4)")
+    ax_b.annotate("Reject All S2", xy=(rc_curves["s2"][0][0], rc_curves["s2"][1][0]), xytext=(57.0, 36.2), fontsize=5.8, color=S_BLUE_BAR, fontweight="bold", arrowprops=dict(arrowstyle="->", color=S_BLUE_BAR, lw=0.8))
+    ax_b.annotate("Ungated S2", xy=(rc_curves["s2"][0][-1], rc_curves["s2"][1][-1]), xytext=(86.5, 36.5), fontsize=5.8, color=S_ORANGE, fontweight="bold", arrowprops=dict(arrowstyle="->", color=S_ORANGE, lw=0.8))
     ax_b.set_xlim(55.5, 100.8)
-    ax_b.set_ylim(24.0, 50.4)
+    ax_b.set_ylim(24.0, 49.6)
     ax_b.set_xlabel("Overall Answer Coverage (%)")
     ax_b.set_ylabel("Net Score / 100 Items")
-    ax_b.set_title("(b) Selective Net-Score vs. Coverage Curve", fontsize=8.3, pad=8, color=P_TEXT)
-    ax_b.legend(fontsize=5.7, loc="lower right", frameon=True, facecolor="white", edgecolor="none", framealpha=0.90)
+    ax_b.set_title("(b) Selective Net-Score vs. Coverage Curve", fontsize=8.3, pad=24, color=P_TEXT)
+    ax_b.legend(ncol=2, fontsize=5.75, loc="lower center", bbox_to_anchor=(0.50, 1.00), frameon=False, handlelength=1.3, columnspacing=1.0)
 
     ax_c = fig.add_subplot(gs[1, 1])
     style_plotly_ax(ax_c, grid_axis="both")
@@ -587,7 +587,7 @@ def render_fig2(fs, ms, rc, out_dir):
     ax_c.annotate(
         "L3.1-8B FalseQA (F)\n(.783 vs .809; \u0394Net=+1)",
         xy=(0.8094, 0.7831),
-        xytext=(0.735, 0.875),
+        xytext=(0.745, 0.585),
         fontsize=5.75,
         color=P_CORAL,
         fontweight="bold",
@@ -598,8 +598,8 @@ def render_fig2(fs, ms, rc, out_dir):
     ax_c.set_ylim(0.46, 1.00)
     ax_c.set_xlabel("4-Token Prefix Log-Prob AUROC")
     ax_c.set_ylabel("Gate-2 Readout AUROC")
-    ax_c.set_title("(c) Stage-2 Right vs. Wrong AUROC (14/15)", fontsize=8.2, pad=8, color=P_TEXT)
-    ax_c.legend(fontsize=5.85, loc="lower right", frameon=True, facecolor="white", edgecolor="none", framealpha=0.85)
+    ax_c.set_title("(c) Stage-2 Right vs. Wrong AUROC (14/15)", fontsize=8.3, pad=24, color=P_TEXT)
+    ax_c.legend(ncol=2, fontsize=5.7, loc="lower center", bbox_to_anchor=(0.50, 1.00), frameon=False, handletextpad=0.3, columnspacing=0.8)
 
     fig.savefig(out_dir / "fig2_mechanism.pdf", bbox_inches="tight", pad_inches=0.03)
     plt.close(fig)
